@@ -341,6 +341,7 @@ function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
           </div>
         </div>
       ))}
+      <div className="muted" style={{ marginTop: 10, textAlign: 'center' }} data-testid="build-stamp">{t.build} {typeof __BUILD__ === 'string' ? __BUILD__ : ''}</div>
       <div className="grid2">
         <button className="btn pri" data-testid="new-project" onClick={() => { const n = prompt(t.newProject, 'Kitchen'); if (n) void store.newBlank(n); }}>{t.newProject}</button>
         <button className="btn" onClick={() => void store.duplicate()}>{t.duplicate}</button>
