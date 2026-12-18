@@ -1,2 +1,91 @@
 name: build
-# deploy: model change for door leaves and drawers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['kitchen-cad.zip']
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: build
+  cancel-in-progress: true
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dep.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: dep
+        uses: actions/deploy-pages@v4
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Web build
+        run: |
+          npm ci
+          npm run build
+      - name: Capacitor project
+        run: |
+          mkdir cap
+          cp -r dist cap/www
+          cp public/icon-512.png cap/icon-512.png
+          cd cap
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
+          npx cap init "Kitchen" com.lehstudio.kitchen --web-dir www
+          npx cap add android
+          npx cap sync android
+          sed -i 's#<string name="app_name">.*</string>#<string name="app_name">رسام المطبخ</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">رسام المطبخ</string>#' android/app/src/main/res/values/strings.xml
+          pip install pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import glob
+          src=Image.open('icon-512.png').convert('RGBA')
+          for f in glob.glob('android/app/src/main/res/mipmap-*/ic_launcher*.png'):
+              w=Image.open(f).size[0]
+              src.resize((w,w)).save(f)
+          PY
+      - name: Build release
+        run: |
+          cd cap/android
+          ./gradlew assembleRelease --no-daemon
+      - name: Sign
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+        run: |
+          echo "$KS_B64" | base64 -d > ks.p12
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          UNSIGNED=$(ls cap/android/app/build/outputs/apk/release/*.apk | head -1)
+          $BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
+          $BT/apksigner sign --ks ks.p12 --ks-pass env:KS_PASS --out kitchen-studio.apk aligned.apk
+          $BT/apksigner verify kitchen-studio.apk
+          rm ks.p12
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest APK
+          files: kitchen-studio.apk
+          make_latest: true
