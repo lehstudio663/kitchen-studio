@@ -80,13 +80,18 @@ test('history: undo/redo over commands, redo is cleared by a new edit', () => {
   assert.equal(h.present.units.length, 1);
 });
 
-test('plan SVG: wall layer dashed red, base solid, Arabic labels, door arc, escaped text', () => {
+test('plan SVG: bases darker and solid, uppers lighter and dashed, legend, Arabic labels, escaped text', () => {
   const svg = planSvg(sampleKitchen());
   assert.ok(svg.startsWith('<svg'));
-  assert.ok(svg.includes('stroke-dasharray="40 25"'));
+  assert.ok(svg.includes('#8C7A55'), 'base units are the darker fill');
+  assert.ok(svg.includes('#FFFDF6'), 'wall units are the lighter fill');
+  assert.ok(svg.includes('stroke-dasharray="34 22"'), 'uppers carry a dashed edge');
+  assert.ok(svg.includes('سفلي') && svg.includes('علوي'), 'the legend names both categories');
   assert.ok(svg.includes('بوتاجاز'));
   const p = sampleKitchen();
   p.units[1] = { ...p.units[1]!, name: 'a<b&c' };
   assert.ok(planSvg(p).includes('a&lt;b&amp;c'));
-  assert.ok(!planSvg(sampleKitchen(), { showWallUnits: false }).includes('stroke="#C62828"'));
+  const wallPolys = (svgText: string) => (svgText.match(/<polygon points="[^"]*" fill="#FFFDF6"/g) ?? []).length;
+  assert.ok(wallPolys(svg) > 0, 'uppers are drawn as polygons');
+  assert.equal(wallPolys(planSvg(sampleKitchen(), { showWallUnits: false })), 0, 'hidden uppers are not drawn at all');
 });

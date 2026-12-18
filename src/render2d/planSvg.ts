@@ -137,17 +137,18 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     }
   }
 
-  // Units: floor layer solid, wall layer dashed red.
+  // Two categories, readable at a glance: bases darker with a solid edge, uppers lighter with a dashed edge.
+  // Same function draws the screen and the export, so the two never disagree.
   const unitsOrdered = [...p.units].sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
   for (const u of unitsOrdered) {
     const fp = unitFootprint(p.room, u);
     const wallLayer = layerOf(u) === 'wall';
     if (wallLayer && !showWallUnits) continue;
     if (wallLayer) {
-      out.push(`<polygon points="${pts(fp)}" fill="#C6282814" stroke="#C62828" stroke-width="6" stroke-dasharray="40 25"/>`);
+      out.push(`<polygon points="${pts(fp)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="6" stroke-dasharray="34 22"/>`);
     } else {
-      const fill = u.category === 'appliance' ? '#DADFE3' : u.category === 'tall' ? '#C9D3DA' : '#EEF2F5';
-      out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#222" stroke-width="8"/>`);
+      const fill = u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : '#8C7A55';
+      out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
     if (showLabels && !wallLayer) {
       const c = centroid(fp);
@@ -156,10 +157,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const size = (w >= 500 ? 58 : 40) * fontScale;
       const spin = u.shape === 'free' && u.rot ? ` transform="rotate(${u.rot} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"` : '';
       out.push(
-        `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#222"${spin}>${esc(u.name)}</text>`,
+        `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="${wallLayer ? '#222' : '#FFFFFF'}"${spin}>${esc(u.name)}</text>`,
       );
       out.push(
-        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="#666"${spin}>${u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? fmtMm(u.legA) + '×' + fmtMm(u.legB) : fmtMm(u.width) + '×' + fmtMm(u.depth)}</text>`,
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="${wallLayer ? '#666' : '#F2EDE2'}"${spin}>${u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? fmtMm(u.legA) + '×' + fmtMm(u.legB) : fmtMm(u.width) + '×' + fmtMm(u.depth)}</text>`,
       );
     }
   }
@@ -198,6 +199,22 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );
     }
+  }
+
+  if (showLabels) {
+    // Legend inside the room's floor area, where the drawing is empty, so it never collides with the
+    // dimension band or the on-screen buttons.
+    const rb = bbox(p.room);
+    const sw = 260;
+    const gap = 110;
+    const lx = rb.minX + 300;
+    const ly = rb.maxY - 620;
+    const fs = 200;
+    out.push(`<g class="legend"><rect x="${lx}" y="${ly}" width="${sw}" height="260" fill="#8C7A55" stroke="#1f2933" stroke-width="10"/>`);
+    out.push(`<text x="${lx + sw + gap}" y="${ly + 195}" font-size="${fs}" fill="#222">سفلي</text>`);
+    const x2 = lx + sw + gap + 640;
+    out.push(`<rect x="${x2}" y="${ly}" width="${sw}" height="260" fill="#FFFDF6" stroke="#B4552A" stroke-width="8" stroke-dasharray="40 26"/>`);
+    out.push(`<text x="${x2 + sw + gap}" y="${ly + 195}" font-size="${fs}" fill="#222">علوي</text></g>`);
   }
 
   out.push(`</svg>`);
