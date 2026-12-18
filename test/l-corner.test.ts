@@ -75,3 +75,30 @@ test('the L corner lives in a real kitchen next to the 135 without breaking the 
   const issues = checkProject(p).filter((i) => i.unitIds.includes('lc'));
   assert.ok(issues.every((i) => i.code === 'UNIT_OVERLAP' || i.code === 'OUT_OF_WALL' || i.code === 'OUTSIDE_ROOM'));
 });
+
+import { elevationSvg } from '../src/render2d/elevationSvg';
+import { frontLayout } from '../src/core/fronts';
+
+test('each leaf of the L corner carries its own face, glass or panel', () => {
+  const c = lCorner({ leafTypes: ['glass', 'panel'] });
+  const f = cornerFronts(c);
+  assert.deepEqual(f.map((x) => x.face), ['glass', 'panel']);
+  assert.deepEqual(cornerFronts(lCorner()).map((x) => x.face), ['panel', 'panel'], 'panel is the default');
+  assert.deepEqual(cornerFronts(lCorner({ doorType: 'glass' })).map((x) => x.face), ['glass', 'glass']);
+});
+
+test('the elevation draws both leaves of the L corner, one on each wall it touches', () => {
+  const p = addUnit(lCorner({ leafTypes: ['glass', 'panel'] }))(createProject({ name: 'e', width: 4100, length: 3600 }));
+  const w0 = elevationSvg(p, 0);
+  const w3 = elevationSvg(p, 3);
+  assert.equal((w0.match(/data-side="A"/g) ?? []).length, 1);
+  assert.equal((w3.match(/data-side="B"/g) ?? []).length, 1);
+  assert.ok(w0.includes('class="glass"'), 'leaf A is glass in the elevation');
+  assert.ok(!w3.includes('class="glass"'), 'leaf B is a panel');
+});
+
+test('per-leaf faces also work on a straight unit, so a run can mix glass and panel', () => {
+  const u = { shape: 'straight' as const, id: 's', name: 's', category: 'base' as const, wall: 0, along: 0, width: 900, depth: 600, height: 900, elevation: 0, doors: 3, leafTypes: ['panel', 'glass', 'panel'] as const };
+  const slots = frontLayout(u as never);
+  assert.deepEqual(slots.filter((s) => s.kind === 'door').map((s) => s.face), ['panel', 'glass', 'panel']);
+});

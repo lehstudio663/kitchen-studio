@@ -33,6 +33,8 @@ interface UnitBase {
   glass?: boolean;
   /** Face of the door leaves. `glass` implies a frame around a glass panel; the frame is not a separate part. */
   doorType?: DoorType;
+  /** Face per leaf, left to right, when the leaves differ. Falls back to `doorType` for every leaf. */
+  leafTypes?: DoorType[];
   /** Number of door leaves on the front. Defaults to `doors` when that is set. */
   leaves?: number;
   /** Explicit leaf widths in mm (they must add up to the clear front width). Omitted = equal split. */

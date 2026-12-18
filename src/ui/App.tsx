@@ -229,6 +229,12 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ doorType: v })} />
           </>
         ) : null}
+        {u.shape === 'corner' && u.cornerKind === 'lFold' ? (
+          <>
+            <Select label={`${t.doorType} — ${t.leafW} 1`} value={u.leafTypes?.[0] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [v, u.leafTypes?.[1] ?? doorFace(u)] })} />
+            <Select label={`${t.doorType} — ${t.leafW} 2`} value={u.leafTypes?.[1] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [u.leafTypes?.[0] ?? doorFace(u), v] })} />
+          </>
+        ) : null}
         {(u.drawers ?? 0) > 0 ? (
           <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
         ) : null}

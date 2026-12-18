@@ -1,5 +1,5 @@
 import { fmtMm } from '../core/format';
-import { frontLayout } from '../core/fronts';
+import { cornerFronts, frontLayout } from '../core/fronts';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
@@ -72,6 +72,18 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const prev = (c.vertex - 1 + n) % n;
     if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    // the L corner's leaves, read from cornerFronts so the elevation never guesses the split
+    if (c.cornerKind === 'lFold') {
+      for (const leaf of cornerFronts(c)) {
+        const onThisWall = leaf.side === 'A' ? c.vertex === wall : prev === wall;
+        if (!onThisWall) continue;
+        const x = leaf.side === 'A' ? leaf.along : L - c.legB + leaf.along;
+        const yb = c.elevation + (c.height - leaf.height) / 2;
+        out.push(rect(x, yb, leaf.width, leaf.height, 'leaf', `data-kind="leaf" data-id="${esc(c.id)}" data-side="${leaf.side}"`));
+        const inset = Math.min(frame, leaf.width / 4, leaf.height / 4);
+        out.push(rect(x + inset, yb + inset, leaf.width - inset * 2, leaf.height - inset * 2, leaf.face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
+      }
+    }
   }
 
   // Openings last, so a window reads over the units in front of it.

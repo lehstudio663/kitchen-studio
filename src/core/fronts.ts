@@ -9,6 +9,8 @@ export type FrontKind = 'door' | 'drawer';
 
 export interface FrontSlot {
   kind: FrontKind;
+  /** Face of this leaf: glass or panel. */
+  face: 'glass' | 'panel';
   /** 0-based, left to right within its own band. */
   index: number;
   x: number;
@@ -101,12 +103,13 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   if (leaves === 0 && drawers === 0) return out;
 
   const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
+  const faceAt = (i: number): 'glass' | 'panel' => u.leafTypes?.[i] ?? doorFace(u);
   if (leaves === 0) {
     const each = (H - (drawers + 1) * gap) / drawers;
     let y = gap;
     for (let i = 0; i < drawers; i++) {
       const h = explicit ? explicit[i]! : each;
-      out.push({ kind: 'drawer', index: i, x: gap, y, w: W - 2 * gap, h });
+      out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y, w: W - 2 * gap, h });
       y += h + gap;
     }
     return out;
@@ -124,7 +127,7 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   const widths = leafWidths(u, gap);
   let x = gap;
   widths.forEach((w, i) => {
-    out.push({ kind: 'door', index: i, x, y: doorY, w, h: doorH });
+    out.push({ kind: 'door', index: i, face: faceAt(i), x, y: doorY, w, h: doorH });
     x += w + gap;
   });
   if (drawerTop) {
@@ -134,7 +137,7 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
     for (let i = drawers - 1; i >= 0; i--) {
       const h = heights[i]!;
       yTop -= h;
-      out.push({ kind: 'drawer', index: i, x: gap, y: yTop, w: W - 2 * gap, h });
+      out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y: yTop, w: W - 2 * gap, h });
       yTop -= gap;
     }
   } else {
@@ -142,7 +145,7 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
     let y = gap;
     for (let i = 0; i < drawers; i++) {
       const h = heights[i]!;
-      out.push({ kind: 'drawer', index: i, x: gap, y, w: W - 2 * gap, h });
+      out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y, w: W - 2 * gap, h });
       y += h + gap;
     }
   }
@@ -152,6 +155,8 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
 /** One leaf of an L corner, on its own leg. */
 export interface CornerLeaf {
   side: 'A' | 'B';
+  /** Face of this leaf. */
+  face: 'glass' | 'panel';
   /** Distance from the corner along that leg. */
   along: number;
   width: number;
@@ -168,7 +173,9 @@ export function cornerFronts(u: Unit, gap = FRONT_GAP): CornerLeaf[] {
   const out: CornerLeaf[] = [];
   const wA = u.legA - u.depthB - gap;
   const wB = u.legB - u.depthA - gap;
-  if (wA > 0) out.push({ side: 'A', along: gap, width: wA, height: h });
-  if (wB > 0) out.push({ side: 'B', along: gap, width: wB, height: h });
+  const fa = u.leafTypes?.[0] ?? doorFace(u);
+  const fb = u.leafTypes?.[1] ?? doorFace(u);
+  if (wA > 0) out.push({ side: 'A', face: fa, along: gap, width: wA, height: h });
+  if (wB > 0) out.push({ side: 'B', face: fb, along: gap, width: wB, height: h });
   return out;
 }
