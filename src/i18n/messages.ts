@@ -1,4 +1,5 @@
 import type { Issue, IssueCode } from '../core/checks';
+import type { FrontProblem } from '../core/fronts';
 import { fmtMm } from '../core/format';
 
 export type Lang = 'ar' | 'en';
@@ -45,4 +46,24 @@ export function formatIssue(issue: Issue, lang: Lang = 'ar'): string {
     if (key === 'kind') return kindWords[lang][String(val)] ?? String(val);
     return typeof val === 'number' && key !== 'wall' ? fmtMm(val) : String(val);
   });
+}
+
+const frontTemplates: Record<Lang, Record<FrontProblem['code'], string>> = {
+  en: {
+    LEAF_SUM: 'Leaf widths add up to {sum} mm, the unit is {width} mm',
+    LEAF_COUNT: '{given} leaf widths for {leaves} leaves',
+    LEAF_ZERO: 'A leaf width is zero or less',
+    TOO_MANY_DRAWERS: '{drawers} drawers is too many for a {height} mm front',
+  },
+  ar: {
+    LEAF_SUM: 'عرض الضلف بيجمع {sum} مم والوحدة {width} مم',
+    LEAF_COUNT: '{given} عرض لـ{leaves} ضلفة',
+    LEAF_ZERO: 'في ضلفة عرضها صفر أو أقل',
+    TOO_MANY_DRAWERS: '{drawers} درج كتير على وحدة ارتفاعها {height} مم',
+  },
+};
+
+/** The same front problem, in his language. */
+export function formatFrontProblem(p: FrontProblem, lang: Lang = 'ar'): string {
+  return frontTemplates[lang][p.code].replace(/\{(\w+)\}/g, (_, k: string) => String(p.data[k] ?? ''));
 }
