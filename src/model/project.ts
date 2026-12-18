@@ -1,3 +1,4 @@
+import { frontsProblem } from '../core/fronts';
 import { boundingSize, normalizeRoom, rectRoom, setWallLength } from '../core/room';
 import type { Project } from '../core/types';
 
@@ -65,6 +66,10 @@ export function validateProject(x: unknown): string[] {
       else if (ids.has(u.id)) errs.push(`duplicate unit id ${u.id}`);
       else ids.add(u.id);
       if (u.shape !== 'straight' && u.shape !== 'corner' && u.shape !== 'free') errs.push(`unit ${String(u.id)}: unknown shape`);
+      else {
+        const bad = frontsProblem(u as unknown as import('../core/types').Unit);
+        if (bad) errs.push(`unit ${String(u.id)}: ${bad}`);
+      }
     }
   }
   return errs;

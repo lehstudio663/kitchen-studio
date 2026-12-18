@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { checkProject } from '../core/checks';
+import { doorFace, frontsProblem } from '../core/fronts';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
 import { formatIssue } from '../i18n/messages';
@@ -167,9 +168,10 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
 
 function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: Strings }) {
   const up = (patch: Partial<Unit>) => store.apply(updateUnit(u.id, patch));
-  const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves') => (
-    <NumField label={label} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
+  const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves', testId?: string) => (
+    <NumField label={label} testId={testId} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
   );
+  const front = frontsProblem(u);
   return (
     <div className="card sel" data-testid="unit-editor">
       <div className="cardh"><span>{t.selected}</span>
@@ -201,8 +203,18 @@ function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: 
         )}
         <NumField testId="unit-height" label={t.height} value={u.height} min={50} onCommit={(n) => up({ height: n })} />
         <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />
-        {optNum(t.doors, 'doors')}{optNum(t.drawers, 'drawers')}{optNum(t.shelves, 'shelves')}
+        {optNum(t.doors, 'doors')}{optNum(t.drawers, 'drawers', 'unit-drawers')}{optNum(t.shelves, 'shelves')}
+        {(u.doors ?? 0) > 0 || (u.leaves ?? 0) > 0 ? (
+          <>
+            <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), leafWidths: undefined })} />
+            <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ doorType: v })} />
+          </>
+        ) : null}
+        {(u.drawers ?? 0) > 0 ? (
+          <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
+        ) : null}
       </div>
+      {front && <div className="err" data-testid="front-problem" style={{ marginTop: 8 }}>{t.frontProblem}: {front}</div>}
       {u.shape === 'free' && (
         <div className="grid4" style={{ marginTop: 8 }}>
           <button className="btn sm" data-testid="rot-90" onClick={() => store.apply(rotateUnit(u.id, 90))}>+90°</button>

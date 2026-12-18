@@ -31,7 +31,17 @@ interface UnitBase {
   drawers?: number;
   shelves?: number;
   glass?: boolean;
+  /** Face of the door leaves. `glass` implies a frame around a glass panel; the frame is not a separate part. */
+  doorType?: DoorType;
+  /** Number of door leaves on the front. Defaults to `doors` when that is set. */
+  leaves?: number;
+  /** Explicit leaf widths in mm (they must add up to the clear front width). Omitted = equal split. */
+  leafWidths?: number[];
+  /** Where the drawer bank sits in the front. Defaults to `top`. */
+  drawerAt?: 'top' | 'bottom';
 }
+
+export type DoorType = 'panel' | 'glass';
 
 /** Rectangular unit standing against a wall: [along, along+width] x [0, depth] in wall coordinates. */
 export interface StraightUnit extends UnitBase {

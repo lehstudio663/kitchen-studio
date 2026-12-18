@@ -3,6 +3,7 @@ import { add, bbox, centroid, offsetPolygon, scale, sub, unit as unitVec, type V
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Project } from '../core/types';
+import { frontLayout } from '../core/fronts';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
 
 /**
@@ -77,6 +78,21 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   out.push(
     `<path d="M${pts(outer).replace(/ /g, ' L')} Z M${pts(p.room).replace(/ /g, ' L')} Z" fill="url(#hatch)" fill-rule="evenodd" stroke="#222" stroke-width="12"/>`,
   );
+
+  // Door-leaf divisions on the front edge (cheap, and it is the only place the plan can show them).
+  for (const u of p.units) {
+    if (u.shape !== 'straight') continue;
+    const slots = frontLayout(u).filter((s2) => s2.kind === 'door');
+    if (slots.length < 2) continue;
+    const f = frames[u.wall];
+    if (!f) continue;
+    for (const s2 of slots.slice(0, -1)) {
+      const x = u.along + s2.x + s2.w + 1.5;
+      const a = frameToWorld(f, x, u.depth);
+      const b = frameToWorld(f, x, Math.max(0, u.depth - 90));
+      out.push(`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="#222" stroke-width="4"/>`);
+    }
+  }
 
   // Openings cut the wall.
   for (const o of p.openings) {
