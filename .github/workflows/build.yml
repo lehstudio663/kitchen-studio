@@ -1,8 +1,9 @@
 name: build
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
+    paths-ignore: ['kitchen-cad.zip']
 permissions:
   contents: write
   pages: write
@@ -18,12 +19,15 @@ jobs:
       url: ${{ steps.dep.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          mkdir www
-          cp index.html style.css geo.js app.js sw.js manifest.webmanifest icon-192.png icon-512.png www/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: www
+          path: dist
       - id: dep
         uses: actions/deploy-pages@v4
   apk:
@@ -37,12 +41,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Web assets
+      - name: Web build
         run: |
-          mkdir www
-          cp index.html style.css geo.js app.js manifest.webmanifest icon-192.png icon-512.png www/
+          npm ci
+          npm run build
       - name: Capacitor project
         run: |
+          mkdir cap
+          cp -r dist cap/www
+          cp public/icon-512.png cap/icon-512.png
+          cd cap
           npm init -y
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/filesystem@6 @capacitor/share@6
           npx cap init "Kitchen" com.lehstudio.kitchen --web-dir www
@@ -60,7 +68,7 @@ jobs:
           PY
       - name: Build release
         run: |
-          cd android
+          cd cap/android
           ./gradlew assembleRelease --no-daemon
       - name: Sign
         env:
@@ -69,7 +77,7 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > ks.p12
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          UNSIGNED=$(ls cap/android/app/build/outputs/apk/release/*.apk | head -1)
           $BT/zipalign -f -p 4 "$UNSIGNED" aligned.apk
           $BT/apksigner sign --ks ks.p12 --ks-pass env:KS_PASS --out kitchen-studio.apk aligned.apk
           $BT/apksigner verify kitchen-studio.apk
