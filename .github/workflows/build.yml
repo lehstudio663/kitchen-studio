@@ -1,5 +1,5 @@
 name: build
-# deploy: per-drawer heights and per-leaf widths
+# deploy: wall selector, new project, shape presets fixed
 on:
   workflow_dispatch:
   push:
