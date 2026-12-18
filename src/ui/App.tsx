@@ -16,6 +16,7 @@ import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
+import { openingHeight, withOpeningHeight } from '../core/openings';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
 import { NumField, Select } from './widgets';
@@ -131,7 +132,7 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         <button className="btn" data-testid="add-door" onClick={() => { const o = newOpening(p, 'door', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addDoor}</button>
         <button className="btn" data-testid="add-window" onClick={() => { const o = newOpening(p, 'window', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addWindow}</button>
       </div>
-      {p.openings.map((o) => <OpeningCard key={o.id} store={store} o={o} t={t} wallOpts={wallOpts} sel={store.ui.selOpening === o.id} />)}
+      {p.openings.map((o) => <OpeningCard key={o.id} store={store} o={o} t={t} wallOpts={wallOpts} ceiling={p.ceilingHeight} sel={store.ui.selOpening === o.id} />)}
     </>
   );
 }
@@ -143,15 +144,16 @@ function cmLabel(mm: number): string {
 }
 
 /** A quiet warning, never a block: a draft with an odd number is still his to keep. */
-function openWarn(o: Opening, t: Strings): string {
-  const h = o.head - o.sill;
-  if (o.head <= o.sill) return t.warnHead;
+function openWarn(o: Opening, t: Strings, ceiling: number): string {
+  const h = openingHeight(o);
+  if (h <= 0) return t.warnHead;
+  if (o.head > ceiling) return `${t.warnAboveCeiling} ${cmLabel(o.head - ceiling)} ${t.cm}`;
   if (h < 400) return t.warnShort;
   if (h > 2500) return t.warnTall;
   return '';
 }
 
-function OpeningCard({ store, o, t, wallOpts, sel }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean }) {
+function OpeningCard({ store, o, t, wallOpts, sel, ceiling }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean; ceiling: number }) {
   const up = (patch: Partial<Opening>) => store.apply(updateOpening(o.id, patch));
   return (
     <div className={'card' + (sel ? ' sel' : '')} onClick={() => store.setUi({ selOpening: o.id, selUnit: null })}>
@@ -162,13 +164,13 @@ function OpeningCard({ store, o, t, wallOpts, sel }: { store: Store; o: Opening;
         <NumField label={`${t.along}`} value={o.along} min={0} onCommit={(n) => up({ along: n })} />
         <NumField label={t.width} value={o.width} min={100} onCommit={(n) => up({ width: n })} />
         <NumField label={t.sill} value={o.sill} min={0} hint={t.sillHint} onCommit={(n) => up({ sill: n })} />
-        <NumField label={t.head} value={o.head} min={100} hint={t.headHint} onCommit={(n) => up({ head: n })} />
+        <NumField label={o.kind === 'door' ? t.heightDoor : t.heightWin} value={openingHeight(o)} min={100} hint={t.heightHint} onCommit={(n) => store.apply(updateOpening(o.id, withOpeningHeight(o, n)))} />
         {o.kind === 'door' && <Select label={t.hinge} value={o.hinge ?? 'start'} options={[['start', t.start], ['end', t.end]]} onChange={(v) => up({ hinge: v })} />}
         {o.kind === 'door' && <Select label={t.swing} value={o.swing ?? 'in'} options={[['in', t.inside], ['out', t.outside]]} onChange={(v) => up({ swing: v })} />}
       </div>
       <div className="opening-size" data-testid={`opening-size-${o.id}`}>
-        {o.kind === 'door' ? t.heightDoor : t.heightWin}: {cmLabel(o.head - o.sill)} {t.cm}
-        {openWarn(o, t) ? <span className="warn" data-testid={`opening-warn-${o.id}`}>{openWarn(o, t)}</span> : null}
+        {t.headReadOnly}: {cmLabel(o.head)} {t.cm}
+        {openWarn(o, t, ceiling) ? <span className="warn" data-testid={`opening-warn-${o.id}`}>{openWarn(o, t, ceiling)}</span> : null}
       </div>
     </div>
   );

@@ -40,3 +40,16 @@ export function doorSwingPolygon(room: Vec[], o: Opening, steps = 16): Vec[] | n
   }
   return pts;
 }
+
+/**
+ * The two numbers the user types: how far the opening starts above the floor, and how tall it is.
+ * The model keeps the top (head), so these two convert in one place and cannot drift apart.
+ */
+export function openingHeight(o: Opening): number {
+  return o.head - o.sill;
+}
+
+/** Set the opening's own height, keeping its bottom where it is. */
+export function withOpeningHeight(o: Opening, height: number): Opening {
+  return { ...o, head: o.sill + height };
+}
