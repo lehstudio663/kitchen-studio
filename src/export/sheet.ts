@@ -1,0 +1,72 @@
+/**
+ * Browser side of the sheet export: rasterise the same SVG the app draws, then hand the pages to
+ * the PDF writer. Nothing here invents geometry — every page is a picture of the real renderer.
+ */
+import type { Project } from '../core/types';
+import { wallFrames } from '../core/room';
+import { planSvg } from '../render2d/planSvg';
+import { elevationSvg } from '../render2d/elevationSvg';
+import { buildPdf, type PdfImagePage } from './pdf';
+
+const b64 = (s: string): Uint8Array => {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+
+function viewBoxOf(svg: string): { w: number; h: number } {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) throw new Error('svg has no viewBox');
+  return { w: Number(m[3]), h: Number(m[4]) };
+}
+
+/** Put a heading inside the drawing's own coordinates, so it scales with the page. */
+function withHeading(svg: string, text: string): string {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) return svg;
+  const x = Number(m[1]), y = Number(m[2]), w = Number(m[3]);
+  const fs = w / 38;
+  const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const node = `<text x="${(x + fs * 0.5).toFixed(1)}" y="${(y + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
+  // Appended last: the plan paints a white sheet first, so anything before it would be covered.
+  return svg.replace(/<\/svg>\s*$/, node + '</svg>');
+}
+
+async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  const { w, h } = viewBoxOf(svg);
+  const k = targetWidthPx / w;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * k));
+  canvas.height = Math.max(1, Math.round(h * k));
+  const img = new Image();
+  await new Promise<void>((res, rej) => {
+    img.onload = () => res();
+    img.onerror = () => rej(new Error('svg could not be rendered'));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2d context');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const url = canvas.toDataURL(type, 0.92);
+  return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
+}
+
+/** Plan PNG: the same drawing, one image. */
+export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  return raster(planSvg(p, { fontScale: 2 }), 2400, 'image/png');
+}
+
+/** Sheet PDF: page 1 the plan with its dimensions, then one page per wall with that wall's elevation. */
+export async function sheetPdf(p: Project): Promise<Uint8Array> {
+  const pages: PdfImagePage[] = [];
+  const plan = await raster(withHeading(planSvg(p, { fontScale: 2 }), p.name), 2400, 'image/jpeg');
+  pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
+  for (const f of wallFrames(p.room)) {
+    const el = await raster(withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index + 1}`), 2400, 'image/jpeg');
+    pages.push({ jpeg: el.bytes, width: el.width, height: el.height });
+  }
+  return buildPdf(pages, p.name);
+}

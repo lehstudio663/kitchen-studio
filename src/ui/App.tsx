@@ -11,6 +11,7 @@ import {
 import { applyTemplate, fillWall, freeIntervals, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { roomDimensions, serializeProject } from '../model/project';
 import { sampleKitchen } from '../model/sample';
+import { sheetPdf, planPng } from '../export/sheet';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
@@ -44,6 +45,26 @@ function download(name: string, text: string, mime: string): void {
     return;
   }
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+
+/** Same delivery path as download(), for binary results (PDF, PNG). */
+function downloadBytes(name: string, bytes: Uint8Array, mime: string): void {
+  const c = cap();
+  if (c?.isNativePlatform?.() && c.Plugins?.Filesystem && c.Plugins?.Share) {
+    const { Filesystem, Share } = c.Plugins;
+    const fname = asciiName(name);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    void Filesystem.writeFile({ path: fname, data: btoa(bin), directory: 'CACHE' })
+      .then((r) => Share.share({ title: fname, files: [r.uri] }))
+      .catch(() => undefined);
+    return;
+  }
+  const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
@@ -313,6 +334,24 @@ function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'e
 
 /* ---------------- Export / placeholders ---------------- */
 function ExportTab({ p, t }: { p: Project; t: Strings }) {
+  const [busy, setBusy] = useState<'' | 'pdf' | 'png'>(() => '');
+  const exportSheet = async (): Promise<void> => {
+    setBusy('pdf');
+    try {
+      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p), 'application/pdf');
+    } finally {
+      setBusy('');
+    }
+  };
+  const exportPlanPng = async (): Promise<void> => {
+    setBusy('png');
+    try {
+      const png = await planPng(p);
+      downloadBytes(`${p.name}-plan.png`, png.bytes, 'image/png');
+    } finally {
+      setBusy('');
+    }
+  };
   return (
     <>
       <h3>{t.export}</h3>
@@ -320,7 +359,11 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
         <button className="btn pri" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
         <button className="btn" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p), 'image/svg+xml')}>{t.exportSvg}</button>
       </div>
-      <div className="muted" style={{ marginTop: 10 }}>{t.exportNote}</div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className="btn pri" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>
+        <button className="btn" data-testid="export-png" onClick={() => void exportPlanPng()}>{t.exportPng}</button>
+      </div>
+      <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
     </>
   );
 }
