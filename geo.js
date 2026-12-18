@@ -21,7 +21,7 @@ const TYPE_ORDER = ['base','wall','tall','corner','wcorner','sink','drainer','ho
 
 function defaultStd() {
   return {ceiling:2700, worktop:40, gap:500, baseH:900, plinth:80, baseD:600, wallH:800, wallD:380, tallD:600, cornice:60,
-          doorW:900, doorH:2100, winW:1200, winSill:1500, winH:1000};
+          board:18, back:8, doorGap:3, railW:100, doorW:900, doorH:2100, winW:1200, winSill:1500, winH:1000};
 }
 function wallBottom(s) { return s.baseH + s.worktop + s.gap; }
 function defaultTypes(s) {
@@ -350,6 +350,11 @@ function sheetSVG(p) {
     parts+=`<text x="${W-M}" y="${y+22}" font-size="22" font-family='${FONT}' text-anchor="start" direction="rtl" fill="#0b5cad">${esc((o.type==='door'?'باب':'شباك')+' · حيطة '+(o.wall+1)+' · بعد '+R1(o.pos)+' · عرض '+o.w+' · ارتفاع '+o.h+' · من الأرض '+o.sill)}</text>`; y+=34;
   });
   y+=20;
+  parts+=`<text x="${W-M}" y="${y+34}" font-size="30" font-weight="700" font-family='${FONT}' text-anchor="start" direction="rtl">قايمة التقطيع (هيكل ${p.std.board} مم)</text>`; y+=54;
+  const cl=cutList(p);
+  cl.rows.forEach(r=>{ parts+=`<text x="${W-M}" y="${y+22}" font-size="22" font-family='${FONT}' text-anchor="start" direction="rtl">${esc(r.part+' · '+r.l+' × '+r.w+(r.t?' × '+r.t:'')+' · عدد '+r.qty+' · '+r.edges)}</text>`; y+=32; });
+  parts+=`<text x="${W-M}" y="${y+22}" font-size="19" fill="#6b7280" font-family='${FONT}' text-anchor="start" direction="rtl">${esc(cl.assumptions)}</text>`; y+=44;
+  y+=20;
   return {svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${y}" viewBox="0 0 ${W} ${y}"><rect width="${W}" height="${y}" fill="#fff"/>${parts}</svg>`, w:W, h:y};
 }
 
@@ -366,6 +371,40 @@ function layoutData(p) {
       fromLeftOfWall:isCorner(u)?null:u.pos, width:u.w,height:u.h,depth:u.d,plinth:u.pl,heightFromFloor:u.el,standoffFromWall:u.proud||0,
       frontProjectionFromWall:(u.proud||0)+u.d, dummyTopDrawer:!!u.dummyTop,
       planPolygon:(isCorner(u)?cornerPoly(p,u):(()=>{const w=wall(p,u.wall);return [wpt(w,u.pos,u.proud),wpt(w,u.pos+u.w,u.proud),wpt(w,u.pos+u.w,u.proud+u.d),wpt(w,u.pos,u.proud+u.d)];})()).map(q=>({x:R1(q.x),y:R1(q.y)}))})),
+    cutList:(()=>{const c=cutList(p);return {assumptions:c.assumptions,notComputed:c.skipped,parts:c.rows.map(r=>({part:r.part,length:r.l,width:r.w,thickness:r.t,qty:r.qty,edgeBanding:r.edges,units:r.units}))};})(),
     note:'Wall "fromLeftOfWall" is measured as seen standing inside the room facing that wall. Plan y axis points down.'
   };
+}
+
+/* ----- cut list: standard carcass under stated assumptions (not aluminium frame doors) ----- */
+const BOX = {base:1,wall:1,tall:1,sink:1,drainer:1,hob:1,trolley:1,niche:1,washer:0,fridge:0,heater:0,corner:0,wcorner:0};
+function autoCfg(u) {
+  const t=u.type, w=u.w;
+  const doors = (t==='trolley'||t==='niche')?0 : (w<=600?1:2);
+  const shelves = t==='tall' ? Math.max(0,Math.round(u.h/400)-1) : (t==='trolley'||t==='niche')?0 : (u.h-u.pl>500?1:0);
+  return {doors, shelves, drawers:0};
+}
+function unitCfg(u){ const a=autoCfg(u); return {doors:u.doors??a.doors, shelves:u.shelves??a.shelves, drawers:u.drawers??a.drawers}; }
+function cutList(p) {
+  const s=p.std, t=s.board, b=s.back, gap=s.doorGap, rows=new Map(), skipped=[];
+  const put=(part,L,W,th,q,edges,who)=>{
+    L=Math.round(L*10)/10; W=Math.round(W*10)/10; const key=[part,L,W,th].join('|');
+    const r=rows.get(key)||{part,l:L,w:W,t:th,qty:0,edges,units:[]}; r.qty+=q; if(!r.units.includes(who)) r.units.push(who); rows.set(key,r);
+  };
+  const order=[...p.units].sort((a,b)=>(a.wall??a.vertex)-(b.wall??b.vertex)||(a.pos||0)-(b.pos||0));
+  order.forEach((u,ix)=>{
+    const who=(ix+1)+'. '+unitName(u);
+    if (!BOX[u.type]) { skipped.push(who+' ('+TYPES[u.type].n+')'); return; }
+    const c=unitCfg(u), H=u.h-u.pl, upper=TYPES[u.type].up, tall=u.type==='tall';
+    put('جنب', H, u.d, t, 2, 'حرف أمامي ×1', who);
+    put('قاعدة', u.w-2*t, u.d-b, t, 1, 'حرف أمامي ×1', who);
+    if (upper||tall) put('سقف', u.w-2*t, u.d-b, t, 1, 'حرف أمامي ×1', who);
+    else put('رباط علوي', u.w-2*t, s.railW, t, 2, 'حرف ×1', who);
+    put('ضهر', u.w-4, H-4, b, 1, '—', who);
+    if (c.shelves>0) put('رف', u.w-2*t-2, u.d-b-20, t, c.shelves, 'حرف أمامي ×1', who);
+    if (c.doors>0) put('درفة', H-2*gap, (u.w-gap*(c.doors+1))/c.doors, null, c.doors, 'حسب الصنف', who);
+    if (c.drawers>0) put('وش درج', (H-gap*(c.drawers+1))/c.drawers, u.w-2*gap, null, c.drawers, 'حسب الصنف', who);
+  });
+  return {rows:[...rows.values()].sort((a,b)=>a.part.localeCompare(b.part,'ar')||b.l-a.l), skipped,
+    assumptions:'ألواح '+t+' مم، ضهر '+b+' مم، فرق الدرفة '+gap+' مم، رباط علوي '+s.railW+' مم. السوكل لوحده مش داخل الحساب. الدرف والأدراج أطوالها بس (الألومنيوم والزجاج حسب الصنف). الركنات والأجهزة مش محسوبة.'};
 }
