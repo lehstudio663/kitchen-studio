@@ -10,17 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Replace the tree with the newest archive in the repo root
+      - name: Import the newest archive (if any) and clean up the rest
         run: |
           Z=$(ls -1t *.zip 2>/dev/null | head -1)
-          test -n "$Z"
-          mkdir /tmp/kc && unzip -q "$Z" -d /tmp/kc
-          test -f /tmp/kc/package.json
-          git rm -rq --ignore-unmatch app.js geo.js style.css sw.js manifest.webmanifest index.html icon-192.png icon-512.png
-          cp -r /tmp/kc/. .
-          git rm -q "$Z"
+          if [ -n "$Z" ]; then
+            mkdir /tmp/kc && unzip -q "$Z" -d /tmp/kc
+            test -f /tmp/kc/package.json
+            git rm -rq --ignore-unmatch app.js geo.js style.css sw.js manifest.webmanifest index.html icon-192.png icon-512.png
+            cp -r /tmp/kc/. .
+          fi
+          git rm -q *.zip 2>/dev/null || true
           git add -A
-          git config user.name "kitchen-studio bot"
-          git config user.email "bot@users.noreply.github.com"
-          git commit -m "Import $Z"
-          git push
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git config user.name "kitchen-studio bot"
+            git config user.email "bot@users.noreply.github.com"
+            git commit -m "Import archive and remove leftover zips"
+            git push
+          fi
