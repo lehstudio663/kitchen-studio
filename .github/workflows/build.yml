@@ -21,7 +21,7 @@ jobs:
       - run: |
           mkdir www
           cp index.html style.css geo.js app.js sw.js manifest.webmanifest icon-192.png icon-512.png www/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: www
       - id: dep
