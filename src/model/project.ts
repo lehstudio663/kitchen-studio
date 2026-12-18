@@ -64,7 +64,7 @@ export function validateProject(x: unknown): string[] {
       if (typeof u.id !== 'string') errs.push('unit without id');
       else if (ids.has(u.id)) errs.push(`duplicate unit id ${u.id}`);
       else ids.add(u.id);
-      if (u.shape !== 'straight' && u.shape !== 'corner') errs.push(`unit ${String(u.id)}: unknown shape`);
+      if (u.shape !== 'straight' && u.shape !== 'corner' && u.shape !== 'free') errs.push(`unit ${String(u.id)}: unknown shape`);
     }
   }
   return errs;

@@ -20,6 +20,7 @@ const S = {
     saved: 'اتحفظ', saving: 'بيحفظ…', saveErr: 'مشكلة في الحفظ', fit: 'ملاءمة', lang: 'EN',
     wallLenNote: 'القياس جوّه الأوضة. تغيير طول حيطة بيحرك الحيطة اللي بعدها وبيحافظ على الزوايا.',
     rectOnly: 'الأوضة مش مستطيلة: غيّر طول كل حيطة لوحدها.', confirmDelete: 'تمسح المشروع ده؟', corner: 'ركنة',
+    template: 'ابدأ من قالب', straight: 'مستقيم', lTpl: 'L', uTpl: 'U', galley: 'جاللي', tplWarn: 'القالب بيستبدل وحدات المشروع. كمّل؟', fillWall: 'املا الحيطة دي', fillUpper: 'املا العلوي', pos: 'المكان', rot: 'الدوران', rotate: 'لف',
   },
   en: {
     room: 'Room', units: 'Units', materials: 'Materials', threeD: '3D', export: 'Export',
@@ -40,6 +41,7 @@ const S = {
     saved: 'Saved', saving: 'Saving…', saveErr: 'Save problem', fit: 'Fit', lang: 'ع',
     wallLenNote: 'Measured inside the room. Changing a wall length slides the next wall and keeps the angles.',
     rectOnly: 'Room is not a rectangle: edit each wall length.', confirmDelete: 'Delete this project?', corner: 'Corner',
+    template: 'Start from a template', straight: 'Straight', lTpl: 'L', uTpl: 'U', galley: 'Galley', tplWarn: 'The template replaces the units in this project. Continue?', fillWall: 'Fill this wall', fillUpper: 'Fill wall units', pos: 'Position', rot: 'Rotation', rotate: 'Rotate',
   },
 } as const;
 

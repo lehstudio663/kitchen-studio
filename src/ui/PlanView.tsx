@@ -35,7 +35,7 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
   const svgText = useMemo(() => planSvg(project, { fontScale: 2.4 }), [project]);
   const issueIds = useMemo(() => new Set(checkProject(project).flatMap((i) => i.unitIds)), [project]);
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<null | { kind: 'pan' | 'drag' | 'pinch'; [k: string]: unknown }>(null);
+  const gesture = useRef<null | { kind: 'pan' | 'drag' | 'pinch' | 'freedrag'; [k: string]: unknown }>(null);
 
   // (re)fit when the project is switched or the user taps fit
   const fitKey = project.id + ':' + fitSignal + ':' + project.room.map((p) => `${p.x},${p.y}`).join(';');
@@ -93,6 +93,10 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
         gesture.current = { kind: 'drag', id: u.id, off: x - u.along, sx: e.clientX, sy: e.clientY, moved: false };
         return;
       }
+      if (u && u.shape === 'free') {
+        gesture.current = { kind: 'freedrag', id: u.id, at: { x: u.pos.x, y: u.pos.y }, from: w, sx: e.clientX, sy: e.clientY, moved: false };
+        return;
+      }
     } else if (h.opening) {
       store.setUi({ selOpening: h.opening, selUnit: null });
     } else {
@@ -119,6 +123,14 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     } else if (g.kind === 'pan') {
       const v0 = g.vb as VB, k = v0.w / r.width;
       setVb({ ...v0, x: v0.x - (e.clientX - (g.sx as number)) * k, y: v0.y - (e.clientY - (g.sy as number)) * k });
+    } else if (g.kind === 'freedrag') {
+      if (!g.moved && Math.hypot(e.clientX - (g.sx as number), e.clientY - (g.sy as number)) < 6) return;
+      g.moved = true;
+      const w = toWorld(e.clientX, e.clientY);
+      const from = g.from as Vec, at = g.at as Vec;
+      const pos = { x: Math.round(at.x + (w.x - from.x)), y: Math.round(at.y + (w.y - from.y)) };
+      g.pos = pos;
+      store.setDraft(updateUnit(g.id as string, { pos }));
     } else if (g.kind === 'drag') {
       if (!g.moved && Math.hypot(e.clientX - (g.sx as number), e.clientY - (g.sy as number)) < 6) return;
       g.moved = true;
@@ -136,8 +148,9 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
   const onUp = (e: React.PointerEvent) => {
     ptrs.current.delete(e.pointerId);
     const g = gesture.current;
-    if (g?.kind === 'drag' && g.moved && typeof g.along === 'number') store.apply(updateUnit(g.id as string, { along: g.along }));
-    else if (g?.kind === 'drag') store.setDraft(null);
+    if (g?.kind === 'freedrag' && g.moved && g.pos) store.apply(updateUnit(g.id as string, { pos: g.pos as Vec }));
+    else if (g?.kind === 'drag' && g.moved && typeof g.along === 'number') store.apply(updateUnit(g.id as string, { along: g.along }));
+    else if (g?.kind === 'drag' || g?.kind === 'freedrag') store.setDraft(null);
     if (ptrs.current.size < 2 && g?.kind === 'pinch') gesture.current = null;
     if (ptrs.current.size === 0) gesture.current = null;
   };

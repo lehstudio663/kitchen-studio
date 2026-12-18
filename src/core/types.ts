@@ -58,7 +58,20 @@ export interface CornerUnit extends UnitBase {
   depthB: number;
 }
 
-export type Unit = StraightUnit | CornerUnit;
+/**
+ * Unit standing anywhere in the room (island, bar, peninsula). Its own position in room millimetres and its
+ * own rotation: `pos` is the centre of the footprint, `rot` degrees clockwise on screen, `width` along the
+ * rotated x axis and `depth` along the rotated y axis.
+ */
+export interface FreeUnit extends UnitBase {
+  shape: 'free';
+  pos: Vec;
+  rot: number;
+  width: number;
+  depth: number;
+}
+
+export type Unit = StraightUnit | CornerUnit | FreeUnit;
 
 export interface Span {
   wall: number;

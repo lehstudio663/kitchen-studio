@@ -5,8 +5,9 @@ import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/t
 import { formatIssue } from '../i18n/messages';
 import {
   addOpening, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall,
-  setCeilingHeight, updateOpening, updateUnit,
+  rotateUnit, setCeilingHeight, updateOpening, updateUnit,
 } from '../model/commands';
+import { applyTemplate, fillWall, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { roomDimensions, serializeProject } from '../model/project';
 import { sampleKitchen } from '../model/sample';
 import { planSvg } from '../render2d/planSvg';
@@ -47,7 +48,7 @@ function download(name: string, text: string, mime: string): void {
 }
 
 /* ---------------- Room ---------------- */
-function RoomTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
   const dims = roomDimensions(p);
   const rect = p.room.length === 4;
   const [W, setW] = useState(4100), [D, setD] = useState(3600), [nw, setNw] = useState(1200), [nd, setNd] = useState(1000);
@@ -80,6 +81,15 @@ function RoomTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
         <button className="btn pri" data-testid="preset-rect" onClick={() => preset(rectRoom(W, D))}>{t.rect}</button>
         <button className="btn" data-testid="preset-l" onClick={() => preset(lRoom(W, D, nw, nd))}>{t.lShape}</button>
         <button className="btn" data-testid="preset-u" onClick={() => preset(uRoom(W, D, nw, nd))}>{t.uShape}</button>
+      </div>
+      <h3>{t.template}</h3>
+      <div className="grid4">
+        {(['straight', 'l', 'u', 'galley'] as TemplateKind[]).map((k) => (
+          <button key={k} className="btn" data-testid={`tpl-${k}`} onClick={() => {
+            if (p.units.length && !confirm(t.tplWarn)) return;
+            store.apply((cur) => applyTemplate(k, cur, lang === 'ar' ? LABELS_AR : LABELS_EN));
+          }}>{k === 'straight' ? t.straight : k === 'l' ? t.lTpl : k === 'u' ? t.uTpl : t.galley}</button>
+        ))}
       </div>
       <h3>{t.walls}</h3>
       <div className="muted">{t.wallLenNote}</div>
@@ -134,6 +144,10 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       <div className="chips">
         {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
       </div>
+      <div className="grid2" style={{ marginBottom: 8 }}>
+        <button className="btn" data-testid="fill-floor" onClick={() => store.apply(fillWall(wall, 'floor', lang === 'ar' ? LABELS_AR : LABELS_EN))}>{t.fillWall}</button>
+        <button className="btn" data-testid="fill-wall" onClick={() => store.apply(fillWall(wall, 'wall', lang === 'ar' ? LABELS_AR : LABELS_EN))}>{t.fillUpper}</button>
+      </div>
       <div className="pal">
         {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}>{lang === 'ar' ? c.ar : c.en}</button>)}
       </div>
@@ -143,8 +157,8 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       {p.units.map((u) => (
         <div key={u.id} className={'card' + (u.id === store.ui.selUnit ? ' sel' : '')} onClick={() => store.setUi({ selUnit: u.id, selOpening: null })}>
           <div className="cardh"><span>{u.name}</span>
-            <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall + 1} · ${u.along}` : `${t.corner} ${u.vertex + 1}`}</span></div>
-          <div className="muted">{u.shape === 'straight' ? `${u.width}×${u.depth}×${u.height}` : `${u.legA}/${u.legB} · ${u.height}`} · {u.elevation}</div>
+            <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall + 1} · ${u.along}` : u.shape === 'corner' ? `${t.corner} ${u.vertex + 1}` : `${u.rot}°`}</span></div>
+          <div className="muted">{u.shape === 'corner' ? `${u.legA}/${u.legB} · ${u.height}` : `${u.width}×${u.depth}×${u.height}`} · {u.elevation}</div>
         </div>
       ))}
     </>
@@ -162,7 +176,15 @@ function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: 
         <button className="btn sm red" data-testid="delete-unit" onClick={() => { store.apply(removeUnit(u.id)); store.setUi({ selUnit: null }); }}>{t.delete}</button></div>
       <label className="f">{t.name}<input className="txt" value={u.name} onChange={(e) => up({ name: e.target.value })} /></label>
       <div className="grid2" style={{ marginTop: 8 }}>
-        {u.shape === 'straight' ? (
+        {u.shape === 'free' ? (
+          <>
+            <NumField label={`${t.pos} X`} value={u.pos.x} onCommit={(n) => up({ pos: { x: n, y: (u as typeof u & { pos: { x: number; y: number } }).pos.y } })} />
+            <NumField label={`${t.pos} Y`} value={u.pos.y} onCommit={(n) => up({ pos: { x: (u as typeof u & { pos: { x: number; y: number } }).pos.x, y: n } })} />
+            <NumField testId="unit-rot" label={t.rot} value={u.rot} onCommit={(n) => up({ rot: n })} />
+            <NumField testId="unit-width" label={t.width} value={u.width} min={50} onCommit={(n) => up({ width: n })} />
+            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={50} onCommit={(n) => up({ depth: n })} />
+          </>
+        ) : u.shape === 'straight' ? (
           <>
             <NumField testId="unit-width" label={t.width} value={u.width} min={50} onCommit={(n) => up({ width: n })} />
             <NumField testId="unit-depth" label={t.depth} value={u.depth} min={50} onCommit={(n) => up({ depth: n })} />
@@ -181,6 +203,14 @@ function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: 
         <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />
         {optNum(t.doors, 'doors')}{optNum(t.drawers, 'drawers')}{optNum(t.shelves, 'shelves')}
       </div>
+      {u.shape === 'free' && (
+        <div className="grid4" style={{ marginTop: 8 }}>
+          <button className="btn sm" data-testid="rot-90" onClick={() => store.apply(rotateUnit(u.id, 90))}>+90°</button>
+          <button className="btn sm" onClick={() => store.apply(rotateUnit(u.id, 15))}>+15°</button>
+          <button className="btn sm" onClick={() => store.apply(rotateUnit(u.id, -15))}>-15°</button>
+          <button className="btn sm" data-testid="rot-45" onClick={() => store.apply(rotateUnit(u.id, 45))}>+45°</button>
+        </div>
+      )}
       {u.shape === 'straight' && (
         <div className="grid2" style={{ marginTop: 8 }}>
           <button className="btn sm" onClick={() => up({ along: 0 })}>⇤</button>
@@ -285,7 +315,7 @@ export function App({ store }: { store: Store }) {
       </section>
       <main className="panel">
         {store.ui.message && <div className="err" data-testid="message">{store.ui.message}</div>}
-        {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} />}
+        {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'materials' && <Placeholder title={t.materials} text={t.materialsNote} t={t} />}
         {store.ui.tab === '3d' && <Placeholder title={t.threeD} text={t.threeDNote} t={t} />}

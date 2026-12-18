@@ -189,21 +189,23 @@ export function checkProject(p: Project): Issue[] {
       for (const u of p.units) {
         if (unitZ(u)[0] >= o.head) continue; // above the door leaf
         const fp = footprints.get(u.id)!;
-        if (convexPenetration(fp, doorway) > TOL.overlap) {
+        const inDoorway = convexPenetration(fp, doorway);
+        const inSwing = swing ? convexPenetration(fp, swing) : 0;
+        if (inDoorway > TOL.overlap) {
           issues.push({
             code: 'DOOR_BLOCKED',
             severity: 'error',
             wall: o.wall,
             unitIds: [u.id],
-            data: { name: u.name, wall: o.wall + 1 },
+            data: { name: u.name, wall: o.wall + 1, by: round(inDoorway) },
           });
-        } else if (swing && convexPenetration(fp, swing) > TOL.overlap) {
+        } else if (inSwing > TOL.overlap) {
           issues.push({
             code: 'DOOR_SWING',
             severity: 'error',
             wall: o.wall,
             unitIds: [u.id],
-            data: { name: u.name, wall: o.wall + 1 },
+            data: { name: u.name, wall: o.wall + 1, by: round(inSwing) },
           });
         }
       }

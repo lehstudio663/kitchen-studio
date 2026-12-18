@@ -60,3 +60,11 @@ export const updateOpening =
 export const setCeilingHeight =
   (h: number) =>
   (p: Project): Project => ({ ...p, ceilingHeight: h });
+
+/** Rotate a free unit by `deg` (clockwise on screen). No-op for wall-relative units. */
+export const rotateUnit =
+  (id: string, deg: number) =>
+  (p: Project): Project => ({
+    ...p,
+    units: p.units.map((u) => (u.id === id && u.shape === 'free' ? { ...u, rot: ((u.rot + deg) % 360 + 360) % 360 } : u)),
+  });

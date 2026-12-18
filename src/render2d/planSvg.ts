@@ -123,13 +123,13 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     if (showLabels && !wallLayer) {
       const c = centroid(fp);
       const span = unitSpans(p.room, u)[0];
-      const w = span ? span.to - span.from : 600;
+      const w = span ? span.to - span.from : (u as { width?: number }).width ?? 600;
       const size = (w >= 500 ? 58 : 40) * fontScale;
       out.push(
         `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#222">${esc(u.name)}</text>`,
       );
       out.push(
-        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="#666">${u.shape === 'straight' ? fmtMm(u.width) : fmtMm(u.legA) + '×' + fmtMm(u.legB)}</text>`,
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="#666">${u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? fmtMm(u.legA) + '×' + fmtMm(u.legB) : fmtMm(u.width) + '×' + fmtMm(u.depth)}</text>`,
       );
     }
   }

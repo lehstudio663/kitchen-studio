@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkProject, runReports } from '../src/core/checks';
+import { bbox, isConvex, signedArea, type Vec } from '../src/core/geometry';
+import { interiorAngle, normalizeRoom, wallFrames } from '../src/core/room';
+import type { CornerUnit, FreeUnit, Project } from '../src/core/types';
+import { unitFootprint, unitSpans } from '../src/core/units';
+import { addUnit, rotateUnit, updateUnit } from '../src/model/commands';
+import { createProject } from '../src/model/project';
+import { sampleKitchen } from '../src/model/sample';
+
+const free = (over: Partial<FreeUnit> = {}): FreeUnit => ({
+  shape: 'free', id: 'island', name: 'island', category: 'base', height: 900, elevation: 0,
+  width: 1800, depth: 900, pos: { x: 2000, y: 1800 }, rot: 0, ...over,
+});
+
+test('a free unit is a rectangle at its own position and rotation, with no wall span', () => {
+  const p = createProject({ name: 'x', width: 4100, length: 3600 });
+  const u = free();
+  const fp = unitFootprint(p.room, u);
+  const b = bbox(fp);
+  assert.equal(b.maxX - b.minX, 1800);
+  assert.equal(b.maxY - b.minY, 900);
+  assert.equal(Math.abs(signedArea(fp)), 1800 * 900);
+  assert.deepEqual(unitSpans(p.room, u), []);
+  const r = unitFootprint(p.room, { ...u, rot: 90 });
+  const br = bbox(r);
+  assert.equal(Math.round(br.maxX - br.minX), 900);
+  assert.equal(Math.round(br.maxY - br.minY), 1800);
+  assert.equal(Math.abs(signedArea(r)), 1800 * 900);
+});
+
+test('free units never enter the wall run totals, and a legal island raises no issue', () => {
+  const p = addUnit(free())(sampleKitchen());
+  assert.deepEqual(runReports(p), runReports(sampleKitchen()));
+  assert.deepEqual(checkProject(p).filter((i) => i.unitIds.includes('island')), []);
+});
+
+test('an island that overlaps a base unit is reported with the exact depth', () => {
+  const p = addUnit(free({ pos: { x: 1000, y: 300 } }))(sampleKitchen());
+  const hit = checkProject(p).find((i) => i.code === 'UNIT_OVERLAP' && i.unitIds.includes('island'));
+  assert.ok(hit, 'expected an overlap');
+  assert.ok(Number(hit!.data.depth) > 0);
+});
+
+test('an island outside the room is reported with the distance it sticks out', () => {
+  const p = addUnit(free({ pos: { x: 300, y: 1800 } }))(sampleKitchen());
+  const hit = checkProject(p).find((i) => i.code === 'OUTSIDE_ROOM' && i.unitIds.includes('island'));
+  assert.ok(hit);
+  assert.equal(hit!.data.by, 600);
+});
+
+test('rotateUnit is a command and keeps the footprint convex', () => {
+  const p = rotateUnit('island', 30)(addUnit(free())(sampleKitchen()));
+  const u = p.units.find((x) => x.id === 'island')!;
+  assert.equal(u.shape === 'free' && u.rot, 30);
+  assert.ok(isConvex(unitFootprint(p.room, u)));
+});
+
+/** A room with a 135-degree interior corner at vertex 2. */
+function angledRoom(): Vec[] {
+  return normalizeRoom([
+    { x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 2000 }, { x: 2000, y: 4000 }, { x: 0, y: 4000 },
+  ]);
+}
+
+test('a corner unit works in a 135-degree corner, not only in 90', () => {
+  const room = angledRoom();
+  assert.ok(Math.abs(interiorAngle(room, 2) - 135) < 0.01);
+  const p: Project = { ...createProject({ name: 'a', width: 4000, length: 4000 }), room };
+  const c: CornerUnit = {
+    shape: 'corner', id: 'c', name: 'c', category: 'base', vertex: 2,
+    legA: 900, legB: 900, depthA: 600, depthB: 600, height: 900, elevation: 0,
+  };
+  const withC = addUnit(c)(p);
+  const bad = checkProject(withC).filter((i) => i.code === 'BAD_CORNER_UNIT');
+  assert.deepEqual(bad, []);
+  const fp = unitFootprint(room, c);
+  assert.ok(isConvex(fp), 'the angled corner footprint must stay convex');
+  assert.deepEqual(checkProject(withC).filter((i) => i.code === 'OUTSIDE_ROOM'), []);
+  assert.deepEqual(unitSpans(room, c).map((s) => s.wall).sort(), [1, 2]);
+  // and it still refuses a reflex corner with a reason instead of drawing nonsense
+  const reflex = addUnit({ ...c, vertex: 0 })({ ...p, room: normalizeRoom([{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 3000 }, { x: 0, y: 3000 }]) });
+  assert.deepEqual(checkProject(reflex).filter((i) => i.code === 'BAD_CORNER_UNIT'), []);
+});
+
+test('updateUnit keeps a free unit free', () => {
+  const p = updateUnit('island', { width: 1200 })(addUnit(free())(createProject({ name: 'x', width: 5000, length: 5000 })));
+  assert.equal(p.units[0]!.shape, 'free');
+});

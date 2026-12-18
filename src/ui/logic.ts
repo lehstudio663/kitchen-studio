@@ -1,3 +1,4 @@
+import { centroid } from '../core/geometry';
 import { unitSpans, layerOf } from '../core/units';
 import type { Layer, Opening, Project, Unit, StraightUnit, CornerUnit } from '../core/types';
 import { wallFrames } from '../core/room';
@@ -19,7 +20,7 @@ export const STD = {
   doorHeight: 2100,
 };
 
-export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'corner135' | 'wallCorner135';
+export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'corner135' | 'wallCorner135' | 'island' | 'bar';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -34,6 +35,8 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'appliance', ar: 'جهاز', en: 'Appliance' },
   { key: 'corner135', ar: 'ركنة ١٣٥ سفلي', en: '135° base corner' },
   { key: 'wallCorner135', ar: 'ركنة ١٣٥ علوي', en: '135° wall corner' },
+  { key: 'island', ar: 'جزيرة', en: 'Island' },
+  { key: 'bar', ar: 'بار', en: 'Bar' },
 ];
 
 /** Intervals [from,to] on `wall` already used by units of `layer` (corner units included via unitSpans). */
@@ -98,6 +101,14 @@ export function newUnit(p: Project, key: CatalogueKey, wall: number, name: strin
       return {
         shape: 'straight', id, name, category: 'tall', wall, along: firstFreeSpot(p, wall, width, 'floor'),
         width, depth: STD.tallDepth, height: 2100, elevation: 0, doors: 2,
+      };
+    }
+    case 'island':
+    case 'bar': {
+      const isBar = key === 'bar';
+      return {
+        shape: 'free', id, name, category: 'base', pos: centroid(p.room), rot: 0,
+        width: isBar ? 1400 : 1800, depth: isBar ? 600 : 900, height: isBar ? 1050 : STD.baseHeight, elevation: 0,
       };
     }
     case 'corner135':
