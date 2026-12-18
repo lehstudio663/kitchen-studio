@@ -375,7 +375,7 @@ function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'e
       <>
         <div className="grid2" style={{ marginBottom: 8 }}>
           {frames.map((f) => (
-            <button key={f.index} className="btn sm" data-testid={`elev-svg-${f.index}`} onClick={() => download(`wall-${f.index + 1}.svg`, elevationSvg(p, f.index, { fontScale: 2 }), 'image/svg+xml')}>{t.wall} {f.index + 1} · SVG</button>
+            <button key={f.index} className="btn sm" data-testid={`elev-svg-${f.index}`} onClick={() => download(`wall-${f.index + 1}.svg`, elevationSvg(p, f.index, { fontScale: 2 }), 'image/svg+xml')}>⬇ {t.wall} {f.index + 1}</button>
           ))}
         </div>
         <div className="muted">{t.elevNoteWide}</div>
