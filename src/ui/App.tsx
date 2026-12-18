@@ -356,12 +356,12 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
     <>
       <h3>{t.export}</h3>
       <div className="grid2">
-        <button className="btn pri" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
-        <button className="btn" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p), 'image/svg+xml')}>{t.exportSvg}</button>
+        <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
+        <button className="btn tall" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p), 'image/svg+xml')}>{t.exportSvg}</button>
       </div>
       <div className="grid2" style={{ marginTop: 8 }}>
-        <button className="btn pri" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>
-        <button className="btn" data-testid="export-png" onClick={() => void exportPlanPng()}>{t.exportPng}</button>
+        <button className="btn pri tall" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>
+        <button className="btn tall" data-testid="export-png" onClick={() => void exportPlanPng()}>{t.exportPng}</button>
       </div>
       <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
     </>

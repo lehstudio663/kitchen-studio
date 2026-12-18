@@ -28,6 +28,7 @@ label.f input.txt{direction:inherit;text-align:start}
 .btn{height:44px;border-radius:10px;border:1px solid #1f2933;background:#fff;font-family:inherit;font-size:14px;padding:0 10px;color:#1f2933}
 .btn.pri{background:#1f2933;color:#fff}
 .btn.sm{height:34px;font-size:13px;padding:0 8px}
+.btn.tall{height:auto;min-height:44px;padding:9px 10px;line-height:1.35;white-space:normal}
 .btn.red{border-color:#b42318;color:#b42318}
 .btn:disabled{opacity:.4}
 .card{background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:10px;margin:8px 0}

@@ -39,7 +39,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#EFE6D0;stroke:#222;stroke-width:9}.wallu{fill:#F3EDE0;stroke:#C62828;stroke-width:7;stroke-dasharray:45 25}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#E7DCC4;stroke:#222;stroke-width:9}</style></defs>',
+  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.wallu{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.corneru{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}</style></defs>',
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -62,7 +62,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         out.push(rect(x + inset, yb + inset, s.w - inset * 2, s.h - inset * 2, cls, 'data-kind="infill"'));
       }
     }
-    if (u.width >= 450) out.push(text(u.along + u.width / 2, u.elevation + u.height / 2, u.name, 55, 'name'));
+    if (u.width >= 450) out.push(text(u.along + u.width / 2, u.elevation + u.height / 2, u.name, 55, layerOf(u) === 'wall' ? 'name' : 'nameb'));
   }
 
   // Corner units: the leg that lands on this wall, projected straight on.
@@ -70,8 +70,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   for (const c of corners) {
     const n = frames.length;
     const prev = (c.vertex - 1 + n) % n;
-    if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
-    if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     // the L corner's leaves, read from cornerFronts so the elevation never guesses the split
     if (c.cornerKind === 'lFold') {
       for (const leaf of cornerFronts(c)) {
@@ -107,6 +107,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(text(u.along + u.width / 2, u.elevation + u.height + 190, fmtMm(u.width), 60));
     }
   }
+
+  // The same two-category key the plan carries, so a page read on its own still says which is which.
+  const legend = (cls: string, x: number, label: string): void => {
+    out.push(rect(x, -600, 220, 180, cls, 'data-kind="legend"'));
+    out.push(text(x + 220 + 330, -515, label, 95, 'name'));
+  };
+  legend('unit', 0, 'سفلي');
+  legend('wallu', 1250, 'علوي');
 
   out.push('</svg>');
   return out.join('');
