@@ -26,7 +26,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   if (!f) throw new Error(`No wall ${wall}`);
   const L = f.length;
   const H = p.ceilingHeight;
-  const pad = showDimensions ? 620 : 200;
+  const pad = showDimensions ? 1000 : 200;
   const vb = { x: -pad, y: -pad, w: L + pad * 2, h: H + pad * 2 };
   const out: string[] = [];
   // SVG y grows down: floor is at H, ceiling at 0.
@@ -62,7 +62,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         out.push(rect(x + inset, yb + inset, s.w - inset * 2, s.h - inset * 2, cls, 'data-kind="infill"'));
       }
     }
-    if (u.width >= 450) out.push(text(u.along + u.width / 2, u.elevation + u.height / 2, u.name, 55, layerOf(u) === 'wall' ? 'name' : 'nameb'));
+    // A name never wider than the unit it belongs to: narrow units get small type, not an overlap.
+    if (u.width >= 200) {
+      const wallLayer = layerOf(u) === 'wall';
+      // The type must fit inside the unit's own width once fontScale is applied.
+      const size = Math.min(55, u.width / (Math.max(3, u.name.length) * 0.6 * fontScale));
+      // A wall unit is short: its name goes above it, never across its own door leaves.
+      const ty = wallLayer ? u.elevation + u.height + 140 : u.elevation + u.height / 2;
+      out.push(text(u.along + u.width / 2, ty, u.name, size, wallLayer ? 'name' : 'nameb'));
+    }
   }
 
   // Corner units: the leg that lands on this wall, projected straight on.
@@ -95,23 +103,28 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   }
   out.push(...openingOut);
 
-  // Dimensions: the wall length at the bottom, the ceiling height at the right.
+  // Dimension strips: base widths below the floor, wall-unit widths above the ceiling, the wall length
+  // under the base strip. Nothing is drawn over the drawing itself, so a window or a door never has a
+  // number sitting across it.
   if (showDimensions) {
-    out.push(`<line x1="0" y1="${y(-260)}" x2="${L}" y2="${y(-260)}" stroke="#1565C0" stroke-width="6"/>`);
-    out.push(text(L / 2, -330, `${fmtMm(L)}`, 75));
-    out.push(`<line x1="${L + 260}" y1="${y(0)}" x2="${L + 260}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
-    out.push(text(L + 380, H / 2, `${fmtMm(H)}`, 75));
     for (const u of onWall) {
       if (u.width < 350) continue;
-      out.push(`<line x1="${u.along}" y1="${y(u.elevation + u.height + 90)}" x2="${u.along + u.width}" y2="${y(u.elevation + u.height + 90)}" stroke="#1565C0" stroke-width="4"/>`);
-      out.push(text(u.along + u.width / 2, u.elevation + u.height + 190, fmtMm(u.width), 60));
+      const wallLayer = layerOf(u) === 'wall';
+      const lineY = wallLayer ? H + 110 : -110;
+      const textY = wallLayer ? H + 210 : -200;
+      out.push(`<line x1="${u.along}" y1="${y(lineY)}" x2="${u.along + u.width}" y2="${y(lineY)}" stroke="#1565C0" stroke-width="4"/>`);
+      out.push(text(u.along + u.width / 2, textY, fmtMm(u.width), 60));
     }
+    out.push(`<line x1="0" y1="${y(-360)}" x2="${L}" y2="${y(-360)}" stroke="#1565C0" stroke-width="6"/>`);
+    out.push(text(L / 2, -440, `${fmtMm(L)}`, 75));
+    out.push(`<line x1="${L + 260}" y1="${y(0)}" x2="${L + 260}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
+    out.push(text(L + 380, H / 2, `${fmtMm(H)}`, 75));
   }
 
   // The same two-category key the plan carries, so a page read on its own still says which is which.
   const legend = (cls: string, x: number, label: string): void => {
-    out.push(rect(x, -600, 220, 180, cls, 'data-kind="legend"'));
-    out.push(text(x + 220 + 330, -515, label, 95, 'name'));
+    out.push(rect(x, -760, 220, 180, cls, 'data-kind="legend"'));
+    out.push(text(x + 220 + 330, -675, label, 95, 'name'));
   };
   legend('unit', 0, 'سفلي');
   legend('wallu', 1250, 'علوي');

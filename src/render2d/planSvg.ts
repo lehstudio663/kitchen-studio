@@ -141,6 +141,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
 
   // Two categories, readable at a glance: bases darker with a solid edge, uppers lighter with a dashed edge.
   // Same function draws the screen and the export, so the two never disagree.
+  const labelPass: Array<() => void> = [];
   const unitsOrdered = [...p.units].sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
   for (const u of unitsOrdered) {
     const fp = unitFootprint(p.room, u);
@@ -153,19 +154,41 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
     if (showLabels && !wallLayer) {
+      labelPass.push(() => {
       const c = centroid(fp);
       const span = unitSpans(p.room, u)[0];
       const w = span ? span.to - span.from : (u as { width?: number }).width ?? 600;
-      const size = (w >= 500 ? 58 : 40) * fontScale;
+      const size = (u.shape === 'corner' ? 34 : w >= 500 ? 58 : 40) * fontScale;
       const spin = u.shape === 'free' && u.rot ? ` transform="rotate(${u.rot} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"` : '';
+      if (w < 380) return; // no room for a name: better none than a cut one
+      const halo = `stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round"`;
+      // A corner's name carries its own sizes; inside the bend only the short name fits.
+      const label = u.shape === 'corner' ? u.name.split(' ')[0]! : u.name;
+      // A corner's centroid sits in the bend, against the wall; step it into the open room so the
+      // word lands on its own body and not across the next unit.
+      let tx = c.x, ty = c.y;
+      if (u.shape === 'corner') {
+        const rc = centroid(p.room);
+        const dx = rc.x - c.x, dy = rc.y - c.y;
+        const d = Math.hypot(dx, dy) || 1;
+        tx = c.x + (dx / d) * size * 1.8;
+        ty = c.y + (dy / d) * size * 1.8;
+      }
       out.push(
-        `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="${wallLayer ? '#222' : '#FFFFFF'}"${spin}>${esc(u.name)}</text>`,
+        `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(label)}</text>`,
       );
-      out.push(
-        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="${wallLayer ? '#666' : '#F2EDE2'}"${spin}>${u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? fmtMm(u.legA) + '×' + fmtMm(u.legB) : fmtMm(u.width) + '×' + fmtMm(u.depth)}</text>`,
-      );
+      // The size line only where there is room for it: a small unit or a corner keeps just its name.
+      const sizeLine = u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? '' : `${fmtMm(u.width)}×${fmtMm(u.depth)}`;
+      if (sizeLine && w >= 700) {
+        out.push(
+          `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${(size * 0.78).toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${sizeLine}</text>`,
+        );
+      }
+      });
     }
   }
+  // Names last: a unit drawn later must never paint over an earlier unit's label.
+  for (const f2 of labelPass) f2();
 
   if (showDimensions) {
     // Chain dimensions per wall for the floor layer, plus overall clear size on the first two walls.
@@ -196,7 +219,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       }
       // wall number badge
       const mid = frameToWorld(f, f.length / 2, 0);
-      const badge = add(mid, scale(f.n, Math.min(f.length / 4, 260)));
+      const badge = add(mid, scale(f.n, -(t + (sorted.length > 2 ? 900 : 560))));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );
@@ -209,8 +232,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const rb = bbox(p.room);
     const sw = 260;
     const gap = 110;
-    const lx = rb.minX + 300;
-    const ly = rb.maxY - 620;
+    const lx = rb.minX + 120;
+    const ly = rb.maxY + 780;
     const fs = 200;
     out.push(`<g class="legend"><rect x="${lx}" y="${ly}" width="${sw}" height="260" fill="#8C7A55" stroke="#1f2933" stroke-width="10"/>`);
     out.push(`<text x="${lx + sw + gap}" y="${ly + 195}" font-size="${fs}" fill="#222">سفلي</text>`);
