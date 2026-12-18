@@ -4,7 +4,7 @@ import { History } from '../model/history';
 import { createProject, deserializeProject, newId, serializeProject } from '../model/project';
 import type { Lang } from '../i18n/messages';
 
-export type Tab = 'room' | 'units' | 'materials' | '3d' | 'export';
+export type Tab = 'room' | 'units' | 'elev' | 'materials' | '3d' | 'export';
 
 export interface UiState {
   tab: Tab;

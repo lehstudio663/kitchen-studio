@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { allElevations, elevationSvg } from '../src/render2d/elevationSvg';
+import { sampleKitchen } from '../src/model/sample';
+import type { StraightUnit } from '../src/core/types';
+
+const count = (svg: string, kind: string) => (svg.match(new RegExp(`data-kind="${kind}"`, 'g')) ?? []).length;
+const countOf = (svg: string, kind: string, id: string) => (svg.match(new RegExp(`data-kind="${kind}" data-id="${id}"`, 'g')) ?? []).length;
+
+test('one elevation per wall, each with the wall length and the ceiling height on it', () => {
+  const p = sampleKitchen();
+  const all = allElevations(p);
+  assert.equal(all.length, 4);
+  assert.ok(all[0]!.includes('4100'), 'north wall length');
+  assert.ok(all[0]!.includes('2700'), 'ceiling height');
+});
+
+test('leaves and drawers on the elevation come from frontLayout, so they match the model', () => {
+  const p = sampleKitchen();
+  const north = elevationSvg(p, 0);
+  const sink = p.units.find((u) => u.id === 'sink') as StraightUnit;
+  assert.equal(countOf(north, 'leaf', 'sink'), 2, 'the sink has two leaves');
+  const drawers = p.units.find((u) => u.id === 'b600') as StraightUnit;
+  assert.equal(drawers.drawers, 3);
+  const withDrawers = { ...p, units: p.units.map((u) => (u.id === 'sink' ? { ...u, leaves: 3, drawers: 2, drawerAt: 'bottom' as const } : u)) };
+  const after = elevationSvg(withDrawers, 0);
+  assert.equal(countOf(after, 'leaf', 'sink'), 3, 'three leaves on the sink');
+  assert.equal(countOf(after, 'drawer', 'sink'), 2, 'two drawers on the sink');
+  assert.equal(countOf(after, 'drawer', 'b600'), 3, 'three drawers on the drawer unit');
+  assert.ok(sink.width === 900);
+});
+
+test('a window is drawn between its sill and its head, a door from the floor', () => {
+  const p = sampleKitchen();
+  const north = elevationSvg(p, 0);
+  assert.equal(count(north, 'opening'), 1);
+  assert.ok(north.includes('1500 × 1200'), 'window 1500 wide, 1200 tall between its sill and head');
+  const east = elevationSvg(p, 1);
+  assert.ok(east.includes('900 × 2100'), 'door');
+});
+
+test('wall units are drawn above the base units, at their own elevation', () => {
+  const p = sampleKitchen();
+  const north = elevationSvg(p, 0);
+  assert.ok(count(north, 'unit') >= 6);
+  const u = p.units.find((x) => x.id === 'u800') as StraightUnit;
+  assert.equal(u.elevation, 1440);
+  // 1440 + 800 = 2240, well under the 2700 ceiling
+  assert.ok(u.elevation + u.height < p.ceilingHeight);
+});
+
+test('the corner unit shows on both walls it touches, and nowhere else', () => {
+  const p = sampleKitchen();
+  assert.equal(count(elevationSvg(p, 0), 'corner'), 2, 'the base and the wall corner both land on wall 1');
+  assert.equal(count(elevationSvg(p, 3), 'corner'), 2, 'and both end on wall 4');
+  assert.equal(count(elevationSvg(p, 2), 'corner'), 0);
+});

@@ -11,6 +11,7 @@ import {
 import { applyTemplate, fillWall, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { roomDimensions, serializeProject } from '../model/project';
 import { sampleKitchen } from '../model/sample';
+import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
@@ -233,6 +234,25 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
   );
 }
 
+/* ---------------- Elevations ---------------- */
+function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'en' }) {
+  const [wall, setWall] = useState(0);
+  const frames = wallFrames(p.room);
+  const svg = elevationSvg(p, wall, { fontScale: 2 });
+  return (
+    <>
+      <div className="chips">
+        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} data-testid={`elev-wall-${f.index}`} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
+      </div>
+      <div className="elev" data-testid="elevation" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className="btn" data-testid="elev-svg" onClick={() => download(`wall-${wall + 1}.svg`, svg, 'image/svg+xml')}>{t.exportSvg}</button>
+      </div>
+      <div className="muted" style={{ marginTop: 8 }}>{t.elevNote}</div>
+    </>
+  );
+}
+
 /* ---------------- Export / placeholders ---------------- */
 function ExportTab({ p, t }: { p: Project; t: Strings }) {
   return (
@@ -307,7 +327,7 @@ export function App({ store }: { store: Store }) {
   const lang = store.ui.lang;
   const t = strings(lang);
   const issues = checkProject(p);
-  const tabs: Array<[Tab, string]> = [['room', t.room], ['units', t.units], ['materials', t.materials], ['3d', t.threeD], ['export', t.export]];
+  const tabs: Array<[Tab, string]> = [['room', t.room], ['units', t.units], ['elev', t.elev], ['materials', t.materials], ['3d', t.threeD], ['export', t.export]];
   const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
@@ -329,6 +349,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.message && <div className="err" data-testid="message">{store.ui.message}</div>}
         {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
+        {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
         {store.ui.tab === 'materials' && <Placeholder title={t.materials} text={t.materialsNote} t={t} />}
         {store.ui.tab === '3d' && <Placeholder title={t.threeD} text={t.threeDNote} t={t} />}
         {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}

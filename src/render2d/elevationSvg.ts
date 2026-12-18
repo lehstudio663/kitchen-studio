@@ -1,0 +1,106 @@
+import { fmtMm } from '../core/format';
+import { frontLayout } from '../core/fronts';
+import { wallFrames } from '../core/room';
+import type { CornerUnit, Project, StraightUnit } from '../core/types';
+import { layerOf } from '../core/units';
+
+/**
+ * One wall seen straight on: x is the wall length, y is height above the floor.
+ * Every rectangle comes from the unit's own numbers and its fronts come from frontLayout, so the elevation
+ * and the plan can never disagree. Aluminium is the material: leaves are drawn as frames with a glass or
+ * panel infill, and nothing here implies a board carcass.
+ */
+export interface ElevOptions {
+  fontScale?: number;
+  showDimensions?: boolean;
+  /** Frame width drawn inside each door leaf, mm. Implied, not a modelled part. */
+  frame?: number;
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): string {
+  const { fontScale = 2.2, showDimensions = true, frame = 45 } = opt;
+  const frames = wallFrames(p.room);
+  const f = frames[wall];
+  if (!f) throw new Error(`No wall ${wall}`);
+  const L = f.length;
+  const H = p.ceilingHeight;
+  const pad = showDimensions ? 620 : 200;
+  const vb = { x: -pad, y: -pad, w: L + pad * 2, h: H + pad * 2 };
+  const out: string[] = [];
+  // SVG y grows down: floor is at H, ceiling at 0.
+  const y = (mm: number) => H - mm;
+  const rect = (x: number, yb: number, w: number, h: number, cls: string, extra = '') =>
+    `<rect x="${x.toFixed(1)}" y="${y(yb + h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="${cls}" ${extra}/>`;
+  const text = (x: number, yb: number, s: string, size = 70, cls = 'dim') =>
+    `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" class="${cls}" text-anchor="middle" direction="ltr">${esc(s)}</text>`;
+
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
+  );
+  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#EFE6D0;stroke:#222;stroke-width:9}.wallu{fill:#F3EDE0;stroke:#C62828;stroke-width:7;stroke-dasharray:45 25}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#E7DCC4;stroke:#222;stroke-width:9}</style></defs>',
+  );
+  out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
+
+  const openingOut: string[] = [];
+
+  // Units on this wall, base and tall first, then wall units.
+  const onWall = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall)
+    .sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
+  for (const u of onWall) {
+    out.push(rect(u.along, u.elevation, u.width, u.height, layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    for (const s of frontLayout(u)) {
+      const x = u.along + s.x;
+      const yb = u.elevation + s.y;
+      if (s.kind === 'drawer') {
+        out.push(rect(x, yb, s.w, s.h, 'drawer', `data-kind="drawer" data-id="${esc(u.id)}"`));
+      } else {
+        out.push(rect(x, yb, s.w, s.h, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
+        const inset = Math.min(frame, s.w / 4, s.h / 4);
+        const cls = (u.doorType ?? (u.glass ? 'glass' : 'panel')) === 'glass' ? 'glass' : 'leaf';
+        out.push(rect(x + inset, yb + inset, s.w - inset * 2, s.h - inset * 2, cls, 'data-kind="infill"'));
+      }
+    }
+    if (u.width >= 450) out.push(text(u.along + u.width / 2, u.elevation + u.height / 2, u.name, 55, 'name'));
+  }
+
+  // Corner units: the leg that lands on this wall, projected straight on.
+  const corners = p.units.filter((u): u is CornerUnit => u.shape === 'corner');
+  for (const c of corners) {
+    const n = frames.length;
+    const prev = (c.vertex - 1 + n) % n;
+    if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+  }
+
+  // Openings last, so a window reads over the units in front of it.
+  for (const o of p.openings) {
+    if (o.wall !== wall) continue;
+    openingOut.push(rect(o.along, o.sill, o.width, o.head - o.sill, 'open', `data-kind="opening" data-id="${esc(o.id)}"`));
+    openingOut.push(`<line x1="${o.along}" y1="${y(o.sill)}" x2="${o.along + o.width}" y2="${y(o.sill)}" stroke="#1565C0" stroke-width="10"/>`);
+    openingOut.push(text(o.along + o.width / 2, o.sill + (o.head - o.sill) / 2, `${fmtMm(o.width)} × ${fmtMm(o.head - o.sill)}`, 60));
+  }
+  out.push(...openingOut);
+
+  // Dimensions: the wall length at the bottom, the ceiling height at the right.
+  if (showDimensions) {
+    out.push(`<line x1="0" y1="${y(-260)}" x2="${L}" y2="${y(-260)}" stroke="#1565C0" stroke-width="6"/>`);
+    out.push(text(L / 2, -330, `${fmtMm(L)}`, 75));
+    out.push(`<line x1="${L + 260}" y1="${y(0)}" x2="${L + 260}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
+    out.push(text(L + 380, H / 2, `${fmtMm(H)}`, 75));
+    for (const u of onWall) {
+      if (u.width < 350) continue;
+      out.push(`<line x1="${u.along}" y1="${y(u.elevation + u.height + 90)}" x2="${u.along + u.width}" y2="${y(u.elevation + u.height + 90)}" stroke="#1565C0" stroke-width="4"/>`);
+      out.push(text(u.along + u.width / 2, u.elevation + u.height + 190, fmtMm(u.width), 60));
+    }
+  }
+
+  out.push('</svg>');
+  return out.join('');
+}
+
+/** Elevations for every wall, in order. */
+export function allElevations(p: Project, opt: ElevOptions = {}): string[] {
+  return wallFrames(p.room).map((f) => elevationSvg(p, f.index, opt));
+}

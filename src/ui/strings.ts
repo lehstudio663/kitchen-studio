@@ -2,7 +2,7 @@ import type { Lang } from '../i18n/messages';
 
 const S = {
   ar: {
-    room: 'الأوضة', units: 'الوحدات', materials: 'الخامات', threeD: '٣د', export: 'التصدير',
+    room: 'الأوضة', units: 'الوحدات', elev: 'الواجهات', materials: 'الخامات', threeD: '٣د', export: 'التصدير',
     notBuilt: 'لسه متعملتش', materialsNote: 'الخامات والألوان لسه متعملتش. مفيش زرار وهمي هنا.',
     threeDNote: 'العرض ٣د لسه متعملش. الموديل جاهز يتقري منه لما نبدأ المرحلة دي.',
     width: 'العرض', length: 'الطول', apply: 'طبّق', rect: 'مستطيل', lShape: 'حرف L', uShape: 'حرف U',
@@ -20,10 +20,10 @@ const S = {
     saved: 'اتحفظ', saving: 'بيحفظ…', saveErr: 'مشكلة في الحفظ', fit: 'ملاءمة', lang: 'EN',
     wallLenNote: 'القياس جوّه الأوضة. تغيير طول حيطة بيحرك الحيطة اللي بعدها وبيحافظ على الزوايا.',
     rectOnly: 'الأوضة مش مستطيلة: غيّر طول كل حيطة لوحدها.', confirmDelete: 'تمسح المشروع ده؟', corner: 'ركنة',
-    template: 'ابدأ من قالب', straight: 'مستقيم', lTpl: 'L', uTpl: 'U', galley: 'جاللي', tplWarn: 'القالب بيستبدل وحدات المشروع. كمّل؟', fillWall: 'املا الحيطة دي', fillUpper: 'املا العلوي', pos: 'المكان', rot: 'الدوران', rotate: 'لف', doorType: 'نوع الدرف', glassF: 'زجاج', panelF: 'بانل', leaves: 'عدد الدرف', drawersAt: 'مكان الأدراج', topB: 'فوق', bottomB: 'تحت', frontProblem: 'الواجهة فيها مشكلة',
+    template: 'ابدأ من قالب', straight: 'مستقيم', lTpl: 'L', uTpl: 'U', galley: 'جاللي', tplWarn: 'القالب بيستبدل وحدات المشروع. كمّل؟', fillWall: 'املا الحيطة دي', fillUpper: 'املا العلوي', pos: 'المكان', rot: 'الدوران', rotate: 'لف', doorType: 'نوع الدرف', glassF: 'زجاج', panelF: 'بانل', leaves: 'عدد الدرف', drawersAt: 'مكان الأدراج', topB: 'فوق', bottomB: 'تحت', frontProblem: 'الواجهة فيها مشكلة', elevNote: 'كل حيطة لوحدها، بالارتفاعات وتقسيم الضلف والأدراج من الموديل. الألمونيوم مش خشب.',
   },
   en: {
-    room: 'Room', units: 'Units', materials: 'Materials', threeD: '3D', export: 'Export',
+    room: 'Room', units: 'Units', elev: 'Elevations', materials: 'Materials', threeD: '3D', export: 'Export',
     notBuilt: 'Not built yet', materialsNote: 'Materials and colours are not built yet. No fake controls here.',
     threeDNote: 'The 3D view is not built yet. The model is ready to be read from when that phase starts.',
     width: 'Width', length: 'Length', apply: 'Apply', rect: 'Rectangle', lShape: 'L shape', uShape: 'U shape',
@@ -41,7 +41,7 @@ const S = {
     saved: 'Saved', saving: 'Saving…', saveErr: 'Save problem', fit: 'Fit', lang: 'ع',
     wallLenNote: 'Measured inside the room. Changing a wall length slides the next wall and keeps the angles.',
     rectOnly: 'Room is not a rectangle: edit each wall length.', confirmDelete: 'Delete this project?', corner: 'Corner',
-    template: 'Start from a template', straight: 'Straight', lTpl: 'L', uTpl: 'U', galley: 'Galley', tplWarn: 'The template replaces the units in this project. Continue?', fillWall: 'Fill this wall', fillUpper: 'Fill wall units', pos: 'Position', rot: 'Rotation', rotate: 'Rotate', doorType: 'Door type', glassF: 'Glass', panelF: 'Panel', leaves: 'Leaves', drawersAt: 'Drawers sit', topB: 'Top', bottomB: 'Bottom', frontProblem: 'Front problem',
+    template: 'Start from a template', straight: 'Straight', lTpl: 'L', uTpl: 'U', galley: 'Galley', tplWarn: 'The template replaces the units in this project. Continue?', fillWall: 'Fill this wall', fillUpper: 'Fill wall units', pos: 'Position', rot: 'Rotation', rotate: 'Rotate', doorType: 'Door type', glassF: 'Glass', panelF: 'Panel', leaves: 'Leaves', drawersAt: 'Drawers sit', topB: 'Top', bottomB: 'Bottom', frontProblem: 'Front problem', elevNote: 'One wall at a time, heights and the leaf and drawer divisions read from the model. Aluminium, not wood.',
   },
 } as const;
 
