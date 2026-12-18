@@ -1,5 +1,5 @@
 name: build
-# deploy: leaf divisions on the plan read at phone scale
+# deploy: full-depth leaf divisions, arabic front messages
 on:
   workflow_dispatch:
   push:
