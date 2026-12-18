@@ -56,13 +56,13 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
 
 /** Plan PNG: the same drawing, one image. */
 export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: number; height: number }> {
-  return raster(planSvg(p, { fontScale: 2 }), 2400, 'image/png');
+  return raster(planSvg(p, { fontScale: 2, legend: true }), 2400, 'image/png');
 }
 
 /** Sheet PDF: page 1 the plan with its dimensions, then one page per wall with that wall's elevation. */
 export async function sheetPdf(p: Project): Promise<Uint8Array> {
   const pages: PdfImagePage[] = [];
-  const plan = await raster(withHeading(planSvg(p, { fontScale: 2 }), p.name), 2400, 'image/jpeg');
+  const plan = await raster(withHeading(planSvg(p, { fontScale: 2, legend: true }), p.name), 2400, 'image/jpeg');
   pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
   for (const f of wallFrames(p.room)) {
     const el = await raster(withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index + 1}`), 2400, 'image/jpeg');

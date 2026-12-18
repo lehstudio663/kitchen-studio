@@ -11,6 +11,11 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .plan-base,.plan-base svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .plan-over{position:absolute;inset:0;width:100%;height:100%;touch-action:none;direction:ltr}
 .zoom{position:absolute;inset-inline-start:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+.plan-legend{position:absolute;inset-inline-end:8px;bottom:52px;z-index:6;display:flex;align-items:center;gap:12px;background:#fffdf8f5;border:1px solid #b9b2a3;border-radius:10px;padding:5px 10px;font-size:12px;color:#1f2933;pointer-events:none}
+.plan-legend span{display:inline-flex;align-items:center;gap:5px}
+.plan-legend i{width:14px;height:14px;display:inline-block;border-radius:2px}
+.plan-legend .lg-b{background:#8C7A55;border:2px solid #1f2933}
+.plan-legend .lg-u{background:#FFFDF6;border:2px dashed #B4552A}
 .zoom button,.fitbtn,.issuebtn{border:1px solid #b9b2a3;background:#fffdf8ee;border-radius:10px;font-family:inherit;font-size:16px;height:36px;min-width:36px}
 .fitbtn{position:absolute;inset-inline-end:8px;top:8px;padding:0 10px;font-size:13px}
 .issuebtn{position:absolute;inset-inline-end:8px;bottom:8px;padding:0 12px;font-size:14px;color:#067647}

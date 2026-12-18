@@ -378,7 +378,7 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
       <h3>{t.export}</h3>
       <div className="grid2">
         <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
-        <button className="btn tall" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p), 'image/svg+xml')}>{t.exportSvg}</button>
+        <button className="btn tall" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p, { legend: true }), 'image/svg+xml')}>{t.exportSvg}</button>
       </div>
       <div className="grid2" style={{ marginTop: 8 }}>
         <button className="btn pri tall" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>

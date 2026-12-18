@@ -18,6 +18,8 @@ export interface PlanOptions {
   showLabels?: boolean;
   /** Multiplies text sizes (screen use on small phones); 1 = print size. */
   fontScale?: number;
+  /** Draw the «سفلي / علوي» key inside the drawing. Exports want it; the pannable screen view does not. */
+  legend?: boolean;
 }
 
 const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -201,7 +203,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     }
   }
 
-  if (showLabels) {
+  if (showLabels && opt.legend) {
     // Legend inside the room's floor area, where the drawing is empty, so it never collides with the
     // dimension band or the on-screen buttons.
     const rb = bbox(p.room);

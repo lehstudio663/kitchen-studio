@@ -81,12 +81,15 @@ test('history: undo/redo over commands, redo is cleared by a new edit', () => {
 });
 
 test('plan SVG: bases darker and solid, uppers lighter and dashed, legend, Arabic labels, escaped text', () => {
-  const svg = planSvg(sampleKitchen());
+  const svg = planSvg(sampleKitchen(), { legend: true });
   assert.ok(svg.startsWith('<svg'));
   assert.ok(svg.includes('#8C7A55'), 'base units are the darker fill');
   assert.ok(svg.includes('#FFFDF6'), 'wall units are the lighter fill');
   assert.ok(svg.includes('stroke-dasharray="34 22"'), 'uppers carry a dashed edge');
-  assert.ok(svg.includes('سفلي') && svg.includes('علوي'), 'the legend names both categories');
+  assert.ok(svg.includes('<g class="legend">'), 'the export carries the key');
+  assert.ok(svg.includes('سفلي') && svg.includes('علوي'), 'the key names both categories');
+  // the screen view is pannable: its key is a fixed overlay, so the drawing itself carries none
+  assert.ok(!planSvg(sampleKitchen()).includes('<g class="legend">'), 'no key inside the pannable drawing');
   assert.ok(svg.includes('بوتاجاز'));
   const p = sampleKitchen();
   p.units[1] = { ...p.units[1]!, name: 'a<b&c' };

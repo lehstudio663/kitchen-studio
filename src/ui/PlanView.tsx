@@ -188,6 +188,10 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
           {selO && <polygon points={poly(openingRect(project.room, selO, 260))} fill="#1565C033" stroke="#1565C0" strokeWidth={3 * sw} />}
         </svg>
       )}
+      <div className="plan-legend" data-testid="plan-legend">
+        <span><i className="lg-b" />سفلي</span>
+        <span><i className="lg-u" />علوي</span>
+      </div>
       <div className="zoom">
         <button onClick={() => zoom(0.7)} aria-label="zoom in">＋</button>
         <button onClick={() => zoom(1.4)} aria-label="zoom out">－</button>
