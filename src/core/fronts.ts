@@ -41,21 +41,39 @@ export function leafWidths(u: Unit, gap = FRONT_GAP): number[] {
   return Array.from({ length: n }, () => each);
 }
 
-/** Why the leaf widths are wrong, or null. Used by validation so a broken front is reported, not drawn. */
-export function frontsProblem(u: Unit, gap = FRONT_GAP): string | null {
+/** A broken front, as data so it can be said in either language. */
+export type FrontProblemCode = 'LEAF_SUM' | 'LEAF_COUNT' | 'LEAF_ZERO' | 'TOO_MANY_DRAWERS';
+export interface FrontProblem {
+  code: FrontProblemCode;
+  data: Record<string, number>;
+}
+
+export function frontsProblemData(u: Unit, gap = FRONT_GAP): FrontProblem | null {
   if (u.shape === 'corner') return null;
   const n = leafCount(u);
-  if (u.leafWidths && u.leafWidths.length !== n) return `leafWidths has ${u.leafWidths.length} widths for ${n} leaves`;
-  if (u.leafWidths && u.leafWidths.some((w) => !(w > 0))) return 'a leaf width is zero or negative';
+  if (u.leafWidths && u.leafWidths.length !== n) return { code: 'LEAF_COUNT', data: { given: u.leafWidths.length, leaves: n } };
+  if (u.leafWidths && u.leafWidths.some((w) => !(w > 0))) return { code: 'LEAF_ZERO', data: {} };
   if (n > 0) {
     const sum = leafWidths(u, gap).reduce((a, b) => a + b, 0) + (n + 1) * gap;
-    if (Math.abs(sum - u.width) > 0.5) return `leaf widths add up to ${Math.round(sum)} mm, the unit is ${u.width} mm`;
+    if (Math.abs(sum - u.width) > 0.5) return { code: 'LEAF_SUM', data: { sum: Math.round(sum), width: u.width } };
   }
   const drawers = Math.max(0, Math.round(u.drawers ?? 0));
   if (n > 0 && drawers > 0 && drawers >= Math.max(1, Math.round(u.height / 150))) {
-    return `too many drawers (${drawers}) for a ${u.height} mm front`;
+    return { code: 'TOO_MANY_DRAWERS', data: { drawers, height: u.height } };
   }
   return null;
+}
+
+/** English text, for validation and logs. The UI formats the same problem through i18n. */
+export function frontsProblem(u: Unit, gap = FRONT_GAP): string | null {
+  const p = frontsProblemData(u, gap);
+  if (!p) return null;
+  switch (p.code) {
+    case 'LEAF_COUNT': return `leafWidths has ${p.data.given} widths for ${p.data.leaves} leaves`;
+    case 'LEAF_ZERO': return 'a leaf width is zero or negative';
+    case 'LEAF_SUM': return `leaf widths add up to ${p.data.sum} mm, the unit is ${p.data.width} mm`;
+    case 'TOO_MANY_DRAWERS': return `too many drawers (${p.data.drawers}) for a ${p.data.height} mm front`;
+  }
 }
 
 /**

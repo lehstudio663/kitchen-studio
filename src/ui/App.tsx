@@ -1,9 +1,9 @@
 import { useState, useSyncExternalStore } from 'react';
 import { checkProject } from '../core/checks';
-import { doorFace, frontsProblem } from '../core/fronts';
+import { doorFace, frontsProblemData } from '../core/fronts';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
-import { formatIssue } from '../i18n/messages';
+import { formatFrontProblem, formatIssue } from '../i18n/messages';
 import {
   addOpening, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall,
   rotateUnit, setCeilingHeight, updateOpening, updateUnit,
@@ -152,7 +152,7 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       <div className="pal">
         {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}>{lang === 'ar' ? c.ar : c.en}</button>)}
       </div>
-      {sel && <UnitEditor store={store} p={p} u={sel} t={t} />}
+      {sel && <UnitEditor store={store} p={p} u={sel} t={t} lang={lang} />}
       <h3>{t.units} ({p.units.length})</h3>
       {p.units.length === 0 && <div className="muted">{t.none}</div>}
       {p.units.map((u) => (
@@ -166,12 +166,12 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
   );
 }
 
-function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: Strings }) {
+function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Unit; t: Strings; lang: 'ar' | 'en' }) {
   const up = (patch: Partial<Unit>) => store.apply(updateUnit(u.id, patch));
   const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves', testId?: string) => (
     <NumField label={label} testId={testId} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
   );
-  const front = frontsProblem(u);
+  const front = frontsProblemData(u);
   return (
     <div className="card sel" data-testid="unit-editor">
       <div className="cardh"><span>{t.selected}</span>
@@ -214,7 +214,7 @@ function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: 
           <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
         ) : null}
       </div>
-      {front && <div className="err" data-testid="front-problem" style={{ marginTop: 8 }}>{t.frontProblem}: {front}</div>}
+      {front && <div className="err" data-testid="front-problem" style={{ marginTop: 8 }}>{t.frontProblem}: {formatFrontProblem(front, lang)}</div>}
       {u.shape === 'free' && (
         <div className="grid4" style={{ marginTop: 8 }}>
           <button className="btn sm" data-testid="rot-90" onClick={() => store.apply(rotateUnit(u.id, 90))}>+90°</button>

@@ -89,8 +89,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     for (const s2 of slots.slice(0, -1)) {
       const x = u.along + s2.x + s2.w + 1.5;
       const a = frameToWorld(f, x, u.depth);
-      const b = frameToWorld(f, x, Math.max(0, u.depth - 90));
-      out.push(`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="#222" stroke-width="4"/>`);
+      const b = frameToWorld(f, x, 0);
+      out.push(`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="#333" stroke-width="7" stroke-dasharray="70 45" opacity="0.85"/>`);
     }
   }
 

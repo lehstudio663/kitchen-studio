@@ -85,3 +85,15 @@ test('frontLayout works for a free unit too, so an island front is not a special
   const island: Unit = { shape: 'free', id: 'i', name: 'i', category: 'base', height: 900, elevation: 0, pos: { x: 0, y: 0 }, rot: 0, width: 1800, depth: 900, doors: 4 };
   assert.equal(frontLayout(island).length, 4);
 });
+
+import { formatFrontProblem } from '../src/i18n/messages';
+import { frontsProblemData } from '../src/core/fronts';
+test('front problems are data, and are said in Arabic as well as English', () => {
+  const bad = frontsProblemData(u({ doors: 2, leafWidths: [100, 100] }));
+  assert.equal(bad?.code, 'LEAF_SUM');
+  assert.match(formatFrontProblem(bad!, 'ar'), /عرض الضلف بيجمع 209 مم والوحدة 900 مم/);
+  assert.match(formatFrontProblem(bad!, 'en'), /add up to 209 mm/);
+  const many = frontsProblemData(u({ doors: 1, drawers: 20, height: 900 }));
+  assert.equal(many?.code, 'TOO_MANY_DRAWERS');
+  assert.match(formatFrontProblem(many!, 'ar'), /20 درج/);
+});
