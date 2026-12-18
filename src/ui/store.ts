@@ -8,6 +8,8 @@ export type Tab = 'room' | 'units' | 'elev' | 'materials' | '3d' | 'export';
 
 export interface UiState {
   tab: Tab;
+  /** Wall the unit catalogue adds to. Kept here so the heading, the highlight and the next unit cannot drift apart. */
+  wall: number;
   lang: Lang;
   selUnit: string | null;
   selOpening: string | null;
@@ -23,7 +25,7 @@ type Cmd = (p: Project) => Project;
 export class Store {
   history: History<Project>;
   draft: Project | null = null;
-  ui: UiState = { tab: 'room', lang: 'ar', selUnit: null, selOpening: null, message: '', sheet: null };
+  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, selOpening: null, message: '', sheet: null };
   projects: ProjectMeta[] = [];
   saveState: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
   version = 0;
@@ -148,8 +150,12 @@ export class Store {
     const r = (await this.db?.get('projects', id)) as { json: string } | undefined;
     if (r) await this.openProject(deserializeProject(r.json));
   }
+  /** A brand-new project: empty room, no units, and a name that is not already in the list. */
   async newBlank(name: string): Promise<void> {
-    await this.openProject(createProject({ name, width: 4100, length: 3600 }));
+    const base = name.trim() || 'مطبخ';
+    let unique = base;
+    for (let i = 2; this.projects.some((m) => m.name === unique); i++) unique = `${base} ${i}`;
+    await this.openProject(createProject({ name: unique, width: 4100, length: 3600 }));
   }
   async duplicate(): Promise<void> {
     const p = this.history.present;

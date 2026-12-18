@@ -41,7 +41,7 @@ label.f input.txt{direction:inherit;text-align:start}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .chips{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
-.chip{border:1px solid #b9b2a3;background:#fffdf8;border-radius:16px;padding:5px 12px;font-family:inherit;font-size:14px}
+.chip{border:1px solid #b9b2a3;background:#fffdf8;border-radius:16px;padding:5px 12px;font-family:inherit;font-size:14px;min-height:40px}
 .chip.on{background:#1f2933;color:#fff;border-color:#1f2933}
 .sheetbg{position:fixed;inset:0;background:#0007;z-index:20;display:flex;align-items:flex-end}
 .sheetbox{background:#f3efe8;width:100%;max-height:85dvh;overflow-y:auto;border-radius:18px 18px 0 0;padding:14px 12px calc(14px + env(safe-area-inset-bottom))}

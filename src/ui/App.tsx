@@ -53,11 +53,16 @@ function download(name: string, text: string, mime: string): void {
 function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
   const dims = roomDimensions(p);
   const rect = p.room.length === 4;
-  const [W, setW] = useState(4100), [D, setD] = useState(3600), [nw, setNw] = useState(1200), [nd, setNd] = useState(1000);
+  const [nw, setNw] = useState(1200), [nd, setNd] = useState(1000);
   const frames = wallFrames(p.room);
   const wallOpts: Array<[number, string]> = frames.map((_, i) => [i, `${t.wall} ${i + 1}`]);
-  const preset = (room: ReturnType<typeof rectRoom>) => {
-    if ((p.units.length || p.openings.length) && !confirm(t.resetWarn)) return;
+  /** One rule for anything that would throw away placed work. */
+  const mayReplace = () => (p.units.length || p.openings.length) ? confirm(t.resetWarn) : true;
+  const preset = (kind: 'rect' | 'l' | 'u') => {
+    if (!mayReplace()) return;
+    const room = kind === 'rect' ? rectRoom(dims.width, dims.length)
+      : kind === 'l' ? lRoom(dims.width, dims.length, nw, nd)
+      : uRoom(dims.width, dims.length, nw, nd);
     store.apply(replaceRoom(room));
   };
   return (
@@ -72,26 +77,25 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       <div className="grid2" style={{ marginTop: 8 }}>
         <NumField label={`${t.ceiling} (mm)`} value={p.ceilingHeight} min={2000} onCommit={(n) => store.apply(setCeilingHeight(n))} />
       </div>
-      <h3>{t.rect} / L / U</h3>
-      <div className="grid2">
-        <NumField label={`${t.width}`} value={W} min={500} onCommit={setW} />
-        <NumField label={`${t.length}`} value={D} min={500} onCommit={setD} />
-        <NumField label={t.notchW} value={nw} min={100} onCommit={setNw} />
-        <NumField label={t.notchD} value={nd} min={100} onCommit={setNd} />
-      </div>
-      <div className="grid3" style={{ marginTop: 8 }}>
-        <button className="btn pri" data-testid="preset-rect" onClick={() => preset(rectRoom(W, D))}>{t.rect}</button>
-        <button className="btn" data-testid="preset-l" onClick={() => preset(lRoom(W, D, nw, nd))}>{t.lShape}</button>
-        <button className="btn" data-testid="preset-u" onClick={() => preset(uRoom(W, D, nw, nd))}>{t.uShape}</button>
-      </div>
       <h3>{t.template}</h3>
       <div className="grid4">
         {(['straight', 'l', 'u', 'galley'] as TemplateKind[]).map((k) => (
           <button key={k} className="btn" data-testid={`tpl-${k}`} onClick={() => {
-            if (p.units.length && !confirm(t.tplWarn)) return;
+            if (!mayReplace()) return;
             store.apply((cur) => applyTemplate(k, cur, lang === 'ar' ? LABELS_AR : LABELS_EN));
           }}>{k === 'straight' ? t.straight : k === 'l' ? t.lTpl : k === 'u' ? t.uTpl : t.galley}</button>
         ))}
+      </div>
+      <h3>{t.rect} / L / U</h3>
+      <div className="grid2">
+        <NumField label={t.notchW} value={nw} min={100} onCommit={setNw} />
+        <NumField label={t.notchD} value={nd} min={100} onCommit={setNd} />
+      </div>
+      <div className="muted" style={{ marginTop: 4 }}>{t.shapeNote}</div>
+      <div className="grid3" style={{ marginTop: 6 }}>
+        <button className="btn pri" data-testid="preset-rect" onClick={() => preset('rect')}>{t.rect}</button>
+        <button className="btn" data-testid="preset-l" onClick={() => preset('l')}>{t.lShape}</button>
+        <button className="btn" data-testid="preset-u" onClick={() => preset('u')}>{t.uShape}</button>
       </div>
       <h3>{t.walls}</h3>
       <div className="muted">{t.wallLenNote}</div>
@@ -132,8 +136,9 @@ function OpeningCard({ store, o, t, wallOpts, sel }: { store: Store; o: Opening;
 
 /* ---------------- Units ---------------- */
 function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
-  const [wall, setWall] = useState(0);
   const frames = wallFrames(p.room);
+  const wall = Math.min(store.ui.wall, Math.max(0, frames.length - 1));
+  const setWall = (w: number) => store.setUi({ wall: w });
   const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
   const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
     const u = newUnit(p, key, wall, label);
@@ -204,10 +209,10 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         )}
         <NumField testId="unit-height" label={t.height} value={u.height} min={50} onCommit={(n) => up({ height: n })} />
         <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />
-        {optNum(t.doors, 'doors')}{optNum(t.drawers, 'drawers', 'unit-drawers')}{optNum(t.shelves, 'shelves')}
-        {(u.doors ?? 0) > 0 || (u.leaves ?? 0) > 0 ? (
+        {optNum(t.drawers, 'drawers', 'unit-drawers')}{optNum(t.shelves, 'shelves')}
+        {true ? (
           <>
-            <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), leafWidths: undefined })} />
+            <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ doorType: v })} />
           </>
         ) : null}
