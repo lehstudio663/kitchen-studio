@@ -1,5 +1,5 @@
 name: build
-# deploy: review fixes round 2 (overhang, uppers, fill, labels)
+# deploy: review round 3 (auto-commit, L-room outside, per-wall overhang)
 on:
   workflow_dispatch:
   push:
