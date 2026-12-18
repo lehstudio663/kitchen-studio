@@ -49,7 +49,6 @@ jobs:
           npx cap add android
           npx cap sync android
           sed -i 's#<string name="app_name">.*</string>#<string name="app_name">رسام المطبخ</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">رسام المطبخ</string>#' android/app/src/main/res/values/strings.xml
-          sed -i 's#<application#<application android:supportsRtl="true"#' android/app/src/main/AndroidManifest.xml || true
           pip install pillow
           python3 - <<'PY'
           from PIL import Image
