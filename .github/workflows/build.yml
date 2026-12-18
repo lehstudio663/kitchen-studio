@@ -1,5 +1,5 @@
 name: build
-# deploy: full-depth leaf divisions, arabic front messages
+# deploy: per-drawer heights and per-leaf widths
 on:
   workflow_dispatch:
   push:
