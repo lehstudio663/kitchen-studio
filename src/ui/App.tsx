@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
@@ -335,10 +335,53 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
 }
 
 /* ---------------- Elevations ---------------- */
+const WIDE_QUERY = '(min-width: 700px)';
+
+function useWide(): boolean {
+  const read = (): boolean => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_QUERY).matches : false);
+  const [wide, setWide] = useState<boolean>(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(WIDE_QUERY);
+    const on = (): void => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/* All four walls side by side, used on tablet-sized screens where the stage is free. */
+function ElevationsStage({ p, t }: { p: Project; t: Strings }) {
+  const frames = wallFrames(p.room);
+  return (
+    <div className="elev-grid" data-testid="elev-grid">
+      {frames.map((f) => (
+        <div key={f.index} className="elev-cell" data-testid={`elev-cell-${f.index}`}>
+          <div className="elev-cap">{t.wall} {f.index + 1}</div>
+          <div className="elev" dangerouslySetInnerHTML={{ __html: elevationSvg(p, f.index, { fontScale: 2 }) }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'en' }) {
   const [wall, setWall] = useState(0);
+  const wide = useWide();
   const frames = wallFrames(p.room);
   const svg = elevationSvg(p, wall, { fontScale: 2 });
+  if (wide) {
+    return (
+      <>
+        <div className="grid2" style={{ marginBottom: 8 }}>
+          {frames.map((f) => (
+            <button key={f.index} className="btn sm" data-testid={`elev-svg-${f.index}`} onClick={() => download(`wall-${f.index + 1}.svg`, elevationSvg(p, f.index, { fontScale: 2 }), 'image/svg+xml')}>{t.wall} {f.index + 1} · SVG</button>
+          ))}
+        </div>
+        <div className="muted">{t.elevNoteWide}</div>
+      </>
+    );
+  }
   return (
     <>
       <div className="chips">
@@ -456,6 +499,7 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
 export function App({ store }: { store: Store }) {
   useStore(store);
   const [fitSignal, setFit] = useState(0);
+  const wide = useWide();
   const p = store.project;
   const lang = store.ui.lang;
   const t = strings(lang);
@@ -471,9 +515,11 @@ export function App({ store }: { store: Store }) {
         <button className="hbtn" data-testid="redo" disabled={!store.history.canRedo} onClick={() => store.redo()} aria-label={t.redo}>↪</button>
         <button className="hbtn" onClick={() => void store.setLang(lang === 'ar' ? 'en' : 'ar')}>{t.lang}</button>
       </header>
-      <section className="stage">
-        <PlanView store={store} project={p} fitSignal={fitSignal} />
-        <button className="fitbtn" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>
+      <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '')}>
+        {wide && store.ui.tab === 'elev'
+          ? <ElevationsStage p={p} t={t} />
+          : <PlanView store={store} project={p} fitSignal={fitSignal} />}
+        {!(wide && store.ui.tab === 'elev') && <button className="fitbtn" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
           {issues.length ? `⚠ ${issues.length}` : '✓'}
         </button>

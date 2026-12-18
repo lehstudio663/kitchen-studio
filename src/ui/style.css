@@ -57,3 +57,20 @@ label.f input.txt{direction:inherit;text-align:start}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .elev{background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:4px;margin-top:6px}
 .elev svg{width:100%;height:auto;display:block}
+
+/* ---- tablet and wider: the drawing takes the room, the tools sit beside it ---- */
+@media (min-width: 700px){
+  .app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:46px minmax(0,1fr) auto;height:auto}
+  header{grid-column:1/-1;grid-row:1}
+  .stage{grid-column:1;grid-row:2/4;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
+  .panel{grid-column:2;grid-row:2;overflow-y:auto;min-height:0}
+  .tabs{grid-column:2;grid-row:3}
+  .elev-grid{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:8px;background:#f3efe8;overflow:auto}
+  .elev-cell{display:flex;flex-direction:column;gap:4px;min-height:0;background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:6px}
+  .elev-cap{font-size:13px;font-weight:700;color:#1f2933;flex:none}
+  .elev-cell .elev{flex:1;min-height:0;margin:0;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center}
+  .elev-cell .elev svg{width:100%;height:100%;max-height:100%}
+}
+@media (min-width: 1000px){
+  .app{grid-template-columns:minmax(0,1fr) 380px}
+}
