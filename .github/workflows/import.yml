@@ -1,0 +1,24 @@
+name: import
+on:
+  workflow_dispatch:
+  push:
+    paths: ['kitchen-cad.zip']
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace the old prototype with the TypeScript project
+        run: |
+          test -f kitchen-cad.zip
+          mkdir /tmp/kc && unzip -q kitchen-cad.zip -d /tmp/kc
+          git rm -rq --ignore-unmatch app.js geo.js style.css sw.js manifest.webmanifest index.html icon-192.png icon-512.png
+          cp -r /tmp/kc/. .
+          git rm -q kitchen-cad.zip
+          git add -A
+          git config user.name "kitchen-studio bot"
+          git config user.email "bot@users.noreply.github.com"
+          git commit -m "Import kitchen-cad TypeScript project (phase 2 UI shell)"
+          git push
