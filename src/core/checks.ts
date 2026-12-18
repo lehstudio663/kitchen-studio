@@ -1,4 +1,4 @@
-import { convexPenetration, overhangOutside, round } from './geometry';
+import { convexPenetration, overhangsOutside, round } from './geometry';
 import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
@@ -136,12 +136,12 @@ export function checkProject(p: Project): Issue[] {
       }
     }
     if (!flaggedOutOfWall.has(u.id)) {
-      const out = overhangOutside(footprints.get(u.id)!, p.room);
-      if (out.by > TOL.outside) {
+      for (const out of overhangsOutside(footprints.get(u.id)!, p.room)) {
+        if (out.by <= TOL.outside) continue;
         issues.push({
           code: 'OUTSIDE_ROOM',
           severity: 'error',
-          wall: out.wall >= 0 ? out.wall : undefined,
+          wall: out.wall,
           unitIds: [u.id],
           data: { name: u.name, by: round(out.by), wall: out.wall + 1 },
         });

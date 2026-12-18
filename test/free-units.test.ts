@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkProject, runReports } from '../src/core/checks';
 import { bbox, isConvex, signedArea, type Vec } from '../src/core/geometry';
-import { interiorAngle, normalizeRoom, wallFrames } from '../src/core/room';
+import { interiorAngle, lRoom, normalizeRoom, wallFrames } from '../src/core/room';
 import type { CornerUnit, FreeUnit, Project } from '../src/core/types';
 import { unitFootprint, unitSpans } from '../src/core/units';
 import { addUnit, rotateUnit, updateUnit } from '../src/model/commands';
@@ -96,4 +96,24 @@ test('an island out on two axes reports the overhang per axis, not the diagonal'
   // 450 mm out of the west wall and 450 mm out of the north wall, never sqrt(900^2+450^2)=1006
   assert.equal(hit!.data.by, 450);
   assert.ok(Number(hit!.data.wall) >= 1);
+});
+
+test('an island out on two axes is reported on each wall it is past, not once', () => {
+  const p = addUnit(free({ width: 900, depth: 450, pos: { x: 0, y: 0 } }))(sampleKitchen());
+  const hits = checkProject(p).filter((i) => i.code === 'OUTSIDE_ROOM' && i.unitIds.includes('island'));
+  assert.equal(hits.length, 2, JSON.stringify(hits.map((h) => h.data)));
+  const walls = hits.map((h) => h.data.wall).sort();
+  assert.deepEqual(walls, [1, 4], 'the north wall and the west wall');
+  // 900 wide and 450 deep centred on the corner: 450 past the west wall, 225 past the north one
+  assert.deepEqual(hits.map((h) => h.data.by).sort((a, b) => Number(a) - Number(b)), [225, 450]);
+});
+
+test('units inside an L room are not reported outside it', () => {
+  const base = createProject({ name: 'L', width: 4000, length: 3000 });
+  const roomL = normalizeRoom(lRoom(4000, 3000, 1200, 1000));
+  const p: Project = { ...base, room: roomL, units: [], openings: [] };
+  // a unit along the wall that faces the notch, and one in the notch's short leg
+  const withUnits = addUnit({ shape: 'straight', id: 's1', name: 'a', category: 'base', wall: 1, along: 0, width: 600, depth: 600, height: 900, elevation: 0 })(p);
+  const both = addUnit({ shape: 'straight', id: 's2', name: 'b', category: 'base', wall: 4, along: 0, width: 600, depth: 600, height: 900, elevation: 0 })(withUnits);
+  assert.deepEqual(checkProject(both).filter((i) => i.code === 'OUTSIDE_ROOM'), []);
 });

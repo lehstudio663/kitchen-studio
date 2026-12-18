@@ -180,7 +180,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       }
       // wall number badge
       const mid = frameToWorld(f, f.length / 2, 0);
-      const badge = add(mid, scale(f.n, -(t + (sorted.length > 2 ? 900 : 560) + Math.max(0, 1400 - f.length) * 0.55)));
+      const badge = add(mid, scale(f.n, Math.min(f.length / 4, 260)));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );

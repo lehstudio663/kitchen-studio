@@ -328,6 +328,7 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 }
 function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
   const cur = store.history.present.id;
+  const [newName, setNewName] = useState('');
   return (
     <Sheet onClose={() => store.setUi({ sheet: null })}>
       <h3>{t.projects}</h3>
@@ -342,8 +343,17 @@ function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
         </div>
       ))}
       <div className="muted" style={{ marginTop: 10, textAlign: 'center' }} data-testid="build-stamp">{t.build} {typeof __BUILD__ === 'string' ? __BUILD__ : ''}</div>
+      <label className="f">{t.newProject}
+        <input className="txt" data-testid="new-project-name" value={newName} placeholder={t.newProjectPlaceholder}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      </label>
       <div className="grid2">
-        <button className="btn pri" data-testid="new-project" onClick={() => { const n = prompt(t.newProject, 'Kitchen'); if (n) void store.newBlank(n); }}>{t.newProject}</button>
+        <button className="btn pri" data-testid="new-project" onClick={() => {
+          const n = newName.trim() || t.newProjectDefault;
+          setNewName('');
+          void store.newBlank(n).catch((e) => store.setUi({ message: String(e) }));
+        }}>{t.newProject}</button>
         <button className="btn" onClick={() => void store.duplicate()}>{t.duplicate}</button>
         <button className="btn" data-testid="load-sample" onClick={() => { const s = sampleKitchen(); void store.openProject({ ...s, id: 'prj_' + Math.random().toString(36).slice(2, 10) }); }}>{t.sample}</button>
         <label className="btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t.importFile}

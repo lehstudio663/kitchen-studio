@@ -3,19 +3,27 @@ import { useEffect, useRef, useState } from 'react';
 /** Large numeric input: commits on blur/Enter, accepts Arabic digits, reverts when invalid. */
 export function NumField(props: { label: string; value: number; onCommit: (n: number) => void; min?: number; step?: number; testId?: string }) {
   const [text, setText] = useState(String(props.value));
+  const latest = useRef(String(props.value));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => setText(String(Math.round(props.value * 10) / 10)), [props.value]);
+  useEffect(() => {
+    const t = String(Math.round(props.value * 10) / 10);
+    setText(t);
+    latest.current = t;
+  }, [props.value]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   /** Commit what is typed even if the field never loses focus (a thumb that wanders off the keyboard). */
   const commitSoon = () => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => { if (timer.current) { timer.current = null; commit(); } }, 700);
+    timer.current = setTimeout(() => { timer.current = null; commit(); }, 900);
   };
+  /** Commits the newest text, never a prefix captured by an earlier keystroke. */
   const commit = () => {
-    const t = text.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    const t = latest.current.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
     const n = Number(t);
     if (t.trim() === '' || !Number.isFinite(n) || (props.min !== undefined && n < props.min)) {
       setText(String(props.value));
+      latest.current = String(props.value);
       return;
     }
     if (n !== props.value) props.onCommit(n);
@@ -27,7 +35,7 @@ export function NumField(props: { label: string; value: number; onCommit: (n: nu
         data-testid={props.testId}
         inputMode="decimal"
         value={text}
-        onChange={(e) => { setText(e.target.value); commitSoon(); }}
+        onChange={(e) => { latest.current = e.target.value; setText(e.target.value); commitSoon(); }}
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       />

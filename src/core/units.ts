@@ -1,7 +1,7 @@
 import type { Vec } from './geometry';
 import { add, dot, isConvex, scale, sub, unit as unitVec } from './geometry';
 import { frameToWorld, interiorAngle, wallFrames } from './room';
-import type { Layer, Span, Unit } from './types';
+import type { CornerUnit, Layer, Span, Unit } from './types';
 
 /** Units whose bottom is at or above this height belong to the wall-unit layer. */
 export const WALL_LAYER_MIN_ELEVATION = 1000;
