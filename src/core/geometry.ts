@@ -110,6 +110,35 @@ export function distanceOutside(p: Vec, poly: Vec[]): number {
   return best;
 }
 
+/**
+ * How far a polygon sticks out of a convex-ish room, measured perpendicular to the room's own edges.
+ * Returns the worst overhang and which edge it is beyond, so an island out on two axes is not reported
+ * as one diagonal number.
+ */
+export function overhangOutside(poly: Vec[], room: Vec[]): { by: number; wall: number } {
+  let by = 0;
+  let wall = -1;
+  for (let i = 0; i < room.length; i++) {
+    const a = room[i]!;
+    const b = room[(i + 1) % room.length]!;
+    const d = sub(b, a);
+    const len = length(d);
+    if (len < 1e-9) continue;
+    const u = scale(d, 1 / len);
+    const n = { x: -u.y, y: u.x }; // inward for a clockwise room
+    let worst = 0;
+    for (const p of poly) {
+      const out = -(dot(sub(p, a), n));
+      if (out > worst) worst = out;
+    }
+    if (worst > by) {
+      by = worst;
+      wall = i;
+    }
+  }
+  return { by, wall };
+}
+
 export function intersectLines(p1: Vec, d1: Vec, p2: Vec, d2: Vec): Vec | null {
   const den = cross(d1, d2);
   if (Math.abs(den) < 1e-12) return null;

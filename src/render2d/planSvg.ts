@@ -131,7 +131,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const wallLayer = layerOf(u) === 'wall';
     if (wallLayer && !showWallUnits) continue;
     if (wallLayer) {
-      out.push(`<polygon points="${pts(fp)}" fill="none" stroke="#C62828" stroke-width="6" stroke-dasharray="40 25"/>`);
+      out.push(`<polygon points="${pts(fp)}" fill="#C6282814" stroke="#C62828" stroke-width="6" stroke-dasharray="40 25"/>`);
     } else {
       const fill = u.category === 'appliance' ? '#DADFE3' : u.category === 'tall' ? '#C9D3DA' : '#EEF2F5';
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#222" stroke-width="8"/>`);
@@ -141,11 +141,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const span = unitSpans(p.room, u)[0];
       const w = span ? span.to - span.from : (u as { width?: number }).width ?? 600;
       const size = (w >= 500 ? 58 : 40) * fontScale;
+      const spin = u.shape === 'free' && u.rot ? ` transform="rotate(${u.rot} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"` : '';
       out.push(
-        `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#222">${esc(u.name)}</text>`,
+        `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#222"${spin}>${esc(u.name)}</text>`,
       );
       out.push(
-        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="#666">${u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? fmtMm(u.legA) + '×' + fmtMm(u.legB) : fmtMm(u.width) + '×' + fmtMm(u.depth)}</text>`,
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="#666"${spin}>${u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? fmtMm(u.legA) + '×' + fmtMm(u.legB) : fmtMm(u.width) + '×' + fmtMm(u.depth)}</text>`,
       );
     }
   }
@@ -179,7 +180,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       }
       // wall number badge
       const mid = frameToWorld(f, f.length / 2, 0);
-      const badge = add(mid, scale(f.n, -(t + (sorted.length > 2 ? 900 : 560))));
+      const badge = add(mid, scale(f.n, -(t + (sorted.length > 2 ? 900 : 560) + Math.max(0, 1400 - f.length) * 0.55)));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );

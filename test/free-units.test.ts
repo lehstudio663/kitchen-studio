@@ -88,3 +88,12 @@ test('updateUnit keeps a free unit free', () => {
   const p = updateUnit('island', { width: 1200 })(addUnit(free())(createProject({ name: 'x', width: 5000, length: 5000 })));
   assert.equal(p.units[0]!.shape, 'free');
 });
+
+test('an island out on two axes reports the overhang per axis, not the diagonal', () => {
+  const p = addUnit(free({ width: 900, depth: 450, pos: { x: 0, y: 0 } }))(sampleKitchen());
+  const hit = checkProject(p).find((i) => i.code === 'OUTSIDE_ROOM' && i.unitIds.includes('island'));
+  assert.ok(hit);
+  // 450 mm out of the west wall and 450 mm out of the north wall, never sqrt(900^2+450^2)=1006
+  assert.equal(hit!.data.by, 450);
+  assert.ok(Number(hit!.data.wall) >= 1);
+});

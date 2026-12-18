@@ -8,7 +8,7 @@ import {
   addOpening, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall,
   rotateUnit, setCeilingHeight, updateOpening, updateUnit,
 } from '../model/commands';
-import { applyTemplate, fillWall, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
+import { applyTemplate, fillWall, freeIntervals, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { roomDimensions, serializeProject } from '../model/project';
 import { sampleKitchen } from '../model/sample';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -139,6 +139,19 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
   const frames = wallFrames(p.room);
   const wall = Math.min(store.ui.wall, Math.max(0, frames.length - 1));
   const setWall = (w: number) => store.setUi({ wall: w });
+  /** Fill says what it did, and says why when there is nothing to fill. */
+  const fill = (layer: 'floor' | 'wall') => {
+    const before = p.units.length;
+    const okRun = store.apply(fillWall(wall, layer, lang === 'ar' ? LABELS_AR : LABELS_EN));
+    if (!okRun) return;
+    const added = store.project.units.length - before;
+    if (added === 0) {
+      const free = freeIntervals(p, wall, layer).reduce((a, [x, y2]) => a + (y2 - x), 0);
+      store.setUi({ message: free < 300 ? t.fillFull : t.fillTight });
+    } else {
+      store.setUi({ message: '' });
+    }
+  };
   const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
   const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
     const u = newUnit(p, key, wall, label);
@@ -152,8 +165,8 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
         {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
       </div>
       <div className="grid2" style={{ marginBottom: 8 }}>
-        <button className="btn" data-testid="fill-floor" onClick={() => store.apply(fillWall(wall, 'floor', lang === 'ar' ? LABELS_AR : LABELS_EN))}>{t.fillWall}</button>
-        <button className="btn" data-testid="fill-wall" onClick={() => store.apply(fillWall(wall, 'wall', lang === 'ar' ? LABELS_AR : LABELS_EN))}>{t.fillUpper}</button>
+        <button className="btn" data-testid="fill-floor" onClick={() => fill('floor')}>{t.fillWall}</button>
+        <button className="btn" data-testid="fill-wall" onClick={() => fill('wall')}>{t.fillUpper}</button>
       </div>
       <div className="pal">
         {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}>{lang === 'ar' ? c.ar : c.en}</button>)}
