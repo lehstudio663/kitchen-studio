@@ -42,7 +42,7 @@ export function leafWidths(u: Unit, gap = FRONT_GAP): number[] {
 }
 
 /** A broken front, as data so it can be said in either language. */
-export type FrontProblemCode = 'LEAF_SUM' | 'LEAF_COUNT' | 'LEAF_ZERO' | 'TOO_MANY_DRAWERS';
+export type FrontProblemCode = 'LEAF_SUM' | 'LEAF_COUNT' | 'LEAF_ZERO' | 'TOO_MANY_DRAWERS' | 'DRAWER_COUNT' | 'DRAWER_ZERO' | 'DRAWER_SUM';
 export interface FrontProblem {
   code: FrontProblemCode;
   data: Record<string, number>;
@@ -61,6 +61,14 @@ export function frontsProblemData(u: Unit, gap = FRONT_GAP): FrontProblem | null
   if (n > 0 && drawers > 0 && drawers >= Math.max(1, Math.round(u.height / 150))) {
     return { code: 'TOO_MANY_DRAWERS', data: { drawers, height: u.height } };
   }
+  const dh = u.drawerHeights;
+  if (dh) {
+    if (dh.length !== drawers) return { code: 'DRAWER_COUNT', data: { given: dh.length, drawers } };
+    if (dh.some((h) => !(h > 0))) return { code: 'DRAWER_ZERO', data: {} };
+    const bank = dh.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * gap;
+    const room = n > 0 ? u.height - 3 * gap - 100 : u.height - 2 * gap;
+    if (bank > room + 0.5) return { code: 'DRAWER_SUM', data: { sum: Math.round(bank), height: u.height } };
+  }
   return null;
 }
 
@@ -73,6 +81,9 @@ export function frontsProblem(u: Unit, gap = FRONT_GAP): string | null {
     case 'LEAF_ZERO': return 'a leaf width is zero or negative';
     case 'LEAF_SUM': return `leaf widths add up to ${p.data.sum} mm, the unit is ${p.data.width} mm`;
     case 'TOO_MANY_DRAWERS': return `too many drawers (${p.data.drawers}) for a ${p.data.height} mm front`;
+    case 'DRAWER_COUNT': return `${p.data.given} drawer heights for ${p.data.drawers} drawers`;
+    case 'DRAWER_ZERO': return 'a drawer height is zero or less';
+    case 'DRAWER_SUM': return `the drawers take ${p.data.sum} mm of a ${p.data.height} mm front, no room for the doors`;
   }
 }
 
@@ -89,10 +100,14 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   const out: FrontSlot[] = [];
   if (leaves === 0 && drawers === 0) return out;
 
+  const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
   if (leaves === 0) {
-    const dh = (H - (drawers + 1) * gap) / drawers;
+    const each = (H - (drawers + 1) * gap) / drawers;
+    let y = gap;
     for (let i = 0; i < drawers; i++) {
-      out.push({ kind: 'drawer', index: i, x: gap, y: H - gap - (i + 1) * dh - i * gap, w: W - 2 * gap, h: dh });
+      const h = explicit ? explicit[i]! : each;
+      out.push({ kind: 'drawer', index: i, x: gap, y, w: W - 2 * gap, h });
+      y += h + gap;
     }
     return out;
   }
@@ -101,7 +116,9 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   const shares = drawers + 1;
   const bandH = (H - (shares + 1) * gap) / shares;
   const drawerTop = (u.drawerAt ?? 'top') === 'top';
-  const drawerH = drawers * bandH + Math.max(0, drawers - 1) * gap;
+  const drawerH = explicit
+    ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * gap
+    : drawers * bandH + Math.max(0, drawers - 1) * gap;
   const doorH = H - drawerH - 2 * gap - (drawers ? gap : 0);
   const doorY = drawerTop ? gap : gap + drawerH + gap;
   const widths = leafWidths(u, gap);
@@ -110,9 +127,24 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
     out.push({ kind: 'door', index: i, x, y: doorY, w, h: doorH });
     x += w + gap;
   });
-  for (let i = 0; i < drawers; i++) {
-    const y = drawerTop ? H - gap - (i + 1) * bandH - i * gap : gap + i * (bandH + gap);
-    out.push({ kind: 'drawer', index: i, x: gap, y, w: W - 2 * gap, h: bandH });
+  if (drawerTop) {
+    // stack the explicit heights upward from the top of the door band, so the top drawer stays at the top
+    const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
+    let yTop = H - gap;
+    for (let i = drawers - 1; i >= 0; i--) {
+      const h = heights[i]!;
+      yTop -= h;
+      out.push({ kind: 'drawer', index: i, x: gap, y: yTop, w: W - 2 * gap, h });
+      yTop -= gap;
+    }
+  } else {
+    const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
+    let y = gap;
+    for (let i = 0; i < drawers; i++) {
+      const h = heights[i]!;
+      out.push({ kind: 'drawer', index: i, x: gap, y, w: W - 2 * gap, h });
+      y += h + gap;
+    }
   }
   return out;
 }

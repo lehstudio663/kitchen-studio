@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { doorFace, frontLayout, frontsProblem, leafCount, leafWidths } from '../src/core/fronts';
+import { doorFace, frontLayout, frontsProblem, frontsProblemData, leafCount, leafWidths } from '../src/core/fronts';
 import type { StraightUnit, Unit } from '../src/core/types';
 import { validateProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
@@ -87,7 +87,6 @@ test('frontLayout works for a free unit too, so an island front is not a special
 });
 
 import { formatFrontProblem } from '../src/i18n/messages';
-import { frontsProblemData } from '../src/core/fronts';
 test('front problems are data, and are said in Arabic as well as English', () => {
   const bad = frontsProblemData(u({ doors: 2, leafWidths: [100, 100] }));
   assert.equal(bad?.code, 'LEAF_SUM');
@@ -96,4 +95,44 @@ test('front problems are data, and are said in Arabic as well as English', () =>
   const many = frontsProblemData(u({ doors: 1, drawers: 20, height: 900 }));
   assert.equal(many?.code, 'TOO_MANY_DRAWERS');
   assert.match(formatFrontProblem(many!, 'ar'), /20 درج/);
+});
+
+test('each drawer can have its own height, and the doors take what is left', () => {
+  const uu = u({ doors: 2, drawers: 3, drawerAt: 'bottom', height: 900, drawerHeights: [150, 200, 250] });
+  assert.equal(frontsProblem(uu), null);
+  const slots = frontLayout(uu);
+  const dr = slots.filter((s) => s.kind === 'drawer').sort((a, b) => a.y - b.y);
+  assert.deepEqual(dr.map((d) => d.h), [150, 200, 250]);
+  assert.deepEqual(dr.map((d) => Math.round(d.y)), [3, 156, 359]);
+  const door = slots.find((s) => s.kind === 'door')!;
+  // 900 - (600 bank + 2 gaps) - 3 gaps = 285 for the doors, above the drawer band
+  assert.equal(Math.round(door.h), 285);
+  assert.equal(Math.round(door.y), 612);
+  assert.ok(Math.abs(door.y + door.h + 3 - 900) < 0.5, 'the front closes at the top edge');
+});
+
+test('explicit drawer heights are checked: wrong count, zero, and too tall for the front', () => {
+  const count = frontsProblemData(u({ doors: 1, drawers: 2, drawerHeights: [100] }));
+  assert.equal(count?.code, 'DRAWER_COUNT');
+  assert.match(formatFrontProblem(count!, 'ar'), /1 ارتفاع لـ2 درج/);
+  const zero = frontsProblemData(u({ doors: 1, drawers: 2, drawerHeights: [0, 100] }));
+  assert.equal(zero?.code, 'DRAWER_ZERO');
+  const tall = frontsProblemData(u({ doors: 1, drawers: 2, height: 900, drawerHeights: [500, 500] }));
+  assert.equal(tall?.code, 'DRAWER_SUM');
+  assert.match(formatFrontProblem(tall!, 'ar'), /1003 مم من 900 مم/);
+});
+
+test('drawers and doors live in the same unit, and the layout never overlaps', () => {
+  const uu = u({ doors: 3, leafWidths: [296, 296, 296], drawers: 2, drawerAt: 'top', drawerHeights: [120, 180] });
+  assert.equal(frontsProblem(uu), null);
+  const slots = frontLayout(uu);
+  assert.equal(slots.filter((s) => s.kind === 'door').length, 3);
+  assert.equal(slots.filter((s) => s.kind === 'drawer').length, 2);
+  for (let i = 0; i < slots.length; i++) {
+    for (let j = i + 1; j < slots.length; j++) {
+      const a = slots[i]!, b = slots[j]!;
+      const overlap = a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+      assert.ok(!overlap, `slots ${i} and ${j} overlap`);
+    }
+  }
 });

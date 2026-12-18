@@ -39,6 +39,8 @@ interface UnitBase {
   leafWidths?: number[];
   /** Where the drawer bank sits in the front. Defaults to `top`. */
   drawerAt?: 'top' | 'bottom';
+  /** Height of each drawer front in mm, bottom drawer first. Omitted = the bank is split equally. */
+  drawerHeights?: number[];
 }
 
 export type DoorType = 'panel' | 'glass';

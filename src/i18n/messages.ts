@@ -54,12 +54,18 @@ const frontTemplates: Record<Lang, Record<FrontProblem['code'], string>> = {
     LEAF_COUNT: '{given} leaf widths for {leaves} leaves',
     LEAF_ZERO: 'A leaf width is zero or less',
     TOO_MANY_DRAWERS: '{drawers} drawers is too many for a {height} mm front',
+    DRAWER_COUNT: '{given} drawer heights for {drawers} drawers',
+    DRAWER_ZERO: 'A drawer height is zero or less',
+    DRAWER_SUM: 'The drawers take {sum} mm of a {height} mm front, with no room left for the doors',
   },
   ar: {
     LEAF_SUM: 'عرض الضلف بيجمع {sum} مم والوحدة {width} مم',
     LEAF_COUNT: '{given} عرض لـ{leaves} ضلفة',
     LEAF_ZERO: 'في ضلفة عرضها صفر أو أقل',
     TOO_MANY_DRAWERS: '{drawers} درج كتير على وحدة ارتفاعها {height} مم',
+    DRAWER_COUNT: '{given} ارتفاع لـ{drawers} درج',
+    DRAWER_ZERO: 'في درج ارتفاعه صفر أو أقل',
+    DRAWER_SUM: 'الأدراج واخدة {sum} مم من {height} مم ومفيش مكان للدرف',
   },
 };
 

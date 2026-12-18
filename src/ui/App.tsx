@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { checkProject } from '../core/checks';
-import { doorFace, frontsProblemData } from '../core/fronts';
+import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
 import { formatFrontProblem, formatIssue } from '../i18n/messages';
@@ -215,6 +215,40 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
           <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
         ) : null}
       </div>
+      {(u.leaves ?? u.doors ?? 0) > 1 && (
+        <div className="grid3" style={{ marginTop: 8 }} data-testid="leaf-widths">
+          {frontLayout(u).filter((s2) => s2.kind === 'door').map((s2, i) => (
+            <NumField
+              key={i}
+              label={`${t.leafW} ${i + 1}`}
+              value={s2.w}
+              min={50}
+              onCommit={(n) => {
+                const cur = frontLayout(u).filter((s3) => s3.kind === 'door').map((s3) => s3.w);
+                cur[i] = n;
+                up({ leafWidths: cur });
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {(u.drawers ?? 0) > 0 && (
+        <div className="grid3" style={{ marginTop: 8 }} data-testid="drawer-heights">
+          {frontLayout(u).filter((s2) => s2.kind === 'drawer').map((s2, i) => (
+            <NumField
+              key={i}
+              label={`${t.drawerH} ${i + 1}`}
+              value={s2.h}
+              min={30}
+              onCommit={(n) => {
+                const cur = frontLayout(u).filter((s3) => s3.kind === 'drawer').map((s3) => s3.h);
+                cur[i] = n;
+                up({ drawerHeights: cur });
+              }}
+            />
+          ))}
+        </div>
+      )}
       {front && <div className="err" data-testid="front-problem" style={{ marginTop: 8 }}>{t.frontProblem}: {formatFrontProblem(front, lang)}</div>}
       {u.shape === 'free' && (
         <div className="grid4" style={{ marginTop: 8 }}>
