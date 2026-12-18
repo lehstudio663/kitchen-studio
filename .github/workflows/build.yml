@@ -58,6 +58,9 @@ jobs:
           npx cap add android
           npx cap sync android
           sed -i 's#<string name="app_name">.*</string>#<string name="app_name">رسام المطبخ</string>#; s#<string name="title_activity_main">.*</string>#<string name="title_activity_main">رسام المطبخ</string>#' android/app/src/main/res/values/strings.xml
+          VC=${{ github.run_number }}
+          sed -i "s/versionCode [0-9][0-9]*/versionCode $VC/; s/versionName \"1[0-9.]*\"/versionName \"1.0.$VC\"/" android/app/build.gradle
+          grep -nE 'versionCode|versionName' android/app/build.gradle
           pip install pillow
           python3 - <<'PY'
           from PIL import Image
