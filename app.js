@@ -10,6 +10,7 @@ const cv = $('#cv'), panel = $('#panel');
 
 function load() {
   try { const r = JSON.parse(localStorage.getItem(KEY)||'null'); if (r && r.projects) S = r; } catch(e){}
+  Object.values(S.projects).forEach(q=>{ q.std={...defaultStd(),...q.std}; });
   if (!S.cur || !S.projects[S.cur]) {
     const ids = Object.keys(S.projects);
     if (ids.length) S.cur = ids[0]; else { const p = mk('مطبخ جديد'); S.projects[p.id]=p; S.cur=p.id; }
@@ -201,6 +202,7 @@ function unitEditor(u,bad){
   ${inp('العمق','u:d',u.d)}${inp('السوكل','u:pl',u.pl)}
   ${c?'':inp('بعد عن اليسار (مم)','u:pos',R1(u.pos))}${inp('من الأرض','u:el',u.el)}
   ${c?'':inp('بروز عن الحيطة','u:proud',u.proud||0)}</div>`;
+  if (!c && BOX[u.type]) { const cf=unitCfg(u); h+=`<div class="grid3" style="margin-top:8px">${inp('دروف','u:doors',cf.doors)}${inp('رفوف','u:shelves',cf.shelves)}${inp('أدراج','u:drawers',cf.drawers)}</div>`; }
   if(c) h+=`<div class="muted" style="margin-top:4px">الضلع على كل حيطة = ${R1(u.d+u.w/SQ2)} مم.</div>`;
   if(!c){
     const w=wall(P(),u.wall);
@@ -216,7 +218,7 @@ function unitEditor(u,bad){
   if(bad[u.id]) h+=bad[u.id].map(m=>`<div style="color:#b42318;font-size:13px;margin-top:6px">⚠ ${esc(m)}</div>`).join('');
   return h+'</div>';
 }
-const STD_LBL={ceiling:'ارتفاع السقف',worktop:'سُمك الرخامة',gap:'الفاضي بين الرخامة والعلوي',baseH:'ارتفاع السفلي (بالسوكل)',plinth:'السوكل',baseD:'عمق السفلي',wallH:'ارتفاع العلوي',wallD:'عمق العلوي',tallD:'عمق الطويل',cornice:'الكورنيش فوق العلوي',doorW:'عرض الباب',doorH:'ارتفاع الباب',winW:'عرض الشباك',winSill:'الشباك من الأرض',winH:'ارتفاع الشباك'};
+const STD_LBL={board:'سُمك الألواح',back:'سُمك الضهر',doorGap:'فرق الدرفة',railW:'عرض الرباط العلوي',ceiling:'ارتفاع السقف',worktop:'سُمك الرخامة',gap:'الفاضي بين الرخامة والعلوي',baseH:'ارتفاع السفلي (بالسوكل)',plinth:'السوكل',baseD:'عمق السفلي',wallH:'ارتفاع العلوي',wallD:'عمق العلوي',tallD:'عمق الطويل',cornice:'الكورنيش فوق العلوي',doorW:'عرض الباب',doorH:'ارتفاع الباب',winW:'عرض الشباك',winSill:'الشباك من الأرض',winH:'ارتفاع الشباك'};
 function tabStd(){
   const p=P(); let h=`<div class="muted">دي مقاساتك. الأرقام اللي الرسم بيبدأ بيها، وتقدر تغيّر أي حاجة.<br>السفلي ${p.std.baseH}+رخامة ${p.std.worktop} = ${p.std.baseH+p.std.worktop} · العلوي بيبدأ من ${wallBottom(p.std)} ويخلص عند ${wallBottom(p.std)+p.std.wallH}.</div><h3>معايير المشروع</h3><div class="grid2">`;
   Object.keys(STD_LBL).forEach(k=>{ h+=inp(STD_LBL[k],'s:'+k,p.std[k]); });
@@ -231,10 +233,19 @@ function tabOut(){
   const p=P(); return `<div class="muted">الصورة دي هي اللي هتتبعت: المسقط + واجهة كل حيطة + جدول الوحدات، كلها بالمللي. ومعاها ملف البيانات.</div>
   <div class="grid2" style="margin-top:8px"><button class="btn pri" data-a="share">📤 ابعت</button><button class="btn" data-a="dlpng">⬇ صورة PNG</button>
   <button class="btn" data-a="dljson">⬇ بيانات JSON</button><button class="btn" data-a="dlsvg">⬇ SVG</button></div>
+  <h3>قايمة التقطيع</h3>${cutHTML(p)}<div class="grid2" style="margin-top:8px"><button class="btn" data-a="dlcsv">⬇ التقطيع CSV</button></div>
   <h3>معاينة</h3><div id="pv" class="muted">بجهّز الصورة…</div>
   <h3>نسخة احتياطية</h3><div class="grid2"><button class="btn" data-a="backup">⬇ كل المشاريع</button><label class="btn" style="display:flex;align-items:center;justify-content:center">استيراد<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
   <div class="muted" style="margin-top:6px">${p.units.length} وحدة · ${p.openings.length} فتحة · ${p.room.pts.length} حيطان · الشغل بيتحفظ لوحده على التليفون.</div>`;
 }
+function cutHTML(p){
+  const c=cutList(p); if(!c.rows.length) return '<div class="muted">ضيف وحدات الأول.</div>';
+  let h='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#eee7d6"><th>القطعة</th><th>الطول×العرض</th><th>سُمك</th><th>عدد</th></tr>';
+  c.rows.forEach(r=>{ h+=`<tr style="border-bottom:1px solid #ddd"><td>${esc(r.part)}</td><td dir="ltr" style="text-align:center">${r.l} × ${r.w}</td><td dir="ltr" style="text-align:center">${r.t||'—'}</td><td style="text-align:center">${r.qty}</td></tr>`; });
+  h+='</table></div><div class="muted" style="margin-top:6px">'+esc(c.assumptions)+(c.skipped.length?'<br>مش محسوب: '+esc(c.skipped.join('، ')):'')+'</div>';
+  return h;
+}
+function cutCSV(p){ const c=cutList(p); return '\ufeffpart,length,width,thickness,qty,edge banding,units\n'+c.rows.map(r=>[r.part,r.l,r.w,r.t||'',r.qty,r.edges,r.units.join(' + ')].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n'); }
 async function genPreview(){
   const p=P(), key=p.id+':'+p.updated; const box=$('#pv'); if(!box)return;
   if (previewFor!==key) { try { previewBlob=await makePNG(p); if(previewURL)URL.revokeObjectURL(previewURL); previewURL=URL.createObjectURL(previewBlob); previewFor=key; } catch(e){ box.textContent='مقدرتش أجهز الصورة: '+e.message; return; } }
@@ -271,7 +282,7 @@ panel.addEventListener('change',e=>{
     if (b==='label') mutate(p=>{p.units.find(x=>x.id===u.id).label=raw.trim();});
     else if (b==='dummyTop') mutate(p=>{p.units.find(x=>x.id===u.id).dummyTop=raw;});
     else if (b==='wall') mutate(p=>{const q=p.units.find(x=>x.id===u.id); q.wall=+raw; q.pos=0; UI.wall=+raw;});
-    else { const v=num(raw); if(isNaN(v)){renderPanel();return;} mutate(p=>{const q=p.units.find(x=>x.id===u.id); q[b==='pos'?'pos':b]=v; if(b==='w'||b==='d'||b==='h'){ if(v<20) q[b]=20; } }); }
+    else { const v=num(raw); if(isNaN(v)){renderPanel();return;} mutate(p=>{const q=p.units.find(x=>x.id===u.id); q[b]=(b==='doors'||b==='shelves'||b==='drawers')?Math.max(0,Math.round(v)):v; if(b==='w'||b==='d'||b==='h'){ if(v<20) q[b]=20; } }); }
     return;
   }
   if (a==='s') { const v=num(raw); if(isNaN(v)){renderPanel();return;} mutate(p=>{p.std[b]=v;}, {fit:true}); return; }
@@ -310,6 +321,7 @@ panel.addEventListener('click',e=>{
     case 'share': shareOut(); break;
     case 'dlpng': (async()=>{ dl(await makePNG(p), fname('png')); })(); break;
     case 'dljson': dl(new Blob([JSON.stringify(layoutData(p),null,1)],{type:'application/json'}), fname('json')); break;
+    case 'dlcsv': dl(new Blob([cutCSV(p)],{type:'text/csv'}), fname('csv')); break;
     case 'dlsvg': dl(new Blob([sheetSVG(p).svg],{type:'image/svg+xml'}), fname('svg')); break;
     case 'backup': dl(new Blob([JSON.stringify({app:'kitchen-app',projects:S.projects})],{type:'application/json'}),'kitchen-backup.json'); break;
   }
