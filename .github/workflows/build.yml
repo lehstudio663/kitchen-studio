@@ -1,4 +1,5 @@
 name: build
+# deploy: leaf divisions on the plan read at phone scale
 on:
   workflow_dispatch:
   push:
