@@ -22,6 +22,9 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 h3{margin:14px 0 8px;font-size:15px}
 h3:first-child{margin-top:2px}
 label.f{display:block;font-size:12px;color:#5b6572}
+label.f .hint{display:block;font-size:11px;color:#8a8f98;margin-top:3px;line-height:1.35}
+.opening-size{margin-top:8px;font-size:13px;color:#1f2933}
+.opening-size .warn{display:block;color:#b4552a;font-size:12px;margin-top:3px}
 label.f input,label.f select{display:block;width:100%;margin-top:3px;height:44px;border:1px solid #c9c2b2;border-radius:10px;background:#fff;font-family:inherit;font-size:17px;padding:0 8px;text-align:center;direction:ltr;color:#1f2933}
 label.f select{direction:inherit}
 label.f input.txt{direction:inherit;text-align:start}

@@ -136,6 +136,21 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
   );
 }
 
+/** Centimetres, the way he reads a window: 1500 mm is 150 سم, not 1.5 متر. */
+function cmLabel(mm: number): string {
+  const cm = mm / 10;
+  return Number.isInteger(cm) ? String(cm) : (Math.round(cm * 10) / 10).toFixed(1);
+}
+
+/** A quiet warning, never a block: a draft with an odd number is still his to keep. */
+function openWarn(o: Opening, t: Strings): string {
+  const h = o.head - o.sill;
+  if (o.head <= o.sill) return t.warnHead;
+  if (h < 400) return t.warnShort;
+  if (h > 2500) return t.warnTall;
+  return '';
+}
+
 function OpeningCard({ store, o, t, wallOpts, sel }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean }) {
   const up = (patch: Partial<Opening>) => store.apply(updateOpening(o.id, patch));
   return (
@@ -146,10 +161,14 @@ function OpeningCard({ store, o, t, wallOpts, sel }: { store: Store; o: Opening;
         <Select label={t.wall} value={o.wall} options={wallOpts} onChange={(v) => up({ wall: v })} />
         <NumField label={`${t.along}`} value={o.along} min={0} onCommit={(n) => up({ along: n })} />
         <NumField label={t.width} value={o.width} min={100} onCommit={(n) => up({ width: n })} />
-        <NumField label={t.sill} value={o.sill} min={0} onCommit={(n) => up({ sill: n })} />
-        <NumField label={t.head} value={o.head} min={100} onCommit={(n) => up({ head: n })} />
+        <NumField label={t.sill} value={o.sill} min={0} hint={t.sillHint} onCommit={(n) => up({ sill: n })} />
+        <NumField label={t.head} value={o.head} min={100} hint={t.headHint} onCommit={(n) => up({ head: n })} />
         {o.kind === 'door' && <Select label={t.hinge} value={o.hinge ?? 'start'} options={[['start', t.start], ['end', t.end]]} onChange={(v) => up({ hinge: v })} />}
         {o.kind === 'door' && <Select label={t.swing} value={o.swing ?? 'in'} options={[['in', t.inside], ['out', t.outside]]} onChange={(v) => up({ swing: v })} />}
+      </div>
+      <div className="opening-size" data-testid={`opening-size-${o.id}`}>
+        {o.kind === 'door' ? t.heightDoor : t.heightWin}: {cmLabel(o.head - o.sill)} {t.cm}
+        {openWarn(o, t) ? <span className="warn" data-testid={`opening-warn-${o.id}`}>{openWarn(o, t)}</span> : null}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Large numeric input: commits on blur/Enter, accepts Arabic digits, reverts when invalid. */
-export function NumField(props: { label: string; value: number; onCommit: (n: number) => void; min?: number; step?: number; testId?: string }) {
+export function NumField(props: { label: string; value: number; onCommit: (n: number) => void; min?: number; step?: number; testId?: string; hint?: string }) {
   const [text, setText] = useState(String(props.value));
   const latest = useRef(String(props.value));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,6 +39,7 @@ export function NumField(props: { label: string; value: number; onCommit: (n: nu
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
       />
+      {props.hint ? <span className="hint">{props.hint}</span> : null}
     </label>
   );
 }
