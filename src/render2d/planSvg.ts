@@ -79,6 +79,19 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     `<path d="M${pts(outer).replace(/ /g, ' L')} Z M${pts(p.room).replace(/ /g, ' L')} Z" fill="url(#hatch)" fill-rule="evenodd" stroke="#222" stroke-width="12"/>`,
   );
 
+  // The L corner's two leaves meet at the corner: draw each leaf's front so the fold reads on the plan.
+  for (const u of p.units) {
+    if (u.shape !== 'corner' || u.cornerKind !== 'lFold') continue;
+    const f2 = frames[u.vertex];
+    if (!f2) continue;
+    const a1 = frameToWorld(f2, u.depthB, u.depthA);
+    const a2 = frameToWorld(f2, u.legA, u.depthA);
+    const b1 = frameToWorld(f2, u.depthB, u.depthA);
+    const b2 = frameToWorld(f2, u.depthB, u.legB);
+    out.push(`<line x1="${a1.x.toFixed(1)}" y1="${a1.y.toFixed(1)}" x2="${a2.x.toFixed(1)}" y2="${a2.y.toFixed(1)}" stroke="#333" stroke-width="7"/>`);
+    out.push(`<line x1="${b1.x.toFixed(1)}" y1="${b1.y.toFixed(1)}" x2="${b2.x.toFixed(1)}" y2="${b2.y.toFixed(1)}" stroke="#333" stroke-width="7"/>`);
+  }
+
   // Door-leaf divisions on the front edge (cheap, and it is the only place the plan can show them).
   for (const u of p.units) {
     if (u.shape !== 'straight') continue;

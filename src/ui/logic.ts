@@ -20,7 +20,7 @@ export const STD = {
   doorHeight: 2100,
 };
 
-export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'corner135' | 'wallCorner135' | 'island' | 'bar';
+export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -35,6 +35,8 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'appliance', ar: 'جهاز', en: 'Appliance' },
   { key: 'corner135', ar: 'ركنة ١٣٥ سفلي', en: '135° base corner' },
   { key: 'wallCorner135', ar: 'ركنة ١٣٥ علوي', en: '135° wall corner' },
+  { key: 'cornerL', ar: 'ركنة L بضلفتين', en: 'L corner, two leaves' },
+  { key: 'wallCornerL', ar: 'ركنة L علوي', en: 'L corner wall, two leaves' },
   { key: 'island', ar: 'جزيرة', en: 'Island' },
   { key: 'bar', ar: 'بار', en: 'Bar' },
 ];
@@ -110,6 +112,17 @@ export function newUnit(p: Project, key: CatalogueKey, wall: number, name: strin
         shape: 'free', id, name, category: 'base', pos: centroid(p.room), rot: 0,
         width: isBar ? 1400 : 1800, depth: isBar ? 600 : 900, height: isBar ? 1050 : STD.baseHeight, elevation: 0,
       };
+    }
+    case 'cornerL':
+    case 'wallCornerL': {
+      const isWall = key === 'wallCornerL';
+      const c: CornerUnit = {
+        shape: 'corner', cornerKind: 'lFold', id, name, category: isWall ? 'wall' : 'base', vertex: wall,
+        legA: isWall ? 700 : 900, legB: isWall ? 700 : 900,
+        depthA: isWall ? STD.wallDepth : STD.baseDepth, depthB: isWall ? STD.wallDepth : STD.baseDepth,
+        height: isWall ? STD.wallHeight : STD.baseHeight, elevation: isWall ? STD.wallElevation : 0,
+      };
+      return c;
     }
     case 'corner135':
     case 'wallCorner135': {

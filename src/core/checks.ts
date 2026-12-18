@@ -2,7 +2,7 @@ import { convexPenetration, overhangsOutside, round } from './geometry';
 import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
-import { cornerProblem, layerOf, unitFootprint, unitSpans, unitZ } from './units';
+import { cornerProblem, layerOf, unitFootprint, unitFootprintParts, unitSpans, unitZ } from './units';
 
 export type IssueCode =
   | 'RUN_OVERRUN'
@@ -91,6 +91,9 @@ export function checkProject(p: Project): Issue[] {
   const issues: Issue[] = [];
   const frames = wallFrames(p.room);
   const footprints = new Map(p.units.map((u) => [u.id, unitFootprint(p.room, u)] as const));
+  const partsOf = new Map(p.units.map((u) => [u.id, unitFootprintParts(p.room, u)] as const));
+  /** Worst penetration between two units, over their convex parts. */
+  const worst = (a: string, b: string) => Math.max(...partsOf.get(a)!.flatMap((pa) => partsOf.get(b)!.map((pb) => convexPenetration(pa, pb))));
 
   // Openings must sit inside their wall.
   for (const o of p.openings) {
@@ -168,7 +171,7 @@ export function checkProject(p: Project): Issue[] {
       const a = p.units[i]!;
       const b = p.units[j]!;
       if (zOverlap(a, b) <= 1) continue;
-      const depth = convexPenetration(footprints.get(a.id)!, footprints.get(b.id)!);
+      const depth = worst(a.id, b.id);
       if (depth > TOL.overlap) {
         issues.push({
           code: 'UNIT_OVERLAP',
@@ -189,8 +192,8 @@ export function checkProject(p: Project): Issue[] {
       for (const u of p.units) {
         if (unitZ(u)[0] >= o.head) continue; // above the door leaf
         const fp = footprints.get(u.id)!;
-        const inDoorway = convexPenetration(fp, doorway);
-        const inSwing = swing ? convexPenetration(fp, swing) : 0;
+        const inDoorway = Math.max(...partsOf.get(u.id)!.map((pa) => convexPenetration(pa, doorway)));
+        const inSwing = swing ? Math.max(...partsOf.get(u.id)!.map((pa) => convexPenetration(pa, swing))) : 0;
         if (inDoorway > TOL.overlap) {
           issues.push({
             code: 'DOOR_BLOCKED',

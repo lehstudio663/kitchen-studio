@@ -31,6 +31,7 @@ export function unitFootprint(room: Vec[], u: Unit): Vec[] {
     ];
   }
   if (u.shape === 'free') return freeFootprint(u);
+  if (u.cornerKind === 'lFold') return lCornerFootprint(room, u);
   const f = frames[u.vertex];
   if (!f) throw new Error(`Unit ${u.id}: no corner ${u.vertex}`);
   const n = frames.length;
@@ -51,6 +52,29 @@ export function unitFootprint(room: Vec[], u: Unit): Vec[] {
     frameToWorld(f, chamfer.x, chamfer.y),
     frameToWorld(f, p5.x, p5.y),
   ];
+}
+
+/**
+ * The L corner body in the corner frame (x along wall `vertex`, y its inward normal, which is the previous
+ * wall's direction at a square corner): leg A is x in [0,legA], y in [0,depthA]; leg B is x in [0,depthB],
+ * y in [depthA,legB]. Concave at (depthB, depthA), so collision uses `unitFootprintParts`.
+ */
+export function lCornerFootprint(room: Vec[], u: CornerUnit): Vec[] {
+  const f = wallFrames(room)[u.vertex];
+  if (!f) throw new Error(`Unit ${u.id}: no corner ${u.vertex}`);
+  const p = (x: number, y: number) => frameToWorld(f, x, y);
+  return [p(0, 0), p(u.legA, 0), p(u.legA, u.depthA), p(u.depthB, u.depthA), p(u.depthB, u.legB), p(0, u.legB)];
+}
+
+/** Convex parts for collision: one for every unit, two for the L corner. */
+export function unitFootprintParts(room: Vec[], u: Unit): Vec[][] {
+  if (u.shape !== 'corner' || u.cornerKind !== 'lFold') return [unitFootprint(room, u)];
+  const f = wallFrames(room)[u.vertex];
+  if (!f) throw new Error(`Unit ${u.id}: no corner ${u.vertex}`);
+  const p = (x: number, y: number) => frameToWorld(f, x, y);
+  const legA = [p(0, 0), p(u.legA, 0), p(u.legA, u.depthA), p(0, u.depthA)];
+  const legB = [p(0, u.depthA), p(u.depthB, u.depthA), p(u.depthB, u.legB), p(0, u.legB)];
+  return [legA, legB];
 }
 
 /** Rotated rectangle centred on `pos`: width along local x, depth along local y. */
@@ -85,8 +109,11 @@ export function cornerProblem(room: Vec[], u: Unit): string | null {
   if (!(u.legA > 0 && u.legB > 0 && u.depthA > 0 && u.depthB > 0)) return 'legs and depths must be positive';
   if (u.depthA > u.legB + 1e-6 || u.depthB > u.legA + 1e-6) return 'depth larger than the opposite leg';
   const angle = interiorAngle(room, u.vertex);
+  if (u.cornerKind === 'lFold' && Math.abs(angle - 90) > 0.01) {
+    return `host corner is ${angle.toFixed(1)} degrees; the L corner needs a square corner`;
+  }
   if (angle < 45 || angle > 179.9) return `host corner is ${angle.toFixed(1)} degrees; a corner unit needs 45 to 180`;
-  if (!isConvex(unitFootprint(room, u))) return `the corner unit would fold over itself at ${angle.toFixed(1)} degrees`;
+  if (u.cornerKind !== 'lFold' && !isConvex(unitFootprint(room, u))) return `the corner unit would fold over itself at ${angle.toFixed(1)} degrees`;
   return null;
 }
 

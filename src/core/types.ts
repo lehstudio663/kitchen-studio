@@ -63,6 +63,11 @@ export interface StraightUnit extends UnitBase {
  */
 export interface CornerUnit extends UnitBase {
   shape: 'corner';
+  /**
+   * Which corner piece: `chamfer135` (default) is the chamfered pentagon; `lFold` is the L body with two
+   * leaves joined by a hinge at the corner so one handle opens both.
+   */
+  cornerKind?: 'chamfer135' | 'lFold';
   vertex: number;
   legA: number;
   legB: number;

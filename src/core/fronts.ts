@@ -148,3 +148,27 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   }
   return out;
 }
+
+/** One leaf of an L corner, on its own leg. */
+export interface CornerLeaf {
+  side: 'A' | 'B';
+  /** Distance from the corner along that leg. */
+  along: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The two leaves of the L corner. They meet at the corner on a hinge in the middle, so one handle opens
+ * both and they fold together like a book.
+ */
+export function cornerFronts(u: Unit, gap = FRONT_GAP): CornerLeaf[] {
+  if (u.shape !== 'corner' || u.cornerKind !== 'lFold') return [];
+  const h = u.height - 2 * gap;
+  const out: CornerLeaf[] = [];
+  const wA = u.legA - u.depthB - gap;
+  const wB = u.legB - u.depthA - gap;
+  if (wA > 0) out.push({ side: 'A', along: gap, width: wA, height: h });
+  if (wB > 0) out.push({ side: 'B', along: gap, width: wB, height: h });
+  return out;
+}
