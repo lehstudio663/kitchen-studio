@@ -1,5 +1,5 @@
 name: build
-# deploy: wall selector, new project, shape presets fixed
+# deploy: review fixes round 2 (overhang, uppers, fill, labels)
 on:
   workflow_dispatch:
   push:
