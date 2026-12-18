@@ -1,0 +1,120 @@
+import { unitSpans, layerOf } from '../core/units';
+import type { Layer, Opening, Project, Unit, StraightUnit, CornerUnit } from '../core/types';
+import { wallFrames } from '../core/room';
+import { newId } from '../model/project';
+
+/** The user's own standards (voice note, 18 Dec): base 900 incl. plinth, wall units 800 from 1440, depths 600/380. */
+export const STD = {
+  baseHeight: 900,
+  baseDepth: 600,
+  wallDepth: 380,
+  wallHeight: 800,
+  wallElevation: 1440,
+  tallDepth: 600,
+  fridgeTopElevation: 1800,
+  fridgeTopHeight: 440,
+  windowSill: 1500,
+  windowHeight: 1000,
+  doorWidth: 900,
+  doorHeight: 2100,
+};
+
+export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'corner135' | 'wallCorner135';
+
+export interface CatalogueItem {
+  key: CatalogueKey;
+  ar: string;
+  en: string;
+}
+
+export const CATALOGUE: CatalogueItem[] = [
+  { key: 'base', ar: 'قاعدة', en: 'Base' },
+  { key: 'wall', ar: 'علوي', en: 'Wall unit' },
+  { key: 'tall', ar: 'دولاب طويل', en: 'Tall' },
+  { key: 'appliance', ar: 'جهاز', en: 'Appliance' },
+  { key: 'corner135', ar: 'ركنة ١٣٥ سفلي', en: '135° base corner' },
+  { key: 'wallCorner135', ar: 'ركنة ١٣٥ علوي', en: '135° wall corner' },
+];
+
+/** Intervals [from,to] on `wall` already used by units of `layer` (corner units included via unitSpans). */
+export function usedSpans(p: Project, wall: number, layer: Layer, ignoreId?: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const u of p.units) {
+    if (u.id === ignoreId || layerOf(u) !== layer) continue;
+    for (const s of unitSpans(p.room, u)) if (s.wall === wall) out.push([s.from, s.to]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** First free position along `wall` for a unit of `width` in `layer`; falls back to just after the last unit. */
+export function firstFreeSpot(p: Project, wall: number, width: number, layer: Layer): number {
+  const spans = usedSpans(p, wall, layer);
+  let x = 0;
+  for (const [from, to] of spans) {
+    if (from - x >= width - 1e-6) return x;
+    x = Math.max(x, to);
+  }
+  return x;
+}
+
+/** Snap `along` for a straight unit: wall ends, neighbouring units' edges, opening edges. Integer mm otherwise. */
+export function snapAlong(p: Project, u: StraightUnit, along: number, threshold: number): number {
+  const L = wallFrames(p.room)[u.wall]?.length ?? 0;
+  const cands: number[] = [0, L - u.width];
+  for (const [from, to] of usedSpans(p, u.wall, layerOf(u), u.id)) cands.push(to, from - u.width);
+  for (const o of p.openings) if (o.wall === u.wall) cands.push(o.along - u.width, o.along + o.width);
+  let best = Math.round(along);
+  let bd = threshold;
+  for (const c of cands) {
+    const d = Math.abs(c - along);
+    if (d < bd) {
+      bd = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+export function newUnit(p: Project, key: CatalogueKey, wall: number, name: string): Unit {
+  const id = newId('u');
+  switch (key) {
+    case 'base':
+    case 'appliance': {
+      const width = 600;
+      return {
+        shape: 'straight', id, name, category: key, wall, along: firstFreeSpot(p, wall, width, 'floor'),
+        width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: key === 'base' ? 1 : undefined,
+      };
+    }
+    case 'wall': {
+      const width = 600;
+      return {
+        shape: 'straight', id, name, category: 'wall', wall, along: firstFreeSpot(p, wall, width, 'wall'),
+        width, depth: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation, doors: 1,
+      };
+    }
+    case 'tall': {
+      const width = 600;
+      return {
+        shape: 'straight', id, name, category: 'tall', wall, along: firstFreeSpot(p, wall, width, 'floor'),
+        width, depth: STD.tallDepth, height: 2100, elevation: 0, doors: 2,
+      };
+    }
+    case 'corner135':
+    case 'wallCorner135': {
+      const c: CornerUnit = key === 'corner135'
+        ? { shape: 'corner', id, name, category: 'base', vertex: wall, legA: 900, legB: 900, depthA: STD.baseDepth, depthB: STD.baseDepth, height: STD.baseHeight, elevation: 0 }
+        : { shape: 'corner', id, name, category: 'wall', vertex: wall, legA: 600, legB: 600, depthA: STD.wallDepth, depthB: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation };
+      return c;
+    }
+  }
+}
+
+export function newOpening(p: Project, kind: 'door' | 'window', wall: number): Opening {
+  const L = wallFrames(p.room)[wall]?.length ?? 0;
+  const width = kind === 'door' ? STD.doorWidth : 1200;
+  const along = Math.max(0, Math.round((L - width) / 2));
+  return kind === 'door'
+    ? { id: newId('o'), kind, wall, along, width, sill: 0, head: STD.doorHeight, hinge: 'start', swing: 'in' }
+    : { id: newId('o'), kind, wall, along, width, sill: STD.windowSill, head: STD.windowSill + STD.windowHeight };
+}

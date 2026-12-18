@@ -1,0 +1,184 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { checkProject } from '../core/checks';
+import { pointInPolygon, type Vec } from '../core/geometry';
+import { doorSwingPolygon, openingRect } from '../core/openings';
+import { wallFrames } from '../core/room';
+import type { Project, StraightUnit } from '../core/types';
+import { layerOf, unitFootprint } from '../core/units';
+import { updateUnit } from '../model/commands';
+import { planSvg } from '../render2d/planSvg';
+import { snapAlong } from './logic';
+import type { Store } from './store';
+
+interface VB { x: number; y: number; w: number; h: number }
+
+function viewBoxOf(svg: string): VB {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) return { x: 0, y: 0, w: 5000, h: 5000 };
+  return { x: +m[1]!, y: +m[2]!, w: +m[3]!, h: +m[4]! };
+}
+
+function fit(vb: VB, aspect: number): VB {
+  let { w, h } = vb;
+  if (w / h < aspect) w = h * aspect; else h = w / aspect;
+  return { x: vb.x + vb.w / 2 - w / 2, y: vb.y + vb.h / 2 - h / 2, w, h };
+}
+
+const poly = (pts: Vec[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+export function PlanView({ store, project, fitSignal }: { store: Store; project: Project; fitSignal: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const baseRef = useRef<HTMLDivElement>(null);
+  const overlay = useRef<SVGSVGElement>(null);
+  const [vb, setVb] = useState<VB | null>(null);
+  const [px, setPx] = useState(390);
+  const svgText = useMemo(() => planSvg(project, { fontScale: 2.4 }), [project]);
+  const issueIds = useMemo(() => new Set(checkProject(project).flatMap((i) => i.unitIds)), [project]);
+  const ptrs = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<null | { kind: 'pan' | 'drag' | 'pinch'; [k: string]: unknown }>(null);
+
+  // (re)fit when the project is switched or the user taps fit
+  const fitKey = project.id + ':' + fitSignal + ':' + project.room.map((p) => `${p.x},${p.y}`).join(';');
+  useEffect(() => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r || !r.width) return;
+    setPx(r.width);
+    setVb(fit(viewBoxOf(planSvg(store.history.present, { fontScale: 2.4 })), r.width / r.height));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey]);
+
+  useLayoutEffect(() => {
+    const svg = baseRef.current?.querySelector('svg');
+    if (!svg || !vb) return;
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.removeAttribute('style');
+  }, [vb, svgText]);
+
+  const toWorld = (cx: number, cy: number): Vec => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: vb!.x + ((cx - r.left) / r.width) * vb!.w, y: vb!.y + ((cy - r.top) / r.height) * vb!.h };
+  };
+
+  const hit = (w: Vec): { unit?: string; opening?: string } => {
+    const p = store.project;
+    const units = [...p.units].sort((a, b) => Number(layerOf(b) === 'wall') - Number(layerOf(a) === 'wall'));
+    for (const u of units) if (pointInPolygon(w, unitFootprint(p.room, u))) return { unit: u.id };
+    for (const o of p.openings) {
+      if (pointInPolygon(w, openingRect(p.room, o, 260))) return { opening: o.id };
+      const sw = doorSwingPolygon(p.room, o);
+      if (sw && pointInPolygon(w, sw)) return { opening: o.id };
+    }
+    return {};
+  };
+
+  const onDown = (e: React.PointerEvent) => {
+    if (!vb) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.current.size === 2) {
+      const [a, b] = [...ptrs.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      gesture.current = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), vb };
+      return;
+    }
+    const w = toWorld(e.clientX, e.clientY);
+    const h = hit(w);
+    if (h.unit) {
+      store.setUi({ selUnit: h.unit, selOpening: null });
+      const u = store.project.units.find((x) => x.id === h.unit);
+      if (u && u.shape === 'straight') {
+        const f = wallFrames(store.project.room)[u.wall]!;
+        const x = (w.x - f.a.x) * f.u.x + (w.y - f.a.y) * f.u.y;
+        gesture.current = { kind: 'drag', id: u.id, off: x - u.along, sx: e.clientX, sy: e.clientY, moved: false };
+        return;
+      }
+    } else if (h.opening) {
+      store.setUi({ selOpening: h.opening, selUnit: null });
+    } else {
+      store.setUi({ selUnit: null, selOpening: null });
+    }
+    gesture.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vb };
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    if (!ptrs.current.has(e.pointerId) || !vb) return;
+    ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    const r = box.current!.getBoundingClientRect();
+    if (!g) return;
+    if (g.kind === 'pinch' && ptrs.current.size >= 2) {
+      const [a, b] = [...ptrs.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const v0 = g.vb as VB;
+      const f = (g.d as number) / d;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const cx = v0.x + ((mx - r.left) / r.width) * v0.w, cy = v0.y + ((my - r.top) / r.height) * v0.h;
+      const w = v0.w * f, h = v0.h * f;
+      setVb({ x: cx - ((mx - r.left) / r.width) * w, y: cy - ((my - r.top) / r.height) * h, w, h });
+    } else if (g.kind === 'pan') {
+      const v0 = g.vb as VB, k = v0.w / r.width;
+      setVb({ ...v0, x: v0.x - (e.clientX - (g.sx as number)) * k, y: v0.y - (e.clientY - (g.sy as number)) * k });
+    } else if (g.kind === 'drag') {
+      if (!g.moved && Math.hypot(e.clientX - (g.sx as number), e.clientY - (g.sy as number)) < 6) return;
+      g.moved = true;
+      const cur = store.history.present.units.find((x) => x.id === g.id);
+      if (!cur || cur.shape !== 'straight') return;
+      const w = toWorld(e.clientX, e.clientY);
+      const f = wallFrames(store.history.present.room)[cur.wall]!;
+      const x = (w.x - f.a.x) * f.u.x + (w.y - f.a.y) * f.u.y - (g.off as number);
+      const along = snapAlong(store.history.present, cur as StraightUnit, x, 14 * (vb.w / r.width));
+      g.along = along;
+      store.setDraft(updateUnit(cur.id, { along }));
+    }
+  };
+
+  const onUp = (e: React.PointerEvent) => {
+    ptrs.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (g?.kind === 'drag' && g.moved && typeof g.along === 'number') store.apply(updateUnit(g.id as string, { along: g.along }));
+    else if (g?.kind === 'drag') store.setDraft(null);
+    if (ptrs.current.size < 2 && g?.kind === 'pinch') gesture.current = null;
+    if (ptrs.current.size === 0) gesture.current = null;
+  };
+
+  const zoom = (f: number) => {
+    if (!vb) return;
+    const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2;
+    setVb({ x: cx - (vb.w * f) / 2, y: cy - (vb.h * f) / 2, w: vb.w * f, h: vb.h * f });
+  };
+  const onWheel = (e: React.WheelEvent) => zoom(e.deltaY > 0 ? 1.15 : 0.87);
+
+  const selU = project.units.find((u) => u.id === store.ui.selUnit);
+  const selO = project.openings.find((o) => o.id === store.ui.selOpening);
+  const sw = vb ? vb.w / (box.current?.clientWidth || 390) : 10; // mm per px
+
+  return (
+    <div className="plan" ref={box}>
+      <div className="plan-base" ref={baseRef} dangerouslySetInnerHTML={{ __html: svgText }} />
+      {vb && (
+        <svg
+          ref={overlay}
+          className="plan-over"
+          viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          onWheel={onWheel}
+          data-testid="plan-overlay"
+        >
+          {project.units.filter((u) => issueIds.has(u.id)).map((u) => (
+            <polygon key={u.id} points={poly(unitFootprint(project.room, u))} fill="none" stroke="#d92d20" strokeWidth={3 * sw} />
+          ))}
+          {selU && <polygon points={poly(unitFootprint(project.room, selU))} fill="#c8963e33" stroke="#c8780a" strokeWidth={3 * sw} />}
+          {selO && <polygon points={poly(openingRect(project.room, selO, 260))} fill="#1565C033" stroke="#1565C0" strokeWidth={3 * sw} />}
+        </svg>
+      )}
+      <div className="zoom">
+        <button onClick={() => zoom(0.7)} aria-label="zoom in">＋</button>
+        <button onClick={() => zoom(1.4)} aria-label="zoom out">－</button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,175 @@
+import { fmtMm } from '../core/format';
+import { add, bbox, centroid, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
+import { doorSwingPolygon, hingePoint } from '../core/openings';
+import { frameToWorld, wallFrames } from '../core/room';
+import type { Project } from '../core/types';
+import { layerOf, unitFootprint, unitSpans } from '../core/units';
+
+/**
+ * Plan view as an SVG string. The viewBox is in millimetres, so the drawing is dimensionally true;
+ * the same function feeds the on-screen view and the exports.
+ * Pure string output (no DOM) so it also runs in tests and workers.
+ */
+export interface PlanOptions {
+  /** Draw wall-layer units (dashed red) */
+  showWallUnits?: boolean;
+  showDimensions?: boolean;
+  showLabels?: boolean;
+  /** Multiplies text sizes (screen use on small phones); 1 = print size. */
+  fontScale?: number;
+}
+
+const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1): string {
+  const a2 = add(a, offset);
+  const b2 = add(b, offset);
+  const d = unitVec(sub(b, a));
+  const tick = scale({ x: d.x - d.y, y: d.y + d.x }, 45); // 45-degree architectural tick
+  const mid = scale(add(a2, b2), 0.5);
+  let angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  if (angle > 90 || angle <= -90) angle += 180;
+  const n = unitVec({ x: -d.y, y: d.x });
+  const sideSign = offset.x * n.x + offset.y * n.y >= 0 ? 1 : -1;
+  const t = add(mid, scale(n, sideSign * 28 * fs));
+  const ext = (p: Vec, q: Vec) => {
+    const e = scale(unitVec(offset), 40);
+    return `<line x1="${(p.x + e.x).toFixed(1)}" y1="${(p.y + e.y).toFixed(1)}" x2="${(q.x + e.x).toFixed(1)}" y2="${(q.y + e.y).toFixed(1)}"/>`;
+  };
+  return (
+    `<g class="dim" stroke="#1565C0" stroke-width="5" fill="#1565C0">` +
+    ext(a, a2) +
+    ext(b, b2) +
+    `<line x1="${a2.x.toFixed(1)}" y1="${a2.y.toFixed(1)}" x2="${b2.x.toFixed(1)}" y2="${b2.y.toFixed(1)}"/>` +
+    `<line x1="${(a2.x - tick.x).toFixed(1)}" y1="${(a2.y - tick.y).toFixed(1)}" x2="${(a2.x + tick.x).toFixed(1)}" y2="${(a2.y + tick.y).toFixed(1)}"/>` +
+    `<line x1="${(b2.x - tick.x).toFixed(1)}" y1="${(b2.y - tick.y).toFixed(1)}" x2="${(b2.x + tick.x).toFixed(1)}" y2="${(b2.y + tick.y).toFixed(1)}"/>` +
+    `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${70 * fs}" text-anchor="middle" stroke="none" transform="rotate(${angle.toFixed(2)} ${t.x.toFixed(1)} ${t.y.toFixed(1)})">${esc(text)}</text>` +
+    `</g>`
+  );
+}
+
+export function planSvg(p: Project, opt: PlanOptions = {}): string {
+  const { showWallUnits = true, showDimensions = true, showLabels = true, fontScale = 1 } = opt;
+  const frames = wallFrames(p.room);
+  const t = p.wallThickness;
+  const outer = offsetPolygon(p.room, -t);
+  const box = bbox(outer);
+  const pad = showDimensions ? 1100 : 300;
+  const vb = {
+    x: box.minX - pad,
+    y: box.minY - pad,
+    w: box.maxX - box.minX + pad * 2,
+    h: box.maxY - box.minY + pad * 2,
+  };
+
+  const out: string[] = [];
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
+  );
+  out.push(
+    `<defs><pattern id="hatch" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="60" stroke="#6b6b6b" stroke-width="7"/></pattern></defs>`,
+  );
+  out.push(`<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#ffffff"/>`);
+
+  // Floor and walls (wall body = outer polygon minus clear interior, even-odd).
+  out.push(`<polygon points="${pts(p.room)}" fill="#FBF9F5"/>`);
+  out.push(
+    `<path d="M${pts(outer).replace(/ /g, ' L')} Z M${pts(p.room).replace(/ /g, ' L')} Z" fill="url(#hatch)" fill-rule="evenodd" stroke="#222" stroke-width="12"/>`,
+  );
+
+  // Openings cut the wall.
+  for (const o of p.openings) {
+    const f = frames[o.wall];
+    if (!f) continue;
+    const e = 6; // overshoot so the cut is clean
+    const cut = [
+      frameToWorld(f, o.along, e),
+      frameToWorld(f, o.along + o.width, e),
+      frameToWorld(f, o.along + o.width, -t - e),
+      frameToWorld(f, o.along, -t - e),
+    ];
+    out.push(`<polygon points="${pts(cut)}" fill="#ffffff"/>`);
+    if (o.kind === 'window') {
+      for (const y of [0, -t / 2, -t]) {
+        const a = frameToWorld(f, o.along, y);
+        const b = frameToWorld(f, o.along + o.width, y);
+        out.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#1565C0" stroke-width="6"/>`);
+      }
+    } else {
+      const swing = doorSwingPolygon(p.room, o);
+      if (swing) {
+        const h = hingePoint(p.room, o);
+        const leaf = swing[swing.length - 1]!;
+        const arc = swing.slice(1);
+        out.push(`<line x1="${h.x}" y1="${h.y}" x2="${leaf.x}" y2="${leaf.y}" stroke="#222" stroke-width="10"/>`);
+        out.push(`<polyline points="${pts(arc)}" fill="none" stroke="#555" stroke-width="5" stroke-dasharray="40 30"/>`);
+      }
+    }
+  }
+
+  // Units: floor layer solid, wall layer dashed red.
+  const unitsOrdered = [...p.units].sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
+  for (const u of unitsOrdered) {
+    const fp = unitFootprint(p.room, u);
+    const wallLayer = layerOf(u) === 'wall';
+    if (wallLayer && !showWallUnits) continue;
+    if (wallLayer) {
+      out.push(`<polygon points="${pts(fp)}" fill="none" stroke="#C62828" stroke-width="6" stroke-dasharray="40 25"/>`);
+    } else {
+      const fill = u.category === 'appliance' ? '#DADFE3' : u.category === 'tall' ? '#C9D3DA' : '#EEF2F5';
+      out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#222" stroke-width="8"/>`);
+    }
+    if (showLabels && !wallLayer) {
+      const c = centroid(fp);
+      const span = unitSpans(p.room, u)[0];
+      const w = span ? span.to - span.from : 600;
+      const size = (w >= 500 ? 58 : 40) * fontScale;
+      out.push(
+        `<text x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#222">${esc(u.name)}</text>`,
+      );
+      out.push(
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + size * 1.1).toFixed(1)}" font-size="${size * 0.8}" text-anchor="middle" fill="#666">${u.shape === 'straight' ? fmtMm(u.width) : fmtMm(u.legA) + '×' + fmtMm(u.legB)}</text>`,
+      );
+    }
+  }
+
+  if (showDimensions) {
+    // Chain dimensions per wall for the floor layer, plus overall clear size on the first two walls.
+    for (const f of frames) {
+      const cuts = new Set<number>([0, f.length]);
+      for (const u of p.units) {
+        if (layerOf(u) !== 'floor') continue;
+        for (const s of unitSpans(p.room, u)) {
+          if (s.wall === f.index) {
+            cuts.add(Math.max(0, Math.min(f.length, s.from)));
+            cuts.add(Math.max(0, Math.min(f.length, s.to)));
+          }
+        }
+      }
+      const sorted = [...cuts].sort((a, b) => a - b);
+      const outward = scale(f.n, -(t + 260));
+      if (sorted.length > 2) {
+        for (let i = 0; i + 1 < sorted.length; i++) {
+          const a0 = sorted[i]!;
+          const a1 = sorted[i + 1]!;
+          if (a1 - a0 < 1) continue;
+          out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, fmtMm(a1 - a0), fontScale));
+        }
+      }
+      if (f.index < 2 || p.room.length !== 4) {
+        const overall = scale(f.n, -(t + (sorted.length > 2 ? 620 : 260)));
+        out.push(dimension(f.a, f.b, overall, fmtMm(f.length), fontScale));
+      }
+      // wall number badge
+      const mid = frameToWorld(f, f.length / 2, 0);
+      const badge = add(mid, scale(f.n, -(t + (sorted.length > 2 ? 900 : 560))));
+      out.push(
+        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
+      );
+    }
+  }
+
+  out.push(`</svg>`);
+  return out.join('\n');
+}

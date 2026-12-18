@@ -1,0 +1,47 @@
+import type { Lang } from '../i18n/messages';
+
+const S = {
+  ar: {
+    room: 'الأوضة', units: 'الوحدات', materials: 'الخامات', threeD: '٣د', export: 'التصدير',
+    notBuilt: 'لسه متعملتش', materialsNote: 'الخامات والألوان لسه متعملتش. مفيش زرار وهمي هنا.',
+    threeDNote: 'العرض ٣د لسه متعملش. الموديل جاهز يتقري منه لما نبدأ المرحلة دي.',
+    width: 'العرض', length: 'الطول', apply: 'طبّق', rect: 'مستطيل', lShape: 'حرف L', uShape: 'حرف U',
+    notchW: 'عرض القطع', notchD: 'عمق القطع', ceiling: 'ارتفاع السقف',
+    resetWarn: 'تغيير شكل الأوضة هيمسح الوحدات والأبواب. كمّل؟',
+    walls: 'الحيطان', wall: 'حيطة', openings: 'أبواب وشبابيك', addDoor: '＋ باب', addWindow: '＋ شباك',
+    door: 'باب', window: 'شباك', along: 'بعد عن بداية الحيطة', sill: 'العتبة من الأرض', head: 'الأعلى من الأرض',
+    hinge: 'المفصلات', swing: 'الفتح', start: 'من البداية', end: 'من النهاية', inside: 'لجوّه', outside: 'لبرّه',
+    delete: 'حذف', add: 'ضيف', catalogue: 'ضيف وحدة', onWall: 'على حيطة', name: 'الاسم', depth: 'العمق', height: 'الارتفاع',
+    elevation: 'من الأرض', doors: 'دروف', drawers: 'أدراج', shelves: 'رفوف', legA: 'ضلع ١', legB: 'ضلع ٢',
+    depthA: 'عمق ١', depthB: 'عمق ٢', selected: 'الوحدة المختارة', none: 'مفيش وحدات لسه.',
+    issues: 'مشاكل', noIssues: 'مفيش مشاكل.', undo: 'تراجع', redo: 'إعادة', projects: 'المشاريع', newProject: 'مشروع جديد',
+    open: 'افتح', duplicate: 'نسخة', rename: 'اسم', sample: 'حمّل المطبخ التجريبي', importFile: 'استيراد ملف',
+    exportJson: 'نزّل المشروع .kcad.json', exportSvg: 'نزّل المسقط SVG', exportNote: 'PDF وDXF وPNG والواجهات وقايمة التقطيع لسه متعملتش.',
+    saved: 'اتحفظ', saving: 'بيحفظ…', saveErr: 'مشكلة في الحفظ', fit: 'ملاءمة', lang: 'EN',
+    wallLenNote: 'القياس جوّه الأوضة. تغيير طول حيطة بيحرك الحيطة اللي بعدها وبيحافظ على الزوايا.',
+    rectOnly: 'الأوضة مش مستطيلة: غيّر طول كل حيطة لوحدها.', confirmDelete: 'تمسح المشروع ده؟', corner: 'ركنة',
+  },
+  en: {
+    room: 'Room', units: 'Units', materials: 'Materials', threeD: '3D', export: 'Export',
+    notBuilt: 'Not built yet', materialsNote: 'Materials and colours are not built yet. No fake controls here.',
+    threeDNote: 'The 3D view is not built yet. The model is ready to be read from when that phase starts.',
+    width: 'Width', length: 'Length', apply: 'Apply', rect: 'Rectangle', lShape: 'L shape', uShape: 'U shape',
+    notchW: 'Cut width', notchD: 'Cut depth', ceiling: 'Ceiling height',
+    resetWarn: 'Changing the room shape clears units and openings. Continue?',
+    walls: 'Walls', wall: 'Wall', openings: 'Doors and windows', addDoor: '+ Door', addWindow: '+ Window',
+    door: 'Door', window: 'Window', along: 'From wall start', sill: 'Sill height', head: 'Head height',
+    hinge: 'Hinge', swing: 'Swing', start: 'Start', end: 'End', inside: 'Inside', outside: 'Outside',
+    delete: 'Delete', add: 'Add', catalogue: 'Add a unit', onWall: 'on wall', name: 'Name', depth: 'Depth', height: 'Height',
+    elevation: 'Height off floor', doors: 'Doors', drawers: 'Drawers', shelves: 'Shelves', legA: 'Leg 1', legB: 'Leg 2',
+    depthA: 'Depth 1', depthB: 'Depth 2', selected: 'Selected unit', none: 'No units yet.',
+    issues: 'Issues', noIssues: 'No issues.', undo: 'Undo', redo: 'Redo', projects: 'Projects', newProject: 'New project',
+    open: 'Open', duplicate: 'Duplicate', rename: 'Rename', sample: 'Load sample kitchen', importFile: 'Import file',
+    exportJson: 'Download project .kcad.json', exportSvg: 'Download plan SVG', exportNote: 'PDF, DXF, PNG, elevations and the cut list are not built yet.',
+    saved: 'Saved', saving: 'Saving…', saveErr: 'Save problem', fit: 'Fit', lang: 'ع',
+    wallLenNote: 'Measured inside the room. Changing a wall length slides the next wall and keeps the angles.',
+    rectOnly: 'Room is not a rectangle: edit each wall length.', confirmDelete: 'Delete this project?', corner: 'Corner',
+  },
+} as const;
+
+export type Strings = { [K in keyof (typeof S)['ar']]: string };
+export const strings = (lang: Lang): Strings => S[lang];

@@ -1,0 +1,48 @@
+import type { Issue, IssueCode } from '../core/checks';
+import { fmtMm } from '../core/format';
+
+export type Lang = 'ar' | 'en';
+
+const templates: Record<Lang, Record<IssueCode, string>> = {
+  en: {
+    RUN_OVERRUN: 'Wall {wall} ({layer} run): {used} mm of units, {available} mm available, overrun {overrun} mm',
+    OUT_OF_WALL: '{name}: extends {by} mm past the end of wall {wall}',
+    OUTSIDE_ROOM: '{name}: sticks out of the room by {by} mm',
+    UNIT_OVERLAP: '{a} and {b} overlap by {depth} mm',
+    DOOR_BLOCKED: '{name}: blocks the doorway on wall {wall}',
+    DOOR_SWING: '{name}: is hit by the door swing on wall {wall}',
+    UNIT_BLOCKS_WINDOW: '{name}: covers the window on wall {wall}',
+    BAD_CORNER_UNIT: '{name}: invalid corner unit ({reason})',
+    OPENING_OUT_OF_WALL: 'The {kind} on wall {wall} does not fit inside the wall',
+  },
+  ar: {
+    RUN_OVERRUN: 'الحيطة {wall} ({layer}): الوحدات {used} مم والمتاح {available} مم، زيادة {overrun} مم',
+    OUT_OF_WALL: '{name}: بيعدّي نهاية الحيطة {wall} بـ {by} مم',
+    OUTSIDE_ROOM: '{name}: طالع بره الأوضة بـ {by} مم',
+    UNIT_OVERLAP: '{a} و{b} متداخلين بـ {depth} مم',
+    DOOR_BLOCKED: '{name}: سادّ مدخل الباب على الحيطة {wall}',
+    DOOR_SWING: '{name}: فرش الباب على الحيطة {wall} بيخبط فيه',
+    UNIT_BLOCKS_WINDOW: '{name}: مغطّي الشباك على الحيطة {wall}',
+    BAD_CORNER_UNIT: '{name}: وحدة ركنة غير صالحة ({reason})',
+    OPENING_OUT_OF_WALL: '{kind} على الحيطة {wall} مش داخل في طول الحيطة',
+  },
+};
+
+const layerWords: Record<Lang, Record<string, string>> = {
+  en: { floor: 'base', wall: 'wall units' },
+  ar: { floor: 'سفلي', wall: 'علوي' },
+};
+const kindWords: Record<Lang, Record<string, string>> = {
+  en: { door: 'door', window: 'window' },
+  ar: { door: 'الباب', window: 'الشباك' },
+};
+
+export function formatIssue(issue: Issue, lang: Lang = 'ar'): string {
+  return templates[lang][issue.code].replace(/\{(\w+)\}/g, (_, key: string) => {
+    const val = issue.data[key];
+    if (val === undefined) return `{${key}}`;
+    if (key === 'layer') return layerWords[lang][String(val)] ?? String(val);
+    if (key === 'kind') return kindWords[lang][String(val)] ?? String(val);
+    return typeof val === 'number' && key !== 'wall' ? fmtMm(val) : String(val);
+  });
+}

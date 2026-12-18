@@ -1,0 +1,301 @@
+import { useState, useSyncExternalStore } from 'react';
+import { checkProject } from '../core/checks';
+import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
+import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
+import { formatIssue } from '../i18n/messages';
+import {
+  addOpening, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall,
+  setCeilingHeight, updateOpening, updateUnit,
+} from '../model/commands';
+import { roomDimensions, serializeProject } from '../model/project';
+import { sampleKitchen } from '../model/sample';
+import { planSvg } from '../render2d/planSvg';
+import { PlanView } from './PlanView';
+import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
+import { Store, type Tab } from './store';
+import { strings, type Strings } from './strings';
+import { NumField, Select } from './widgets';
+
+export function useStore(store: Store): void {
+  useSyncExternalStore(store.subscribe, store.getVersion);
+}
+
+interface CapacitorLike { isNativePlatform?: () => boolean; Plugins?: { Filesystem?: { writeFile: (o: object) => Promise<{ uri: string }> }; Share?: { share: (o: object) => Promise<unknown> } } }
+const cap = (): CapacitorLike | undefined => (window as unknown as { Capacitor?: CapacitorLike }).Capacitor;
+const asciiName = (name: string): string => {
+  const dot = name.lastIndexOf('.');
+  const base = name.slice(0, dot).replace(/[^A-Za-z0-9-]+/g, '') || 'kitchen';
+  return `${base}-${new Date().toISOString().slice(0, 10)}${name.slice(dot)}`;
+};
+
+/** Browser: normal download. Inside the Android app (Capacitor): write to cache and open the share sheet. */
+function download(name: string, text: string, mime: string): void {
+  const c = cap();
+  if (c?.isNativePlatform?.() && c.Plugins?.Filesystem && c.Plugins.Share) {
+    const { Filesystem, Share } = c.Plugins;
+    const fname = asciiName(name);
+    const data = btoa(unescape(encodeURIComponent(text)));
+    void Filesystem.writeFile({ path: fname, data, directory: 'CACHE' })
+      .then((r) => Share.share({ title: fname, files: [r.uri] }))
+      .catch(() => undefined);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+
+/* ---------------- Room ---------------- */
+function RoomTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+  const dims = roomDimensions(p);
+  const rect = p.room.length === 4;
+  const [W, setW] = useState(4100), [D, setD] = useState(3600), [nw, setNw] = useState(1200), [nd, setNd] = useState(1000);
+  const frames = wallFrames(p.room);
+  const wallOpts: Array<[number, string]> = frames.map((_, i) => [i, `${t.wall} ${i + 1}`]);
+  const preset = (room: ReturnType<typeof rectRoom>) => {
+    if ((p.units.length || p.openings.length) && !confirm(t.resetWarn)) return;
+    store.apply(replaceRoom(room));
+  };
+  return (
+    <>
+      <h3>{t.room}</h3>
+      {rect ? (
+        <div className="grid2">
+          <NumField testId="room-width" label={`${t.width} (mm)`} value={dims.width} min={500} onCommit={(n) => store.apply(resizeRoom(n, dims.length))} />
+          <NumField testId="room-length" label={`${t.length} (mm)`} value={dims.length} min={500} onCommit={(n) => store.apply(resizeRoom(dims.width, n))} />
+        </div>
+      ) : <div className="muted">{t.rectOnly}</div>}
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <NumField label={`${t.ceiling} (mm)`} value={p.ceilingHeight} min={2000} onCommit={(n) => store.apply(setCeilingHeight(n))} />
+      </div>
+      <h3>{t.rect} / L / U</h3>
+      <div className="grid2">
+        <NumField label={`${t.width}`} value={W} min={500} onCommit={setW} />
+        <NumField label={`${t.length}`} value={D} min={500} onCommit={setD} />
+        <NumField label={t.notchW} value={nw} min={100} onCommit={setNw} />
+        <NumField label={t.notchD} value={nd} min={100} onCommit={setNd} />
+      </div>
+      <div className="grid3" style={{ marginTop: 8 }}>
+        <button className="btn pri" data-testid="preset-rect" onClick={() => preset(rectRoom(W, D))}>{t.rect}</button>
+        <button className="btn" data-testid="preset-l" onClick={() => preset(lRoom(W, D, nw, nd))}>{t.lShape}</button>
+        <button className="btn" data-testid="preset-u" onClick={() => preset(uRoom(W, D, nw, nd))}>{t.uShape}</button>
+      </div>
+      <h3>{t.walls}</h3>
+      <div className="muted">{t.wallLenNote}</div>
+      <div className="grid2" style={{ marginTop: 6 }}>
+        {frames.map((f) => (
+          <NumField key={f.index} testId={`wall-${f.index}`} label={`${t.wall} ${f.index + 1} (mm)`} value={f.length} min={100}
+            onCommit={(n) => store.apply(resizeWall(f.index, n))} />
+        ))}
+      </div>
+      <h3>{t.openings}</h3>
+      <div className="grid2">
+        <button className="btn" data-testid="add-door" onClick={() => { const o = newOpening(p, 'door', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addDoor}</button>
+        <button className="btn" data-testid="add-window" onClick={() => { const o = newOpening(p, 'window', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addWindow}</button>
+      </div>
+      {p.openings.map((o) => <OpeningCard key={o.id} store={store} o={o} t={t} wallOpts={wallOpts} sel={store.ui.selOpening === o.id} />)}
+    </>
+  );
+}
+
+function OpeningCard({ store, o, t, wallOpts, sel }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean }) {
+  const up = (patch: Partial<Opening>) => store.apply(updateOpening(o.id, patch));
+  return (
+    <div className={'card' + (sel ? ' sel' : '')} onClick={() => store.setUi({ selOpening: o.id, selUnit: null })}>
+      <div className="cardh"><span>{o.kind === 'door' ? t.door : t.window}</span>
+        <button className="btn sm red" onClick={() => store.apply(removeOpening(o.id))}>{t.delete}</button></div>
+      <div className="grid2">
+        <Select label={t.wall} value={o.wall} options={wallOpts} onChange={(v) => up({ wall: v })} />
+        <NumField label={`${t.along}`} value={o.along} min={0} onCommit={(n) => up({ along: n })} />
+        <NumField label={t.width} value={o.width} min={100} onCommit={(n) => up({ width: n })} />
+        <NumField label={t.sill} value={o.sill} min={0} onCommit={(n) => up({ sill: n })} />
+        <NumField label={t.head} value={o.head} min={100} onCommit={(n) => up({ head: n })} />
+        {o.kind === 'door' && <Select label={t.hinge} value={o.hinge ?? 'start'} options={[['start', t.start], ['end', t.end]]} onChange={(v) => up({ hinge: v })} />}
+        {o.kind === 'door' && <Select label={t.swing} value={o.swing ?? 'in'} options={[['in', t.inside], ['out', t.outside]]} onChange={(v) => up({ swing: v })} />}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Units ---------------- */
+function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
+  const [wall, setWall] = useState(0);
+  const frames = wallFrames(p.room);
+  const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
+  const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
+    const u = newUnit(p, key, wall, label);
+    store.apply(addUnit(u));
+    store.setUi({ selUnit: u.id, selOpening: null });
+  };
+  return (
+    <>
+      <h3>{t.catalogue} {t.onWall} {wall + 1}</h3>
+      <div className="chips">
+        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
+      </div>
+      <div className="pal">
+        {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}>{lang === 'ar' ? c.ar : c.en}</button>)}
+      </div>
+      {sel && <UnitEditor store={store} p={p} u={sel} t={t} />}
+      <h3>{t.units} ({p.units.length})</h3>
+      {p.units.length === 0 && <div className="muted">{t.none}</div>}
+      {p.units.map((u) => (
+        <div key={u.id} className={'card' + (u.id === store.ui.selUnit ? ' sel' : '')} onClick={() => store.setUi({ selUnit: u.id, selOpening: null })}>
+          <div className="cardh"><span>{u.name}</span>
+            <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall + 1} · ${u.along}` : `${t.corner} ${u.vertex + 1}`}</span></div>
+          <div className="muted">{u.shape === 'straight' ? `${u.width}×${u.depth}×${u.height}` : `${u.legA}/${u.legB} · ${u.height}`} · {u.elevation}</div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function UnitEditor({ store, p, u, t }: { store: Store; p: Project; u: Unit; t: Strings }) {
+  const up = (patch: Partial<Unit>) => store.apply(updateUnit(u.id, patch));
+  const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves') => (
+    <NumField label={label} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
+  );
+  return (
+    <div className="card sel" data-testid="unit-editor">
+      <div className="cardh"><span>{t.selected}</span>
+        <button className="btn sm red" data-testid="delete-unit" onClick={() => { store.apply(removeUnit(u.id)); store.setUi({ selUnit: null }); }}>{t.delete}</button></div>
+      <label className="f">{t.name}<input className="txt" value={u.name} onChange={(e) => up({ name: e.target.value })} /></label>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        {u.shape === 'straight' ? (
+          <>
+            <NumField testId="unit-width" label={t.width} value={u.width} min={50} onCommit={(n) => up({ width: n })} />
+            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={50} onCommit={(n) => up({ depth: n })} />
+            <NumField testId="unit-along" label={t.along} value={u.along} min={0} onCommit={(n) => up({ along: n })} />
+            <Select label={t.wall} value={u.wall} options={wallFrames(p.room).map((f): [number, string] => [f.index, `${t.wall} ${f.index + 1}`])} onChange={(v) => up({ wall: v, along: 0 })} />
+          </>
+        ) : (
+          <>
+            <NumField label={t.legA} value={(u as CornerUnit).legA} min={100} onCommit={(n) => up({ legA: n })} />
+            <NumField label={t.legB} value={(u as CornerUnit).legB} min={100} onCommit={(n) => up({ legB: n })} />
+            <NumField label={t.depthA} value={(u as CornerUnit).depthA} min={50} onCommit={(n) => up({ depthA: n })} />
+            <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
+          </>
+        )}
+        <NumField testId="unit-height" label={t.height} value={u.height} min={50} onCommit={(n) => up({ height: n })} />
+        <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />
+        {optNum(t.doors, 'doors')}{optNum(t.drawers, 'drawers')}{optNum(t.shelves, 'shelves')}
+      </div>
+      {u.shape === 'straight' && (
+        <div className="grid2" style={{ marginTop: 8 }}>
+          <button className="btn sm" onClick={() => up({ along: 0 })}>⇤</button>
+          <button className="btn sm" onClick={() => up({ along: snapAlong(p, u as StraightUnit, (wallFrames(p.room)[u.wall]?.length ?? 0) - u.width, 1) })}>⇥</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Export / placeholders ---------------- */
+function ExportTab({ p, t }: { p: Project; t: Strings }) {
+  return (
+    <>
+      <h3>{t.export}</h3>
+      <div className="grid2">
+        <button className="btn pri" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
+        <button className="btn" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p), 'image/svg+xml')}>{t.exportSvg}</button>
+      </div>
+      <div className="muted" style={{ marginTop: 10 }}>{t.exportNote}</div>
+    </>
+  );
+}
+function Placeholder({ title, text, t }: { title: string; text: string; t: Strings }) {
+  return <><h3>{title}</h3><div className="card"><b>{t.notBuilt}</b><div className="muted" style={{ marginTop: 6 }}>{text}</div></div></>;
+}
+
+/* ---------------- sheets ---------------- */
+function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  return <div className="sheetbg" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><div className="sheetbox">{children}</div></div>;
+}
+function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
+  const cur = store.history.present.id;
+  return (
+    <Sheet onClose={() => store.setUi({ sheet: null })}>
+      <h3>{t.projects}</h3>
+      {store.projects.map((m) => (
+        <div key={m.id} className={'card' + (m.id === cur ? ' sel' : '')}>
+          <div className="cardh"><span>{m.id === cur ? store.history.present.name : m.name}</span></div>
+          <div className="grid3">
+            <button className="btn sm pri" onClick={() => void store.openById(m.id)}>{t.open}</button>
+            <button className="btn sm" disabled={m.id !== cur} onClick={() => { const n = prompt(t.rename, store.history.present.name); if (n) store.apply(renameProject(n)); }}>{t.rename}</button>
+            <button className="btn sm red" onClick={() => { if (confirm(t.confirmDelete)) void store.remove(m.id); }}>{t.delete}</button>
+          </div>
+        </div>
+      ))}
+      <div className="grid2">
+        <button className="btn pri" data-testid="new-project" onClick={() => { const n = prompt(t.newProject, 'Kitchen'); if (n) void store.newBlank(n); }}>{t.newProject}</button>
+        <button className="btn" onClick={() => void store.duplicate()}>{t.duplicate}</button>
+        <button className="btn" data-testid="load-sample" onClick={() => { const s = sampleKitchen(); void store.openProject({ ...s, id: 'prj_' + Math.random().toString(36).slice(2, 10) }); }}>{t.sample}</button>
+        <label className="btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t.importFile}
+          <input type="file" accept=".json,application/json" hidden data-testid="import-file" onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f) return;
+            try { await store.importText(await f.text()); } catch (err) { store.setUi({ message: err instanceof Error ? err.message : String(err) }); }
+          }} />
+        </label>
+      </div>
+    </Sheet>
+  );
+}
+function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+  const issues = checkProject(p);
+  return (
+    <Sheet onClose={() => store.setUi({ sheet: null })}>
+      <h3>{t.issues} ({issues.length})</h3>
+      {issues.length === 0 && <div className="muted">{t.noIssues}</div>}
+      {issues.map((i, k) => (
+        <div key={k} className={'card bad'} data-testid="issue" onClick={() => store.setUi({ selUnit: i.unitIds[0] ?? null, selOpening: null, tab: 'units', sheet: null })}>
+          <span style={{ color: i.severity === 'error' ? '#b42318' : '#b54708' }}>{i.severity === 'error' ? '⛔' : '⚠'} </span>
+          {formatIssue(i, store.ui.lang)}
+        </div>
+      ))}
+    </Sheet>
+  );
+}
+
+/* ---------------- app ---------------- */
+export function App({ store }: { store: Store }) {
+  useStore(store);
+  const [fitSignal, setFit] = useState(0);
+  const p = store.project;
+  const lang = store.ui.lang;
+  const t = strings(lang);
+  const issues = checkProject(p);
+  const tabs: Array<[Tab, string]> = [['room', t.room], ['units', t.units], ['materials', t.materials], ['3d', t.threeD], ['export', t.export]];
+  const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
+  return (
+    <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <header>
+        <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}>{p.name} ▾</button>
+        <span className="save">{save}</span>
+        <button className="hbtn" data-testid="undo" disabled={!store.history.canUndo} onClick={() => store.undo()} aria-label={t.undo}>↩</button>
+        <button className="hbtn" data-testid="redo" disabled={!store.history.canRedo} onClick={() => store.redo()} aria-label={t.redo}>↪</button>
+        <button className="hbtn" onClick={() => void store.setLang(lang === 'ar' ? 'en' : 'ar')}>{t.lang}</button>
+      </header>
+      <section className="stage">
+        <PlanView store={store} project={p} fitSignal={fitSignal} />
+        <button className="fitbtn" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>
+        <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
+          {issues.length ? `⚠ ${issues.length}` : '✓'}
+        </button>
+      </section>
+      <main className="panel">
+        {store.ui.message && <div className="err" data-testid="message">{store.ui.message}</div>}
+        {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} />}
+        {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
+        {store.ui.tab === 'materials' && <Placeholder title={t.materials} text={t.materialsNote} t={t} />}
+        {store.ui.tab === '3d' && <Placeholder title={t.threeD} text={t.threeDNote} t={t} />}
+        {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}
+      </main>
+      <nav className="tabs">
+        {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}
+      </nav>
+      {store.ui.sheet === 'projects' && <ProjectsSheet store={store} t={t} />}
+      {store.ui.sheet === 'issues' && <IssuesSheet store={store} p={p} t={t} />}
+    </div>
+  );
+}

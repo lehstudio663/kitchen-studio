@@ -1,0 +1,229 @@
+import { convexPenetration, distanceOutside, round } from './geometry';
+import { doorSwingPolygon, openingRect } from './openings';
+import { wallFrames } from './room';
+import type { Layer, Project, Unit } from './types';
+import { cornerProblem, layerOf, unitFootprint, unitSpans, unitZ } from './units';
+
+export type IssueCode =
+  | 'RUN_OVERRUN'
+  | 'OUT_OF_WALL'
+  | 'OUTSIDE_ROOM'
+  | 'UNIT_OVERLAP'
+  | 'DOOR_BLOCKED'
+  | 'DOOR_SWING'
+  | 'UNIT_BLOCKS_WINDOW'
+  | 'BAD_CORNER_UNIT'
+  | 'OPENING_OUT_OF_WALL';
+
+export interface Issue {
+  code: IssueCode;
+  severity: 'error' | 'warning';
+  /** 0-based wall index when the issue is about a wall. */
+  wall?: number;
+  unitIds: string[];
+  /** Values for message templates. `wall` here is already 1-based for display. */
+  data: Record<string, number | string>;
+}
+
+export interface RunReport {
+  wall: number;
+  layer: Layer;
+  wallLength: number;
+  /** Width of doors that cut the floor run. */
+  doorWidth: number;
+  available: number;
+  used: number;
+  overrun: number;
+  free: number;
+  unitIds: string[];
+}
+
+/** Tolerances in mm. */
+export const TOL = { overrun: 0.5, overlap: 0.5, outside: 0.5 };
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** How much of each wall each layer consumes vs. what is available. */
+export function runReports(p: Project): RunReport[] {
+  const frames = wallFrames(p.room);
+  const out: RunReport[] = [];
+  for (const f of frames) {
+    for (const layer of ['floor', 'wall'] as const) {
+      const ids: string[] = [];
+      let used = 0;
+      for (const u of p.units) {
+        if (layerOf(u) !== layer) continue;
+        for (const s of unitSpans(p.room, u)) {
+          if (s.wall !== f.index) continue;
+          used += s.to - s.from;
+          if (!ids.includes(u.id)) ids.push(u.id);
+        }
+      }
+      if (ids.length === 0) continue;
+      const doorWidth =
+        layer === 'floor'
+          ? sum(p.openings.filter((o) => o.kind === 'door' && o.wall === f.index).map((o) => o.width))
+          : 0;
+      const available = f.length - doorWidth;
+      out.push({
+        wall: f.index,
+        layer,
+        wallLength: round(f.length),
+        doorWidth,
+        available: round(available),
+        used: round(used),
+        overrun: round(Math.max(0, used - available)),
+        free: round(Math.max(0, available - used)),
+        unitIds: ids,
+      });
+    }
+  }
+  return out;
+}
+
+function zOverlap(a: Unit, b: Unit): number {
+  const [a0, a1] = unitZ(a);
+  const [b0, b1] = unitZ(b);
+  return Math.min(a1, b1) - Math.max(a0, b0);
+}
+
+export function checkProject(p: Project): Issue[] {
+  const issues: Issue[] = [];
+  const frames = wallFrames(p.room);
+  const footprints = new Map(p.units.map((u) => [u.id, unitFootprint(p.room, u)] as const));
+
+  // Openings must sit inside their wall.
+  for (const o of p.openings) {
+    const f = frames[o.wall];
+    if (!f || o.along < -TOL.outside || o.along + o.width > f.length + TOL.outside) {
+      issues.push({
+        code: 'OPENING_OUT_OF_WALL',
+        severity: 'error',
+        wall: o.wall,
+        unitIds: [],
+        data: { wall: o.wall + 1, kind: o.kind },
+      });
+    }
+  }
+
+  // Unit shape, span-in-wall and room containment.
+  const flaggedOutOfWall = new Set<string>();
+  for (const u of p.units) {
+    const bad = cornerProblem(p.room, u);
+    if (bad) {
+      issues.push({
+        code: 'BAD_CORNER_UNIT',
+        severity: 'error',
+        unitIds: [u.id],
+        data: { name: u.name, reason: bad },
+      });
+      continue;
+    }
+    for (const s of unitSpans(p.room, u)) {
+      const f = frames[s.wall];
+      if (!f) continue;
+      const before = Math.max(0, -s.from);
+      const beyond = Math.max(0, s.to - f.length);
+      if (before > TOL.outside || beyond > TOL.outside) {
+        flaggedOutOfWall.add(u.id);
+        issues.push({
+          code: 'OUT_OF_WALL',
+          severity: 'error',
+          wall: s.wall,
+          unitIds: [u.id],
+          data: { name: u.name, wall: s.wall + 1, by: round(Math.max(before, beyond)) },
+        });
+      }
+    }
+    if (!flaggedOutOfWall.has(u.id)) {
+      let worst = 0;
+      for (const pt of footprints.get(u.id)!) worst = Math.max(worst, distanceOutside(pt, p.room));
+      if (worst > TOL.outside) {
+        issues.push({
+          code: 'OUTSIDE_ROOM',
+          severity: 'error',
+          unitIds: [u.id],
+          data: { name: u.name, by: round(worst) },
+        });
+      }
+    }
+  }
+
+  // Aggregate run totals per wall and layer.
+  for (const r of runReports(p)) {
+    if (r.overrun > TOL.overrun) {
+      issues.push({
+        code: 'RUN_OVERRUN',
+        severity: 'error',
+        wall: r.wall,
+        unitIds: r.unitIds,
+        data: { wall: r.wall + 1, layer: r.layer, used: r.used, available: r.available, overrun: r.overrun },
+      });
+    }
+  }
+
+  // Unit vs unit (only when their height ranges overlap).
+  for (let i = 0; i < p.units.length; i++) {
+    for (let j = i + 1; j < p.units.length; j++) {
+      const a = p.units[i]!;
+      const b = p.units[j]!;
+      if (zOverlap(a, b) <= 1) continue;
+      const depth = convexPenetration(footprints.get(a.id)!, footprints.get(b.id)!);
+      if (depth > TOL.overlap) {
+        issues.push({
+          code: 'UNIT_OVERLAP',
+          severity: 'error',
+          unitIds: [a.id, b.id],
+          data: { a: a.name, b: b.name, depth: round(depth) },
+        });
+      }
+    }
+  }
+
+  // Doors and windows against units.
+  for (const o of p.openings) {
+    if (!frames[o.wall]) continue;
+    if (o.kind === 'door') {
+      const doorway = openingRect(p.room, o, 100);
+      const swing = doorSwingPolygon(p.room, o);
+      for (const u of p.units) {
+        if (unitZ(u)[0] >= o.head) continue; // above the door leaf
+        const fp = footprints.get(u.id)!;
+        if (convexPenetration(fp, doorway) > TOL.overlap) {
+          issues.push({
+            code: 'DOOR_BLOCKED',
+            severity: 'error',
+            wall: o.wall,
+            unitIds: [u.id],
+            data: { name: u.name, wall: o.wall + 1 },
+          });
+        } else if (swing && convexPenetration(fp, swing) > TOL.overlap) {
+          issues.push({
+            code: 'DOOR_SWING',
+            severity: 'error',
+            wall: o.wall,
+            unitIds: [u.id],
+            data: { name: u.name, wall: o.wall + 1 },
+          });
+        }
+      }
+    } else {
+      const zone = openingRect(p.room, o, 400);
+      for (const u of p.units) {
+        const [u0, u1] = unitZ(u);
+        if (Math.min(u1, o.head) - Math.max(u0, o.sill) <= 1) continue;
+        if (convexPenetration(footprints.get(u.id)!, zone) > TOL.overlap) {
+          issues.push({
+            code: 'UNIT_BLOCKS_WINDOW',
+            severity: layerOf(u) === 'wall' ? 'error' : 'warning',
+            wall: o.wall,
+            unitIds: [u.id],
+            data: { name: u.name, wall: o.wall + 1 },
+          });
+        }
+      }
+    }
+  }
+
+  return issues;
+}

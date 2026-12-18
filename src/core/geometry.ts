@@ -1,0 +1,172 @@
+/**
+ * Pure 2D geometry. No DOM, no Three.js. All lengths are millimetres.
+ * Coordinate system: x to the right, y DOWN (screen/SVG convention).
+ */
+
+export interface Vec {
+  x: number;
+  y: number;
+}
+
+export const v = (x: number, y: number): Vec => ({ x, y });
+export const add = (a: Vec, b: Vec): Vec => ({ x: a.x + b.x, y: a.y + b.y });
+export const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
+export const scale = (a: Vec, k: number): Vec => ({ x: a.x * k, y: a.y * k });
+export const dot = (a: Vec, b: Vec): number => a.x * b.x + a.y * b.y;
+export const cross = (a: Vec, b: Vec): number => a.x * b.y - a.y * b.x;
+export const length = (a: Vec): number => Math.hypot(a.x, a.y);
+
+export function unit(a: Vec): Vec {
+  const l = length(a);
+  if (l < 1e-12) throw new Error('Cannot normalise a zero-length vector');
+  return { x: a.x / l, y: a.y / l };
+}
+
+export function round(n: number, decimals = 2): number {
+  const f = 10 ** decimals;
+  return Math.round(n * f) / f;
+}
+
+/**
+ * Shoelace area. POSITIVE for polygons that run clockwise on screen (y down),
+ * which is the orientation this app uses for rooms (interior on the right of travel).
+ */
+export function signedArea(poly: Vec[]): number {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    s += a.x * b.y - b.x * a.y;
+  }
+  return s / 2;
+}
+
+export function centroid(poly: Vec[]): Vec {
+  let x = 0;
+  let y = 0;
+  for (const p of poly) {
+    x += p.x;
+    y += p.y;
+  }
+  return { x: x / poly.length, y: y / poly.length };
+}
+
+export function bbox(poly: Vec[]): { minX: number; minY: number; maxX: number; maxY: number } {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of poly) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+export function isConvex(poly: Vec[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const c = poly[(i + 2) % poly.length]!;
+    const z = cross(sub(b, a), sub(c, b));
+    if (Math.abs(z) < 1e-9) continue;
+    const s = Math.sign(z);
+    if (sign === 0) sign = s;
+    else if (s !== sign) return false;
+  }
+  return true;
+}
+
+export function distToSegment(p: Vec, a: Vec, b: Vec): number {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  if (l2 < 1e-18) return length(sub(p, a));
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / l2));
+  return length(sub(p, add(a, scale(ab, t))));
+}
+
+export function pointInPolygon(p: Vec, poly: Vec[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** 0 when the point is inside or on the boundary, otherwise the distance to the polygon. */
+export function distanceOutside(p: Vec, poly: Vec[]): number {
+  if (pointInPolygon(p, poly)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    best = Math.min(best, distToSegment(p, poly[i]!, poly[(i + 1) % poly.length]!));
+  }
+  return best;
+}
+
+export function intersectLines(p1: Vec, d1: Vec, p2: Vec, d2: Vec): Vec | null {
+  const den = cross(d1, d2);
+  if (Math.abs(den) < 1e-12) return null;
+  const t = cross(sub(p2, p1), d2) / den;
+  return add(p1, scale(d1, t));
+}
+
+/**
+ * Offset every edge by `d` and re-intersect neighbours (miter joins).
+ * Positive `d` moves INWARD for a polygon with positive signedArea; negative moves outward.
+ */
+export function offsetPolygon(poly: Vec[], d: number): Vec[] {
+  const n = poly.length;
+  const dirs: Vec[] = [];
+  const bases: Vec[] = [];
+  for (let i = 0; i < n; i++) {
+    const u = unit(sub(poly[(i + 1) % n]!, poly[i]!));
+    dirs.push(u);
+    bases.push(add(poly[i]!, scale({ x: -u.y, y: u.x }, d)));
+  }
+  const out: Vec[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = (i - 1 + n) % n;
+    const hit = intersectLines(bases[prev]!, dirs[prev]!, bases[i]!, dirs[i]!);
+    out.push(hit ?? bases[i]!);
+  }
+  return out;
+}
+
+function project(poly: Vec[], axis: Vec): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const p of poly) {
+    const d = dot(p, axis);
+    if (d < min) min = d;
+    if (d > max) max = d;
+  }
+  return [min, max];
+}
+
+/**
+ * Separating-axis test for two CONVEX polygons.
+ * Returns the minimum penetration depth in mm, or 0 when they are disjoint or merely touching.
+ */
+export function convexPenetration(a: Vec[], b: Vec[]): number {
+  let min = Infinity;
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const e = sub(poly[(i + 1) % poly.length]!, poly[i]!);
+      if (length(e) < 1e-9) continue;
+      const axis = unit({ x: -e.y, y: e.x });
+      const [a0, a1] = project(a, axis);
+      const [b0, b1] = project(b, axis);
+      const overlap = Math.min(a1, b1) - Math.max(a0, b0);
+      if (overlap <= 1e-9) return 0;
+      if (overlap < min) min = overlap;
+    }
+  }
+  return min === Infinity ? 0 : min;
+}
