@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { checkProject } from '../core/checks';
+import { measure, measureLabelAt, snapPoint } from '../core/measure';
 import { pointInPolygon, type Vec } from '../core/geometry';
 import { doorSwingPolygon, openingRect } from '../core/openings';
 import { wallFrames } from '../core/room';
@@ -82,7 +83,7 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
 
   const onDown = (e: React.PointerEvent) => {
     if (!vb) return;
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic pointer: nothing to capture */ }
     ptrs.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.current.size === 2) {
       const [a, b] = [...ptrs.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
@@ -90,6 +91,14 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
       return;
     }
     const w = toWorld(e.clientX, e.clientY);
+    if (store.ui.measure.on) {
+      // the tape takes the nearest corner or jamb within a thumb's reach, then the second point
+      const at = snapPoint(store.project, w, 14 * (vb!.w / (box.current?.clientWidth || 390)));
+      const m = store.ui.measure;
+      if (!m.a || m.b) store.setUi({ measure: { on: true, a: at, b: null } });
+      else store.setUi({ measure: { on: true, a: m.a, b: at } });
+      return;
+    }
     const h = hit(w);
     if (h.unit) {
       store.setUi({ selUnit: h.unit, selOpening: null });
@@ -172,6 +181,9 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
   const selU = project.units.find((u) => u.id === store.ui.selUnit);
   const selO = project.openings.find((o) => o.id === store.ui.selOpening);
   const sw = vb ? vb.w / (box.current?.clientWidth || 390) : 10; // mm per px
+  const mA = store.ui.measure.a, mB = store.ui.measure.b;
+  const measureNow = mA && mB ? measure(mA, mB) : null;
+  const pendingPoint = mA && !mB ? mA : null;
 
   return (
     <div className="plan" ref={box}>
@@ -193,6 +205,26 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
           ))}
           {selU && <polygon points={poly(unitFootprint(project.room, selU))} fill="#c8963e33" stroke="#c8780a" strokeWidth={3 * sw} />}
           {selO && <polygon points={poly(openingRect(project.room, selO, 260))} fill="#1565C033" stroke="#1565C0" strokeWidth={3 * sw} />}
+          {measureNow && (
+            <g data-testid="measure-draw" stroke="#0f766e" fill="#0f766e">
+              <line x1={measureNow.a.x} y1={measureNow.a.y} x2={measureNow.b.x} y2={measureNow.b.y} strokeWidth={2.5 * sw} />
+              <line x1={measureNow.a.x - 60 * sw} y1={measureNow.a.y} x2={measureNow.a.x + 60 * sw} y2={measureNow.a.y} strokeWidth={2.5 * sw} />
+              <line x1={measureNow.b.x - 60 * sw} y1={measureNow.b.y} x2={measureNow.b.x + 60 * sw} y2={measureNow.b.y} strokeWidth={2.5 * sw} />
+              <circle cx={measureNow.a.x} cy={measureNow.a.y} r={5 * sw} />
+              <circle cx={measureNow.b.x} cy={measureNow.b.y} r={5 * sw} />
+              <text
+                x={measureLabelAt(measureNow).x}
+                y={measureLabelAt(measureNow).y - 12 * sw}
+                fontSize={15 * sw}
+                textAnchor="middle"
+                stroke="#ffffff"
+                strokeWidth={3.5 * sw}
+                paintOrder="stroke"
+                data-testid="measure-label"
+              >{measureNow.text}</text>
+            </g>
+          )}
+          {pendingPoint && <circle cx={pendingPoint.x} cy={pendingPoint.y} r={6 * sw} fill="#0f766e" />}
         </svg>
       )}
       <div className="plan-legend" data-testid="plan-legend">
@@ -200,6 +232,15 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
         <span><i className="lg-u" />علوي</span>
       </div>
       <div className="zoom">
+        <button
+          className={store.ui.measure.on ? 'pri' : ''}
+          data-testid="measure-toggle"
+          onClick={() => store.setUi({ measure: { on: !store.ui.measure.on, a: null, b: null } })}
+          aria-label="measure"
+        >متر</button>
+        {store.ui.measure.a && (
+          <button data-testid="measure-clear" onClick={() => store.setUi({ measure: { on: true, a: null, b: null } })} aria-label="clear measure">×</button>
+        )}
         <button onClick={() => zoom(0.7)} aria-label="zoom in">＋</button>
         <button onClick={() => zoom(1.4)} aria-label="zoom out">－</button>
       </div>

@@ -15,6 +15,8 @@ interface Props {
   showWalls: boolean;
   preset: ViewPreset;
   presetSignal: number;
+  /** The tape's two points in plan mm, drawn on the floor so the same measurement shows in 3D. */
+  measure: { a: { x: number; y: number }; b: { x: number; y: number } } | null;
 }
 
 const BASE = 0x8c7a55;
@@ -31,13 +33,14 @@ const COLOURS: Record<string, number> = {
   opening: 0xcfe8f5,
 };
 
-export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal }: Props): ReactElement {
+export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
   const scene = useRef<THREE.Scene | null>(null);
   const camera = useRef<THREE.PerspectiveCamera | null>(null);
   const meshes = useRef(new Map<string, THREE.Mesh>());
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
+  const tape = useRef<THREE.Line | null>(null);
   const [, force] = useState(0);
 
   const data = useMemo(() => buildScene(project), [project]);
@@ -64,6 +67,11 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const dir = new THREE.DirectionalLight(0xffffff, 1.1);
     dir.position.set(4, 8, 6);
     s.add(dir);
+    const tapeGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const tapeLine = new THREE.Line(tapeGeo, new THREE.LineBasicMaterial({ color: 0x0f766e }));
+    tapeLine.visible = false;
+    s.add(tapeLine);
+    tape.current = tapeLine;
     renderer.current = r;
     scene.current = s;
     camera.current = cam;
@@ -175,6 +183,21 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, showCeiling, showWalls, selected, project]);
+
+  // the tape line: the same two points as the plan, on the floor
+  useEffect(() => {
+    const line = tape.current;
+    if (!line) return;
+    if (!measure) { line.visible = false; draw(); return; }
+    const pos = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    pos.setXYZ(0, mm(measure.a.x), 0.02, -mm(measure.a.y));
+    pos.setXYZ(1, mm(measure.b.x), 0.02, -mm(measure.b.y));
+    pos.needsUpdate = true;
+    line.geometry.computeBoundingSphere();
+    line.visible = true;
+    draw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measure?.a.x, measure?.a.y, measure?.b.x, measure?.b.y, data]);
 
   // camera presets and the first framing
   useEffect(() => {

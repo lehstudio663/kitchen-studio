@@ -16,6 +16,7 @@ import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
+import { measure } from '../core/measure';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
@@ -446,10 +447,10 @@ function useConfirm(): [string, (key: string) => boolean] {
 }
 
 /* ---------------- 3D ---------------- */
-function ThreeDTab({ p, t, view, setView, selUnit, onSelect }: {
+function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
   p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean };
   setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }) => void;
-  selUnit: string | null; onSelect: (id: string | null) => void;
+  selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
 }) {
   const preset = (k: ViewPreset): void => setView({ ...view, preset: k, signal: view.signal + 1 });
   return (
@@ -469,6 +470,7 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect }: {
         <button className={'btn' + (view.ceiling ? ' pri' : '')} data-testid="toggle-ceiling" onClick={() => setView({ ...view, ceiling: !view.ceiling })}>{t.ceilingOn}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
+      {tapeText && <div className="card" style={{ marginTop: 8 }} data-testid="three-measure">{t.measureChip} {tapeText}</div>}
       <div className="muted" style={{ marginTop: 8 }}>{t.threeDNote}</div>
       <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit ? p.units.find((u) => u.id === selUnit)?.name ?? '' : ''}</div>
     </>
@@ -600,6 +602,8 @@ export function App({ store }: { store: Store }) {
   const t = strings(lang);
   const issues = checkProject(p);
   const tabs: Array<[Tab, string]> = [['room', t.room], ['units', t.units], ['elev', t.elev], ['materials', t.materials], ['3d', t.threeD], ['export', t.export]];
+  const mA = store.ui.measure.a, mB = store.ui.measure.b;
+  const tape = mA && mB ? measure(mA, mB) : null;
   const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
@@ -612,7 +616,7 @@ export function App({ store }: { store: Store }) {
       </header>
       <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
         {store.ui.tab === '3d'
-          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} preset={view3d.preset} presetSignal={view3d.signal} />
+          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} />
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
             : <PlanView store={store} project={p} fitSignal={fitSignal} />}
@@ -627,7 +631,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
         {store.ui.tab === 'materials' && <Placeholder title={t.materials} text={t.materialsNote} t={t} />}
-        {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} />}
+        {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} />}
         {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}
       </main>
       <nav className="tabs">

@@ -1,4 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import type { Vec } from '../core/geometry';
 import type { Project } from '../core/types';
 import { History } from '../model/history';
 import { createProject, deserializeProject, newId, serializeProject } from '../model/project';
@@ -15,6 +16,8 @@ export interface UiState {
   selOpening: string | null;
   message: string;
   sheet: null | 'projects' | 'issues';
+  /** The tape: on/off, and the two points it has taken so far (view state, never part of the document). */
+  measure: { on: boolean; a: Vec | null; b: Vec | null };
 }
 
 export interface ProjectMeta { id: string; name: string; updated: number }
@@ -25,7 +28,7 @@ type Cmd = (p: Project) => Project;
 export class Store {
   history: History<Project>;
   draft: Project | null = null;
-  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, selOpening: null, message: '', sheet: null };
+  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, selOpening: null, message: '', sheet: null, measure: { on: false, a: null, b: null } };
   projects: ProjectMeta[] = [];
   saveState: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
   version = 0;
