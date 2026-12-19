@@ -53,14 +53,19 @@ export function usedSpans(p: Project, wall: number, layer: Layer, ignoreId?: str
 }
 
 /** First free position along `wall` for a unit of `width` in `layer`; falls back to just after the last unit. */
-export function firstFreeSpot(p: Project, wall: number, width: number, layer: Layer): number {
+/**
+ * The first place on this wall with room for a unit this wide, or null when the wall has none.
+ * Null is the honest answer on a full wall: the caller must refuse, not place the unit past the end.
+ */
+export function firstFreeSpot(p: Project, wall: number, width: number, layer: Layer): number | null {
   const spans = usedSpans(p, wall, layer);
+  const L = wallFrames(p.room)[wall]?.length ?? 0;
   let x = 0;
   for (const [from, to] of spans) {
     if (from - x >= width - 1e-6) return x;
     x = Math.max(x, to);
   }
-  return x;
+  return L - x >= width - 1e-6 ? x : null;
 }
 
 /** Snap `along` for a straight unit: wall ends, neighbouring units' edges, opening edges. Integer mm otherwise. */
@@ -81,14 +86,37 @@ export function snapAlong(p: Project, u: StraightUnit, along: number, threshold:
   return best;
 }
 
-export function newUnit(p: Project, key: CatalogueKey, wall: number, name: string): Unit {
+/** True when both legs of a corner unit fit the walls meeting at this vertex. */
+function cornerFits(p: Project, vertex: number, leg: number): boolean {
+  const f = wallFrames(p.room);
+  const prev = (vertex + f.length - 1) % f.length;
+  return (f[vertex]?.length ?? 0) >= leg - 1e-6 && (f[prev]?.length ?? 0) >= leg - 1e-6;
+}
+
+/** The width a catalogue unit is created with, so a refusal can name the width he asked for. */
+export function catalogueWidth(key: CatalogueKey): number {
+  switch (key) {
+    case 'spacer': return 20;
+    case 'island': return 1800;
+    case 'bar': return 1400;
+    default: return 600;
+  }
+}
+
+/**
+ * A new unit on `wall`, or null when the wall has no room for it. Nothing is created on a full wall:
+ * a unit that lands past the wall's end is a design error the checks would then have to report.
+ */
+export function newUnit(p: Project, key: CatalogueKey, wall: number, name: string): Unit | null {
   const id = newId('u');
   switch (key) {
     case 'base':
     case 'appliance': {
       const width = 600;
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return null;
       return {
-        shape: 'straight', id, name, category: key, wall, along: firstFreeSpot(p, wall, width, 'floor'),
+        shape: 'straight', id, name, category: key, wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: key === 'base' ? 1 : undefined,
       };
     }
@@ -96,22 +124,28 @@ export function newUnit(p: Project, key: CatalogueKey, wall: number, name: strin
       // His spacer: 2 cm wide by default, and its height and depth are his to type for the appliance beside it.
       // It stands on the wall like any other unit, with no doors, no drawers and no worktop on it.
       const width = 20;
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return null;
       return {
-        shape: 'straight', id, name, category: 'base', wall, along: firstFreeSpot(p, wall, width, 'floor'),
+        shape: 'straight', id, name, category: 'base', wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, panel: true,
       };
     }
     case 'wall': {
       const width = 600;
+      const spot = firstFreeSpot(p, wall, width, 'wall');
+      if (spot === null) return null;
       return {
-        shape: 'straight', id, name, category: 'wall', wall, along: firstFreeSpot(p, wall, width, 'wall'),
+        shape: 'straight', id, name, category: 'wall', wall, along: spot,
         width, depth: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation, doors: 1,
       };
     }
     case 'tall': {
       const width = 600;
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return null;
       return {
-        shape: 'straight', id, name, category: 'tall', wall, along: firstFreeSpot(p, wall, width, 'floor'),
+        shape: 'straight', id, name, category: 'tall', wall, along: spot,
         width, depth: STD.tallDepth, height: 2100, elevation: 0, doors: 2,
       };
     }
@@ -126,6 +160,8 @@ export function newUnit(p: Project, key: CatalogueKey, wall: number, name: strin
     case 'cornerL':
     case 'wallCornerL': {
       const isWall = key === 'wallCornerL';
+      // A corner unit needs its two legs to fit the two walls it stands on; otherwise it is born outside the room.
+      if (!cornerFits(p, wall, isWall ? 700 : 900)) return null;
       const c: CornerUnit = {
         shape: 'corner', cornerKind: 'lFold', id, name, category: isWall ? 'wall' : 'base', vertex: wall,
         legA: isWall ? 700 : 900, legB: isWall ? 700 : 900,
@@ -136,6 +172,7 @@ export function newUnit(p: Project, key: CatalogueKey, wall: number, name: strin
     }
     case 'corner135':
     case 'wallCorner135': {
+      if (!cornerFits(p, wall, key === 'corner135' ? 900 : 600)) return null;
       const c: CornerUnit = key === 'corner135'
         ? { shape: 'corner', id, name, category: 'base', vertex: wall, legA: 900, legB: 900, depthA: STD.baseDepth, depthB: STD.baseDepth, height: STD.baseHeight, elevation: 0 }
         : { shape: 'corner', id, name, category: 'wall', vertex: wall, legA: 600, legB: 600, depthA: STD.wallDepth, depthB: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation };

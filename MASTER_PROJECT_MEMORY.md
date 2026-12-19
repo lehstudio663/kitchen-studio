@@ -102,6 +102,10 @@ Each entry stays open until a test proves it works, not until it is coded.
 - Spacer «فاصل» as a palette unit (20 mm default, own height and depth, no fronts, no worktop).
 - Point numbers no longer collide with each other or with an opening's size.
 - `MASTER_PROJECT_MEMORY.md` created and maintained from now on.
+- Plan labels placed against every box already taken, at inner corners too; `overhangsOutside` winding
+  normalised and no vertex dropped (build 62/63).
+- A full wall refuses a new unit instead of placing it past the wall's end, with an Arabic message naming the
+  wall and the width (build 64, REQ-047).
 
 ## PENDING TASKS
 
@@ -115,8 +119,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 176 tests pass; `tsc --noEmit` clean.
-- Live: build 61 — per-wall fronts, the spacer unit, the point-label fix, and the four tracking documents.
+- 189 tests pass; `tsc --noEmit` clean.
+- Live: build 64 — the full-wall refusal on top of build 63 (per-wall fronts, the spacer unit, the point-label
+  and dimension-label fixes, the four tracking documents).
 - His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
   openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
@@ -144,11 +149,15 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 19 Dec, build 61 (vc61): per-wall drawing reads each unit's own fronts; default layout carries the door +
   drawer band mix; spacer «فاصل» unit added; point labels no longer collide; the four tracking documents added
   (176 tests).
+- 19 Dec, build 62 (vc62): every plan label placed against the boxes already taken, so the L room's «1200» and
+  «1000» no longer print over each other; `overhangsOutside` normalises winding and drops no vertex (185 tests).
+- 19 Dec, build 63 (vc63): same code as 62, rebuilt after the 62 apk job failed on a Maven Central download.
+- 19 Dec, build 64 (vc64): a full wall refuses a new unit instead of placing it past the end, with an Arabic
+  message naming the wall and the width; corners whose legs do not fit are refused too (189 tests).
 
 ## NEXT ACTIONS
 
-1. Ship build 61 and verify the live bundle and the APK carry it.
-2. Run the full phone-sized end-to-end test against the live site after every deploy.
-3. When his cutting-list prompt arrives: build the aluminium lengths list from the model, with a test per
-   rule he gives.
-4. Keep this file updated in the same commit as every change.
+1. Ship build 64 and verify the live bundle and the APK carry it.
+2. Then, in this order when he asks: the aluminium cutting list (his prompt), the room shell (REQ-045), the
+   materials tab, the remaining Part B items.
+3. Keep the four documents updated in the same commit as every change.

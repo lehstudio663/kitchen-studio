@@ -58,6 +58,7 @@ the repository history, the README, and the tests in `test/`.
 | REQ-044 | Two points close together must not print their numbers over each other, and a point's number must not print over a door or window size | 19 Dec 20:31 | TESTED AND VERIFIED |
 | REQ-046 | No two dimension labels may print over each other anywhere on the plan, including two labels from perpendicular walls meeting at an inner corner (the L room's «1200» and «1000») | 19 Dec 21:00 | TESTED AND VERIFIED |
 | REQ-045 | The kitchen is a room inside a room: walls outside and walls inside, as in his reference render; the app models the outer room with its own dimensions and shows the space beyond the kitchen | 19 Dec 21:15 | NOT STARTED |
+| REQ-047 | A wall with no room left must refuse the unit instead of placing it past the wall's end: nothing is created, the app says in Arabic which wall is full and what width he asked for («الحيطة دي مليانة، مفيش مكان لوحدة ٦٠٠»), and no OUT_OF_WALL is raised | 19 Dec 23:40 | TESTED AND VERIFIED |
 
 ---
 
@@ -202,3 +203,25 @@ exists to catch.
 - The 3D phase spec sent at 16:01 on 19 Dec. It is queued behind Part B and was not applied; only its first
   pages were captured. It is not registered as a requirement until the full text is recovered.
 - Any requirement stated only in a video or an image he sent, with no text I can quote.
+
+**REQ-047 — a full wall refuses, it does not overflow.** His words, relayed 19 Dec 23:40: when the wall has no
+free interval wide enough, do not create the unit at all; the app tells him plainly in Arabic that the wall is
+full, naming the wall, «الحيطة دي مليانة، مفيش مكان لوحدة ٦٠٠». Refusing is what he chose over moving the unit to
+another wall: a unit appearing on a wall he did not pick is the worse surprise.
+
+Code: `src/ui/logic.ts` — `firstFreeSpot` now returns `null` when no interval fits. It used to return the wall
+end, which is exactly how a unit landed at `along = 3600` on a 3600 mm wall after «املا الحيطة دي» and each
+further palette unit landed 600 mm past the previous one (the four OUT_OF_WALL errors on the L room, wall 6).
+`newUnit` returns `null` instead of a unit; `cornerFits` refuses a corner whose legs do not fit the two walls it
+stands on; `catalogueWidth` supplies the width the message names. `src/ui/App.tsx` `add()` shows
+`t.wallFull` / `t.wallFullCorner` and creates nothing. The upper and floor layers are separate: a wall filled on
+the floor layer still accepts an upper unit.
+
+Verified at build 64: 189 unit tests, 0 fail, four of them new — a full wall refuses on the floor layer and again
+on the upper layer once that is full, a wall with exactly 600 mm left still accepts the 600 mm unit, a 900 mm leg
+on a 700 mm wall is refused, and the refusal text in both languages. `/downloads/e2e/fullwall.mjs` CLEAN at
+390×844 and 1280×720: a 3000 mm wall filled to five units, then «قاعدة» tapped — 5 units before and after, the
+message «الحيطة 1 مليانة، مفيش مكان لوحدة 600 مم. اختار حيطة تانية.», 0 issues in the checks list, 0 OUT_OF_WALL
+lines, a wall unit on the empty upper layer still accepted, and undo removes exactly that one. The same L-room
+walk that produced four «بيعدّي نهاية الحيطة 6» errors and 31 issues on the live build 63 gives 0 and 27 on
+build 64 — the four past-end errors are gone and nothing else changed.

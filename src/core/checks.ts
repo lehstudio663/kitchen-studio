@@ -89,6 +89,18 @@ function zOverlap(a: Unit, b: Unit): number {
   return Math.min(a1, b1) - Math.max(a0, b0);
 }
 
+/** Logging switch for the span trace. Off unless KCAD_TRACE_SPANS is set; it changes no result. */
+function traceSpans(): boolean {
+  try {
+    // Node (tests, scripts): KCAD_TRACE_SPANS=1. Browser (the real app): set globalThis.__KCAD_TRACE__ = true
+    // from the console or from a test harness before an edit, and the same lines print to the console.
+    if (typeof process !== 'undefined' && process.env && process.env.KCAD_TRACE_SPANS === '1') return true;
+    return (globalThis as { __KCAD_TRACE__?: boolean }).__KCAD_TRACE__ === true;
+  } catch {
+    return false;
+  }
+}
+
 export function checkProject(p: Project): Issue[] {
   const issues: Issue[] = [];
   const frames = wallFrames(p.room);
@@ -131,6 +143,24 @@ export function checkProject(p: Project): Issue[] {
       const beyond = Math.max(0, s.to - f.length);
       if (before > TOL.outside || beyond > TOL.outside) {
         flaggedOutOfWall.add(u.id);
+        // Trace, not behaviour: with KCAD_TRACE_SPANS set, every OUT_OF_WALL prints the exact numbers the
+        // loop compared, so a wrong span can be read off instead of guessed at.
+        if (traceSpans()) {
+          console.log('SPAN_TRACE ' + JSON.stringify({
+            code: 'OUT_OF_WALL',
+            unitId: u.id,
+            name: u.name,
+            shape: u.shape,
+            uWall: (u as { wall?: number }).wall,
+            sWall: s.wall,
+            from: s.from,
+            to: s.to,
+            fLength: f.length,
+            framesUWallLength: frames[(u as { wall?: number }).wall ?? -1]?.length ?? null,
+            before,
+            beyond,
+          }));
+        }
         issues.push({
           code: 'OUT_OF_WALL',
           severity: 'error',
@@ -143,6 +173,22 @@ export function checkProject(p: Project): Issue[] {
     if (!flaggedOutOfWall.has(u.id)) {
       for (const out of overhangsOutside(footprints.get(u.id)!, p.room)) {
         if (out.by <= TOL.outside) continue;
+        if (traceSpans()) {
+          console.log('SPAN_TRACE ' + JSON.stringify({
+            code: 'OUTSIDE_ROOM',
+            unitId: u.id,
+            name: u.name,
+            shape: u.shape,
+            uWall: (u as { wall?: number }).wall ?? null,
+            sWall: out.wall,
+            from: null,
+            to: null,
+            fLength: frames[out.wall]?.length ?? null,
+            framesUWallLength: frames[(u as { wall?: number }).wall ?? -1]?.length ?? null,
+            before: null,
+            beyond: out.by,
+          }));
+        }
         issues.push({
           code: 'OUTSIDE_ROOM',
           severity: 'error',

@@ -45,6 +45,14 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 
 ## Housekeeping
 
+- **L-room `RUN_OVERRUN` on wall 6 (5400 mm of units on 3600 mm).** Seen at build 64 in the walk that fills
+  every wall and then adds a corner unit to each vertex: the corner's leg is counted on a wall that the fill
+  already filled to the end. Pre-existing, present in build 63 too, not touched tonight (main: leave the
+  overhang defects alone). Worth a decision when he next works on the L room.
+- **The span trace.** `checkProject` can log `SPAN_TRACE {...}` per raised issue: `KCAD_TRACE_SPANS=1` for node,
+  `globalThis.__KCAD_TRACE__ = true` for the browser. Logging only, it changes no result, and it stays in the
+  code so a disputed span can be read off instead of guessed at.
+
 - `scene.json` is `formatVersion: 1`. Any change to its shape needs a version bump and a note in
   `MASTER_PROJECT_MEMORY.md`.
 - The plan grows one dimension band per opening per wall; a wall with many openings pushes the drawing out.

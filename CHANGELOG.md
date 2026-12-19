@@ -2,6 +2,24 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 64 — 19 Dec 2026, 23:46
+
+- A full wall refuses a new unit instead of placing it past the wall's end (REQ-047). `firstFreeSpot` returns
+  `null` when no interval on the wall fits, `newUnit` returns `null`, and the app says which wall is full and
+  what width he asked for: «الحيطة 1 مليانة، مفيش مكان لوحدة 600 مم. اختار حيطة تانية.» Nothing is created, so
+  no half-created unit and no `OUT_OF_WALL` in the checks list. A corner unit whose legs do not fit the two
+  walls it stands on is refused the same way. This is the root cause of the four `OUT_OF_WALL` errors on the
+  L room: after a wall was filled exactly, the old `firstFreeSpot` returned the wall end and every further
+  palette unit landed past it.
+- Unchanged on purpose: the upper and floor layers are still independent, the fill rules, the checks and the
+  existing projects are untouched. A project that already has units past a wall end keeps them and still shows
+  the error; nothing is moved or deleted for him.
+- Verified against: 189 unit tests (4 new), 0 fail; `node /downloads/e2e/fullwall.mjs` CLEAN at 390×844 and
+  1280×720; the phone end-to-end run (`/downloads/e2e/e2e.mjs`) 0 problems with all six exports and his own
+  kitchen imported and exported; the L-room label check (`/downloads/e2e/lroom.mjs`) 12 labels, 0 overlaps at
+  both viewports; the L-room walk (`/downloads/e2e/trace.mjs`) 0 OUT_OF_WALL, 27 issues, down from 31 on
+  build 63.
+
 ## build 63 — 19 Dec 2026, 21:15
 
 Same code as build 62, rebuilt because the APK job of build 62 failed on a Maven Central download

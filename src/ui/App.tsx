@@ -22,7 +22,7 @@ import { worktopOf } from '../core/worktop';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
-import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
+import { CATALOGUE, catalogueWidth, newOpening, newUnit, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
 import { addPoint, removePoint, updatePoint } from '../model/commands';
@@ -253,6 +253,13 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
   const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
   const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
     const u = newUnit(p, key, wall, label);
+    if (!u) {
+      // A full wall refuses the unit instead of placing it past the wall's end.
+      const corner = key === 'cornerL' || key === 'wallCornerL' || key === 'corner135' || key === 'wallCorner135';
+      const tpl = corner ? t.wallFullCorner : t.wallFull;
+      store.setUi({ message: tpl.replace('{n}', String(wall + 1)).replace('{w}', String(catalogueWidth(key))) });
+      return;
+    }
     store.apply(addUnit(u));
     store.setUi({ selUnit: u.id, selOpening: null });
   };
