@@ -253,8 +253,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   for (const f2 of labelPass) f2();
 
   if (showDimensions) {
-    // Chain dimensions per wall for the floor layer, plus overall clear size on the first two walls.
-    for (const f of frames) {
+    // Every label on the drawing is placed against the ones already there, in drawing millimetres, so two
+    // labels can never print on top of each other — including two labels from perpendicular walls that meet
+    // at an inner corner, which is where the L room used to lose «1200» and «1000» into one another.
+    const placedBoxes: Box[] = [];
+    const fs = 70 * fontScale;
+    const cutsOf = (f: { index: number; length: number }): number[] => {
       const cuts = new Set<number>([0, f.length]);
       for (const u of p.units) {
         if (layerOf(u) !== 'floor') continue;
@@ -265,7 +269,47 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           }
         }
       }
-      const sorted = [...cuts].sort((a, b) => a - b);
+      return [...cuts].sort((a, b) => a - b);
+    };
+    const overallOffset = (sorted: number[]): number => t + (sorted.length > 2 ? 620 : 260);
+    const badgeOffset = (sorted: number[], opens: number): number =>
+      t + (opens ? openBand + opens * openStep + 320 : sorted.length > 2 ? 1080 : 780);
+    const take = (box: Box): void => { placedBoxes.push(box); };
+    /** Where dimension() will put this label, computed with the same arithmetic, so the check is exact. */
+    const labelCentre = (f: { index: number }, a0: number, a1: number, row: number) => {
+      const A = frameToWorld(f as never, a0, 0);
+      const B = frameToWorld(f as never, a1, 0);
+      const outward = scale(frames[f.index]!.n, -(t + 260));
+      const mid = { x: (A.x + B.x) / 2 + outward.x, y: (A.y + B.y) / 2 + outward.y };
+      const d = unitVec(sub(B, A));
+      const n = { x: -d.y, y: d.x };
+      const sideSign = outward.x * n.x + outward.y * n.y >= 0 ? 1 : -1;
+      const off = (28 + row * 78) * fontScale;
+      return { x: mid.x + n.x * sideSign * off, y: mid.y + n.y * sideSign * off };
+    };
+    const clearRow = (f: { index: number }, a0: number, a1: number, label: string, firstRow: number): number => {
+      for (let row = firstRow; row < firstRow + 5; row++) {
+        const c = labelCentre(f, a0, a1, row);
+        const box = labelBox(c.x, c.y, label, fs);
+        if (!placedBoxes.some((q) => boxesOverlap(box, q))) { take(box); return row; }
+      }
+      const c = labelCentre(f, a0, a1, firstRow + 4);
+      take(labelBox(c.x, c.y, label, fs));
+      return firstRow + 4;
+    };
+
+    // First pass: the fixed labels of every wall (the overall length and the wall badge) claim their space.
+    for (const f of frames) {
+      const sorted = cutsOf(f);
+      const opens = p.openings.filter((o) => o.wall === f.index).length;
+      const at = frameToWorld(f, f.length * 0.25, 0);
+      const b = add(at, scale(f.n, -badgeOffset(sorted, opens)));
+      take({ x0: b.x - 60 * fontScale, y0: b.y - 60 * fontScale, x1: b.x + 60 * fontScale, y1: b.y + 60 * fontScale });
+    }
+
+    // Second pass: the chain itself, label by label, each one stepping out a row until it is clear.
+    for (const f of frames) {
+      const sorted = cutsOf(f);
       const outward = scale(f.n, -(t + 260));
       if (sorted.length > 2) {
         let row = 0;
@@ -274,20 +318,28 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           const a1 = sorted[i + 1]!;
           if (a1 - a0 < 1) continue;
           const label = fmtMm(a1 - a0);
-          // width the label needs, in drawing mm: digits at 70*fs are about 0.6 of the size wide
-          const need = label.length * 70 * fontScale * 0.6 + 40;
-          if (need > a1 - a0) {
-            row = row === 0 ? 1 : 0; // alternate rows so two short neighbours never land on top of each other
-            out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, label, fontScale, 1 + row));
-          } else {
-            row = 0;
-            out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, label, fontScale));
-          }
+          const need = label.length * fs * 0.6 + 40;
+          const first = need > a1 - a0 ? (row === 0 ? 2 : 1) : 0;
+          row = first === 0 ? 0 : 1;
+          const chosen = clearRow(f, a0, a1, label, first);
+          out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, label, fontScale, chosen));
         }
       }
       if (f.index < 2 || p.room.length !== 4) {
-        const overall = scale(f.n, -(t + (sorted.length > 2 ? 620 : 260)));
-        out.push(dimension(f.a, f.b, overall, fmtMm(f.length), fontScale));
+        // The overall length is the label most likely to meet a neighbouring wall's own, at an inner corner:
+        // it steps further out, 220 mm at a time, until it is clear.
+        let off = overallOffset(sorted);
+        let box = labelBox(...(() => {
+          const c = frameToWorld(f, f.length / 2, -(off + 28 * fontScale));
+          return [c.x, c.y, fmtMm(f.length), fs] as [number, number, string, number];
+        })());
+        for (let k = 0; k < 5 && placedBoxes.some((q) => boxesOverlap(box, q)); k++) {
+          off += 220;
+          const c = frameToWorld(f, f.length / 2, -(off + 28 * fontScale));
+          box = labelBox(c.x, c.y, fmtMm(f.length), fs);
+        }
+        take(box);
+        out.push(dimension(f.a, f.b, scale(f.n, -off), fmtMm(f.length), fontScale));
       }
       // Each opening on this wall shows how far it is from BOTH ends of the wall, anchored at each end,
       // so the two numbers are never mistaken for one another.
@@ -308,7 +360,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       }
       // wall number badge: off the middle, where the overall dimension label sits, and further out
       const at = frameToWorld(f, f.length * 0.25, 0);
-      const badge = add(at, scale(f.n, -(t + (opens.length ? openBand + opens.length * openStep + 320 : sorted.length > 2 ? 1080 : 780))));
+      const badge = add(at, scale(f.n, -badgeOffset(sorted, opens.length)));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );

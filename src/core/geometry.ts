@@ -125,27 +125,36 @@ export function insideOrOn(p: Vec, poly: Vec[], tol = 1e-6): boolean {
 }
 
 export function overhangsOutside(poly: Vec[], room: Vec[]): Array<{ by: number; wall: number }> {
+  // The inward normal below is only inward for one winding, so the room is normalised first: a room drawn
+  // the other way round (or a wall that runs toward -x) would otherwise report inside points as outside.
+  const loop = signedArea(room) < 0 ? [...room].reverse() : room;
   const per: Array<{ by: number; wall: number }> = [];
   for (const p of poly) {
     // A vertex inside the room is not past anything, whatever the extended edge lines say. This is what
     // keeps an L room's notch edges from flagging units that are plainly inside the room.
-    if (insideOrOn(p, room)) continue;
+    if (insideOrOn(p, loop)) continue;
     let best: { by: number; wall: number } | null = null;
-    for (let i = 0; i < room.length; i++) {
-      const a = room[i]!;
-      const b = room[(i + 1) % room.length]!;
+    // A vertex can be outside the room yet beyond the end of every wall's strip (a corner of a notch, for
+    // one). It is still outside, so the wall it is most clearly past is kept as a fallback: no vertex of an
+    // out-of-room shape is ever silently dropped.
+    let fallback: { by: number; wall: number } | null = null;
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i]!;
+      const b = loop[(i + 1) % loop.length]!;
       const d = sub(b, a);
       const len = length(d);
       if (len < 1e-9) continue;
       const u = scale(d, 1 / len);
-      const n = { x: -u.y, y: u.x }; // inward for a clockwise room
+      const n = { x: -u.y, y: u.x }; // inward for a clockwise loop
       const rel = sub(p, a);
       const t = dot(rel, u);
-      if (t < -1e-6 || t > len + 1e-6) continue;
       const out = -dot(rel, n);
+      if (out > 0 && (!fallback || out > fallback.by)) fallback = { by: out, wall: i };
+      if (t < -1e-6 || t > len + 1e-6) continue;
       if (out > 0 && (!best || out < best.by)) best = { by: out, wall: i };
     }
-    if (best) per.push(best);
+    const hit = best ?? fallback;
+    if (hit && hit.by > 0) per.push(hit);
   }
   // one line per wall, with the worst vertex on it
   const byWall = new Map<number, number>();
