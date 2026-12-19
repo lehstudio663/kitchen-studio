@@ -81,6 +81,18 @@ export const setSettings =
   (patch: Partial<Project['settings'] & object>) =>
   (p: Project): Project => ({ ...p, settings: { ...(p.settings ?? { windowClearance: 0, minUnitWidth: 100 }), ...patch } });
 
+/** The worktop thickness, mm. Only the thickness is editable; the overhangs keep their defaults. */
+export const setWorktopThickness =
+  (thickness: number) =>
+  (p: Project): Project => ({
+    ...p,
+    worktop: {
+      thickness: Math.max(0, Math.round(thickness)),
+      frontOverhang: p.worktop?.frontOverhang ?? 20,
+      sideOverhang: p.worktop?.sideOverhang ?? 0,
+    },
+  });
+
 export const addOpening =
   (o: Opening) =>
   (p: Project): Project => ({ ...p, openings: [...p.openings, o] });

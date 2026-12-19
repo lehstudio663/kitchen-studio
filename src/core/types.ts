@@ -147,4 +147,6 @@ export interface Project {
   openings: Opening[];
   units: Unit[];
   settings?: ProjectSettings;
+  /** The marble on the base run. Absent in old files: the default slab is used then. */
+  worktop?: { thickness: number; frontOverhang: number; sideOverhang: number };
 }

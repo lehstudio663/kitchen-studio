@@ -3,6 +3,7 @@ import { cornerFronts, frontLayout } from '../core/fronts';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
+import { carriesWorktop, worktopOf } from '../core/worktop';
 
 /**
  * One wall seen straight on: x is the wall length, y is height above the floor.
@@ -40,7 +41,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.wallu{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.corneru{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}</style></defs>',
+  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.wallu{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.corneru{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}</style></defs>',
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -60,6 +61,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       continue;
     }
     out.push(rect(u.along, u.elevation, u.width, u.height, layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    // the marble sits on the base units, at the thickness the model carries
+    if (carriesWorktop(u)) {
+      out.push(rect(u.along, u.elevation + u.height, u.width, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
+    }
     for (const s of frontLayout(u)) {
       const x = u.along + s.x;
       const yb = u.elevation + s.y;
@@ -90,6 +95,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const prev = (c.vertex - 1 + n) % n;
     if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    if (carriesWorktop(c)) {
+      if (c.vertex === wall) out.push(rect(0, c.elevation + c.height, c.legA, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
+      if (prev === wall) out.push(rect(L - c.legB, c.elevation + c.height, c.legB, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
+    }
     // the L corner's leaves, read from cornerFronts so the elevation never guesses the split
     if (c.cornerKind === 'lFold') {
       for (const leaf of cornerFronts(c)) {

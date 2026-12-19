@@ -4,6 +4,7 @@ import type { Vec } from '../core/geometry';
 import { frameToWorld, wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
+import { worktopOf, worktopSlabs } from '../core/worktop';
 import { mm } from './units';
 
 const COLOUR = {
@@ -128,6 +129,41 @@ export function sceneGroup(p: Project): THREE.Group {
         g.add(m);
       });
     }
+  }
+
+  // the marble slab, one solid per unit it sits on
+  for (const slab of worktopSlabs(p)) {
+    g.add(extrude(slab.points, slab.z0, slab.z1, mat(0xe9e2d4, 0.45, 0.05), `worktop-${slab.unitId}`));
+  }
+
+  // handles: derived from each front's own hinge side and width, so nothing new is asked of him
+  for (const u of p.units) {
+    if (u.shape === 'corner' || u.panel) continue;
+    const frame = frameOf(p, u);
+    const yaw = Math.atan2(frame.u.y, frame.u.x);
+    const [z0] = unitZ(u);
+    frontsOf(u).forEach((fr, i) => {
+      if (fr.handle !== 'bar') return;
+      const out = frame.depth + 30;
+      const place = (along: number, z: number, len: number, vertical: boolean): void => {
+        const c = {
+          x: frame.origin.x + frame.u.x * along + frame.n.x * out,
+          y: frame.origin.y + frame.u.y * along + frame.n.y * out,
+        };
+        const bar = vertical
+          ? boxAt(c, z - len / 2, z + len / 2, 14, 14, yaw, mat(0x9aa3a8, 0.35, 0.8), `${u.id}-handle${i}`)
+          : boxAt(c, z, z + 14, len, 14, yaw, mat(0x9aa3a8, 0.35, 0.8), `${u.id}-handle${i}`);
+        g.add(bar);
+      };
+      if (fr.kind === 'drawer') {
+        const len = Math.max(80, Math.min(200, fr.width - 80));
+        place(fr.x + fr.width / 2, z0 + fr.y + fr.height - 45, len, false);
+      } else {
+        const len = Math.max(100, Math.min(180, fr.height * 0.35));
+        const along = fr.hinge === 'right' ? fr.x + 35 : fr.x + fr.width - 35;
+        place(along, z0 + fr.y + fr.height / 2, len, true);
+      }
+    });
   }
 
   g.traverse((o) => {

@@ -26,6 +26,7 @@ export function createProject(opts: {
     openings: [],
     settings: { ...DEFAULT_SETTINGS },
     units: [],
+    worktop: { thickness: 30, frontOverhang: 20, sideOverhang: 0 },
   };
 }
 

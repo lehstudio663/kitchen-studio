@@ -93,3 +93,34 @@ test('the JSON file round-trips and declares its own units and axes', () => {
   assert.equal(doc.room.width, 4000);
   assert.equal(doc.room.depth, 3000);
 });
+
+test('the scene export carries the worktop: its own numbers and one slab per base unit', () => {
+  const p = load();
+  const doc = exportScene(p);
+  assert.equal(doc.worktop.thickness, 30);
+  assert.equal(doc.worktop.slabs.length, doc.counts.worktopSlabs);
+  assert.ok(doc.worktop.slabs.length >= 3);
+  for (const s of doc.worktop.slabs) {
+    assert.equal(s.z1 - s.z0, doc.worktop.thickness);
+    assert.ok(s.points.length >= 4);
+  }
+});
+
+test('a project with a 40 mm top exports 40 mm, not the default', () => {
+  const p = { ...load(), worktop: { thickness: 40, frontOverhang: 25, sideOverhang: 0 } };
+  const doc = exportScene(p);
+  assert.equal(doc.worktop.thickness, 40);
+  assert.equal(doc.worktop.frontOverhang, 25);
+  for (const s of doc.worktop.slabs) assert.equal(s.z1 - s.z0, 40);
+});
+
+test('the 3D group carries a slab per base unit and a handle for every bar front', async () => {
+  const { sceneGroup } = await import('../src/render3d/glb');
+  const p = load();
+  const g = sceneGroup(p);
+  const names = g.children.map((c) => c.name);
+  for (const slab of exportScene(p).worktop.slabs) assert.ok(names.includes(`worktop-${slab.unitId}`), `slab for ${slab.unitId}`);
+  const handles = names.filter((n) => n.includes('-handle'));
+  const barFronts = p.units.filter((u) => u.shape !== 'corner' && !u.panel).reduce((n, u) => n + frontsOf(u).filter((f) => f.handle === 'bar').length, 0);
+  assert.equal(handles.length, barFronts);
+});

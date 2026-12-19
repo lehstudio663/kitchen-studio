@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
 import { wallFrames } from '../core/room';
+import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
 
 export type ViewPreset = 'corner' | 'top' | 'eye' | 'front0' | 'front1' | 'front2' | 'front3';
@@ -179,6 +180,29 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       mesh.userData.unitId = poly.unitId ?? null;
       (mesh.material as THREE.MeshStandardMaterial).emissive.setHex(poly.unitId === selected ? 0x3355aa : 0x000000);
+    }
+    // the marble slab, extruded from the same polygons the export uses
+    for (const slab of worktopSlabs(project)) {
+      const key = `worktop-${slab.unitId}`;
+      const sig = slab.points.map((p) => `${p.x},${p.y}`).join(';') + `@${slab.z0}:${slab.z1}`;
+      let mesh = meshes.current.get(key);
+      if (mesh && mesh.userData.sig !== sig) {
+        s.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        meshes.current.delete(key);
+        mesh = undefined;
+      }
+      if (!mesh) {
+        const shape = new THREE.Shape(slab.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(slab.z1 - slab.z0), bevelEnabled: false });
+        mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcdbf9f, roughness: 0.5, metalness: 0.05 }));
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(0, mm(slab.z0), 0);
+        mesh.userData.sig = sig;
+        s.add(mesh);
+        meshes.current.set(key, mesh);
+      }
     }
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps

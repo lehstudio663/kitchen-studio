@@ -5,6 +5,7 @@ import { frameToWorld, wallFrames } from '../core/room';
 import type { Project } from '../core/types';
 import { frontLayout } from '../core/fronts';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
+import { worktopSlabs } from '../core/worktop';
 
 /**
  * Plan view as an SVG string. The viewBox is in millimetres, so the drawing is dimensionally true;
@@ -190,6 +191,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       }
       });
     }
+  }
+  // The marble: one dashed line round each slab, so the worktop's own reach shows on the plan.
+  for (const slab of worktopSlabs(p)) {
+    const pts = slab.points.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
+    out.push(`<polygon points="${pts}" fill="none" stroke="#6b5b3e" stroke-width="18" stroke-dasharray="90 50" data-kind="worktop" data-id="${esc(slab.unitId)}"/>`);
   }
   // Names last: a unit drawn later must never paint over an earlier unit's label.
   for (const f2 of labelPass) f2();

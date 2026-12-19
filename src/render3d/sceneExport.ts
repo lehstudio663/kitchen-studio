@@ -3,6 +3,7 @@ import type { Vec } from '../core/geometry';
 import { wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
+import { worktopOf, worktopSlabs, type Worktop } from '../core/worktop';
 
 /**
  * The whole kitchen as one self-contained document a renderer can read offline.
@@ -19,7 +20,9 @@ export interface SceneExportDoc {
   walls: SceneExportWall[];
   openings: SceneExportOpening[];
   units3d: SceneExportUnit[];
-  counts: { walls: number; openings: number; units: number; fronts: number };
+  /** The marble on the base run, as the model has it, plus one slab polygon per unit it sits on. */
+  worktop: Worktop & { slabs: Array<{ unitId: string; points: Vec[]; z0: number; z1: number }> };
+  counts: { walls: number; openings: number; units: number; fronts: number; worktopSlabs: number };
 }
 
 export interface SceneExportWall {
@@ -163,11 +166,13 @@ export function exportScene(p: Project): SceneExportDoc {
     walls,
     openings,
     units3d,
+    worktop: { ...worktopOf(p), slabs: worktopSlabs(p).map((s) => ({ unitId: s.unitId, points: s.points, z0: s.z0, z1: s.z1 })) },
     counts: {
       walls: walls.length,
       openings: openings.length,
       units: units3d.length,
       fronts: units3d.reduce((n, u) => n + u.fronts.length, 0),
+      worktopSlabs: worktopSlabs(p).length,
     },
   };
 }

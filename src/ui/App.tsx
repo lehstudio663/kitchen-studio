@@ -5,7 +5,7 @@ import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
 import { formatFrontProblem, formatIssue } from '../i18n/messages';
 import {
-  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setSettings,
+  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setSettings, setWorktopThickness,
   rotateUnit, setCeilingHeight, updateOpening, updateUnit,
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
@@ -17,6 +17,7 @@ import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
+import { worktopOf } from '../core/worktop';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
@@ -108,6 +109,7 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       <div className="grid2" data-testid="fill-settings">
         <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
         <NumField label={t.minUnit} value={settingsOf(p).minUnitWidth} min={0} onCommit={(n) => store.apply(setSettings({ minUnitWidth: n }))} />
+        <NumField label={t.worktopT} value={worktopOf(p).thickness} min={0} testId="worktop-thickness" onCommit={(n) => store.apply(setWorktopThickness(n))} />
       </div>
       <h3>{t.template}</h3>
       <div className="grid4">
