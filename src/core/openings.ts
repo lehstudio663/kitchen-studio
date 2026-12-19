@@ -42,6 +42,18 @@ export function doorSwingPolygon(room: Vec[], o: Opening, steps = 16): Vec[] | n
 }
 
 /**
+ * Where an opening sits on its wall, seen from both ends at once: the near jamb measured from the wall's
+ * start corner, and the far jamb measured from its end corner. Both are derived from the same `along` and
+ * `width`, so they can never disagree with each other or with the wall.
+ */
+export function openingEnds(room: Vec[], o: Opening): { fromStart: number; fromEnd: number } {
+  const f = wallFrames(room)[o.wall];
+  if (!f) throw new Error(`Opening ${o.id}: no wall ${o.wall}`);
+  const round = (n: number): number => Math.round(n * 10) / 10;
+  return { fromStart: round(o.along), fromEnd: round(f.length - o.along - o.width) };
+}
+
+/**
  * The two numbers the user types: how far the opening starts above the floor, and how tall it is.
  * The model keeps the top (head), so these two convert in one place and cannot drift apart.
  */

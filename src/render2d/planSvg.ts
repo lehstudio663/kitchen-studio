@@ -6,6 +6,7 @@ import type { Project } from '../core/types';
 import { frontLayout } from '../core/fronts';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
 import { worktopSlabs } from '../core/worktop';
+import { openingEnds } from '../core/openings';
 
 /**
  * Plan view as an SVG string. The viewBox is in millimetres, so the drawing is dimensionally true;
@@ -26,7 +27,7 @@ export interface PlanOptions {
 const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0): string {
+function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, colour = '#1565C0'): string {
   const a2 = add(a, offset);
   const b2 = add(b, offset);
   const d = unitVec(sub(b, a));
@@ -43,7 +44,7 @@ function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0): 
     return `<line x1="${(p.x + e.x).toFixed(1)}" y1="${(p.y + e.y).toFixed(1)}" x2="${(q.x + e.x).toFixed(1)}" y2="${(q.y + e.y).toFixed(1)}"/>`;
   };
   return (
-    `<g class="dim" stroke="#1565C0" stroke-width="5" fill="#1565C0" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">` +
+    `<g class="dim" stroke="${colour}" stroke-width="5" fill="${colour}" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">` +
     ext(a, a2) +
     ext(b, b2) +
     `<line x1="${a2.x.toFixed(1)}" y1="${a2.y.toFixed(1)}" x2="${b2.x.toFixed(1)}" y2="${b2.y.toFixed(1)}"/>` +
@@ -63,7 +64,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   const t = p.wallThickness;
   const outer = offsetPolygon(p.room, -t);
   const box = bbox(outer);
-  const pad = showDimensions ? 1100 : 300;
+  // Openings put their two end distances in bands of their own, outside the unit chain: one band per
+  // opening on a wall, so two openings on the same wall can never print their numbers on top of each other.
+  const perWall = Math.max(0, ...wallFrames(p.room).map((f) => p.openings.filter((o) => o.wall === f.index).length));
+  const openBand = 1000; // first opening band, measured out from the wall face
+  const openStep = 320; // one band per opening on a wall
+  const pad = showDimensions ? (perWall > 0 ? openBand + perWall * openStep + 900 : 1100) : 300;
   const vb = {
     x: box.minX - pad,
     y: box.minY - pad,
@@ -237,9 +243,26 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         const overall = scale(f.n, -(t + (sorted.length > 2 ? 620 : 260)));
         out.push(dimension(f.a, f.b, overall, fmtMm(f.length), fontScale));
       }
+      // Each opening on this wall shows how far it is from BOTH ends of the wall, anchored at each end,
+      // so the two numbers are never mistaken for one another.
+      const opens = p.openings.filter((o) => o.wall === f.index);
+      if (opens.length) {
+        for (const [oi, o] of opens.entries()) {
+          const band = scale(f.n, -(t + openBand + oi * openStep));
+          const ends = openingEnds(p.room, o);
+          out.push(`<g data-kind="open-end" data-id="${esc(o.id)}">`);
+          if (ends.fromStart >= 1) {
+            out.push(dimension(frameToWorld(f, 0, 0), frameToWorld(f, o.along, 0), band, fmtMm(ends.fromStart), fontScale, 0, '#0f766e'));
+          }
+          if (ends.fromEnd >= 1) {
+            out.push(dimension(frameToWorld(f, o.along + o.width, 0), frameToWorld(f, f.length, 0), band, fmtMm(ends.fromEnd), fontScale, 0, '#0f766e'));
+          }
+          out.push('</g>');
+        }
+      }
       // wall number badge: off the middle, where the overall dimension label sits, and further out
       const at = frameToWorld(f, f.length * 0.25, 0);
-      const badge = add(at, scale(f.n, -(t + (sorted.length > 2 ? 1080 : 780))));
+      const badge = add(at, scale(f.n, -(t + (opens.length ? openBand + opens.length * openStep + 320 : sorted.length > 2 ? 1080 : 780))));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );

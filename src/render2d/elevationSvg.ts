@@ -4,6 +4,7 @@ import { wallFrames } from '../core/room';
 import type { CornerUnit, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
 import { carriesWorktop, worktopOf } from '../core/worktop';
+import { openingEnds } from '../core/openings';
 
 /**
  * One wall seen straight on: x is the wall length, y is height above the floor.
@@ -27,7 +28,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   if (!f) throw new Error(`No wall ${wall}`);
   const L = f.length;
   const H = p.ceilingHeight;
-  const pad = showDimensions ? 1000 : 200;
+  const wallOpens = p.openings.filter((o) => o.wall === wall);
+  const pad = showDimensions ? (wallOpens.length ? 1300 + (wallOpens.length - 1) * 260 : 1000) : 200;
   const vb = { x: -pad, y: -pad, w: L + pad * 2, h: H + pad * 2 };
   const out: string[] = [];
   // SVG y grows down: floor is at H, ceiling at 0.
@@ -152,6 +154,31 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(text(L / 2, -440, `${fmtMm(L)}`, 75));
     out.push(`<line x1="${L + 260}" y1="${y(0)}" x2="${L + 260}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
     out.push(text(L + 380, H / 2, `${fmtMm(H)}`, 75));
+
+    // Every opening on this wall, measured from both ends of the wall at once: each number starts at its
+    // own end corner, so the two can be told apart at a glance and neither has to be worked out by hand.
+    if (wallOpens.length) {
+      // Above the ceiling, clear of the unit strips below the floor and of the legend, so nothing overlaps;
+      // one row per opening on the wall, so two openings close together cannot print over each other.
+      for (const [oi, o] of wallOpens.entries()) {
+        const lineY = H + 560 + oi * 260;
+        const ends = openingEnds(p.room, o);
+        const tick = (x: number): string =>
+          `<line x1="${x}" y1="${y(lineY - 45)}" x2="${x}" y2="${y(lineY + 45)}" stroke="#0f766e" stroke-width="5"/>`;
+        out.push(`<g data-kind="open-end" data-id="${esc(o.id)}">`);
+        if (ends.fromStart >= 1) {
+          out.push(`<line x1="0" y1="${y(lineY)}" x2="${o.along}" y2="${y(lineY)}" stroke="#0f766e" stroke-width="6"/>`);
+          out.push(tick(0), tick(o.along));
+          out.push(`<text x="${(o.along / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromStart))}</text>`);
+        }
+        if (ends.fromEnd >= 1) {
+          out.push(`<line x1="${o.along + o.width}" y1="${y(lineY)}" x2="${L}" y2="${y(lineY)}" stroke="#0f766e" stroke-width="6"/>`);
+          out.push(tick(o.along + o.width), tick(L));
+          out.push(`<text x="${((o.along + o.width + L) / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromEnd))}</text>`);
+        }
+        out.push('</g>');
+      }
+    }
   }
 
   // The same two-category key the plan carries, so a page read on its own still says which is which.

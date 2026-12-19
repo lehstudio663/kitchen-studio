@@ -10,6 +10,7 @@ import {
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
+import { fmtMm } from '../core/format';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -22,7 +23,7 @@ import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
-import { openingHeight, withOpeningHeight } from '../core/openings';
+import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
 import { NumField, Select } from './widgets';
@@ -168,6 +169,7 @@ function openWarn(o: Opening, t: Strings, ceiling: number): string {
 function OpeningCard({ store, o, t, wallOpts, sel, ceiling }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean; ceiling: number }) {
   const [armedKey, confirmTap] = useConfirm();
   const up = (patch: Partial<Opening>) => store.apply(updateOpening(o.id, patch));
+  const ends = openingEnds(store.project.room, o);
   return (
     <div className={'card' + (sel ? ' sel' : '')} onClick={() => store.setUi({ selOpening: o.id, selUnit: null })}>
       <div className="cardh"><span>{o.kind === 'door' ? t.door : t.window}</span>
@@ -180,6 +182,9 @@ function OpeningCard({ store, o, t, wallOpts, sel, ceiling }: { store: Store; o:
         <NumField label={o.kind === 'door' ? t.heightDoor : t.heightWin} value={openingHeight(o)} min={100} hint={t.heightHint} onCommit={(n) => store.apply(updateOpening(o.id, withOpeningHeight(o, n)))} />
         {o.kind === 'door' && <Select label={t.hinge} value={o.hinge ?? 'start'} options={[['start', t.start], ['end', t.end]]} onChange={(v) => up({ hinge: v })} />}
         {o.kind === 'door' && <Select label={t.swing} value={o.swing ?? 'in'} options={[['in', t.inside], ['out', t.outside]]} onChange={(v) => up({ swing: v })} />}
+      </div>
+      <div className="opening-size" data-testid={`opening-ends-${o.id}`}>
+        {t.along}: {fmtMm(ends.fromStart)} مم · {t.fromEnd}: {fmtMm(ends.fromEnd)} مم
       </div>
       <div className="opening-size" data-testid={`opening-size-${o.id}`}>
         {t.headReadOnly}: {cmLabel(o.head)} {t.cm}
