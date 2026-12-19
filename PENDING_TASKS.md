@@ -11,6 +11,12 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 
 ## Not started
 
+- **REQ-045 — the room shell (a room inside a room).** His reference render shows outer walls as well as the
+  kitchen walls; the app models only the kitchen. Needs a `roomShell` on the project, an outer outline and its
+  own dimensions on the plan, the outer walls and floor in `scene.json` and the GLB (`formatVersion` 1 → 2),
+  and no change to the kitchen walls, the elevations or the checks. Lands after tonight's label work; it does
+  not touch the unit, check, fill or elevation code.
+
 - **REQ-032 — DXF export.** The model already has every number a DXF writer needs; the writer does not exist.
 - **REQ-033 — Materials tab.** Colours and finishes; today the tab is a labelled placeholder. He deprioritised
   it when he decided the in-app look does not matter, but it is still on his list.

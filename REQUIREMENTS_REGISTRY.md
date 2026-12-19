@@ -56,6 +56,8 @@ the repository history, the README, and the tests in `test/`.
 | REQ-042 | Base and wall units look different in the plan | 18 Dec | TESTED AND VERIFIED |
 | REQ-043 | A spacer «فاصل» as a unit in the palette, default width 2 cm, height and depth typed per appliance; behaves like any other unit on a wall, no fronts, no worktop; readable width label on the plan | 19 Dec 20:33 | TESTED AND VERIFIED |
 | REQ-044 | Two points close together must not print their numbers over each other, and a point's number must not print over a door or window size | 19 Dec 20:31 | TESTED AND VERIFIED |
+| REQ-046 | No two dimension labels may print over each other anywhere on the plan, including two labels from perpendicular walls meeting at an inner corner (the L room's «1200» and «1000») | 19 Dec 21:00 | TESTED AND VERIFIED |
+| REQ-045 | The kitchen is a room inside a room: walls outside and walls inside, as in his reference render; the app models the outer room with its own dimensions and shows the space beyond the kitchen | 19 Dec 21:15 | NOT STARTED |
 
 ---
 
@@ -155,6 +157,28 @@ steps each point's numbers further into the room until they clear what is alread
 them up until they clear an opening's size and the points placed before them. Tests:
 `test/point-labels.test.ts` (three points 20 mm apart keep three separate numbers in plan and elevation; a
 point beside a door does not print over its size).
+
+**REQ-045 — the room shell.** His words, as relayed: in his reference render the kitchen is a room inside a
+room, walls outside and walls inside; he wants that modelled, not a sealed box. Not started: nothing of it is
+built and no behaviour has changed for it. What it will need, and what it touches:
+- A `Project.roomShell` (its own length, width, height, wall thickness) drawn around the kitchen room. The
+  kitchen room stays the model it is today; the shell is context and is never filled with units.
+- The plan gains an outer outline and its own dimensions; the elevations keep showing the kitchen walls exactly
+  as they do now, because the fitter builds from those.
+- `scene.json` and the GLB gain the outer walls and floor, so a render sees space beyond the kitchen instead of
+  a box closing at the last cabinet. `formatVersion` must move from 1 to 2 for that, with a note here.
+- Risk to what already passes: the plan's pad and label placement (it has to make room for a second outline),
+  and any test that counts polygons or dimension labels on the plan. The unit, check, fill and elevation code
+  does not need to change, because the shell carries no units.
+- Build order: after the L-room label work (shipped tonight) and the two geometry fixes; before the cutting
+  list only if he wants the outer room in the render before he sells the design. He draws tonight without it.
+
+**REQ-046 — label collisions at an inner corner.** `src/render2d/planSvg.ts`: every dimension label is placed
+against the ones already taken (in drawing millimetres, using the same arithmetic the drawing uses to position
+it), and steps out a row until it is clear; the overall length steps further out. The wall badge and the opening
+bands claim their space first. Tests: `test/dim-collisions.test.ts` (L room with and without units at screen
+and export font scales, a U room, and a plain rectangle that must still print every segment once). Measured on
+the live build the way the panel measured it: 12 labels, 0 overlaps at 1280×720 and at 390×844.
 
 ## Was a 2 cm gap between appliances and units already recorded?
 

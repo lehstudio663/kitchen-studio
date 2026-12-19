@@ -2,6 +2,25 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 63 — 19 Dec 2026, 21:15
+
+Same code as build 62, rebuilt because the APK job of build 62 failed on a Maven Central download
+(`Could not resolve com.google.code.findbugs:jsr305:3.0.2`) — a network failure on the runner, not the code.
+Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from commit 6c96850.
+
+## build 62 — 19 Dec 2026, 21:05
+
+- L-room and U-room dimension labels no longer print on top of each other at an inner corner: every label on
+  the plan is now placed against the ones already there, in drawing millimetres, and steps out a row (or the
+  overall length steps further out) until it is clear (REQ-046).
+- `overhangsOutside` now normalises the room's winding before it decides which side is inward, so a room wound
+  the other way round, or a wall running toward −x, can no longer report an inside point as outside.
+- A vertex that is outside the room but beyond the end of every wall's strip is now reported against the wall
+  it is most clearly past, instead of being dropped silently (the L room's notch case).
+- Verified against: `npm test` — 185 tests, 185 pass, 0 fail; `tsc --noEmit` clean; live L-room measurement at
+  1280×720 and 390×844 in real CSS pixels — 12 labels, 0 overlaps at both; the full 390×844 end-to-end run on
+  the deployed bundle — 0 problems.
+
 ## build 61 — 19 Dec 2026, 20:50
 
 - The per-wall drawing now reads each unit's own front list (`frontsOf`), the same list `scene.json` and the
