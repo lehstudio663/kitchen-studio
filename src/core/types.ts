@@ -27,6 +27,11 @@ interface UnitBase {
   height: number;
   /** Height of the unit's bottom above the floor. Units with elevation >= 1000 are "wall layer". */
   elevation: number;
+  /**
+   * A separator panel standing beside an appliance, not a cabinet: its `width` is the panel thickness
+   * (20 mm by default) and its depth and height follow the appliance it stands next to.
+   */
+  panel?: boolean;
   doors?: number;
   drawers?: number;
   shelves?: number;
@@ -99,6 +104,16 @@ export interface Span {
 }
 
 /** The single source of truth. 2D, 3D, elevations, exports and checks all read this. */
+/** Fill and fit settings the user can change. Defaults keep the old behaviour except where the spec says otherwise. */
+export interface ProjectSettings {
+  /** Clearance kept between a window edge and the units beside it, mm. */
+  windowClearance: number;
+  /** A leftover narrower than this is never a unit; it is a filler panel with its own width, mm. */
+  minUnitWidth: number;
+}
+
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 100 };
+
 export interface Project {
   schemaVersion: number;
   id: string;
@@ -109,4 +124,5 @@ export interface Project {
   room: Vec[];
   openings: Opening[];
   units: Unit[];
+  settings?: ProjectSettings;
 }

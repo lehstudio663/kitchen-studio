@@ -1,6 +1,7 @@
 import { frontsProblem } from '../core/fronts';
 import { boundingSize, normalizeRoom, rectRoom, setWallLength } from '../core/room';
-import type { Project } from '../core/types';
+import { DEFAULT_SETTINGS } from '../core/types';
+import type { Project, ProjectSettings } from '../core/types';
 
 export const SCHEMA_VERSION = 1;
 
@@ -23,6 +24,7 @@ export function createProject(opts: {
     wallThickness: opts.wallThickness ?? 100,
     room: normalizeRoom(rectRoom(opts.width, opts.length)),
     openings: [],
+    settings: { ...DEFAULT_SETTINGS },
     units: [],
   };
 }
@@ -81,6 +83,11 @@ type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 const migrations: Record<number, Migration> = {
   0: (raw) => ({ ...raw, schemaVersion: 1, openings: raw.openings ?? [], units: raw.units ?? [] }),
 };
+
+/** Settings always exist after loading, whatever the file was written with. */
+export function settingsOf(p: Project): ProjectSettings {
+  return { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
+}
 
 export function migrateProject(raw: unknown): Project {
   if (typeof raw !== 'object' || raw === null) throw new Error('Not a project file');

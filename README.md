@@ -83,3 +83,35 @@ sample kitchen through the same path as a user project, Arabic RTL / English.
 Not built (and not faked): Materials, 3D, PDF/DXF/PNG export, elevations, cut list, personal unit library,
 columns/electrical/plumbing points, plinth/worktop in the model (unit height is the whole unit), custom polygons.
 The previous plain-JS prototype had elevations, a PNG sheet and a draft cut list; those are not in this build yet.
+
+## Stage of 19 Dec (afternoon): fill rules, dimension labels, numerals, fit
+
+Data added (core/model):
+- `Project.settings: { windowClearance, minUnitWidth }` — optional in the file, defaults `{0, 100}`; `settingsOf(p)` fills
+  them on load so old `.kcad.json` files open unchanged. Reason: the fill rules below must be adjustable by the user
+  without touching code, and they belong to the project, not to the view.
+- `addSeparator(unitId, side, panelId, thickness = 20)` — stands a 20 mm panel beside an appliance: it takes the
+  appliance's depth, height and elevation, everything on the same layer beyond it moves over by 20 mm, and the run's
+  filler gives up 20 mm so the wall chain still adds up. If nothing can give, the command refuses and returns the
+  project unchanged. `Unit.panel?: boolean` marks it. Tests: `test/separator.test.ts`.
+- `setSettings(patch)` command.
+- `freeIntervals` now blocks openings per layer by height overlap: a window with a high sill leaves the base run alone,
+  a window at wall-unit height splits the upper run, a door blocks both. `windowClearance` widens the window's block.
+  Tests: `test/templates.test.ts` (window splits the wall, clearance widens by 100 mm each side, high vs low sill).
+- `wallLeftover(p, wall, layer)` — the free millimetres on a wall, shown in the units tab before and after filling.
+- Fill never makes a sliver unit: whole 600 modules, then one piece for the rest; a remainder narrower than
+  `minUnitWidth` is a filler with its own width and name.
+
+Rendering:
+- Dimension labels never overlap: a label wider than its segment moves out to a second row with a leader line, and
+  neighbouring short segments alternate rows. Plan and elevations both. Tests: `test/dim-labels.test.ts` (his chain
+  700/200/150/600/350/1000 on a 3000 wall, and the sample kitchen: no two label boxes intersect).
+- Measurements use a monospace face (`Roboto Mono`, `DejaVu Sans Mono`, `ui-monospace`) so 1 cannot read as I, in the
+  plan, the elevations, the exports and the numeric inputs. Western digits throughout.
+- `PlanView.fit` keeps margins for the zoom buttons, the legend, the issue button and the open bottom panel, so no
+  overlay lands on a dimension chain.
+- Unit panel prints «بياخد X مم من حيطة N» (corner units: both legs), read from the model.
+- `test/geometry-labels.test.ts`: every printed width equals the footprint extent along its wall within 0.1 mm, and
+  the same for both legs of a corner unit.
+- Two-tap delete on a unit and on an opening («حذف» then «متأكد؟»), no dialog that a phone can swallow.
+- Template label «جاليري» (was «جاللي»).

@@ -1,6 +1,8 @@
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
-import type { Opening, Project, Unit } from '../core/types';
+import type { Opening, Project, StraightUnit, Unit } from '../core/types';
+import { checkProject } from '../core/checks';
+import { layerOf } from '../core/units';
 import { setProjectWallLength, setRoomSize } from './project';
 
 /** Every edit is a pure command: (project) => new project. Feed them to History.apply. */
@@ -19,6 +21,65 @@ export const updateUnit =
 export const removeUnit =
   (id: string) =>
   (p: Project): Project => ({ ...p, units: p.units.filter((u) => u.id !== id) });
+
+/** Thickness of a separator panel between an appliance and the units beside it. */
+export const SEPARATOR_MM = 20;
+
+/**
+ * Stand a separator panel beside a straight unit (an appliance), on its `before` or `after` side.
+ * The panel takes the unit's depth, height and elevation, and everything further along that wall moves
+ * over by the panel's thickness so the run length still adds up. If the wall has no room left the move
+ * shows up as an overrun in the project checks, with the exact millimetres.
+ */
+export const addSeparator =
+  (unitId: string, side: 'before' | 'after', panelId: string, thickness: number = SEPARATOR_MM) =>
+  (p: Project): Project => {
+    const u = p.units.find((x) => x.id === unitId);
+    if (!u || u.shape !== 'straight' || u.panel) return p;
+    const after = side === 'after';
+    const at = after ? u.along + u.width : u.along - thickness;
+    const panel: Unit = {
+      id: panelId,
+      name: 'فاصل',
+      category: u.category,
+      panel: true,
+      height: u.height,
+      elevation: u.elevation,
+      shape: 'straight',
+      wall: u.wall,
+      along: at,
+      width: thickness,
+      depth: u.depth,
+    };
+    const shift = after ? thickness : -thickness;
+    const moved = p.units.map((x) => {
+      if (x.shape !== 'straight' || x.wall !== u.wall || x.panel || layerOf(x) !== layerOf(u)) return x;
+      const beyond = after ? x.along >= u.along + u.width : x.along + x.width <= u.along;
+      return beyond ? { ...x, along: x.along + shift } : x;
+    });
+    const candidate: Project = { ...p, units: [...moved, panel] };
+    // Never trade one fault for another. If moving the run over by the panel's thickness pushes it off
+    // the wall, take those millimetres out of the run's own filler (the narrow end piece) instead.
+    // Only when there is nothing to give does the command refuse, and the caller says there is no room.
+    const faults = (proj: Project): number => checkProject(proj).length;
+    const budget = faults(p);
+    if (faults(candidate) <= budget) return candidate;
+    const fillers = (candidate.units.filter(
+      (x) => x.shape === 'straight' && x.wall === u.wall && !x.panel && layerOf(x) === layerOf(u) && x.width > thickness + 100 && x.along >= at,
+    ) as StraightUnit[]).sort((a, b) => a.width - b.width);
+    for (const f of fillers) {
+      const trimmed: Project = {
+        ...candidate,
+        units: candidate.units.map((x) => (x.id === f.id ? ({ ...x, width: (x as StraightUnit).width - thickness } as Unit) : x)),
+      };
+      if (faults(trimmed) <= budget) return trimmed;
+    }
+    return p;
+  };
+
+export const setSettings =
+  (patch: Partial<Project['settings'] & object>) =>
+  (p: Project): Project => ({ ...p, settings: { ...(p.settings ?? { windowClearance: 0, minUnitWidth: 100 }), ...patch } });
 
 export const addOpening =
   (o: Opening) =>

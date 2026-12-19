@@ -2,6 +2,7 @@ import { wallFrames } from '../core/room';
 import type { CornerUnit, Layer, Project, StraightUnit, Unit } from '../core/types';
 import { unitSpans } from '../core/units';
 import { STD } from '../ui/logic';
+import { settingsOf } from './project';
 
 /**
  * Ready layouts and wall auto-fill. Both build ordinary units and return an ordinary Project, so everything
@@ -19,9 +20,20 @@ const MIN_FILLER = 60;
 
 const straight = (u: Omit<StraightUnit, 'shape'>): StraightUnit => ({ shape: 'straight', ...u });
 
-/** Free [from,to] intervals on `wall` for `layer`: not occupied by a unit, and (floor) not over a door. */
+/** Height range a layer occupies, so openings only block the layer they actually cross. */
+function layerRange(layer: Layer): [number, number] {
+  return layer === 'floor' ? [0, STD.baseHeight] : [STD.wallElevation, STD.wallElevation + STD.wallHeight];
+}
+
+/**
+ * Free [from,to] intervals on `wall` for `layer`: not occupied by a unit, and not crossing an opening
+ * that reaches into that layer's height range. A window with a high sill leaves the base run alone;
+ * a window at counter height stops the wall units from running across it; a door stops both.
+ */
 export function freeIntervals(p: Project, wall: number, layer: Layer): Array<[number, number]> {
   const L = wallFrames(p.room)[wall]?.length ?? 0;
+  const [z0, z1] = layerRange(layer);
+  const clear = settingsOf(p).windowClearance;
   const blocked: Array<[number, number]> = [];
   for (const u of p.units) {
     if (u.shape === 'free') continue;
@@ -29,7 +41,12 @@ export function freeIntervals(p: Project, wall: number, layer: Layer): Array<[nu
     if (wallLayer !== layer) continue;
     for (const s of unitSpans(p.room, u)) if (s.wall === wall) blocked.push([Math.max(0, s.from), Math.min(L, s.to)]);
   }
-  if (layer === 'floor') for (const o of p.openings) if (o.kind === 'door' && o.wall === wall) blocked.push([o.along, o.along + o.width]);
+  for (const o of p.openings) {
+    if (o.wall !== wall) continue;
+    if (!(o.sill < z1 && o.head > z0)) continue;
+    const pad = o.kind === 'window' ? clear : 0;
+    blocked.push([Math.max(0, o.along - pad), Math.min(L, o.along + o.width + pad)]);
+  }
   blocked.sort((a, b) => a[0] - b[0]);
   const out: Array<[number, number]> = [];
   let x = 0;
@@ -41,30 +58,40 @@ export function freeIntervals(p: Project, wall: number, layer: Layer): Array<[nu
   return out;
 }
 
+/** How much of a wall is still free for `layer`, mm. */
+export function wallLeftover(p: Project, wall: number, layer: Layer): number {
+  return freeIntervals(p, wall, layer).reduce((sum, [a, b]) => sum + (b - a), 0);
+}
+
 /** Units that fill one free interval: 600 modules plus a filler strip (or one widened module) for the rest. */
-function fillInterval(idBase: string, wall: number, layer: Layer, from: number, to: number, lab: Labels): Unit[] {
+function fillInterval(idBase: string, wall: number, layer: Layer, from: number, to: number, lab: Labels, minUnit: number): Unit[] {
   const span = to - from;
-  if (span < MIN_UNIT) return [];
+  if (span < 1) return [];
   const depth = layer === 'floor' ? STD.baseDepth : STD.wallDepth;
   const height = layer === 'floor' ? STD.baseHeight : STD.wallHeight;
   const elevation = layer === 'floor' ? 0 : STD.wallElevation;
-  const n = Math.floor(span / MODULE);
-  const rem = span - n * MODULE;
   const out: Unit[] = [];
   let x = from;
-  for (let i = 0; i < n; i++) {
-    const width = i === n - 1 && rem < MIN_FILLER ? MODULE + rem : MODULE;
+  let left = span;
+  let i = 0;
+  // Whole 600 modules while a usable piece still fits after them.
+  while (left >= MODULE + minUnit) {
     out.push(straight({
       id: `${idBase}-${i}`, name: layer === 'floor' ? lab.base : lab.wall, category: layer === 'floor' ? 'base' : 'wall', wall, along: x,
-      width, depth, height, elevation, doors: layer === 'floor' ? 2 : 1,
+      width: MODULE, depth, height, elevation, doors: layer === 'floor' ? 2 : 1,
     }));
-    x += width;
+    x += MODULE; left -= MODULE; i += 1;
   }
-  if (n === 0) {
-    out.push(straight({ id: `${idBase}-0`, name: layer === 'floor' ? lab.base : lab.wall, category: layer === 'floor' ? 'base' : 'wall', wall, along: from, width: span, depth, height, elevation, doors: 2 }));
+  if (left <= 0) return out;
+  if (left >= minUnit) {
+    out.push(straight({
+      id: `${idBase}-${i}`, name: layer === 'floor' ? lab.base : lab.wall, category: layer === 'floor' ? 'base' : 'wall', wall, along: x,
+      width: left, depth, height, elevation, doors: layer === 'floor' ? 2 : 1,
+    }));
     return out;
   }
-  if (rem >= MIN_FILLER) out.push(straight({ id: `${idBase}-f`, name: lab.filler, category: layer === 'floor' ? 'base' : 'wall', wall, along: x, width: rem, depth, height, elevation }));
+  // Too narrow to be a unit: it is a filler panel, with its own width, never a sliver unit.
+  out.push(straight({ id: `${idBase}-f`, name: lab.filler, category: layer === 'floor' ? 'base' : 'wall', wall, along: x, width: left, depth, height, elevation }));
   return out;
 }
 
@@ -74,7 +101,7 @@ export const fillWall =
   (p: Project): Project => {
     const added: Unit[] = [];
     freeIntervals(p, wall, layer).forEach(([from, to], k) => {
-      added.push(...fillInterval(`${prefix}${wall}${layer[0]}${k}`, wall, layer, from, to, lab));
+      added.push(...fillInterval(`${prefix}${wall}${layer[0]}${k}`, wall, layer, from, to, lab, settingsOf(p).minUnitWidth));
     });
     return added.length ? { ...p, units: [...p.units, ...added] } : p;
   };
@@ -92,11 +119,11 @@ export const fillWallWithSink =
       if (isSink) {
         const width = 900;
         const start = Math.round(from + (to - from - width) / 2);
-        units.push(...fillInterval(`s${wall}_${k}a`, wall, 'floor', from, start, lab));
+        units.push(...fillInterval(`s${wall}_${k}a`, wall, 'floor', from, start, lab, settingsOf(p).minUnitWidth));
         units.push(straight({ id: `s${wall}_${k}`, name: lab.sink, category: 'base', wall, along: start, width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: 2 }));
-        units.push(...fillInterval(`s${wall}_${k}b`, wall, 'floor', start + width, to, lab));
+        units.push(...fillInterval(`s${wall}_${k}b`, wall, 'floor', start + width, to, lab, settingsOf(p).minUnitWidth));
       } else {
-        units.push(...fillInterval(`f${wall}_${k}`, wall, 'floor', from, to, lab));
+        units.push(...fillInterval(`f${wall}_${k}`, wall, 'floor', from, to, lab, settingsOf(p).minUnitWidth));
       }
     });
     return { ...p, units: [...p.units, ...units] };

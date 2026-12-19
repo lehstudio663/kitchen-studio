@@ -18,10 +18,17 @@ function viewBoxOf(svg: string): VB {
   return { x: +m[1]!, y: +m[2]!, w: +m[3]!, h: +m[4]! };
 }
 
+/**
+ * Fit the plan into the stage, then give it air: the zoom buttons, the legend and the issue button sit on
+ * top of the stage, and the panel below it covers the bottom edge, so the drawing is pulled in far enough
+ * that no overlay lands on a dimension chain.
+ */
 function fit(vb: VB, aspect: number): VB {
   let { w, h } = vb;
   if (w / h < aspect) w = h * aspect; else h = w / aspect;
-  return { x: vb.x + vb.w / 2 - w / 2, y: vb.y + vb.h / 2 - h / 2, w, h };
+  const mx = w * 0.07;
+  const my = h * 0.09;
+  return { x: vb.x + vb.w / 2 - w / 2 - mx, y: vb.y + vb.h / 2 - h / 2 - my * 0.6, w: w + mx * 2, h: h + my * 2 };
 }
 
 const poly = (pts: Vec[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');

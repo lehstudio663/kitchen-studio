@@ -25,7 +25,7 @@ export interface PlanOptions {
 const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1): string {
+function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0): string {
   const a2 = add(a, offset);
   const b2 = add(b, offset);
   const d = unitVec(sub(b, a));
@@ -35,18 +35,22 @@ function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1): string {
   if (angle > 90 || angle <= -90) angle += 180;
   const n = unitVec({ x: -d.y, y: d.x });
   const sideSign = offset.x * n.x + offset.y * n.y >= 0 ? 1 : -1;
-  const t = add(mid, scale(n, sideSign * 28 * fs));
+  // A label too wide for its own segment moves out to a second row and keeps a leader back to its dimension.
+  const t = add(mid, scale(n, sideSign * (28 + row * 78) * fs));
   const ext = (p: Vec, q: Vec) => {
     const e = scale(unitVec(offset), 40);
     return `<line x1="${(p.x + e.x).toFixed(1)}" y1="${(p.y + e.y).toFixed(1)}" x2="${(q.x + e.x).toFixed(1)}" y2="${(q.y + e.y).toFixed(1)}"/>`;
   };
   return (
-    `<g class="dim" stroke="#1565C0" stroke-width="5" fill="#1565C0">` +
+    `<g class="dim" stroke="#1565C0" stroke-width="5" fill="#1565C0" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">` +
     ext(a, a2) +
     ext(b, b2) +
     `<line x1="${a2.x.toFixed(1)}" y1="${a2.y.toFixed(1)}" x2="${b2.x.toFixed(1)}" y2="${b2.y.toFixed(1)}"/>` +
     `<line x1="${(a2.x - tick.x).toFixed(1)}" y1="${(a2.y - tick.y).toFixed(1)}" x2="${(a2.x + tick.x).toFixed(1)}" y2="${(a2.y + tick.y).toFixed(1)}"/>` +
     `<line x1="${(b2.x - tick.x).toFixed(1)}" y1="${(b2.y - tick.y).toFixed(1)}" x2="${(b2.x + tick.x).toFixed(1)}" y2="${(b2.y + tick.y).toFixed(1)}"/>` +
+    (row > 0
+      ? `<line x1="${mid.x.toFixed(1)}" y1="${mid.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}" stroke-width="3"/>`
+      : '') +
     `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${70 * fs}" text-anchor="middle" stroke="none" transform="rotate(${angle.toFixed(2)} ${t.x.toFixed(1)} ${t.y.toFixed(1)})">${esc(text)}</text>` +
     `</g>`
   );
@@ -206,11 +210,21 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const sorted = [...cuts].sort((a, b) => a - b);
       const outward = scale(f.n, -(t + 260));
       if (sorted.length > 2) {
+        let row = 0;
         for (let i = 0; i + 1 < sorted.length; i++) {
           const a0 = sorted[i]!;
           const a1 = sorted[i + 1]!;
           if (a1 - a0 < 1) continue;
-          out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, fmtMm(a1 - a0), fontScale));
+          const label = fmtMm(a1 - a0);
+          // width the label needs, in drawing mm: digits at 70*fs are about 0.6 of the size wide
+          const need = label.length * 70 * fontScale * 0.6 + 40;
+          if (need > a1 - a0) {
+            row = row === 0 ? 1 : 0; // alternate rows so two short neighbours never land on top of each other
+            out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, label, fontScale, 1 + row));
+          } else {
+            row = 0;
+            out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), outward, label, fontScale));
+          }
         }
       }
       if (f.index < 2 || p.room.length !== 4) {

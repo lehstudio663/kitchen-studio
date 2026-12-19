@@ -33,13 +33,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const y = (mm: number) => H - mm;
   const rect = (x: number, yb: number, w: number, h: number, cls: string, extra = '') =>
     `<rect x="${x.toFixed(1)}" y="${y(yb + h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="${cls}" ${extra}/>`;
+  // Measurements always use a face where 1 cannot be read as I, and Western digits throughout.
   const text = (x: number, yb: number, s: string, size = 70, cls = 'dim') =>
-    `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" class="${cls}" text-anchor="middle" direction="ltr">${esc(s)}</text>`;
+    `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" class="${cls}" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(s)}</text>`;
 
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.wallu{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.corneru{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}</style></defs>',
+  out.push('<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.wallu{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:#8C7A55;stroke:#1f2933;stroke-width:9}.corneru{fill:#FFFDF6;stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}</style></defs>',
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -49,6 +50,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const onWall = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall)
     .sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
   for (const u of onWall) {
+    if (u.panel) {
+      // A 20 mm separator would vanish at drawing scale, so it is drawn at a minimum readable width,
+      // centred on its true position, and always labelled with its real thickness.
+      const drawn = Math.max(u.width, 70);
+      const cx = u.along + u.width / 2;
+      out.push(rect(cx - drawn / 2, u.elevation, drawn, u.height, 'sep', `data-kind="panel" data-id="${esc(u.id)}"`));
+      out.push(text(cx, u.elevation + u.height + 90, String(u.width), 46, 'name'));
+      continue;
+    }
     out.push(rect(u.along, u.elevation, u.width, u.height, layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
     for (const s of frontLayout(u)) {
       const x = u.along + s.x;
@@ -107,13 +117,27 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // under the base strip. Nothing is drawn over the drawing itself, so a window or a door never has a
   // number sitting across it.
   if (showDimensions) {
+    // Labels that do not fit their own segment step out to a second row with a leader, so two narrow
+    // pieces side by side can never print on top of each other.
+    const placed: Array<{ x0: number; x1: number; row: number }> = [];
     for (const u of onWall) {
-      if (u.width < 350) continue;
+      if (u.width < 1) continue;
       const wallLayer = layerOf(u) === 'wall';
       const lineY = wallLayer ? H + 110 : -110;
-      const textY = wallLayer ? H + 210 : -200;
-      out.push(`<line x1="${u.along}" y1="${y(lineY)}" x2="${u.along + u.width}" y2="${y(lineY)}" stroke="#1565C0" stroke-width="4"/>`);
-      out.push(text(u.along + u.width / 2, textY, fmtMm(u.width), 60));
+      const label = fmtMm(u.width);
+      const need = label.length * 60 * fontScale * 0.6 + 40;
+      let row = 0;
+      const x0 = u.along;
+      const x1 = u.along + u.width;
+      const collides = (r: number): boolean => placed.some((q) => q.row === r && x0 < q.x1 && q.x0 < x1);
+      if (need > u.width || collides(0)) {
+        row = collides(1) ? 2 : 1;
+      }
+      placed.push({ x0, x1, row });
+      const textY = (wallLayer ? H + 210 : -200) + (wallLayer ? 1 : -1) * row * 150;
+      out.push(`<line x1="${x0}" y1="${y(lineY)}" x2="${x1}" y2="${y(lineY)}" stroke="#1565C0" stroke-width="4"/>`);
+      if (row > 0) out.push(`<line x1="${(x0 + x1) / 2}" y1="${y(lineY)}" x2="${(x0 + x1) / 2}" y2="${y(textY)}" stroke="#1565C0" stroke-width="3"/>`);
+      out.push(text((x0 + x1) / 2, textY, label, 60));
     }
     out.push(`<line x1="0" y1="${y(-360)}" x2="${L}" y2="${y(-360)}" stroke="#1565C0" stroke-width="6"/>`);
     out.push(text(L / 2, -440, `${fmtMm(L)}`, 75));

@@ -5,11 +5,11 @@ import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
 import { formatFrontProblem, formatIssue } from '../i18n/messages';
 import {
-  addOpening, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall,
+  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setSettings,
   rotateUnit, setCeilingHeight, updateOpening, updateUnit,
 } from '../model/commands';
-import { applyTemplate, fillWall, freeIntervals, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
-import { roomDimensions, serializeProject } from '../model/project';
+import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
+import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -99,6 +99,11 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       <div className="grid2" style={{ marginTop: 8 }}>
         <NumField label={`${t.ceiling} (mm)`} value={p.ceilingHeight} min={2000} onCommit={(n) => store.apply(setCeilingHeight(n))} />
       </div>
+      <h3>{t.settings}</h3>
+      <div className="grid2" data-testid="fill-settings">
+        <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
+        <NumField label={t.minUnit} value={settingsOf(p).minUnitWidth} min={0} onCommit={(n) => store.apply(setSettings({ minUnitWidth: n }))} />
+      </div>
       <h3>{t.template}</h3>
       <div className="grid4">
         {(['straight', 'l', 'u', 'galley'] as TemplateKind[]).map((k) => (
@@ -154,11 +159,12 @@ function openWarn(o: Opening, t: Strings, ceiling: number): string {
 }
 
 function OpeningCard({ store, o, t, wallOpts, sel, ceiling }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean; ceiling: number }) {
+  const [armedKey, confirmTap] = useConfirm();
   const up = (patch: Partial<Opening>) => store.apply(updateOpening(o.id, patch));
   return (
     <div className={'card' + (sel ? ' sel' : '')} onClick={() => store.setUi({ selOpening: o.id, selUnit: null })}>
       <div className="cardh"><span>{o.kind === 'door' ? t.door : t.window}</span>
-        <button className="btn sm red" onClick={() => store.apply(removeOpening(o.id))}>{t.delete}</button></div>
+        <button className="btn sm red" onClick={() => { if (!confirmTap('del-' + o.id)) return; store.apply(removeOpening(o.id)); }}>{armedKey === 'del-' + o.id ? t.confirmDelete : t.delete}</button></div>
       <div className="grid2">
         <Select label={t.wall} value={o.wall} options={wallOpts} onChange={(v) => up({ wall: v })} />
         <NumField label={`${t.along}`} value={o.along} min={0} onCommit={(n) => up({ along: n })} />
@@ -206,6 +212,9 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       <div className="chips">
         {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
       </div>
+      <div className="muted" data-testid="wall-leftover" style={{ marginTop: 4 }}>
+        {`${t.leftover} ${wall + 1}: ${Math.round(wallLeftover(p, wall, 'floor'))} مم سفلي · ${Math.round(wallLeftover(p, wall, 'wall'))} مم علوي`}
+      </div>
       <div className="grid2" style={{ marginBottom: 8 }}>
         <button className="btn" data-testid="fill-floor" onClick={() => fill('floor')}>{t.fillWall}</button>
         <button className="btn" data-testid="fill-wall" onClick={() => fill('wall')}>{t.fillUpper}</button>
@@ -228,6 +237,7 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
 }
 
 function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Unit; t: Strings; lang: 'ar' | 'en' }) {
+  const [armedKey, confirmTap] = useConfirm();
   const up = (patch: Partial<Unit>) => store.apply(updateUnit(u.id, patch));
   const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves', testId?: string) => (
     <NumField label={label} testId={testId} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
@@ -236,8 +246,27 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
   return (
     <div className="card sel" data-testid="unit-editor">
       <div className="cardh"><span>{t.selected}</span>
-        <button className="btn sm red" data-testid="delete-unit" onClick={() => { store.apply(removeUnit(u.id)); store.setUi({ selUnit: null }); }}>{t.delete}</button></div>
+        <button className="btn sm red" data-testid="delete-unit" onClick={() => {
+          if (!confirmTap('del-unit')) return;
+          store.apply(removeUnit(u.id)); store.setUi({ selUnit: null });
+        }}>{armedKey === 'del-unit' ? t.confirmDelete : t.delete}</button></div>
+      <div className="muted" data-testid="unit-wall-span">
+        {u.shape === 'straight'
+          ? `${t.takesWall} ${u.width} ${t.takesWallEnd} ${u.wall + 1}`
+          : u.shape === 'corner'
+            ? `${t.takesBoth}: ${u.legA} + ${u.legB}`
+            : `${t.takesWall} ${u.width} ${t.takesWallEnd}`}
+      </div>
       <label className="f">{t.name}<input className="txt" value={u.name} onChange={(e) => up({ name: e.target.value })} /></label>
+      {u.shape === 'straight' && u.category === 'appliance' && !u.panel && (
+        <div data-testid="separator-buttons" style={{ marginTop: 8 }}>
+          <div className="grid2">
+            <button className="btn sm" data-testid="sep-before" onClick={() => store.apply(addSeparator(u.id, 'before', newId('u')))}>{t.sepBefore}</button>
+            <button className="btn sm" data-testid="sep-after" onClick={() => store.apply(addSeparator(u.id, 'after', newId('u')))}>{t.sepAfter}</button>
+          </div>
+          <div className="muted" style={{ marginTop: 4 }}>{t.sepHint}</div>
+        </div>
+      )}
       <div className="grid2" style={{ marginTop: 8 }}>
         {u.shape === 'free' ? (
           <>
@@ -394,6 +423,22 @@ function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'e
       <div className="muted" style={{ marginTop: 8 }}>{t.elevNote}</div>
     </>
   );
+}
+
+/** Two-tap delete: the first tap asks, the second one deletes. No dialog that can be missed on a phone. */
+function useConfirm(): [string, (key: string) => boolean] {
+  const [key, setKey] = useState('');
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(() => setKey(''), 4000);
+    return () => clearTimeout(timer);
+  }, [key]);
+  const tap = (k: string): boolean => {
+    if (key === k) { setKey(''); return true; }
+    setKey(k);
+    return false;
+  };
+  return [key, tap];
 }
 
 /* ---------------- Export / placeholders ---------------- */
