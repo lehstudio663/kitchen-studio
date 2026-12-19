@@ -20,6 +20,23 @@ export interface Opening {
   swing?: 'in' | 'out';
 }
 
+/** One front on a unit: a door leaf, a drawer, or a fixed panel, placed in mm from the unit's corner. */
+export interface Front {
+  kind: 'leaf' | 'drawer' | 'panel';
+  /** Offset of the front's left edge from the unit's left edge, mm. */
+  x: number;
+  /** Offset of the front's bottom edge from the unit's bottom, mm. */
+  y: number;
+  width: number;
+  height: number;
+  /** Leaves and fixed panels: glass or a solid panel. Aluminium frame either way. */
+  face?: DoorType;
+  /** Leaves only: which side the hinge is on. */
+  hinge?: 'left' | 'right';
+  /** Leaves and drawers: a long bar handle, or none (push to open). */
+  handle?: 'bar' | 'none';
+}
+
 interface UnitBase {
   id: string;
   name: string;
@@ -48,6 +65,11 @@ interface UnitBase {
   drawerAt?: 'top' | 'bottom';
   /** Height of each drawer front in mm, bottom drawer first. Omitted = the bank is split equally. */
   drawerHeights?: number[];
+  /**
+   * Explicit front layout. When present it is the truth for the elevations, the sheet and (later) the 3D;
+   * the older doors/leaves/drawers fields stay readable so old projects open unchanged.
+   */
+  fronts?: Front[];
 }
 
 export type DoorType = 'panel' | 'glass';
@@ -112,7 +134,7 @@ export interface ProjectSettings {
   minUnitWidth: number;
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 100 };
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200 };
 
 export interface Project {
   schemaVersion: number;

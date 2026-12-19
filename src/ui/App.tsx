@@ -15,6 +15,7 @@ import { sheetPdf, planPng } from '../export/sheet';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
+import { BidiName } from './bidi';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
 import { openingHeight, withOpeningHeight } from '../core/openings';
 import { Store, type Tab } from './store';
@@ -487,16 +488,17 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
   const cur = store.history.present.id;
   const [newName, setNewName] = useState('');
+  const [armedKey, confirmTap] = useConfirm();
   return (
     <Sheet onClose={() => store.setUi({ sheet: null })}>
       <h3>{t.projects}</h3>
       {store.projects.map((m) => (
         <div key={m.id} className={'card' + (m.id === cur ? ' sel' : '')}>
-          <div className="cardh"><span>{m.id === cur ? store.history.present.name : m.name}</span></div>
+          <div className="cardh"><span><BidiName text={m.id === cur ? store.history.present.name : m.name} /></span></div>
           <div className="grid3">
             <button className="btn sm pri" onClick={() => void store.openById(m.id)}>{t.open}</button>
             <button className="btn sm" disabled={m.id !== cur} onClick={() => { const n = prompt(t.rename, store.history.present.name); if (n) store.apply(renameProject(n)); }}>{t.rename}</button>
-            <button className="btn sm red" onClick={() => { if (confirm(t.confirmDelete)) void store.remove(m.id); }}>{t.delete}</button>
+            <button className="btn sm red" onClick={() => { if (!confirmTap('del-prj-' + m.id)) return; void store.remove(m.id); }}>{armedKey === 'del-prj-' + m.id ? t.confirmDelete : t.delete}</button>
           </div>
         </div>
       ))}
@@ -554,7 +556,7 @@ export function App({ store }: { store: Store }) {
   return (
     <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <header>
-        <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}>{p.name} ▾</button>
+        <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}><BidiName text={p.name} /> ▾</button>
         <span className="save">{save}</span>
         <button className="hbtn" data-testid="undo" disabled={!store.history.canUndo} onClick={() => store.undo()} aria-label={t.undo}>↩</button>
         <button className="hbtn" data-testid="redo" disabled={!store.history.canRedo} onClick={() => store.redo()} aria-label={t.redo}>↪</button>

@@ -107,3 +107,13 @@ test('a high sill leaves the base run alone, a low one blocks it', () => {
   assert.deepEqual(freeIntervals(high, 0, 'floor'), [[0, 3000]]);
   assert.deepEqual(freeIntervals(low, 0, 'floor'), [[0, 850], [2150, 3000]]);
 });
+
+test('a 150 mm leftover becomes a filler with the default 200 mm minimum unit width', () => {
+  const base = createProject({ name: 'x', width: 3000, length: 3000 });
+  const p = { ...base, openings: [{ id: 'd', kind: 'door' as const, wall: 0, along: 0, width: 2850, sill: 0, head: 2100 }] };
+  const filled = fillWall(0, 'floor', LABELS_AR)(p);
+  const wall0 = filled.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === 0);
+  const filler = wall0.find((u) => u.name === LABELS_AR.filler);
+  assert.ok(filler, 'the 150 mm leftover is a filler, not a 150 mm unit');
+  assert.equal(Math.round(filler!.width), 150);
+});

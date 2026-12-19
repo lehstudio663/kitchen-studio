@@ -15,8 +15,6 @@ export const LABELS_AR: Labels = { base: 'قاعدة', wall: 'علوي', filler:
 export const LABELS_EN: Labels = { base: 'Base', wall: 'Wall', filler: 'Filler', sink: 'Sink', tall: 'Tall', corner: 'Corner' };
 
 export const MODULE = 600;
-const MIN_UNIT = 300;
-const MIN_FILLER = 60;
 
 const straight = (u: Omit<StraightUnit, 'shape'>): StraightUnit => ({ shape: 'straight', ...u });
 
@@ -46,6 +44,24 @@ export function freeIntervals(p: Project, wall: number, layer: Layer): Array<[nu
     if (!(o.sill < z1 && o.head > z0)) continue;
     const pad = o.kind === 'window' ? clear : 0;
     blocked.push([Math.max(0, o.along - pad), Math.min(L, o.along + o.width + pad)]);
+  }
+  // A door on a neighbouring wall reaches round the corner: its doorway zone (the same 400 mm the checks
+  // use) eats into the end of this wall, so a run filled here must stop short of it.
+  const frames = wallFrames(p.room);
+  const n = frames.length;
+  const DOOR_ZONE = 400;
+  for (const o of p.openings) {
+    if (o.kind !== 'door') continue;
+    if (!(o.sill < z1 && o.head > z0)) continue;
+    if (o.wall === (wall + 1) % n) {
+      const bite = DOOR_ZONE - o.along;
+      if (bite > 0) blocked.push([Math.max(0, L - bite), L]);
+    }
+    if (o.wall === (wall - 1 + n) % n) {
+      const prev = frames[o.wall]!.length;
+      const bite = DOOR_ZONE - (prev - (o.along + o.width));
+      if (bite > 0) blocked.push([0, Math.min(L, bite)]);
+    }
   }
   blocked.sort((a, b) => a[0] - b[0]);
   const out: Array<[number, number]> = [];

@@ -14,6 +14,7 @@ const templates: Record<Lang, Record<IssueCode, string>> = {
     DOOR_SWING: '{name}: is hit by the door swing on wall {wall} by {by} mm',
     UNIT_BLOCKS_WINDOW: '{name}: covers the window on wall {wall}',
     BAD_CORNER_UNIT: '{name}: invalid corner unit ({reason})',
+    FRONT_PROBLEM: '{name}: the fronts do not fit — {detail}',
     OPENING_OUT_OF_WALL: 'The {kind} on wall {wall} does not fit inside the wall',
   },
   ar: {
@@ -25,6 +26,7 @@ const templates: Record<Lang, Record<IssueCode, string>> = {
     DOOR_SWING: '{name}: فرش الباب على الحيطة {wall} بيخبط فيه بـ {by} مم',
     UNIT_BLOCKS_WINDOW: '{name}: مغطّي الشباك على الحيطة {wall}',
     BAD_CORNER_UNIT: '{name}: وحدة ركنة غير صالحة ({reason})',
+    FRONT_PROBLEM: '{name}: الواجهة مش مظبوطة — {detail}',
     OPENING_OUT_OF_WALL: '{kind} على الحيطة {wall} مش داخل في طول الحيطة',
   },
 };

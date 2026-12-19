@@ -231,9 +231,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         const overall = scale(f.n, -(t + (sorted.length > 2 ? 620 : 260)));
         out.push(dimension(f.a, f.b, overall, fmtMm(f.length), fontScale));
       }
-      // wall number badge
-      const mid = frameToWorld(f, f.length / 2, 0);
-      const badge = add(mid, scale(f.n, -(t + (sorted.length > 2 ? 900 : 560))));
+      // wall number badge: off the middle, where the overall dimension label sits, and further out
+      const at = frameToWorld(f, f.length * 0.25, 0);
+      const badge = add(at, scale(f.n, -(t + (sorted.length > 2 ? 1080 : 780))));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );

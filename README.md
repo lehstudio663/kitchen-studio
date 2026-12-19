@@ -71,7 +71,7 @@ src/ui/PlanView.tsx planSvg + overlay: pinch/pan, tap to select, drag a unit alo
 src/ui/App.tsx      Room / Units / Materials / 3D / Export tabs, issues sheet, projects sheet
 ```
 
-Run: `npm run dev` (Vite), `npm run build`, `npm test` (46 tests, node:test).
+Run: `npm run dev` (Vite), `npm run build`, `npm test` (123 tests, node:test). The UI is built: six tabs, a projects sheet with IndexedDB autosave, an issues sheet, and exports (plan SVG, plan PNG, PDF sheet).
 Core was not restructured. Additions, each with a test written first: commands `replaceRoom`, `resizeRoom`, `resizeWall`,
 `updateOpening`, `setCeilingHeight`; `planSvg` option `fontScale` (screen legibility).
 
@@ -80,9 +80,27 @@ width/depth/height/elevation/doors/drawers/shelves, drag with snapping, issue li
 (tap selects the units), undo/redo, IndexedDB autosave with several projects, `.kcad.json` import/export, plan SVG export,
 sample kitchen through the same path as a user project, Arabic RTL / English.
 
-Not built (and not faked): Materials, 3D, PDF/DXF/PNG export, elevations, cut list, personal unit library,
+Built since that note: elevations (one page per wall, base and upper keyed), the PDF sheet (A5 pages, A4 landscape),
+the plan PNG export, the 20 mm separator panel, fill settings, front layout data with its own checks.
+Not built (and not faked): Materials, 3D, the aluminium cut list, DXF, personal unit library,
 columns/electrical/plumbing points, plinth/worktop in the model (unit height is the whole unit), custom polygons.
-The previous plain-JS prototype had elevations, a PNG sheet and a draft cut list; those are not in this build yet.
+`test/fixtures/user-kitchen-3000x2400.kcad.json` is his own kitchen, added unchanged; never edit it to make a test pass.
+
+## Stage of 19 Dec (evening): his fix list
+
+- `DEFAULT_SETTINGS.minUnitWidth` is 200 mm: any leftover narrower than that is a filler panel with its own width.
+- A front wider than 450 mm is never one leaf: `defaultFronts` gives it two (his rule).
+- `freeIntervals` also blocks the 400 mm doorway zone a door on a *neighbouring* wall reaches round the corner,
+  for both layers, so filling a wall can no longer block a door or its swing on the wall beside it.
+- Wall-number badges sit at a quarter of the wall length and further out than every dimension row, so they cannot
+  land on an overall dimension label. Test: `test/dim-labels.test.ts` (no badge within a label's box).
+- Project names with digits are isolated left-to-right (`src/ui/bidi.tsx`, `bidiParts`), so «مطبخ 4100×3600» reads
+  in the order he typed it. Tests: `test/bidi.test.ts`.
+- The build stamp carries a six-character hash of `src/` beside the time, so «إصدار 19/12 16:03 · a1b2c3» names the code.
+- Deleting a project asks first, by name, with two taps.
+- Removed the unused `MIN_UNIT` / `MIN_FILLER` constants.
+- `test/fixture.test.ts` loads his own kitchen: it opens, the plan has no overlapping dimension labels, and filling a
+  wall adds no doorway fault at the corner.
 
 ## Stage of 19 Dec (afternoon): fill rules, dimension labels, numerals, fit
 

@@ -3,6 +3,7 @@ import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
 import { cornerProblem, layerOf, unitFootprint, unitFootprintParts, unitSpans, unitZ } from './units';
+import { frontProblems } from './fronts2';
 
 export type IssueCode =
   | 'RUN_OVERRUN'
@@ -13,7 +14,8 @@ export type IssueCode =
   | 'DOOR_SWING'
   | 'UNIT_BLOCKS_WINDOW'
   | 'BAD_CORNER_UNIT'
-  | 'OPENING_OUT_OF_WALL';
+  | 'OPENING_OUT_OF_WALL'
+  | 'FRONT_PROBLEM';
 
 export interface Issue {
   code: IssueCode;
@@ -227,6 +229,19 @@ export function checkProject(p: Project): Issue[] {
           });
         }
       }
+    }
+  }
+
+  // Fronts: a layout that does not add up to its unit is an error, with the millimetres in the message.
+  for (const u of p.units) {
+    if (u.shape === 'free') continue;
+    for (const problem of frontProblems(u)) {
+      issues.push({
+        code: 'FRONT_PROBLEM',
+        severity: 'error',
+        unitIds: [u.id],
+        data: { name: u.name, detail: problem.message, value: Math.round(problem.value * 10) / 10 },
+      });
     }
   }
 

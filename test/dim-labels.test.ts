@@ -10,10 +10,13 @@ interface Box { x0: number; y0: number; x1: number; y1: number; text: string }
 /** Every dimension label in the plan, as an axis-aligned box in drawing mm. */
 export function dimLabelBoxes(svg: string): Box[] {
   const out: Box[] = [];
-  const re = /<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*?(?:transform="rotate\(([-\d.]+))?[^>]*>([^<]*)<\/text>/g;
+  const re = /<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"([^>]*)>([^<]*)<\/text>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(svg))) {
-    const x = +m[1]!, y = +m[2]!, size = +m[3]!, angle = m[4] ? Math.abs(+m[4]) : 0, text = m[5]!;
+    const x = +m[1]!, y = +m[2]!, size = +m[3]!, attrs = m[4] ?? '', text = m[5]!;
+    if (attrs.includes('fill="#fff"')) continue; // the number inside a wall badge, not a dimension
+    const rot = /rotate\(([-\d.]+)/.exec(attrs);
+    const angle = rot ? Math.abs(+rot[1]!) : 0;
     if (!/^[\d.,]+$/.test(text)) continue; // dimension numbers only
     let w = text.length * size * 0.6;
     let h = size;
@@ -49,6 +52,23 @@ test('the sample kitchen plan has no two dimension labels intersecting', () => {
   for (let i = 0; i < boxes.length; i++) {
     for (let j = i + 1; j < boxes.length; j++) {
       if (overlap(boxes[i]!, boxes[j]!)) bad.push(`${boxes[i]!.text} x ${boxes[j]!.text}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('no wall-number badge sits on a dimension label', () => {
+  const svg = planSvg(sampleKitchen());
+  const badges: Array<{ x: number; y: number; r: number }> = [];
+  const re = /<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)" fill="#222"\/>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(svg))) badges.push({ x: +m[1]!, y: +m[2]!, r: +m[3]! });
+  assert.ok(badges.length >= 4, 'every wall has a badge');
+  const boxes = dimLabelBoxes(svg);
+  const bad: string[] = [];
+  for (const b of badges) {
+    for (const box of boxes) {
+      if (b.x > box.x0 - b.r && b.x < box.x1 + b.r && b.y > box.y0 - b.r && b.y < box.y1 + b.r) bad.push(`${box.text} box ${Math.round(box.x0)},${Math.round(box.y0)}-${Math.round(box.x1)},${Math.round(box.y1)} badge ${Math.round(b.x)},${Math.round(b.y)}`);
     }
   }
   assert.deepEqual(bad, []);
