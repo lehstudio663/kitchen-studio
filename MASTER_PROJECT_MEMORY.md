@@ -1,0 +1,154 @@
+# MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
+
+Living record of this project. Every change updates this file and ships with it.
+Last updated: 19 Dec 2026, 20:35 (Africa/Cairo).
+
+This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
+and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
+
+## PROJECT OVERVIEW
+
+A mobile kitchen CAD app for Abdelrahman, who designs aluminium kitchens and sells the design.
+He draws the kitchen himself on his phone, exports it, and the render is produced from that export.
+
+- App name in the UI: «رسام المطبخ».
+- Repository: github.com/lehstudio663/kitchen-studio (public).
+- PWA: https://lehstudio663.github.io/kitchen-studio/
+- APK: https://github.com/lehstudio663/kitchen-studio/releases/download/latest/kitchen-studio.apk
+  (installs over the previous build; same signing key; versionName `1.0.<run number>`, versionCode = run number).
+- Stack: TypeScript, Vite + React, three.js (GLB), idb (IndexedDB autosave), `node:test` through `tsx`.
+- Units are millimetres everywhere. `Project` is the single source of truth; every edit is a pure command
+  `(project) => project` applied through a history stack (undo/redo).
+- Tabs: room, units, elevations, materials, 3D, export. Materials is a placeholder, not a fake feature.
+- Exports: `.kcad.json` (project), plan SVG, plan PNG, PDF sheet (plan + one page per wall), `scene.json`
+  (the whole kitchen for an offline renderer), `scene.glb`.
+- Deployment: the repo root takes a `kitchen-cad.zip`; the `import` workflow unpacks it and commits;
+  the `build` workflow builds Pages and the APK. A push made by the import workflow does NOT trigger the
+  build, so the build is dispatched from the Actions page after every import.
+
+## USER REQUIREMENTS
+
+Each entry stays open until a test proves it works, not until it is coded.
+
+| # | He asked for | State | Proof |
+|---|---|---|---|
+| R1 | An installable Android app, not a web mockup | done | APK release asset rebuilt on every build, installs over the previous version |
+| R2 | Arabic RTL interface in Egyptian Arabic | done | `src/ui/strings.ts`, `dir="rtl"`, numerals handled by `bidi.tsx` |
+| R3 | Draw walls, place units, enter each unit's size and protrusion | done | room tab, unit editor, drag with snapping; `test/logic.test.ts` |
+| R4 | Base 90 cm incl. 8 cm plinth, uppers 70/80 cm with flat bottoms, ~50 cm gap, 3 cm marble for now | done | `src/ui/logic.ts` `STD`, worktop default 30 mm |
+| R5 | Windows typed as sill height + window height (not top height) | done | `test/openings-size.test.ts` |
+| R6 | Door/window/point position readable from BOTH ends of the wall, one number editable | done | `test/openings-ends.test.ts`, `test/points.test.ts` |
+| R7 | A tape measure (متر) between any two points, essential to him | done | plan tape + the same reading in the 3D tab; `test/measure.test.ts` |
+| R8 | Complete export for an offline render: room, walls, openings, every unit with position/size/rotation, doors and drawers | done | `test/scene-export.test.ts`, `test/scene3d.test.ts` |
+| R9 | The marble (worktop) is part of the design, read from the model by plan, elevations and exports | done | `test/worktop.test.ts` |
+| R10 | Water, gas and electric points placed on a wall with offset and height (his site measurement) | done | `test/points.test.ts` |
+| R11 | The per-wall drawing shows each unit's doors and drawers as set on that unit, because the fitter builds from it | done | `test/elevation.test.ts` (drawing and export read the same front list) |
+| R12 | Aluminium cutting list (قايمة التقطيع) | OPEN — waiting for his own prompt | not built |
+| R13 | DXF export | OPEN | not built |
+| R14 | Materials tab (colours/finishes) | OPEN | placeholder only |
+
+## STRICT RULES
+
+1. Real working features only. No mockups, no demo data, no dead buttons.
+2. Test a build several times before sending it to him.
+3. Free and open source only. Nothing that costs money, no subscriptions.
+4. Arabic RTL in Egyptian Arabic for everything he reads.
+5. His own kitchen file (`test/fixtures/user-kitchen-3000x2400.kcad.json`) is a regression fixture: never
+   edit it to make a test pass, and never change his units to fix a warning.
+6. Every claim of "works" is backed by a test or by a run of the app; a gap is reported, not guessed.
+7. Nothing already approved is deleted or replaced without asking first.
+
+## APPROVED DECISIONS
+
+- The in-app 3D does not need to look good (his decision, 19 Dec 19:36). The export is the product; the
+  photoreal render is produced outside the app from `scene.json` / the GLB.
+- Worktop: `Project.worktop = { thickness, frontOverhang: 20, sideOverhang: 0 }`, default 30 mm; absent in
+  older files means the default. Slabs sit on base units only, never wall, tall or separator units.
+- Handles: derived from each front's hinge side and width, drawn in the GLB; not model fields of their own.
+- Openings: one editable number (`along`), the other derived (`wall length − along − width`); two dimension
+  lines in the plan, one band per opening on a wall, and the same two numbers above the ceiling in the
+  elevation of that wall.
+- Points: shown as coloured markers (م / غ / ك) with both distances as a tag next to the marker, not as
+  dimension lines, so a sheet with many points stays readable (confirmed by main, 19 Dec 20:20).
+- Fronts are one list per unit (`frontsOf`): the elevation, `scene.json` and the GLB all read it, so the
+  drawing the fitter uses and the render cannot disagree. Units without an explicit list get the default
+  layout, which reproduces the real kitchen: a drawer band (top, or bottom where `drawerAt` says) with the
+  doors above or below it.
+- Fill rules: `minUnitWidth` 200 mm, a leftover narrower than that is a filler with its own width; a front
+  wider than 450 mm is never one leaf; a doorway's 400 mm zone is blocked on the neighbouring wall too.
+- Corner unit geometry: pentagon `(0,0) (legA,0) (legA,depthA) (depthB,legB) (0,legB)`; the 135° corner is
+  the 900×900 unit with a 45° chamfer against 600 deep neighbours.
+
+## REJECTED IDEAS
+
+- Making the in-app 3D photoreal (materials, lighting, LED): he said it does not matter; effort moved to
+  the export instead.
+- Paid APIs, paid assets, subscriptions: he has no budget for them (standing rule).
+- Two separate front layouts (one computed for the drawing, one for the export): they drifted apart; now one
+  list is read by every view.
+- Dimension lines for water/gas/electric points: rejected in favour of marker tags with both numbers.
+
+## COMPLETED TASKS
+
+- Phase 1 core: geometry, room, unit footprints, openings, checks, project model, undo/redo, commands.
+- Phase 2 UI: six tabs, IndexedDB autosave and several projects, issue list, plan interaction (pinch, pan,
+  drag with snapping), plan SVG/PNG, PDF sheet, elevations per wall.
+- His fix list (19 Dec afternoon): fill rules, dimension-label collision fixes, Arabic numerals in names,
+  build stamp with a hash of `src/`, two-tap delete, separator panels, `wallLeftover`.
+- Worktop as a model field, in plan, elevations, 3D and both exports (build 58).
+- Both-end distances for openings: form, plan, elevation (build 59).
+- Water, gas and electric points: model, commands, room tab, plan, elevation, `scene.json`, GLB (build 60).
+- Per-wall drawing reads each unit's own fronts; default layout reproduces doors above a drawer band.
+- Spacer «فاصل» as a palette unit (20 mm default, own height and depth, no fronts, no worktop).
+- Point numbers no longer collide with each other or with an opening's size.
+- `MASTER_PROJECT_MEMORY.md` created and maintained from now on.
+
+## PENDING TASKS
+
+- Aluminium cutting list: blocked on his own prompt, which he said he will send.
+- DXF export.
+- Materials tab (colours and finishes) — he deprioritised it, but it is still on his list.
+- Bathroom catalogue and room kinds, half-height partition, hanging units (his Part B schema v2 items not
+  yet done).
+- Personal unit library.
+- Columns and other fixed points beyond water/gas/electric.
+
+## CURRENT PROJECT STATE
+
+- 176 tests pass; `tsc --noEmit` clean.
+- Live: build 61 — per-wall fronts, the spacer unit, the point-label fix, and the four tracking documents.
+- His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
+- The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
+  openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
+
+## KNOWN ISSUES
+
+- Corner units work only in 90° corners; anything else is reported as `BAD_CORNER_UNIT`.
+- `setWallLength` works on rectilinear rooms only and throws rather than corrupting the plan.
+- Collision uses convex polygons; a concave custom unit must be split into convex parts.
+- The plan grows a dimension band per opening per wall; a wall with many openings pushes the drawing out.
+- The plan's opening bands are drawn outside the wall; on a very small room they compete for space.
+- In his own kitchen file: wall 1 uppers 3300 mm in 3000 mm, ترولي overlapping the 135 corner by 200 mm,
+  two upper overlaps (380 and 100), three wall units covering the window. These are his design, not bugs.
+- `scene.json` is `formatVersion: 1`; any future shape change needs a version bump and a note here.
+
+## CHANGELOG
+
+- 19 Dec, build 57 (vc57): four fixes + five housekeeping items, his own `.kcad.json` as the fixture (123 tests).
+- 19 Dec, build 58 (vc58): worktop slab as a model field; slabs in plan, elevation, 3D, `scene.json`, GLB;
+  bar handles derived per front (151 tests).
+- 19 Dec, build 59 (vc59): openings show their distance from both ends of the wall in the form, the plan and
+  the elevation of that wall (156 tests).
+- 19 Dec, build 60 (vc60): water, gas and electric points — model, commands, room tab, plan, elevation,
+  `scene.json`, GLB (164 tests).
+- 19 Dec, build 61 (vc61): per-wall drawing reads each unit's own fronts; default layout carries the door +
+  drawer band mix; spacer «فاصل» unit added; point labels no longer collide; the four tracking documents added
+  (176 tests).
+
+## NEXT ACTIONS
+
+1. Ship build 61 and verify the live bundle and the APK carry it.
+2. Run the full phone-sized end-to-end test against the live site after every deploy.
+3. When his cutting-list prompt arrives: build the aluminium lengths list from the model, with a test per
+   rule he gives.
+4. Keep this file updated in the same commit as every change.

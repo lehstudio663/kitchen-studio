@@ -8,6 +8,7 @@ import { layerOf, unitFootprint, unitSpans } from '../core/units';
 import { worktopSlabs } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf, pointAt } from '../core/points';
+import { boxesOverlap, labelBox, type Box } from './labelPlace';
 
 /**
  * Plan view as an SVG string. The viewBox is in millimetres, so the drawing is dimensionally true;
@@ -162,7 +163,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     if (wallLayer) {
       out.push(`<polygon points="${pts(fp)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="6" stroke-dasharray="34 22"/>`);
     } else {
-      const fill = u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : '#8C7A55';
+      const fill = u.panel ? '#3d3a33' : u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : '#8C7A55';
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
     if (showLabels && !wallLayer) {
@@ -172,6 +173,18 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const w = span ? span.to - span.from : (u as { width?: number }).width ?? 600;
       const size = (u.shape === 'corner' ? 34 : w >= 500 ? 58 : 40) * fontScale;
       const spin = u.shape === 'free' && u.rot ? ` transform="rotate(${u.rot} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"` : '';
+      if (u.panel) {
+        // A spacer is 20 mm: too thin for a name inside it, so its true width goes on a leader into the room.
+        const rc = centroid(p.room);
+        const dx = rc.x - c.x, dy = rc.y - c.y;
+        const dd = Math.hypot(dx, dy) || 1;
+        const size = 46 * fontScale;
+        const tx2 = c.x + (dx / dd) * size * 6;
+        const ty2 = c.y + (dy / dd) * size * 6;
+        out.push(`<line x1="${c.x.toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${tx2.toFixed(1)}" y2="${ty2.toFixed(1)}" stroke="#1f2933" stroke-width="${(3 * fontScale).toFixed(1)}" data-kind="spacer-leader" data-id="${esc(u.id)}"/>`);
+        out.push(`<text x="${tx2.toFixed(1)}" y="${ty2.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round" data-kind="spacer-width" data-id="${esc(u.id)}">${fmtMm(span ? span.to - span.from : 0)}</text>`);
+        return;
+      }
       if (w < 380) return; // no room for a name: better none than a cut one
       const halo = `stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round"`;
       // A corner's name carries its own sizes; inside the bend only the short name fits.
@@ -206,6 +219,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   }
   // Water, gas and electric points: a coloured marker on the wall, and beside it the two distances that
   // place it, from the wall's start and from its end, so he can read the position from either side.
+  const takenLabels: Box[] = [];
   for (const pt of pointsOf(p)) {
     const k = pointKindOf(pt.kind);
     const ends = pointEnds(p, pt);
@@ -213,12 +227,25 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const f = frames[pt.wall];
     if (!f) continue;
     const c = add(at, scale(f.n, 120));
-    const t = add(at, scale(f.n, 470));
+    // Each point's two numbers step further into the room until they clear the ones already placed, so two
+    // points close together on the same wall still read as two numbers.
+    const text = `${fmtMm(ends.fromStart)}/${fmtMm(ends.fromEnd)}`;
+    const fs = 58 * fontScale;
+    // Start clear of the units' own bodies and names, then step further in until the numbers are clear.
+    let depth = 720;
+    let t = add(at, scale(f.n, depth));
+    let box = labelBox(t.x, t.y, text, fs);
+    while (takenLabels.some((q) => boxesOverlap(box, q)) && depth < 3000) {
+      depth += 300;
+      t = add(at, scale(f.n, depth));
+      box = labelBox(t.x, t.y, text, fs);
+    }
+    takenLabels.push(box);
     out.push(
       `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
         `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${110 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${18 * fontScale}"/>` +
         `<text x="${c.x.toFixed(1)}" y="${(c.y + 38 * fontScale).toFixed(1)}" font-size="${105 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
-        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${fmtMm(ends.fromStart)}/${fmtMm(ends.fromEnd)}</text>` +
+        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
         `</g>`,
     );
   }

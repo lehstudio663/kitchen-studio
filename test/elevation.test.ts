@@ -55,3 +55,28 @@ test('the corner unit shows on both walls it touches, and nowhere else', () => {
   assert.equal(count(elevationSvg(p, 3), 'corner'), 2, 'and both end on wall 4');
   assert.equal(count(elevationSvg(p, 2), 'corner'), 0);
 });
+
+test('the wall drawing reads each unit own fronts, the same list the export carries', async () => {
+  const { exportScene } = await import('../src/render3d/sceneExport');
+  const { frontsOf } = await import('../src/core/fronts2');
+  const p = sampleKitchen();
+  const unit = p.units.find((u) => u.shape === 'straight')! as StraightUnit;
+  const W = unit.width, H = unit.height;
+  const edited = {
+    ...p,
+    units: p.units.map((u) => (u.id === unit.id
+      ? { ...u, fronts: [
+          { kind: 'drawer' as const, x: 2, y: 2, width: W - 4, height: 200, handle: 'bar' as const },
+          { kind: 'drawer' as const, x: 2, y: 204, width: W - 4, height: 200, handle: 'bar' as const },
+          { kind: 'leaf' as const, x: 2, y: 406, width: W - 4, height: H - 408, face: 'glass' as const, hinge: 'left' as const, handle: 'bar' as const },
+        ] }
+      : u)),
+  };
+  const svg = elevationSvg(edited, unit.wall);
+  assert.equal(countOf(svg, 'drawer', unit.id), 2, 'two drawers, as set on the unit');
+  assert.equal(countOf(svg, 'leaf', unit.id), 1, 'one leaf, as set on the unit');
+  assert.ok(svg.includes('class="glass"'), 'the glass leaf keeps its glass face');
+  const scene = exportScene(edited);
+  const exported = scene.units3d.find((u) => u.id === unit.id)!;
+  assert.deepEqual(exported.fronts, frontsOf(edited.units.find((u) => u.id === unit.id)!), 'the drawing and the export read the same fronts');
+});

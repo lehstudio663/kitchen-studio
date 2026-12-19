@@ -1,15 +1,17 @@
 import { fmtMm } from '../core/format';
-import { cornerFronts, frontLayout } from '../core/fronts';
+import { cornerFronts } from '../core/fronts';
+import { frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
 import { carriesWorktop, worktopOf } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf } from '../core/points';
+import { boxesOverlap, labelBox, type Box } from './labelPlace';
 
 /**
  * One wall seen straight on: x is the wall length, y is height above the floor.
- * Every rectangle comes from the unit's own numbers and its fronts come from frontLayout, so the elevation
+ * Every rectangle comes from the unit's own numbers and its fronts come from the unit's own front list, so the elevation
  * and the plan can never disagree. Aluminium is the material: leaves are drawn as frames with a glass or
  * panel infill, and nothing here implies a board carcass.
  */
@@ -68,16 +70,29 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (carriesWorktop(u)) {
       out.push(rect(u.along, u.elevation + u.height, u.width, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
     }
-    for (const s of frontLayout(u)) {
+    // The fronts come from the unit's own data (frontsOf), the same list scene.json and the GLB carry, so
+    // the wall the fitter builds from and the render cannot disagree about a door or a drawer.
+    const fronts = frontsOf(u);
+    for (const s of fronts) {
       const x = u.along + s.x;
       const yb = u.elevation + s.y;
       if (s.kind === 'drawer') {
-        out.push(rect(x, yb, s.w, s.h, 'drawer', `data-kind="drawer" data-id="${esc(u.id)}"`));
+        out.push(rect(x, yb, s.width, s.height, 'drawer', `data-kind="drawer" data-id="${esc(u.id)}"`));
+        if (s.handle !== 'none') {
+          const hw = Math.min(s.width - 60, 160);
+          out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
+        }
+      } else if (s.kind === 'panel') {
+        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="frontpanel" data-id="${esc(u.id)}"`));
       } else {
-        out.push(rect(x, yb, s.w, s.h, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
-        const inset = Math.min(frame, s.w / 4, s.h / 4);
-        const cls = (u.doorType ?? (u.glass ? 'glass' : 'panel')) === 'glass' ? 'glass' : 'leaf';
-        out.push(rect(x + inset, yb + inset, s.w - inset * 2, s.h - inset * 2, cls, 'data-kind="infill"'));
+        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
+        const inset = Math.min(frame, s.width / 4, s.height / 4);
+        const face = s.face ?? u.doorType ?? (u.glass ? 'glass' : 'panel');
+        out.push(rect(x + inset, yb + inset, s.width - inset * 2, s.height - inset * 2, face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
+        if (s.hinge) {
+          const hx = s.hinge === 'left' ? x + 6 : x + s.width - 6;
+          out.push(`<line x1="${hx.toFixed(1)}" y1="${y(yb + 10).toFixed(1)}" x2="${hx.toFixed(1)}" y2="${y(yb + Math.min(220, s.height * 0.3)).toFixed(1)}" stroke="#222" stroke-width="9" data-kind="hinge"/>`);
+        }
       }
     }
     // A name never wider than the unit it belongs to: narrow units get small type, not an overlap.
@@ -127,15 +142,31 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
 
   // Water, gas and electric points on this wall: a marker at its true height, with the two distances that
   // place it along the wall, from the start corner and from the end corner.
+  // What is already printed on this wall and must not be printed over: each opening's size, then the numbers
+  // of the points placed before this one.
+  const taken: Box[] = [];
+  for (const o of p.openings) {
+    if (o.wall !== wall) continue;
+    taken.push(labelBox(o.along + o.width / 2, o.sill + (o.head - o.sill) / 2, `${fmtMm(o.width)} × ${fmtMm(o.head - o.sill)}`, 60 * fontScale));
+  }
   for (const pt of pointsOf(p)) {
     if (pt.wall !== wall) continue;
     const k = pointKindOf(pt.kind);
     const ends = pointEnds(p, pt);
+    const labelText = `${fmtMm(ends.fromStart)}/${fmtMm(ends.fromEnd)}`;
+    const fs = 52 * fontScale;
+    let ly = pt.height + 190;
+    let lbox = labelBox(pt.along, ly, labelText, fs);
+    while (taken.some((t) => boxesOverlap(lbox, t)) && ly < pt.height + 190 + 8 * fs) {
+      ly += fs * 1.6;
+      lbox = labelBox(pt.along, ly, labelText, fs);
+    }
+    taken.push(lbox);
     out.push(
       `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
         `<circle cx="${pt.along.toFixed(1)}" cy="${y(pt.height).toFixed(1)}" r="${70 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${12 * fontScale}"/>` +
         `<text x="${pt.along.toFixed(1)}" y="${(y(pt.height) + 26 * fontScale).toFixed(1)}" font-size="${70 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
-        `<text x="${pt.along.toFixed(1)}" y="${y(pt.height + 190).toFixed(1)}" font-size="${52 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${8 * fontScale}" paint-order="stroke" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromStart))}/${esc(fmtMm(ends.fromEnd))}</text>` +
+        `<text x="${pt.along.toFixed(1)}" y="${y(ly).toFixed(1)}" font-size="${fs}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${8 * fontScale}" paint-order="stroke" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(labelText)}</text>` +
         `</g>`,
     );
   }

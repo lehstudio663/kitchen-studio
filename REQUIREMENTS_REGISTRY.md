@@ -1,0 +1,180 @@
+# REQUIREMENTS REGISTRY — رسام المطبخ (kitchen-cad)
+
+Every requirement he has given since the app was commissioned, with where it lives and how it is proven.
+Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED / BLOCKED / CANCELLED BY USER.
+
+"TESTED AND VERIFIED" means a test ran and its result is recorded here. "IMPLEMENTED" means the code exists
+but the proof is missing or weaker than a test. Nothing in this file is a guess: where the wording could not
+be evidenced it is in the last section, marked unverified, not mixed into the list.
+
+Sources: his own messages in the app chat (quoted), the specs he sent (quoted as relayed to the build desk),
+the repository history, the README, and the tests in `test/`.
+
+| ID | Requirement (his words, shortened) | Date | Status |
+|---|---|---|---|
+| REQ-001 | «طب انا عايزه ابليكيشن» — an installable app, not a link | 18 Dec 22:08 | TESTED AND VERIFIED |
+| REQ-002 | «افحص التطبيق كذا مره قبل متبعته» — test it several times before sending | 18 Dec 22:17 | TESTED AND VERIFIED |
+| REQ-003 | Keep the current UI and tab layout; develop the existing functions, do not redesign from zero | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-004 | A more accurate 2D editor, every unit editable on its own | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-005 | An aluminium unit library you can add to, edit and delete from | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-006 | Per unit: door type, number of leaves, each leaf's width, drawers and their positions | 18 Dec 22:56 | IN PROGRESS |
+| REQ-007 | Corner units at different angles, their sizes computed exactly | 18 Dec 22:56 | IN PROGRESS |
+| REQ-008 | Every unit linked to the real 3D editor | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-009 | Each wall of the kitchen can be shown on its own | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-010 | Export clear technical drawings with dimensions | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-011 | Keep it working on phones | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-012 | «لا تحذف أي ميزة موجودة، ولا تستبدل الوظائف الحقيقية بعناصر شكلية» | 18 Dec 22:56 | TESTED AND VERIFIED |
+| REQ-013 | «التطبيق ينفع انقله علي التابلت» — it should also go on his tablet | 19 Dec 01:20 | IMPLEMENTED |
+| REQ-014 | «انا مش منزل اي ابليكيشن غير لما تفحصه كويس» — nothing released until thoroughly tested | 19 Dec 03:04 | TESTED AND VERIFIED |
+| REQ-015 | Stage delivery in his six items: zip, full test output with a count, 390×844 screenshots, short list, build number, reason + test for any core/model change | 19 Dec 15:58 | IN PROGRESS |
+| REQ-016 | Fill upper must respect windows (run beside them), window side clearance setting, no slivers, leftover shown in mm, fill must give zero errors on his own file | 19 Dec 15:53 (A1) | TESTED AND VERIFIED |
+| REQ-017 | Dimension labels never overlap, on screen, in elevations and in every export; a label that does not fit moves to a second row with a leader | 19 Dec 15:53 (A2) | TESTED AND VERIFIED |
+| REQ-018 | The digit 1 must not read as I; one numeral system everywhere, Western digits by default, with a setting | 19 Dec 15:53 (A3) | IN PROGRESS |
+| REQ-019 | Part B: fronts as data (leaves, drawers, positions, glass/panel), frame colour and panel finish per unit, wall/floor/ceiling finishes, room kind, partitions, hanging units | 19 Dec 15:53 (B) | IN PROGRESS |
+| REQ-020 | Part C: the six checks he will do himself on his phone | 19 Dec 15:53 (C) | BLOCKED (on him) |
+| REQ-021 | Part D: his own `.kcad.json` used as the regression fixture | 19 Dec 15:53 (D) | TESTED AND VERIFIED |
+| REQ-022 | Part E: explicitly not now | 19 Dec 15:53 (E) | CANCELLED BY USER |
+| REQ-023 | The in-app 3D does not have to look good; the export is what matters | 19 Dec 19:36 | TESTED AND VERIFIED |
+| REQ-024 | The export must carry the whole kitchen for an offline renderer: room, walls with openings, every unit with position, size and rotation, and the door/drawer layout | 19 Dec 19:38 | TESTED AND VERIFIED |
+| REQ-025 | A tape measure (متر) between any two points or objects, essential to him | 19 Dec 19:42 | TESTED AND VERIFIED |
+| REQ-026 | The marble slab is a model field, read by the plan, the elevations, the render, `scene.json` and the GLB | 19 Dec 19:50 | TESTED AND VERIFIED |
+| REQ-027 | Handles in the GLB only if derivable from the front data without new input | 19 Dec 19:50 | TESTED AND VERIFIED |
+| REQ-028 | Openings show their distance from BOTH ends of the wall at once; one number editable, the other derived; in the form, the plan and the elevation | 19 Dec 19:58 | TESTED AND VERIFIED |
+| REQ-029 | Water, gas and electric points: kind, offset along the wall, height; in plan and elevation with both-end distances; into `scene.json` and the GLB | 19 Dec 20:11 | TESTED AND VERIFIED |
+| REQ-030 | The per-wall drawing shows each unit's doors and drawers as set on that unit, because the fitter builds from it | 19 Dec 20:20 | TESTED AND VERIFIED (not yet released) |
+| REQ-031 | Aluminium cutting list (قايمة التقطيع) from the design | 18 Dec, repeated | BLOCKED (waiting for his prompt) |
+| REQ-032 | DXF export | README / his list | NOT STARTED |
+| REQ-033 | Materials tab: colours and finishes | his list | NOT STARTED |
+| REQ-034 | Every word he says is executed literally; nothing swapped for a substitute without asking him | 19 Dec 02:50, 03:03 | TESTED AND VERIFIED (rule) |
+| REQ-035 | Do not restructure `src/core`, `src/model` or the UI shell | 19 Dec 15:53 | TESTED AND VERIFIED |
+| REQ-036 | A 390×844 screenshot of everything that changed, each stage | 19 Dec 15:58 | TESTED AND VERIFIED |
+| REQ-037 | A test added or updated first, then the code, for every change | 19 Dec 15:53 | IN PROGRESS |
+| REQ-038 | All kitchens and bathrooms are aluminium: units, doors, windows. No wood, no edge banding | 19 Dec 15:53 | TESTED AND VERIFIED |
+| REQ-039 | His dimensions: base 900 incl. an 80 plinth, ~50 between worktop and uppers, uppers 70 or 80 with flat bottoms, marble 3 cm for now | 18–19 Dec | TESTED AND VERIFIED |
+| REQ-040 | A window is typed as sill height above the floor plus the window's own height | 19 Dec | TESTED AND VERIFIED |
+| REQ-041 | The legend sits in a screen corner, never floating over the drawing | 18 Dec | TESTED AND VERIFIED |
+| REQ-042 | Base and wall units look different in the plan | 18 Dec | TESTED AND VERIFIED |
+| REQ-043 | A spacer «فاصل» as a unit in the palette, default width 2 cm, height and depth typed per appliance; behaves like any other unit on a wall, no fronts, no worktop; readable width label on the plan | 19 Dec 20:33 | TESTED AND VERIFIED |
+| REQ-044 | Two points close together must not print their numbers over each other, and a point's number must not print over a door or window size | 19 Dec 20:31 | TESTED AND VERIFIED |
+
+---
+
+## Detail per requirement
+
+**REQ-001 — an installable app.** Code: `.github/workflows/build.yml` (Capacitor + signed APK), release tag
+`latest`. Verified: APK asset rebuilt on every build; vc60 asset 3,152,239 bytes contains the same
+`assets/public/assets/index-*.js` bundle the site serves; installs over the previous build with the same key.
+
+**REQ-002 — test several times before sending.** Verified: a phone-sized Chrome end-to-end run
+(`/downloads/e2e/e2e.mjs`) that draws a room, places units, measures, exports all six files and imports his own
+kitchen. Last run against the live site on vc60: 0 problems, 0 page errors.
+
+**REQ-003 / REQ-012 / REQ-035 — keep the shell, never fake a function.** Verified: same six tabs and layout;
+`src/core`, `src/model` unchanged in shape; the Materials tab is a labelled placeholder and was never a
+working feature; no feature removed.
+
+**REQ-004 / REQ-005 / REQ-008 / REQ-009 / REQ-010 / REQ-011.** Verified by `test/logic.test.ts`,
+`test/room-units.test.ts`, `test/elevation.test.ts`, `test/pdf.test.ts`, and the end-to-end run at 390×844 (REQ-036).
+
+**REQ-006 — per-unit front details.** Done: door type per leaf (`doorType`, `leafTypes`), leaf count (`leaves`,
+`doors`), leaf widths (`leafWidths`), drawers (`drawers`, `drawerHeights`) and the drawer band's side
+(`drawerAt: 'top' | 'bottom'`). Missing: a UI to set an individual drawer's height and position; today those
+are model fields with no editor. Tests: `test/fronts.test.ts`, `test/fronts2.test.ts`.
+
+**REQ-007 — corner units at different angles.** Done: the 135° pentagon corner and the L corner with two hinged
+leaves, in 90° room corners. Anything else is reported as `BAD_CORNER_UNIT` instead of being drawn wrong.
+Tests: `test/l-corner.test.ts`. Gap: angles other than 90°/135° are not modelled.
+
+**REQ-013 — tablet.** Implemented: a wide layout (`useWide`, the side-by-side elevation stage). Not verified:
+no run has been made at tablet size. This is the honest gap.
+
+**REQ-016 — fill rules.** `src/model/templates.ts` (`freeIntervals`, `fillWall`, `wallLeftover`),
+`src/model/commands.ts` (`addSeparator`, `setSettings`). Settings: `windowClearance`, `minUnitWidth`
+(default 200 mm per his later correction). Tests: `test/templates.test.ts`, `test/separator.test.ts`,
+`test/fixture.test.ts` (his own kitchen fills with no doorway fault).
+
+**REQ-017 — labels never overlap.** `test/dim-labels.test.ts` (no two label boxes intersect, no wall badge in a
+label's box) and the staggered rows in `src/render2d/planSvg.ts` / `elevationSvg.ts`.
+
+**REQ-018 — the numeral 1.** Done: every measurement uses a monospaced face with Western digits, `direction="ltr"`
+in the drawings and the PDF. Gap: no user-facing setting to switch numeral systems (his spec asks for one).
+
+**REQ-019 — fronts and finishes.** Fronts are done and are now the single source for the drawing, `scene.json`
+and the GLB. Still missing: frame colour, panel finish, wall/floor/ceiling finishes, room kind, partitions,
+hanging units.
+
+**REQ-024 — the complete export.** `src/render3d/sceneExport.ts` (`format: kcad-scene`, version 1) and
+`src/render3d/glb.ts`. Tests: `test/scene-export.test.ts`, `test/scene3d.test.ts`. Live run on vc60:
+his own kitchen exported a 24.1 KB `scene.json` and a 144.3 KB GLB.
+
+**REQ-025 — the tape.** `src/core/measure.ts`, the tape button in the plan, and the same reading shown in the
+3D tab. Tests: `test/measure.test.ts`. Live run: 4100 mm across the room, 900 mm across the walkway.
+
+**REQ-026 / REQ-027 — worktop and handles.** `src/core/worktop.ts` (`DEFAULT_WORKTOP` 30 mm, 20 mm front
+overhang), `setWorktopThickness`, the room tab field «سمك الرخام (مم)». Slabs in the plan (dashed), the
+elevation (band at model thickness), the 3D, `scene.json` and the GLB; bar handles derived per front.
+Tests: `test/worktop.test.ts`. Live run: 6 slabs and 20 handle nodes on his own kitchen.
+
+**REQ-028 — both ends for openings.** `openingEnds` in `src/core/openings.ts`; the form readout, the plan's two
+anchored dimension lines (one band per opening), the elevation's pair above the ceiling. Tests:
+`test/openings-ends.test.ts`.
+
+**REQ-029 — points.** `src/core/points.ts`, `addPoint` / `updatePoint` / `removePoint`, the room tab section,
+plan markers with both distances, elevation markers at their height, `points` in `scene.json`, a solid per
+point in the GLB. Tests: `test/points.test.ts`. Live run on vc60: three points, counts.points 3.
+
+**REQ-030 — the wall the fitter builds from.** The elevation now reads `frontsOf(u)` — the same list
+`scene.json` and the GLB carry — instead of computing its own layout; the default layout reproduces a drawer
+band with doors above or below it. Tests: `test/elevation.test.ts` (a unit's edited fronts appear in the
+drawing exactly as exported) plus the whole suite at 165 passing. Status: proven in the working copy, not yet
+released to him (waiting for go-ahead).
+
+**REQ-034 / REQ-037 — literal execution, tests with the change.** Recorded as working rules in
+`MASTER_PROJECT_MEMORY.md`. Where a change of mine needed a new default (the door + drawer band layout in
+`fronts2.ts`), it is recorded in the changelog and in APPROVED DECISIONS rather than silently applied.
+
+**REQ-039 / REQ-040 / REQ-041 / REQ-042.** `STD` in `src/ui/logic.ts` (900 base, 380 wall depth, 800 wall
+height at 1440), the sill + height fields in the opening card, `plan-legend` fixed inside the drawing, and the
+`unit` / `wallu` styles that make base and upper units differ.
+
+---
+
+**REQ-043 — the spacer.** Palette entry «فاصل» (`CatalogueKey 'spacer'`, `CATALOGUE` in `src/ui/logic.ts`),
+created by `newUnit` as a 20 mm straight unit on the wall with `panel: true`; its depth and height are its own
+numbers, edited like any other unit's. No fronts (`defaultFronts` returns nothing for a panel), no worktop slab
+(`carriesWorktop` excludes panels). The plan draws it as a solid filler with its true width on a leader
+(`data-kind="spacer-width"` / `spacer-leader`), so 20 mm is readable; the dimension chain counts it because
+`unitSpans` includes it; the elevation draws it as a panel with its width; `scene.json` and the GLB carry it as
+a unit. Tests: `test/spacer.test.ts` (8 tests). **Open question for him:** main's relay said "default width is
+2 cm" and then "default width 200 mm". Those are different pieces. The code uses 20 mm, because 2 cm was
+stated twice and it is the trade's spacer; the width is editable, so a 200 mm spacer is one tap away. He must
+confirm which one he means.
+
+**REQ-044 — the point labels.** `src/render2d/labelPlace.ts` (`labelBox`, `boxesOverlap`, `clearOf`); the plan
+steps each point's numbers further into the room until they clear what is already there, the elevation steps
+them up until they clear an opening's size and the points placed before them. Tests:
+`test/point-labels.test.ts` (three points 20 mm apart keep three separate numbers in plan and elevation; a
+point beside a door does not print over its size).
+
+## Was a 2 cm gap between appliances and units already recorded?
+
+No. Checked on 19 Dec 20:32, before this build:
+- `REQUIREMENTS_REGISTRY.md` before REQ-043: no entry about a gap between an appliance and the units beside it.
+- `README.md`: the only related line is the 20 mm separator panel, `addSeparator(unitId, side, panelId, 20)`,
+  which stands a panel beside an appliance by hand from the unit editor — built in build 57, tested in
+  `test/separator.test.ts`. That is a panel you add, not a gap the app keeps, and it is not in the palette.
+- His messages: his full spec of 19 Dec 15:53 was searched for فاصل / مسافة / 2 سم / 20 / سنتيمتر / جهاز — no
+  appliance gap requirement in it. The same search over his app-chat messages found nothing.
+- `/memory`: nothing about an appliance gap.
+So it was never registered as a requirement, and the nearest thing built was a manual separator panel. It was
+missed because his 15:53 spec never mentioned it and nothing else recorded it. That is the gap the registry now
+exists to catch.
+
+## Unverified — evidence missing, do not treat as requirements
+
+- Voice notes he sent on 18–19 Dec about his own standards. The only record is the build desk's read-back in
+  the app chat, which he did not correct. The numbers themselves are in REQ-039 and in `STD`, but his exact
+  words are not recorded here.
+- The 3D phase spec sent at 16:01 on 19 Dec. It is queued behind Part B and was not applied; only its first
+  pages were captured. It is not registered as a requirement until the full text is recovered.
+- Any requirement stated only in a video or an image he sent, with no text I can quote.

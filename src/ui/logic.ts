@@ -20,7 +20,7 @@ export const STD = {
   doorHeight: 2100,
 };
 
-export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
+export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'spacer' | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -33,6 +33,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'wall', ar: 'علوي', en: 'Wall unit' },
   { key: 'tall', ar: 'دولاب طويل', en: 'Tall' },
   { key: 'appliance', ar: 'جهاز', en: 'Appliance' },
+  { key: 'spacer', ar: 'فاصل', en: 'Spacer' },
   { key: 'corner135', ar: 'ركنة ١٣٥ سفلي', en: '135° base corner' },
   { key: 'wallCorner135', ar: 'ركنة ١٣٥ علوي', en: '135° wall corner' },
   { key: 'cornerL', ar: 'ركنة L بضلفتين', en: 'L corner, two leaves' },
@@ -89,6 +90,15 @@ export function newUnit(p: Project, key: CatalogueKey, wall: number, name: strin
       return {
         shape: 'straight', id, name, category: key, wall, along: firstFreeSpot(p, wall, width, 'floor'),
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: key === 'base' ? 1 : undefined,
+      };
+    }
+    case 'spacer': {
+      // His spacer: 2 cm wide by default, and its height and depth are his to type for the appliance beside it.
+      // It stands on the wall like any other unit, with no doors, no drawers and no worktop on it.
+      const width = 20;
+      return {
+        shape: 'straight', id, name, category: 'base', wall, along: firstFreeSpot(p, wall, width, 'floor'),
+        width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, panel: true,
       };
     }
     case 'wall': {

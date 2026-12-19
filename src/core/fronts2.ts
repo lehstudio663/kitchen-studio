@@ -17,6 +17,8 @@ export function frontSpan(u: Unit): number {
  * and a wall or tall unit with no leaves gets one leaf per 600 mm.
  */
 export function defaultFronts(u: Unit): Front[] {
+  // A spacer carries no doors, drawers or panels: it is a filler piece, not a cabinet.
+  if (u.panel) return [];
   const span = frontSpan(u);
   const height = Math.max(0, u.height - FRONT_GAP * 2);
   const out: Front[] = [];
@@ -26,6 +28,44 @@ export function defaultFronts(u: Unit): Front[] {
   const leaves = u.leaves ?? u.doors ?? (u.category === 'wall' || u.category === 'tall' ? Math.max(1, Math.round(span / 600)) : byWidth);
   const leafCount = span > 450 ? Math.max(2, leaves) : Math.max(1, leaves);
   const face = u.doorType ?? 'panel';
+  // Drawers and doors on one unit: the drawers take one band (top, or the bottom where `drawerAt` says so)
+  // and the doors fill the rest. This is the kitchen as it is built, and the elevation, scene.json and the
+  // GLB all read it from here.
+  const declaredLeaves = Math.max(0, Math.round(u.leaves ?? u.doors ?? 0));
+  if (drawers > 0 && declaredLeaves > 0) {
+    const shares = drawers + 1;
+    const bandH = Math.max(0, (u.height - (shares + 1) * FRONT_GAP) / shares);
+    const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
+    const drawerTop = (u.drawerAt ?? 'top') === 'top';
+    const drawerBand = explicit
+      ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * FRONT_GAP
+      : drawers * bandH + Math.max(0, drawers - 1) * FRONT_GAP;
+    const doorH = Math.max(0, u.height - drawerBand - FRONT_GAP * 3);
+    const doorY = drawerTop ? FRONT_GAP : FRONT_GAP + drawerBand + FRONT_GAP;
+    const widths = u.leafWidths && u.leafWidths.length === leafCount ? u.leafWidths : Array.from({ length: leafCount }, () => span / leafCount);
+    let x = FRONT_GAP;
+    for (let i = 0; i < leafCount; i++) {
+      const w = widths[i]!;
+      out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'bar' });
+      x += w;
+    }
+    const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
+    if (drawerTop) {
+      let yTop = u.height - FRONT_GAP;
+      for (let i = drawers - 1; i >= 0; i--) {
+        yTop -= heights[i]!;
+        out.push({ kind: 'drawer', x: FRONT_GAP, y: yTop, width: span, height: heights[i]!, handle: 'bar' });
+        yTop -= FRONT_GAP;
+      }
+    } else {
+      let y = FRONT_GAP;
+      for (let i = 0; i < drawers; i++) {
+        out.push({ kind: 'drawer', x: FRONT_GAP, y, width: span, height: heights[i]!, handle: 'bar' });
+        y += heights[i]! + FRONT_GAP;
+      }
+    }
+    return out;
+  }
   if (drawers > 0) {
     const heights = u.drawerHeights && u.drawerHeights.length === drawers
       ? u.drawerHeights
