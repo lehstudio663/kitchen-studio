@@ -4,6 +4,7 @@ import { wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
 import { worktopOf, worktopSlabs, type Worktop } from '../core/worktop';
+import { pointAt, pointEnds, pointsOf } from '../core/points';
 
 /**
  * The whole kitchen as one self-contained document a renderer can read offline.
@@ -22,7 +23,9 @@ export interface SceneExportDoc {
   units3d: SceneExportUnit[];
   /** The marble on the base run, as the model has it, plus one slab polygon per unit it sits on. */
   worktop: Worktop & { slabs: Array<{ unitId: string; points: Vec[]; z0: number; z1: number }> };
-  counts: { walls: number; openings: number; units: number; fronts: number; worktopSlabs: number };
+  /** Water, gas and electric points: where each one is on its wall, and its two end distances. */
+  points: SceneExportPoint[];
+  counts: { walls: number; openings: number; units: number; fronts: number; worktopSlabs: number; points: number };
 }
 
 export interface SceneExportWall {
@@ -49,6 +52,20 @@ export interface SceneExportOpening {
   rect: Vec[];
   hinge?: 'start' | 'end';
   swing?: 'in' | 'out';
+}
+
+export interface SceneExportPoint {
+  id: string;
+  kind: 'water' | 'gas' | 'electric';
+  wall: number;
+  /** Distance from the wall's start corner, mm, and height above the floor. */
+  along: number;
+  height: number;
+  /** The same position seen from both ends of the wall. */
+  fromStart: number;
+  fromEnd: number;
+  /** Plan position on the wall face, mm. */
+  at: Vec;
 }
 
 export interface SceneExportUnit {
@@ -166,6 +183,16 @@ export function exportScene(p: Project): SceneExportDoc {
     walls,
     openings,
     units3d,
+    points: pointsOf(p).map((q) => ({
+      id: q.id,
+      kind: q.kind,
+      wall: q.wall,
+      along: q.along,
+      height: q.height,
+      fromStart: pointEnds(p, q).fromStart,
+      fromEnd: pointEnds(p, q).fromEnd,
+      at: pointAt(p, q),
+    })),
     worktop: { ...worktopOf(p), slabs: worktopSlabs(p).map((s) => ({ unitId: s.unitId, points: s.points, z0: s.z0, z1: s.z1 })) },
     counts: {
       walls: walls.length,
@@ -173,6 +200,7 @@ export function exportScene(p: Project): SceneExportDoc {
       units: units3d.length,
       fronts: units3d.reduce((n, u) => n + u.fronts.length, 0),
       worktopSlabs: worktopSlabs(p).length,
+      points: pointsOf(p).length,
     },
   };
 }

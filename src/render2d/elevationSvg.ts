@@ -5,6 +5,7 @@ import type { CornerUnit, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
 import { carriesWorktop, worktopOf } from '../core/worktop';
 import { openingEnds } from '../core/openings';
+import { pointEnds, pointsOf, pointKindOf } from '../core/points';
 
 /**
  * One wall seen straight on: x is the wall length, y is height above the floor.
@@ -124,6 +125,21 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   }
   out.push(...openingOut);
 
+  // Water, gas and electric points on this wall: a marker at its true height, with the two distances that
+  // place it along the wall, from the start corner and from the end corner.
+  for (const pt of pointsOf(p)) {
+    if (pt.wall !== wall) continue;
+    const k = pointKindOf(pt.kind);
+    const ends = pointEnds(p, pt);
+    out.push(
+      `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
+        `<circle cx="${pt.along.toFixed(1)}" cy="${y(pt.height).toFixed(1)}" r="${70 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${12 * fontScale}"/>` +
+        `<text x="${pt.along.toFixed(1)}" y="${(y(pt.height) + 26 * fontScale).toFixed(1)}" font-size="${70 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
+        `<text x="${pt.along.toFixed(1)}" y="${y(pt.height + 190).toFixed(1)}" font-size="${52 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${8 * fontScale}" paint-order="stroke" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromStart))}/${esc(fmtMm(ends.fromEnd))}</text>` +
+        `</g>`,
+    );
+  }
+
   // Dimension strips: base widths below the floor, wall-unit widths above the ceiling, the wall length
   // under the base strip. Nothing is drawn over the drawing itself, so a window or a door never has a
   // number sitting across it.
@@ -187,6 +203,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(text(x + 220 + 330, -675, label, 95, 'name'));
   };
   legend('unit', 0, 'سفلي');
+  if (pointsOf(p).some((q) => q.wall === wall)) {
+    out.push(`<text x="0" y="${y(-880).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
+  }
   legend('wallu', 1250, 'علوي');
 
   out.push('</svg>');

@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
-import type { CornerUnit, Opening, Project, StraightUnit, Unit } from '../core/types';
+import type { CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { formatFrontProblem, formatIssue } from '../i18n/messages';
 import {
   addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setSettings, setWorktopThickness,
@@ -24,6 +24,8 @@ import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
+import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
+import { addPoint, removePoint, updatePoint } from '../model/commands';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
 import { NumField, Select } from './widgets';
@@ -146,6 +148,21 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         <button className="btn" data-testid="add-window" onClick={() => { const o = newOpening(p, 'window', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addWindow}</button>
       </div>
       {p.openings.map((o) => <OpeningCard key={o.id} store={store} o={o} t={t} wallOpts={wallOpts} ceiling={p.ceilingHeight} sel={store.ui.selOpening === o.id} />)}
+      <h3>{t.points}</h3>
+      <div className="grid3">
+        {POINT_KINDS.map((k) => (
+          <button key={k.key} className="btn" data-testid={`add-point-${k.key}`} onClick={() => {
+            // land the new point where it is visible: clear of the points already on that wall
+            const onWall = pointsOf(store.project).filter((x) => x.wall === 0);
+            let along = 600;
+            while (onWall.some((x) => Math.abs(x.along - along) < 500) && along < wallFrames(store.project.room)[0]!.length) along += 600;
+            const pt: ServicePoint = { id: newId('pt'), kind: k.key, wall: 0, along, height: k.key === 'electric' ? 1100 : 300 };
+            store.apply(addPoint(pt));
+          }}>{`＋ ${lang === 'ar' ? k.ar : k.en}`}</button>
+        ))}
+      </div>
+      <div className="muted" style={{ marginTop: 4 }}>{t.pointNote}</div>
+      {pointsOf(p).map((pt) => <PointCard key={pt.id} store={store} p={p} pt={pt} t={t} wallOpts={wallOpts} />)}
     </>
   );
 }
@@ -189,6 +206,27 @@ function OpeningCard({ store, o, t, wallOpts, sel, ceiling }: { store: Store; o:
       <div className="opening-size" data-testid={`opening-size-${o.id}`}>
         {t.headReadOnly}: {cmLabel(o.head)} {t.cm}
         {openWarn(o, t, ceiling) ? <span className="warn" data-testid={`opening-warn-${o.id}`}>{openWarn(o, t, ceiling)}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+function PointCard({ store, p, pt, t, wallOpts }: { store: Store; p: Project; pt: ServicePoint; t: Strings; wallOpts: Array<[number, string]> }) {
+  const [armedKey, confirmTap] = useConfirm();
+  const up = (patch: Partial<ServicePoint>) => store.apply(updatePoint(pt.id, patch));
+  const k = POINT_KINDS.find((x) => x.key === pt.kind);
+  const ends = pointEnds(p, pt);
+  return (
+    <div className="card">
+      <div className="cardh"><span>{k ? k.ar : pt.kind}</span>
+        <button className="btn sm red" onClick={() => { if (!confirmTap('del-' + pt.id)) return; store.apply(removePoint(pt.id)); }}>{armedKey === 'del-' + pt.id ? t.confirmDelete : t.delete}</button></div>
+      <div className="grid2">
+        <Select label={t.wall} value={pt.wall} options={wallOpts} onChange={(v) => up({ wall: v })} />
+        <NumField label={`${t.along} (مم)`} testId={`point-along-${pt.id}`} value={pt.along} min={0} onCommit={(n) => up({ along: n })} />
+        <NumField label={t.pointHeight} testId={`point-height-${pt.id}`} value={pt.height} min={0} onCommit={(n) => up({ height: n })} />
+      </div>
+      <div className="opening-size" data-testid={`point-ends-${pt.id}`}>
+        {t.along}: {fmtMm(ends.fromStart)} مم · {t.fromEnd}: {fmtMm(ends.fromEnd)} مم
       </div>
     </div>
   );

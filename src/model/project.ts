@@ -27,6 +27,7 @@ export function createProject(opts: {
     settings: { ...DEFAULT_SETTINGS },
     units: [],
     worktop: { thickness: 30, frontOverhang: 20, sideOverhang: 0 },
+    points: [],
   };
 }
 
@@ -82,7 +83,7 @@ type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
 /** migrations[n] upgrades schemaVersion n to n + 1. Add a function here whenever the schema changes. */
 const migrations: Record<number, Migration> = {
-  0: (raw) => ({ ...raw, schemaVersion: 1, openings: raw.openings ?? [], units: raw.units ?? [] }),
+  0: (raw) => ({ ...raw, schemaVersion: 1, openings: raw.openings ?? [], units: raw.units ?? [], points: raw.points ?? [] }),
 };
 
 /** Settings always exist after loading, whatever the file was written with. */

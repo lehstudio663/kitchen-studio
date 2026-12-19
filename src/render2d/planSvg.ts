@@ -7,6 +7,7 @@ import { frontLayout } from '../core/fronts';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
 import { worktopSlabs } from '../core/worktop';
 import { openingEnds } from '../core/openings';
+import { pointEnds, pointsOf, pointKindOf, pointAt } from '../core/points';
 
 /**
  * Plan view as an SVG string. The viewBox is in millimetres, so the drawing is dimensionally true;
@@ -203,6 +204,24 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const pts = slab.points.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
     out.push(`<polygon points="${pts}" fill="none" stroke="#6b5b3e" stroke-width="18" stroke-dasharray="90 50" data-kind="worktop" data-id="${esc(slab.unitId)}"/>`);
   }
+  // Water, gas and electric points: a coloured marker on the wall, and beside it the two distances that
+  // place it, from the wall's start and from its end, so he can read the position from either side.
+  for (const pt of pointsOf(p)) {
+    const k = pointKindOf(pt.kind);
+    const ends = pointEnds(p, pt);
+    const at = pointAt(p, pt);
+    const f = frames[pt.wall];
+    if (!f) continue;
+    const c = add(at, scale(f.n, 120));
+    const t = add(at, scale(f.n, 470));
+    out.push(
+      `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
+        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${110 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${18 * fontScale}"/>` +
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + 38 * fontScale).toFixed(1)}" font-size="${105 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
+        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${fmtMm(ends.fromStart)}/${fmtMm(ends.fromEnd)}</text>` +
+        `</g>`,
+    );
+  }
   // Names last: a unit drawn later must never paint over an earlier unit's label.
   for (const f2 of labelPass) f2();
 
@@ -282,7 +301,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     out.push(`<text x="${lx + sw + gap}" y="${ly + 195}" font-size="${fs}" fill="#222">سفلي</text>`);
     const x2 = lx + sw + gap + 640;
     out.push(`<rect x="${x2}" y="${ly}" width="${sw}" height="260" fill="#FFFDF6" stroke="#B4552A" stroke-width="8" stroke-dasharray="40 26"/>`);
-    out.push(`<text x="${x2 + sw + gap}" y="${ly + 195}" font-size="${fs}" fill="#222">علوي</text></g>`);
+    out.push(`<text x="${x2 + sw + gap}" y="${ly + 195}" font-size="${fs}" fill="#222">علوي</text>`);
+    if (pointsOf(p).length) {
+      out.push(`<text x="${lx}" y="${ly + 460}" font-size="${fs * 0.8}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
+    }
+    out.push(`</g>`);
   }
 
   out.push(`</svg>`);

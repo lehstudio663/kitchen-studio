@@ -1,6 +1,6 @@
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
-import type { Opening, Project, StraightUnit, Unit } from '../core/types';
+import type { Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { checkProject } from '../core/checks';
 import { layerOf } from '../core/units';
 import { setProjectWallLength, setRoomSize } from './project';
@@ -92,6 +92,24 @@ export const setWorktopThickness =
       sideOverhang: p.worktop?.sideOverhang ?? 0,
     },
   });
+
+/* ---- water, gas and electric points ---- */
+
+/** Add a point to a wall. Its `along` is the only editable position; the distance from the far end is derived. */
+export const addPoint =
+  (pt: ServicePoint) =>
+  (p: Project): Project => ({ ...p, points: [...(p.points ?? []), pt] });
+
+export const updatePoint =
+  (id: string, patch: Partial<ServicePoint>) =>
+  (p: Project): Project => ({
+    ...p,
+    points: (p.points ?? []).map((x) => (x.id === id ? { ...x, ...patch, id: x.id } : x)),
+  });
+
+export const removePoint =
+  (id: string) =>
+  (p: Project): Project => ({ ...p, points: (p.points ?? []).filter((x) => x.id !== id) });
 
 export const addOpening =
   (o: Opening) =>

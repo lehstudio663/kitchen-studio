@@ -5,6 +5,7 @@ import { frameToWorld, wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
 import { worktopOf, worktopSlabs } from '../core/worktop';
+import { pointAt, pointsOf, pointKindOf } from '../core/points';
 import { mm } from './units';
 
 const COLOUR = {
@@ -164,6 +165,20 @@ export function sceneGroup(p: Project): THREE.Group {
         place(along, z0 + fr.y + fr.height / 2, len, true);
       }
     });
+  }
+
+  // Water, gas and electric points: a small solid on the wall face at its true height, so a render can put
+  // a tap, a hob connection or a socket exactly where he measured it.
+  for (const pt of pointsOf(p)) {
+    const at = pointAt(p, pt);
+    const colour = parseInt(pointKindOf(pt.kind).colour.replace('#', '0x'), 16);
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(mm(90), mm(90), mm(90)),
+      new THREE.MeshStandardMaterial({ color: colour, roughness: 0.4, metalness: 0.3 }),
+    );
+    m.position.set(mm(at.x), mm(pt.height), -mm(at.y));
+    m.name = `point-${pt.kind}-${pt.id}`;
+    g.add(m);
   }
 
   g.traverse((o) => {

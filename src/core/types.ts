@@ -20,6 +20,18 @@ export interface Opening {
   swing?: 'in' | 'out';
 }
 
+/** Water, gas or electric supply point on a wall: the site measurement he takes on paper. */
+export interface ServicePoint {
+  id: string;
+  kind: 'water' | 'gas' | 'electric';
+  wall: number;
+  /** Distance of the point from the wall's start corner, mm. */
+  along: number;
+  /** Height of the point above the floor, mm. */
+  height: number;
+  note?: string;
+}
+
 /** One front on a unit: a door leaf, a drawer, or a fixed panel, placed in mm from the unit's corner. */
 export interface Front {
   kind: 'leaf' | 'drawer' | 'panel';
@@ -149,4 +161,6 @@ export interface Project {
   settings?: ProjectSettings;
   /** The marble on the base run. Absent in old files: the default slab is used then. */
   worktop?: { thickness: number; frontOverhang: number; sideOverhang: number };
+  /** Water, gas and electric points. Absent in old files: none placed. */
+  points?: ServicePoint[];
 }
