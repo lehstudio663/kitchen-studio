@@ -16,6 +16,8 @@ import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
+import { exportGlb } from '../render3d/glb';
+import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
 import { openingHeight, withOpeningHeight } from '../core/openings';
@@ -475,11 +477,20 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect }: {
 
 /* ---------------- Export / placeholders ---------------- */
 function ExportTab({ p, t }: { p: Project; t: Strings }) {
-  const [busy, setBusy] = useState<'' | 'pdf' | 'png'>(() => '');
+  const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
   const exportSheet = async (): Promise<void> => {
     setBusy('pdf');
     try {
       downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p), 'application/pdf');
+    } finally {
+      setBusy('');
+    }
+  };
+  const exportSceneGlb = async (): Promise<void> => {
+    setBusy('glb');
+    try {
+      const buf = await exportGlb(p);
+      downloadBytes(`${p.name}-scene.glb`, new Uint8Array(buf), 'model/gltf-binary');
     } finally {
       setBusy('');
     }
@@ -504,7 +515,12 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
         <button className="btn pri tall" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>
         <button className="btn tall" data-testid="export-png" onClick={() => void exportPlanPng()}>{t.exportPng}</button>
       </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className="btn pri tall" data-testid="export-scene-json" onClick={() => download(`${p.name}-scene.json`, sceneJson(p), 'application/json')}>{t.exportSceneJson}</button>
+        <button className="btn tall" data-testid="export-glb" onClick={() => void exportSceneGlb()}>{t.exportGlb}</button>
+      </div>
       <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
+      <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
     </>
   );
 }

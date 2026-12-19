@@ -1,0 +1,178 @@
+import type { Front, Opening, Project, Unit } from '../core/types';
+import type { Vec } from '../core/geometry';
+import { wallFrames } from '../core/room';
+import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
+import { frontsOf } from '../core/fronts2';
+
+/**
+ * The whole kitchen as one self-contained document a renderer can read offline.
+ * Everything is millimetres, straight from the model: no view state, no drawing, no numbers typed by hand.
+ * Plan axes are the model's own: x to the right, y down the screen, z up from the floor.
+ */
+export interface SceneExportDoc {
+  format: 'kcad-scene';
+  formatVersion: 1;
+  units: 'mm';
+  axes: { planX: string; planY: string; up: string };
+  project: { id: string; name: string; schemaVersion: number; ceilingHeight: number; wallThickness: number };
+  room: { polygon: Vec[]; width: number; depth: number };
+  walls: SceneExportWall[];
+  openings: SceneExportOpening[];
+  units3d: SceneExportUnit[];
+  counts: { walls: number; openings: number; units: number; fronts: number };
+}
+
+export interface SceneExportWall {
+  index: number;
+  a: Vec;
+  b: Vec;
+  length: number;
+  /** Unit vector along the wall, and its inward normal (into the room). */
+  u: Vec;
+  n: Vec;
+  thickness: number;
+  height: number;
+}
+
+export interface SceneExportOpening {
+  id: string;
+  kind: 'door' | 'window';
+  wall: number;
+  along: number;
+  width: number;
+  sill: number;
+  head: number;
+  /** Corners of the opening's footprint on the wall, mm. */
+  rect: Vec[];
+  hinge?: 'start' | 'end';
+  swing?: 'in' | 'out';
+}
+
+export interface SceneExportUnit {
+  id: string;
+  name: string;
+  category: Unit['category'];
+  shape: Unit['shape'];
+  layer: 'floor' | 'wall';
+  /** Exact footprint polygon in plan mm. The truth for corner units. */
+  footprint: Vec[];
+  /** L corner bodies only: the two convex parts, so a renderer can build them without guessing. */
+  parts?: Vec[][];
+  /** Bottom and top above the floor, mm. */
+  z0: number;
+  z1: number;
+  /** Straight and free units: the local frame a box is placed in. Origin is the footprint's first corner. */
+  frame?: { origin: Vec; u: Vec; n: Vec; width: number; depth: number };
+  /** Degrees clockwise on screen; 0 means `width` runs along +x. */
+  rotationDeg: number;
+  size: { width: number; depth: number; height: number };
+  /** Door leaves, drawers and fixed panels in unit-local mm (x from the left edge, y from the bottom). */
+  fronts: Front[];
+}
+
+const deg = (r: number): number => Math.round((r * 180) / Math.PI * 1000) / 1000;
+
+/** Bounding size of a polygon, mm. */
+function extent(pts: Vec[]): { width: number; depth: number } {
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  return { width: Math.max(...xs) - Math.min(...xs), depth: Math.max(...ys) - Math.min(...ys) };
+}
+
+/** Build the export document. Pure: it reads the project and writes nothing. */
+export function exportScene(p: Project): SceneExportDoc {
+  const frames = wallFrames(p.room);
+  const roomExtent = extent(p.room);
+
+  const walls: SceneExportWall[] = frames.map((f) => ({
+    index: f.index,
+    a: { ...f.a },
+    b: { ...f.b },
+    length: f.length,
+    u: { ...f.u },
+    n: { ...f.n },
+    thickness: p.wallThickness,
+    height: p.ceilingHeight,
+  }));
+
+  const openings: SceneExportOpening[] = p.openings.map((o: Opening) => {
+    const f = frames[o.wall];
+    const rect: Vec[] = f
+      ? [
+          { x: f.a.x + f.u.x * o.along, y: f.a.y + f.u.y * o.along },
+          { x: f.a.x + f.u.x * (o.along + o.width), y: f.a.y + f.u.y * (o.along + o.width) },
+          { x: f.a.x + f.u.x * (o.along + o.width) - f.n.x * p.wallThickness, y: f.a.y + f.u.y * (o.along + o.width) - f.n.y * p.wallThickness },
+          { x: f.a.x + f.u.x * o.along - f.n.x * p.wallThickness, y: f.a.y + f.u.y * o.along - f.n.y * p.wallThickness },
+        ]
+      : [];
+    return { id: o.id, kind: o.kind, wall: o.wall, along: o.along, width: o.width, sill: o.sill, head: o.head, rect, hinge: o.hinge, swing: o.swing };
+  });
+
+  const units3d: SceneExportUnit[] = p.units.map((u) => {
+    const pts = unitFootprint(p.room, u);
+    const [z0, z1] = unitZ(u);
+    const e = extent(pts);
+    const base = {
+      id: u.id,
+      name: u.name,
+      category: u.category,
+      shape: u.shape,
+      layer: layerOf(u),
+      footprint: pts,
+      z0,
+      z1,
+      size: { width: u.shape === 'corner' ? e.width : u.width, depth: u.shape === 'corner' ? e.depth : u.depth, height: u.height },
+      fronts: frontsOf(u),
+    };
+    if (u.shape === 'straight') {
+      const f = frames[u.wall]!;
+      return {
+        ...base,
+        frame: { origin: pts[0]!, u: { ...f.u }, n: { ...f.n }, width: u.width, depth: u.depth },
+        rotationDeg: deg(Math.atan2(f.u.y, f.u.x)),
+      };
+    }
+    if (u.shape === 'free') {
+      const r = (u.rot * Math.PI) / 180;
+      return {
+        ...base,
+        frame: { origin: pts[0]!, u: { x: Math.cos(r), y: Math.sin(r) }, n: { x: -Math.sin(r), y: Math.cos(r) }, width: u.width, depth: u.depth },
+        rotationDeg: u.rot,
+      };
+    }
+    return {
+      ...base,
+      parts: unitFootprintParts(p.room, u),
+      rotationDeg: 0,
+    };
+  });
+
+  return {
+    format: 'kcad-scene',
+    formatVersion: 1,
+    units: 'mm',
+    axes: { planX: 'right', planY: 'down the screen', up: 'z above the floor' },
+    project: {
+      id: p.id,
+      name: p.name,
+      schemaVersion: p.schemaVersion,
+      ceilingHeight: p.ceilingHeight,
+      wallThickness: p.wallThickness,
+    },
+    room: { polygon: p.room.map((v) => ({ ...v })), width: roomExtent.width, depth: roomExtent.depth },
+    walls,
+    openings,
+    units3d,
+    counts: {
+      walls: walls.length,
+      openings: openings.length,
+      units: units3d.length,
+      fronts: units3d.reduce((n, u) => n + u.fronts.length, 0),
+    },
+  };
+}
+
+/** The export as a JSON file body. */
+export function sceneJson(p: Project): string {
+  return JSON.stringify(exportScene(p), null, 2);
+}
