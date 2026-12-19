@@ -16,6 +16,7 @@ import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
+import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnit, snapAlong } from './logic';
 import { openingHeight, withOpeningHeight } from '../core/openings';
 import { Store, type Tab } from './store';
@@ -442,6 +443,36 @@ function useConfirm(): [string, (key: string) => boolean] {
   return [key, tap];
 }
 
+/* ---------------- 3D ---------------- */
+function ThreeDTab({ p, t, view, setView, selUnit, onSelect }: {
+  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean };
+  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }) => void;
+  selUnit: string | null; onSelect: (id: string | null) => void;
+}) {
+  const preset = (k: ViewPreset): void => setView({ ...view, preset: k, signal: view.signal + 1 });
+  return (
+    <>
+      <h3>{t.threeD}</h3>
+      <div className="grid2" data-testid="three-presets">
+        <button className="btn" data-testid="view-corner" onClick={() => preset('corner')}>{t.viewCorner}</button>
+        <button className="btn" data-testid="view-top" onClick={() => preset('top')}>{t.viewTop}</button>
+        <button className="btn" data-testid="view-eye" onClick={() => preset('eye')}>{t.viewEye}</button>
+      </div>
+      <div className="chips" style={{ marginTop: 8 }}>
+        {[0, 1, 2, 3].map((w) => (
+          <button key={w} className="chip" data-testid={`view-front-${w}`} onClick={() => preset(('front' + w) as ViewPreset)}>{t.viewFront} {w + 1}</button>
+        ))}
+      </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className={'btn' + (view.ceiling ? ' pri' : '')} data-testid="toggle-ceiling" onClick={() => setView({ ...view, ceiling: !view.ceiling })}>{t.ceilingOn}</button>
+        <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
+      </div>
+      <div className="muted" style={{ marginTop: 8 }}>{t.threeDNote}</div>
+      <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit ? p.units.find((u) => u.id === selUnit)?.name ?? '' : ''}</div>
+    </>
+  );
+}
+
 /* ---------------- Export / placeholders ---------------- */
 function ExportTab({ p, t }: { p: Project; t: Strings }) {
   const [busy, setBusy] = useState<'' | 'pdf' | 'png'>(() => '');
@@ -546,6 +577,7 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
 export function App({ store }: { store: Store }) {
   useStore(store);
   const [fitSignal, setFit] = useState(0);
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'eye', signal: 0, ceiling: false, walls: true });
   const wide = useWide();
   const p = store.project;
   const lang = store.ui.lang;
@@ -562,10 +594,12 @@ export function App({ store }: { store: Store }) {
         <button className="hbtn" data-testid="redo" disabled={!store.history.canRedo} onClick={() => store.redo()} aria-label={t.redo}>↪</button>
         <button className="hbtn" onClick={() => void store.setLang(lang === 'ar' ? 'en' : 'ar')}>{t.lang}</button>
       </header>
-      <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '')}>
-        {wide && store.ui.tab === 'elev'
-          ? <ElevationsStage p={p} t={t} />
-          : <PlanView store={store} project={p} fitSignal={fitSignal} />}
+      <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
+        {store.ui.tab === '3d'
+          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} preset={view3d.preset} presetSignal={view3d.signal} />
+          : wide && store.ui.tab === 'elev'
+            ? <ElevationsStage p={p} t={t} />
+            : <PlanView store={store} project={p} fitSignal={fitSignal} />}
         {!(wide && store.ui.tab === 'elev') && <button className="fitbtn" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
           {issues.length ? `⚠ ${issues.length}` : '✓'}
@@ -577,7 +611,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
         {store.ui.tab === 'materials' && <Placeholder title={t.materials} text={t.materialsNote} t={t} />}
-        {store.ui.tab === '3d' && <Placeholder title={t.threeD} text={t.threeDNote} t={t} />}
+        {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} />}
         {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}
       </main>
       <nav className="tabs">

@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { unitFootprint, unitZ } from '../src/core/units';
+import { migrateProject } from '../src/model/project';
+import { buildScene, unitBoxMetres } from '../src/render3d/scene';
+import { mm } from '../src/render3d/units';
+
+const load = () => migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-3000x2400.kcad.json', import.meta.url), 'utf8')));
+
+test('every unit in his kitchen appears in the scene with its own footprint and height', () => {
+  const p = load();
+  const scene = buildScene(p);
+  for (const u of p.units) {
+    const box = scene.boxes.find((b) => b.unitId === u.id);
+    const poly = scene.polygons.find((b) => b.unitId === u.id);
+    const [z0, z1] = unitZ(u);
+    const pts = unitFootprint(p.room, u);
+    const minX = Math.min(...pts.map((q) => q.x));
+    const maxX = Math.max(...pts.map((q) => q.x));
+    const minY = Math.min(...pts.map((q) => q.y));
+    const maxY = Math.max(...pts.map((q) => q.y));
+    assert.ok(box || poly, `${u.name} is in the scene`);
+    const zr = box ? [box.min.z, box.max.z] : [poly!.z0, poly!.z1];
+    assert.ok(Math.abs(zr[0]! - z0) < 0.5 && Math.abs(zr[1]! - z1) < 0.5, `${u.name} height`);
+    if (box) {
+      assert.ok(Math.abs(box.min.x - minX) < 0.5 && Math.abs(box.max.x - maxX) < 0.5, `${u.name} x`);
+      assert.ok(Math.abs(box.min.y - minY) < 0.5 && Math.abs(box.max.y - maxY) < 0.5, `${u.name} y`);
+    } else {
+      assert.ok(Math.abs(Math.min(...poly!.points.map((q) => q.x)) - minX) < 0.5);
+      assert.ok(Math.abs(Math.max(...poly!.points.map((q) => q.y)) - maxY) < 0.5);
+    }
+  }
+});
+
+test('the millimetre-to-metre conversion happens once and the boxes come out in metres', () => {
+  const p = load();
+  const scene = buildScene(p);
+  const cooker = p.units.find((u) => u.name.includes('بوتوجاز'))!;
+  const box = scene.boxes.find((b) => b.unitId === cooker.id)!;
+  const m = unitBoxMetres(box);
+  assert.equal(Math.round(m.size[0] * 1000), Math.round(box.max.x - box.min.x));
+  assert.equal(Math.round(m.size[2] * 1000), cooker.height);
+  assert.equal(Math.round(mm(3000)), 3);
+});
+
+test('a window is a real hole in its wall: nothing fills the opening', () => {
+  const p = load();
+  const scene = buildScene(p);
+  const win = p.openings.find((o) => o.kind === 'window')!;
+  const wallPieces = scene.boxes.filter((b) => b.kind === 'wall' && b.id.startsWith(`wall${win.wall}-`));
+  assert.ok(wallPieces.length >= 3, 'the wall is split into at least three pieces');
+  const wx0 = Math.min(win.along, win.along + win.width);
+  const wx1 = Math.max(win.along, win.along + win.width);
+  for (const piece of wallPieces) {
+    const overlapsAlong = piece.max.x > wx0 + 0.5 && piece.min.x < wx1 - 0.5;
+    if (!overlapsAlong) continue;
+    const fillsOpening = piece.min.z < win.sill - 0.5 && piece.max.z > win.head + 0.5;
+    assert.ok(!fillsOpening, `${piece.id} fills the window opening`);
+  }
+  // and the pieces that overlap the opening sit strictly below the sill or above the head
+  const touching = wallPieces.filter((b) => b.max.x > wx0 + 0.5 && b.min.x < wx1 - 0.5);
+  for (const b of touching) {
+    assert.ok(b.max.z <= win.sill + 0.5 || b.min.z >= win.head - 0.5, `${b.id} crosses the window`);
+  }
+});
+
+test('changing a wall length moves the scene with the plan', () => {
+  const p = load();
+  const before = buildScene(p);
+  const wide = { ...p, room: p.room.map((q) => ({ x: q.x * 1.1, y: q.y })) };
+  const after = buildScene(wide);
+  assert.notDeepEqual(before.bounds, after.bounds);
+  const floorBefore = before.boxes.find((b) => b.kind === 'floor')!;
+  const floorAfter = after.boxes.find((b) => b.kind === 'floor')!;
+  assert.ok(floorAfter.max.x > floorBefore.max.x);
+});
+
+test('building the scene twice gives the same object count, and undo leaves nothing behind', () => {
+  const p = load();
+  const a = buildScene(p);
+  const b = buildScene(p);
+  assert.equal(a.boxes.length, b.boxes.length);
+  assert.equal(a.polygons.length, b.polygons.length);
+  // 100 edits, each rebuilt, then back to the original: the scene is identical to the start
+  let cur = p;
+  for (let i = 0; i < 100; i++) {
+    cur = { ...cur, ceilingHeight: 2500 + (i % 20) * 10 };
+    buildScene(cur);
+  }
+  const back = buildScene(p);
+  assert.deepEqual(back.boxes.map((x) => x.id).sort(), a.boxes.map((x) => x.id).sort());
+  assert.equal(back.polygons.length, a.polygons.length);
+});

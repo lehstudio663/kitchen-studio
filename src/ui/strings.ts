@@ -2,9 +2,9 @@ import type { Lang } from '../i18n/messages';
 
 const S = {
   ar: {
-    room: 'الأوضة', units: 'الوحدات', elev: 'الواجهات', materials: 'الخامات', threeD: '٣د', export: 'التصدير',
+    room: 'الأوضة', units: 'الوحدات', elev: 'الواجهات', materials: 'الخامات', export: 'التصدير',
     notBuilt: 'لسه متعملتش', materialsNote: 'الخامات والألوان لسه متعملتش. مفيش زرار وهمي هنا.',
-    threeDNote: 'العرض ٣د لسه متعملش. الموديل جاهز يتقري منه لما نبدأ المرحلة دي.',
+    threeDNote: 'العرض ٣د شغال في الوقت الحقيقي، مش راي-تريسينج. اسحب بصباع تلف، وبصباعين تعمل زوم. دوس على أي وحدة تحددها.', viewCorner: 'زاوية', viewTop: 'من فوق', viewEye: 'مستوى العين', viewFront: 'قبل حيطة', ceilingOn: 'السقف', wallsOn: 'الحيطان', threeD: '٣د',
     width: 'العرض', length: 'الطول', apply: 'طبّق', rect: 'مستطيل', lShape: 'حرف L', uShape: 'حرف U',
     notchW: 'عرض القطع', notchD: 'عمق القطع', ceiling: 'ارتفاع السقف',
     resetWarn: 'تغيير شكل الأوضة هيمسح الوحدات والأبواب. كمّل؟',
@@ -25,7 +25,7 @@ const S = {
   en: {
     room: 'Room', units: 'Units', elev: 'Elevations', materials: 'Materials', threeD: '3D', export: 'Export',
     notBuilt: 'Not built yet', materialsNote: 'Materials and colours are not built yet. No fake controls here.',
-    threeDNote: 'The 3D view is not built yet. The model is ready to be read from when that phase starts.',
+    threeDNote: 'The 3D view runs in real time, not ray-traced. Drag to orbit, pinch to zoom, tap a unit to select it.', viewCorner: 'Corner', viewTop: 'Top', viewEye: 'Eye level', viewFront: 'Front of wall', ceilingOn: 'Ceiling', wallsOn: 'Walls',
     width: 'Width', length: 'Length', apply: 'Apply', rect: 'Rectangle', lShape: 'L shape', uShape: 'U shape',
     notchW: 'Cut width', notchD: 'Cut depth', ceiling: 'Ceiling height',
     resetWarn: 'Changing the room shape clears units and openings. Continue?',

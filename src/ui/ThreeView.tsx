@@ -1,0 +1,350 @@
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import * as THREE from 'three';
+import type { Project } from '../core/types';
+import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
+import { wallFrames } from '../core/room';
+import { mm } from '../render3d/units';
+
+export type ViewPreset = 'corner' | 'top' | 'eye' | 'front0' | 'front1' | 'front2' | 'front3';
+
+interface Props {
+  project: Project;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  showCeiling: boolean;
+  showWalls: boolean;
+  preset: ViewPreset;
+  presetSignal: number;
+}
+
+const BASE = 0x8c7a55;
+const WALLU = 0xfffdf6;
+const APPLIANCE = 0xb9c2c9;
+const COLOURS: Record<string, number> = {
+  floor: 0xefe9dd,
+  ceiling: 0xf7f4ee,
+  wall: 0xfbf9f5,
+  unit: 0x8c7a55,
+  wallunit: 0xfffdf6,
+  appliance: 0xb9c2c9,
+  corner: 0x8c7a55,
+  opening: 0xcfe8f5,
+};
+
+export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal }: Props): ReactElement {
+  const host = useRef<HTMLDivElement>(null);
+  const renderer = useRef<THREE.WebGLRenderer | null>(null);
+  const scene = useRef<THREE.Scene | null>(null);
+  const camera = useRef<THREE.PerspectiveCamera | null>(null);
+  const meshes = useRef(new Map<string, THREE.Mesh>());
+  const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
+  const [, force] = useState(0);
+
+  const data = useMemo(() => buildScene(project), [project]);
+
+  // one renderer, one scene, one camera for the life of the tab
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const el = host.current!;
+    let r: THREE.WebGLRenderer;
+    try {
+      r = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    } catch {
+      // No WebGL on this device: say so plainly instead of leaving a dead screen.
+      setFailed(true);
+      return;
+    }
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setSize(el.clientWidth, el.clientHeight);
+    el.appendChild(r.domElement);
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0xf3efe8);
+    const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
+    s.add(new THREE.HemisphereLight(0xffffff, 0xbbb2a0, 1.05));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+    dir.position.set(4, 8, 6);
+    s.add(dir);
+    renderer.current = r;
+    scene.current = s;
+    camera.current = cam;
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (!w || !h) return;
+      r.setSize(w, h);
+      cam.aspect = w / h;
+      cam.updateProjectionMatrix();
+      draw();
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      for (const m of meshes.current.values()) {
+        scene.current?.remove(m);
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+      meshes.current.clear();
+      r.dispose();
+      if (r.domElement.parentElement === el) el.removeChild(r.domElement);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const draw = (): void => {
+    const r = renderer.current, s = scene.current, c = camera.current;
+    if (!r || !s || !c) return;
+    const o = orbit.current;
+    const sinPhi = Math.sin(o.phi);
+    c.position.set(
+      o.target.x + o.radius * sinPhi * Math.cos(o.theta),
+      o.target.y + o.radius * Math.cos(o.phi),
+      o.target.z + o.radius * sinPhi * Math.sin(o.theta),
+    );
+    c.lookAt(o.target);
+    r.render(s, c);
+    requestAnimationFrame(() => { if (renderer.current === r && camera.current === c) r.render(s, c); });
+  };
+
+  // scene contents: added, updated and disposed by id, never rebuilt wholesale
+  useEffect(() => {
+    const s = scene.current;
+    if (!s) return;
+    const wanted = new Map<string, SceneBox>();
+    for (const b of data.boxes) {
+      if (b.kind === 'ceiling' && !showCeiling) continue;
+      if (b.kind === 'wall' && !showWalls) continue;
+      wanted.set(b.id, b);
+    }
+    // remove what is gone
+    for (const [id, mesh] of meshes.current) {
+      if (!wanted.has(id)) {
+        s.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        meshes.current.delete(id);
+      }
+    }
+    // add or update
+    for (const [id, b] of wanted) {
+      const isWallUnit = b.layer === 'wall';
+      const isAppliance = b.unitId !== undefined && project.units.find((u) => u.id === b.unitId)?.category === 'appliance';
+      const colour = b.kind === 'unit' ? (isWallUnit ? WALLU : isAppliance ? APPLIANCE : BASE) : (COLOURS[b.kind] ?? 0xcccccc);
+      let mesh = meshes.current.get(id);
+      if (!mesh) {
+        const geo = new THREE.BoxGeometry(1, 1, 1);
+        const mat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
+        mesh = new THREE.Mesh(geo, mat);
+        s.add(mesh);
+        meshes.current.set(id, mesh);
+      }
+      const { position, size } = unitBoxMetres(b);
+      mesh.position.set(position[0], position[2], -position[1]);
+      mesh.scale.set(size[0], size[2], size[1]);
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mat.color.setHex(colour);
+      mesh.userData.unitId = b.unitId ?? null;
+      mat.emissive.setHex(b.unitId !== undefined && b.unitId === selected ? 0x3355aa : 0x000000);
+    }
+    // corner units as extruded footprints
+    for (const poly of data.polygons) {
+      // The footprint is a flat shape in plan; rotating it -90° about X stands it up so the
+      // extrusion runs upward (plan y becomes -z, exactly as the boxes do).
+      const sig = poly.points.map((p) => `${p.x},${p.y}`).join(';') + `@${poly.z0}:${poly.z1}`;
+      let mesh = meshes.current.get(poly.id);
+      if (mesh && mesh.userData.sig !== sig) {
+        s.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+        meshes.current.delete(poly.id);
+        mesh = undefined;
+      }
+      if (!mesh) {
+        const shape = new THREE.Shape(poly.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
+        const mat = new THREE.MeshStandardMaterial({ color: poly.layer === 'wall' ? WALLU : BASE, roughness: 0.85 });
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(0, mm(poly.z0), 0);
+        mesh.userData.sig = sig;
+        s.add(mesh);
+        meshes.current.set(poly.id, mesh);
+      }
+      mesh.userData.unitId = poly.unitId ?? null;
+      (mesh.material as THREE.MeshStandardMaterial).emissive.setHex(poly.unitId === selected ? 0x3355aa : 0x000000);
+    }
+    draw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, showCeiling, showWalls, selected, project]);
+
+  // camera presets and the first framing
+  useEffect(() => {
+    const o = orbit.current;
+    const b = data.bounds;
+    const cx = mm((b.minX + b.maxX) / 2);
+    const cz = -mm((b.minY + b.maxY) / 2);
+    const span = Math.max(mm(b.maxX - b.minX), mm(b.maxY - b.minY));
+    // Every preset is an explicit camera position and look-at point, both in metres, so the
+    // framing is the same on a phone and on a tablet and does not depend on the room's aspect.
+    const look = (px: number, py: number, pz: number, tx: number, ty: number, tz: number): void => {
+      const dx = px - tx, dy = py - ty, dz = pz - tz;
+      o.target.set(tx, ty, tz);
+      o.radius = Math.hypot(dx, dy, dz);
+      o.phi = Math.acos(Math.max(-1, Math.min(1, dy / o.radius)));
+      o.theta = Math.atan2(dz, dx);
+    };
+    const half = span / 2;
+    // Where the kitchen actually is, so a preset always looks AT the units instead of guessing
+    // which walls carry them. Falls back to the room centre when there are no units yet.
+    const centres = [
+      ...data.boxes.filter((b) => b.kind === 'unit' || b.kind === 'corner')
+        .map((b) => ({ x: mm((b.min.x + b.max.x) / 2), z: -mm((b.min.y + b.max.y) / 2) })),
+      ...data.polygons.map((poly) => {
+        const xs = poly.points.map((p) => mm(p.x));
+        const ys = poly.points.map((p) => mm(p.y));
+        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: -(Math.min(...ys) + Math.max(...ys)) / 2 };
+      }),
+    ];
+    const kc = centres.length
+      ? { x: centres.reduce((a, c) => a + c.x, 0) / centres.length, z: centres.reduce((a, c) => a + c.z, 0) / centres.length }
+      : { x: cx, z: cz };
+    let ux = cx - kc.x, uz = cz - kc.z;
+    const ul = Math.hypot(ux, uz);
+    if (ul < 0.15) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; }
+
+    if (preset === 'top') look(cx, half * 2.2, cz + 0.01, cx, 0, cz);
+    else if (preset === 'eye') {
+      // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
+      const corners: Array<{ x: number; z: number }> = [
+        { x: mm(b.minX) + 0.35, z: -mm(b.minY) - 0.35 }, { x: mm(b.maxX) - 0.35, z: -mm(b.minY) - 0.35 },
+        { x: mm(b.minX) + 0.35, z: -mm(b.maxY) + 0.35 }, { x: mm(b.maxX) - 0.35, z: -mm(b.maxY) + 0.35 },
+      ];
+      let far = corners[0] as { x: number; z: number };
+      for (const c of corners) {
+        if (Math.hypot(c.x - kc.x, c.z - kc.z) > Math.hypot(far.x - kc.x, far.z - kc.z)) far = c;
+      }
+      look(far.x, 1.62, far.z, kc.x, 1.05, kc.z);
+    }
+    else if (preset === 'corner') look(cx + ux * half * 3.0, half * 2.4, cz + uz * half * 3.0, kc.x, 0.8, kc.z);
+    else {
+      // "in front of wall N": stand inside the room facing that wall.
+      const w = Number(preset.slice(5)) || 0;
+      const f = wallFrames(project.room)[w];
+      if (!f) look(cx + ux * half * 2.0, half * 2.0, cz + uz * half * 2.0, cx, 0.9, cz);
+      else {
+        const mx = mm(f.a.x + (f.u.x * f.length) / 2);
+        const mz = -mm(f.a.y + (f.u.y * f.length) / 2);
+        // n is a unit vector, not a length: never run it through mm(). -n points into the room.
+        look(mx - f.n.x * half * 0.8, 1.55, mz + f.n.y * half * 0.8, mx, 1.15, mz);
+      }
+    }
+    draw();
+    (window as unknown as Record<string, unknown>).__three = { orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight] };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presetSignal, data.bounds.minX, data.bounds.maxX, data.bounds.minY, data.bounds.maxY]);
+
+  // orbit, pinch and pan with real pointer events
+  useEffect(() => {
+    const el = host.current!;
+    const pts = new Map<number, { x: number; y: number }>();
+    let mode: 'orbit' | 'pinch' | 'pan' | null = null;
+    let last = { x: 0, y: 0 };
+    let pinchStart = 0;
+    let radiusStart = 0;
+    const down = (e: PointerEvent): void => {
+      el.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        mode = 'pinch';
+        pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
+        radiusStart = orbit.current.radius;
+      } else {
+        mode = e.shiftKey || e.button === 2 ? 'pan' : 'orbit';
+        last = { x: e.clientX, y: e.clientY };
+      }
+    };
+    const move = (e: PointerEvent): void => {
+      if (!pts.has(e.pointerId) || !mode) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const o = orbit.current;
+      if (mode === 'pinch' && pts.size >= 2) {
+        const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        o.radius = Math.min(40, Math.max(1.2, (radiusStart * pinchStart) / Math.max(d, 1)));
+        draw();
+        return;
+      }
+      const dx = e.clientX - last.x;
+      const dy = e.clientY - last.y;
+      last = { x: e.clientX, y: e.clientY };
+      if (mode === 'orbit') {
+        o.theta -= dx * 0.008;
+        o.phi = Math.min(Math.PI / 2.02, Math.max(0.05, o.phi - dy * 0.006));
+      } else {
+        const k = o.radius * 0.0016;
+        o.target.x -= dx * k * Math.cos(o.theta);
+        o.target.z -= dx * k * Math.sin(o.theta);
+        o.target.y += dy * k;
+      }
+      draw();
+    };
+    const up = (e: PointerEvent): void => {
+      pts.delete(e.pointerId);
+      if (pts.size === 0) mode = null;
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // tap to select: a click that did not drag picks the unit under the finger
+  useEffect(() => {
+    const el = host.current!;
+    let downAt: { x: number; y: number; t: number } | null = null;
+    const down = (e: PointerEvent): void => { downAt = { x: e.clientX, y: e.clientY, t: Date.now() }; };
+    const up = (e: PointerEvent): void => {
+      if (!downAt) return;
+      const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+      const quick = Date.now() - downAt.t < 400;
+      downAt = null;
+      if (moved > 8 || !quick) return;
+      const r = renderer.current, c = camera.current;
+      if (!r || !c) return;
+      const rect = el.getBoundingClientRect();
+      const pointer = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(pointer, c);
+      const hits = ray.intersectObjects([...meshes.current.values()] as THREE.Object3D[], false);
+      const hit = hits.find((h) => (h.object as THREE.Mesh).userData.unitId);
+      const id = hit ? ((hit.object as THREE.Mesh).userData.unitId as string) : null;
+      onSelect(id);
+      force((n) => n + 1);
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointerup', up);
+    };
+  }, [onSelect]);
+
+  if (failed) {
+    return (
+      <div data-testid="three-failed" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center', background: '#f3efe8', color: '#1f2933', fontSize: 15, lineHeight: 1.6 }}>
+        المتصفح ده مش بيدعم العرض ثلاثي الأبعاد (WebGL). المسقط والواجهات شغالين عادي.
+      </div>
+    );
+  }
+  return <div ref={host} data-testid="three-view" style={{ position: 'absolute', inset: 0, touchAction: 'none' }} />;
+}

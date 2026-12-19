@@ -1,0 +1,143 @@
+import type { Project, Unit } from '../core/types';
+import { unitFootprint, unitZ, layerOf } from '../core/units';
+import { wallFrames } from '../core/room';
+import type { Vec } from '../core/geometry';
+import { mm } from './units';
+
+export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening';
+
+export interface SceneBox {
+  id: string;
+  kind: SceneKind;
+  /** Axis-aligned in plan (mm), plus the z range above the floor (mm). */
+  min: { x: number; y: number; z: number };
+  max: { x: number; y: number; z: number };
+  /** For units: the model id, so a tap can select it. */
+  unitId?: string;
+  layer?: 'floor' | 'wall';
+}
+
+export interface ScenePolygon {
+  id: string;
+  kind: SceneKind;
+  /** Footprint in plan (mm). */
+  points: Vec[];
+  z0: number;
+  z1: number;
+  unitId?: string;
+  layer?: 'floor' | 'wall';
+}
+
+export interface Scene {
+  boxes: SceneBox[];
+  polygons: ScenePolygon[];
+  /** Room extent in mm, for the camera and the floor. */
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+}
+
+const bboxOf = (pts: Vec[]): { minX: number; minY: number; maxX: number; maxY: number } => ({
+  minX: Math.min(...pts.map((p) => p.x)),
+  minY: Math.min(...pts.map((p) => p.y)),
+  maxX: Math.max(...pts.map((p) => p.x)),
+  maxY: Math.max(...pts.map((p) => p.y)),
+});
+
+/**
+ * Build the 3D scene description from the model. Read-only: nothing here writes to the project,
+ * and every position comes from unitFootprint / unitZ / wallFrames — the same functions the plan
+ * and the checks use — so the two views cannot disagree.
+ */
+export function buildScene(p: Project): Scene {
+  const boxes: SceneBox[] = [];
+  const polygons: ScenePolygon[] = [];
+  const frames = wallFrames(p.room);
+  const t = p.wallThickness;
+
+  const floorBox: SceneBox = {
+    id: 'floor', kind: 'floor',
+    min: { x: bboxOf(p.room).minX, y: bboxOf(p.room).minY, z: -1 },
+    max: { x: bboxOf(p.room).maxX, y: bboxOf(p.room).maxY, z: 0 },
+  };
+  boxes.push(floorBox);
+  boxes.push({
+    id: 'ceiling', kind: 'ceiling',
+    min: { x: floorBox.min.x, y: floorBox.min.y, z: p.ceilingHeight },
+    max: { x: floorBox.max.x, y: floorBox.max.y, z: p.ceilingHeight + 1 },
+  });
+
+  // Walls, split around their openings so a window really is a hole.
+  for (const f of frames) {
+    const cuts = p.openings
+      .filter((o) => o.wall === f.index)
+      .map((o) => ({ a: Math.max(0, o.along), b: Math.min(f.length, o.along + o.width), sill: o.sill, head: o.head }))
+      .sort((x, y) => x.a - y.a);
+    const pieces: Array<{ from: number; to: number; z0: number; z1: number }> = [];
+    let x = 0;
+    for (const c of cuts) {
+      if (c.a > x) pieces.push({ from: x, to: c.a, z0: 0, z1: p.ceilingHeight });
+      if (c.sill > 0) pieces.push({ from: c.a, to: c.b, z0: 0, z1: c.sill });
+      if (c.head < p.ceilingHeight) pieces.push({ from: c.a, to: c.b, z0: c.head, z1: p.ceilingHeight });
+      x = Math.max(x, c.b);
+    }
+    if (x < f.length) pieces.push({ from: x, to: f.length, z0: 0, z1: p.ceilingHeight });
+    pieces.forEach((piece, i) => {
+      const pts = [
+        { x: f.a.x + f.u.x * piece.from, y: f.a.y + f.u.y * piece.from },
+        { x: f.a.x + f.u.x * piece.to, y: f.a.y + f.u.y * piece.to },
+        { x: f.a.x + f.u.x * piece.to - f.n.x * t, y: f.a.y + f.u.y * piece.to - f.n.y * t },
+        { x: f.a.x + f.u.x * piece.from - f.n.x * t, y: f.a.y + f.u.y * piece.from - f.n.y * t },
+      ];
+      const b = bboxOf(pts);
+      boxes.push({
+        id: `wall${f.index}-${i}`, kind: 'wall',
+        min: { x: b.minX, y: b.minY, z: piece.z0 },
+        max: { x: b.maxX, y: b.maxY, z: piece.z1 },
+      });
+    });
+  }
+
+  for (const u of p.units) {
+    const [z0, z1] = unitZ(u);
+    const pts = unitFootprint(p.room, u);
+    const b = bboxOf(pts);
+    const layer = layerOf(u);
+    if (u.shape === 'straight') {
+      boxes.push({
+        id: u.id, kind: 'unit', unitId: u.id, layer,
+        min: { x: b.minX, y: b.minY, z: z0 },
+        max: { x: b.maxX, y: b.maxY, z: z1 },
+      });
+    } else {
+      polygons.push({ id: u.id, kind: u.shape === 'corner' ? 'corner' : 'unit', points: pts, z0, z1, unitId: u.id, layer });
+    }
+  }
+
+  // Window glass and frames sit inside their opening.
+  for (const o of p.openings) {
+    const f = frames[o.wall];
+    if (!f) continue;
+    const pts = [
+      { x: f.a.x + f.u.x * o.along, y: f.a.y + f.u.y * o.along },
+      { x: f.a.x + f.u.x * (o.along + o.width), y: f.a.y + f.u.y * (o.along + o.width) },
+    ];
+    const b = bboxOf(pts);
+    boxes.push({
+      id: o.id, kind: 'opening',
+      min: { x: b.minX, y: b.minY, z: o.sill },
+      max: { x: b.maxX, y: b.maxY, z: o.head },
+    });
+  }
+
+  return { boxes, polygons, bounds: bboxOf(p.room) };
+}
+
+/** Everything the 3D draws for one unit, in metres, ready for the renderer. */
+export function unitBoxMetres(b: SceneBox): { position: [number, number, number]; size: [number, number, number] } {
+  const sx = mm(b.max.x - b.min.x);
+  const sy = mm(b.max.y - b.min.y);
+  const sz = mm(b.max.z - b.min.z);
+  return {
+    position: [mm((b.min.x + b.max.x) / 2), mm((b.min.y + b.max.y) / 2), mm((b.min.z + b.max.z) / 2)],
+    size: [Math.max(sx, 0.001), Math.max(sy, 0.001), Math.max(sz, 0.001)],
+  };
+}
