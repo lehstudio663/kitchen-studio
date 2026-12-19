@@ -59,6 +59,9 @@ the repository history, the README, and the tests in `test/`.
 | REQ-046 | No two dimension labels may print over each other anywhere on the plan, including two labels from perpendicular walls meeting at an inner corner (the L room's «1200» and «1000») | 19 Dec 21:00 | TESTED AND VERIFIED |
 | REQ-045 | The kitchen is a room inside a room: walls outside and walls inside, as in his reference render; the app models the outer room with its own dimensions and shows the space beyond the kitchen | 19 Dec 21:15 | NOT STARTED |
 | REQ-047 | A wall with no room left must refuse the unit instead of placing it past the wall's end: nothing is created, the app says in Arabic which wall is full and what width he asked for («الحيطة دي مليانة، مفيش مكان لوحدة ٦٠٠»), and no OUT_OF_WALL is raised | 19 Dec 23:40 | TESTED AND VERIFIED |
+| REQ-048 | What occupies a wall is measured on the units' footprints, corner units and neighbours included: the fill and a hand-placed unit use the same rule, so filling every wall of a room leaves a plan with no overlap and no overrun | 19 Dec 23:52 | TESTED AND VERIFIED |
+| REQ-049 | A tall unit stands from the floor to 2100, so it needs the floor layer and the wall layer clear where it goes, and is refused when they are not | 19 Dec 23:52 | TESTED AND VERIFIED |
+| REQ-050 | An island or a bar goes to the nearest clear spot to the middle of the room, and is refused when the room has none | 19 Dec 23:52 | TESTED AND VERIFIED |
 
 ---
 
@@ -225,3 +228,32 @@ message «الحيطة 1 مليانة، مفيش مكان لوحدة 600 مم. �
 lines, a wall unit on the empty upper layer still accepted, and undo removes exactly that one. The same L-room
 walk that produced four «بيعدّي نهاية الحيطة 6» errors and 31 issues on the live build 63 gives 0 and 27 on
 build 64 — the four past-end errors are gone and nothing else changed.
+
+**REQ-048 — one occupancy rule for the fill and for placement.** His words, relayed 19 Dec 23:52: «حدث التطبيق
+وراجعه كتير لغايه م المشاكل تخلص خالص» — update the app and review it until the problems are finished completely.
+The bar is zero issues on a full walk, not a lower count.
+
+Cause: the fill measured a wall by the units' spans, so on an L room it ran every wall to its end and two
+perpendicular runs met in the same 600 mm corner square — 15 overlaps from the fill alone, plus the wall-6
+`RUN_OVERRUN` (5400 of 3600) once a corner unit was added on top. A hand-placed unit had the same blind spot: it
+was placed at `along = 0` where only the corner was left.
+
+Code: `src/core/units.ts` `wallStripSpans` measures what stands in the strip a wall's own units would occupy
+(0..strip from the face, between the layer's two heights) on the units' footprints, clipped with
+`clipPolygonToBox`. Both the fill (`freeIntervals`) and placement (`usedSpans`, `firstFreeSpot`, `newUnitOr`) use
+it, so they cannot disagree. A corner unit's two legs count on both walls; a unit that reaches round a corner
+takes that piece of the neighbouring wall; the fill stops short of it and adds a filler for what is left.
+
+Verified at build 65: 196 tests, 0 fail. New tests fill every wall of the rect, L and U rooms and assert zero
+issues; assert that a hand-placed unit is refused where only the corner is left; and keep the corner-unit rules
+from REQ-047. The browser walk that showed 31 issues on build 63 and 27 on build 64 (`/downloads/e2e/lwalk.mjs`)
+shows 0 at build 65, with no `RUN_OVERRUN` line at all.
+
+**REQ-049 — a tall unit needs both layers clear.** Code: `src/ui/logic.ts` `firstFreeSpotBoth`. Verified: on a
+filled wall the tall unit is refused as `wall-full`; on an empty wall it is placed and overlaps nothing (test).
+
+**REQ-050 — a free-standing unit stands clear.** Code: `src/ui/logic.ts` `freeSpotForFreeUnit`: the room's centre
+if it is clear, otherwise the nearest clear spot on a 100 mm grid, with the footprint inside the room and clear of
+every unit. Refused with `no-room-middle` when there is none, and the app says so in Arabic. Verified: an island
+added to a fully filled 4100×3600 room lands clear with no issue; a 1200×1200 room refuses it and creates nothing
+(tests), and the browser walk's island is placed with 0 issues.

@@ -1,7 +1,18 @@
 import type { Vec } from './geometry';
-import { add, dot, isConvex, scale, sub, unit as unitVec } from './geometry';
+import { add, clipPolygonToBox, dot, isConvex, scale, sub, unit as unitVec } from './geometry';
 import { frameToWorld, interiorAngle, wallFrames } from './room';
 import type { CornerUnit, Layer, Span, Unit } from './types';
+
+/**
+ * How deep a layer's units stand from the wall face: the deepest unit each layer holds, so the strip test
+ * covers a tall unit as well as a base one. Kept here with the geometry so the fill and the placement agree.
+ */
+export const LAYER_STRIP = { floor: 600, wall: 380 } as const;
+
+/** The strip depth for a layer. */
+export function stripFor(layer: Layer): number {
+  return LAYER_STRIP[layer];
+}
 
 /** Units whose bottom is at or above this height belong to the wall-unit layer. */
 export const WALL_LAYER_MIN_ELEVATION = 1000;
@@ -101,6 +112,43 @@ export function unitSpans(room: Vec[], u: Unit): Span[] {
     { wall: u.vertex, from: 0, to: u.legA },
     { wall: prev.index, from: prev.length - u.legB, to: prev.length },
   ];
+}
+
+/**
+ * The intervals of `wall` that these units already stand in, measured on their footprints inside the strip the
+ * wall's own units would occupy (0..strip from the wall face, between the two z heights). A unit on a
+ * neighbouring wall that reaches round the corner takes that piece of this wall too: the two would otherwise
+ * stand in the same square, which is a real overlap.
+ */
+export function wallStripSpans(
+  room: Vec[],
+  wall: number,
+  z0: number,
+  z1: number,
+  strip: number,
+  units: Unit[],
+  ignoreId?: string,
+): Array<[number, number]> {
+  const f = wallFrames(room)[wall];
+  if (!f) return [];
+  const L = f.length;
+  const out: Array<[number, number]> = [];
+  for (const u of units) {
+    if (u.id === ignoreId || u.shape === 'free') continue;
+    const [uz0, uz1] = unitZ(u);
+    if (!(uz0 < z1 - 1e-9 && uz1 > z0 + 1e-9)) continue;
+    const inWall = unitFootprint(room, u).map((pt) => {
+      const d = sub(pt, f.a);
+      return { x: dot(d, f.u), y: dot(d, f.n) };
+    });
+    const clipped = clipPolygonToBox(inWall, 0, L, 0, strip);
+    if (clipped.length < 3) continue;
+    const xs = clipped.map((pt) => pt.x);
+    const from = Math.max(0, Math.min(...xs));
+    const to = Math.min(L, Math.max(...xs));
+    if (to - from > 0.5) out.push([from, to]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 /** Returns a problem description (or null) for corner-unit parameters / host corner. */

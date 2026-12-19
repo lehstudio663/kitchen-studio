@@ -2,6 +2,23 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 65 — 20 Dec 2026, 00:05
+
+- What occupies a wall is now one rule for the fill and for placement, measured on the units' footprints inside
+  the strip the wall's units would stand in (REQ-048). Filling every wall of a rect, L or U room now leaves a
+  plan with no overlap and no overrun: the perpendicular runs stop 600 mm (380 for uppers) short of each other
+  at a corner and a filler takes what is left, instead of both standing in the same corner square.
+- A hand-placed unit uses the same rule: where only the corner is free it is refused, not dropped at 0.
+- A tall unit needs the floor layer and the wall layer clear, since it stands to 2100 (REQ-049).
+- An island or a bar goes to the nearest clear spot to the middle of the room, and is refused when there is none
+  (REQ-050). It used to be dropped on the centre even when a base unit was already there.
+- Nothing about the checks changed: every issue removed here was the model or the placement being wrong.
+- Verified against: 196 unit tests (4 new, incl. every-wall fills on all three presets), 0 fail; the L-room walk
+  (`/downloads/e2e/lwalk.mjs`) 0 issues, down from 31 on build 63 and 27 on build 64; the four ready layouts
+  (straight, L, U, galley) and the sample kitchen 0 issues; his own kitchen still shows the 7 issues that are
+  his design and nothing else; two full phone passes (`/downloads/e2e/e2e.mjs`) 0 problems with all six exports;
+  the label check 12 labels, 0 overlaps at 1280×720 and 390×844.
+
 ## build 64 — 19 Dec 2026, 23:46
 
 - A full wall refuses a new unit instead of placing it past the wall's end (REQ-047). `firstFreeSpot` returns

@@ -222,3 +222,32 @@ export function convexPenetration(a: Vec[], b: Vec[]): number {
   }
   return min === Infinity ? 0 : min;
 }
+
+/**
+ * Sutherland–Hodgman clip of a convex polygon to an axis-aligned box. Used to find how much of a wall's strip
+ * a neighbouring unit takes up: the clipped polygon's x-extent is the span it blocks on that wall.
+ */
+export function clipPolygonToBox(poly: Vec[], minX: number, maxX: number, minY: number, maxY: number): Vec[] {
+  const cutX = (a: Vec, b: Vec, x: number): Vec => ({ x, y: a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x) });
+  const cutY = (a: Vec, b: Vec, y: number): Vec => ({ x: a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y), y });
+  const pass = (pts: Vec[], inside: (p: Vec) => boolean, cut: (a: Vec, b: Vec) => Vec): Vec[] => {
+    const out: Vec[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      const ai = inside(a);
+      const bi = inside(b);
+      if (ai) out.push(a);
+      if (ai !== bi) out.push(cut(a, b));
+    }
+    return out;
+  };
+  let pts = pass(poly, (p) => p.x >= minX, (a, b) => cutX(a, b, minX));
+  if (pts.length < 3) return [];
+  pts = pass(pts, (p) => p.x <= maxX, (a, b) => cutX(a, b, maxX));
+  if (pts.length < 3) return [];
+  pts = pass(pts, (p) => p.y >= minY, (a, b) => cutY(a, b, minY));
+  if (pts.length < 3) return [];
+  pts = pass(pts, (p) => p.y <= maxY, (a, b) => cutY(a, b, maxY));
+  return pts.length < 3 ? [] : pts;
+}

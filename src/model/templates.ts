@@ -1,6 +1,6 @@
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Layer, Project, StraightUnit, Unit } from '../core/types';
-import { unitSpans } from '../core/units';
+import { stripFor, unitSpans, wallStripSpans } from '../core/units';
 import { STD } from '../ui/logic';
 import { settingsOf } from './project';
 
@@ -32,13 +32,9 @@ export function freeIntervals(p: Project, wall: number, layer: Layer): Array<[nu
   const L = wallFrames(p.room)[wall]?.length ?? 0;
   const [z0, z1] = layerRange(layer);
   const clear = settingsOf(p).windowClearance;
-  const blocked: Array<[number, number]> = [];
-  for (const u of p.units) {
-    if (u.shape === 'free') continue;
-    const wallLayer = u.elevation >= 1000 ? 'wall' : 'floor';
-    if (wallLayer !== layer) continue;
-    for (const s of unitSpans(p.room, u)) if (s.wall === wall) blocked.push([Math.max(0, s.from), Math.min(L, s.to)]);
-  }
+  // What is already standing in the strip this wall's units would occupy: the same rule the app uses when it
+  // places a unit by hand, so the fill and a hand-placed unit agree on what is free.
+  const blocked: Array<[number, number]> = wallStripSpans(p.room, wall, z0, z1, stripFor(layer), p.units);
   for (const o of p.openings) {
     if (o.wall !== wall) continue;
     if (!(o.sill < z1 && o.head > z0)) continue;

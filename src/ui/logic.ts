@@ -1,6 +1,7 @@
-import { centroid } from '../core/geometry';
-import { unitSpans, layerOf } from '../core/units';
+import { bbox, centroid, convexPenetration, insideOrOn } from '../core/geometry';
+import { freeFootprint, layerOf, stripFor, unitFootprint, unitSpans, wallStripSpans } from '../core/units';
 import type { Layer, Opening, Project, Unit, StraightUnit, CornerUnit } from '../core/types';
+import type { Vec } from '../core/geometry';
 import { wallFrames } from '../core/room';
 import { newId } from '../model/project';
 
@@ -44,12 +45,29 @@ export const CATALOGUE: CatalogueItem[] = [
 
 /** Intervals [from,to] on `wall` already used by units of `layer` (corner units included via unitSpans). */
 export function usedSpans(p: Project, wall: number, layer: Layer, ignoreId?: string): Array<[number, number]> {
-  const out: Array<[number, number]> = [];
-  for (const u of p.units) {
-    if (u.id === ignoreId || layerOf(u) !== layer) continue;
-    for (const s of unitSpans(p.room, u)) if (s.wall === wall) out.push([s.from, s.to]);
+  // The same occupancy rule as the fill: footprints inside the layer's strip, so a unit that reaches round a
+  // corner is taken into account and a hand-placed unit cannot land where the fill left the corner free.
+  const [z0, z1] = layer === 'floor' ? [0, STD.baseHeight] : [STD.wallElevation, STD.wallElevation + STD.wallHeight];
+  return wallStripSpans(p.room, wall, z0, z1, stripFor(layer), p.units, ignoreId);
+}
+
+/** The same for a unit that stands through both layers (a tall unit): free means free for both. */
+function usedSpansBothLayers(p: Project, wall: number, ignoreId?: string): Array<[number, number]> {
+  const a = usedSpans(p, wall, 'floor', ignoreId);
+  const b = usedSpans(p, wall, 'wall', ignoreId);
+  return [...a, ...b].sort((x, y) => x[0] - y[0]);
+}
+
+/** First spot on the wall free for both layers, or null. */
+function firstFreeSpotBoth(p: Project, wall: number, width: number): number | null {
+  const spans = usedSpansBothLayers(p, wall);
+  const L = wallFrames(p.room)[wall]?.length ?? 0;
+  let x = 0;
+  for (const [from, to] of spans) {
+    if (from - x >= width - 1e-6) return x;
+    x = Math.max(x, to);
   }
-  return out.sort((a, b) => a[0] - b[0]);
+  return L - x >= width - 1e-6 ? x : null;
 }
 
 /** First free position along `wall` for a unit of `width` in `layer`; falls back to just after the last unit. */
@@ -86,12 +104,37 @@ export function snapAlong(p: Project, u: StraightUnit, along: number, threshold:
   return best;
 }
 
-/** True when both legs of a corner unit fit the walls meeting at this vertex. */
-function cornerFits(p: Project, vertex: number, leg: number): boolean {
+/**
+ * Why a corner unit cannot be created at `vertex`, or null when it can. A corner unit stands in the corner
+ * itself: it needs `leg` of both walls, and it needs the corner region of both walls free. Its two legs are
+ * real spans on two walls (`unitSpans` already reports them), so anything already there is a collision, not
+ * something the fill can absorb.
+ */
+function cornerProblemAt(p: Project, vertex: number, leg: number, layer: Layer): 'short' | 'taken' | null {
   const f = wallFrames(p.room);
-  const prev = (vertex + f.length - 1) % f.length;
-  return (f[vertex]?.length ?? 0) >= leg - 1e-6 && (f[prev]?.length ?? 0) >= leg - 1e-6;
+  const n = f.length;
+  const prev = (vertex + n - 1) % n;
+  const L = f[vertex]?.length ?? 0;
+  const Lp = f[prev]?.length ?? 0;
+  if (L < leg - 1e-6 || Lp < leg - 1e-6) return 'short';
+  for (const u of p.units) {
+    if (layerOf(u) !== layer) continue;
+    for (const s of unitSpans(p.room, u)) {
+      if (s.wall === vertex && s.from < leg - 1e-6) return 'taken';
+      if (s.wall === prev && s.to > Lp - leg + 1e-6) return 'taken';
+    }
+  }
+  return null;
 }
+
+/** Why a catalogue unit cannot be created on this wall, for the message the app shows. */
+export type Refusal =
+  | { reason: 'wall-full'; wall: number; width: number }
+  | { reason: 'corner-short'; wall: number; width: number }
+  | { reason: 'corner-taken'; wall: number; width: number }
+  | { reason: 'no-room-middle'; wall: number; width: number };
+
+export type NewUnitResult = { unit: Unit; refusal?: undefined } | { unit?: undefined; refusal: Refusal };
 
 /** The width a catalogue unit is created with, so a refusal can name the width he asked for. */
 export function catalogueWidth(key: CatalogueKey): number {
@@ -104,81 +147,124 @@ export function catalogueWidth(key: CatalogueKey): number {
 }
 
 /**
- * A new unit on `wall`, or null when the wall has no room for it. Nothing is created on a full wall:
- * a unit that lands past the wall's end is a design error the checks would then have to report.
+ * Where a free-standing unit of this size can stand: the room's centre if it is clear, otherwise the nearest
+ * clear spot to it, searched on a 100 mm grid. Null when the room has no clear place for it at all.
  */
-export function newUnit(p: Project, key: CatalogueKey, wall: number, name: string): Unit | null {
+function freeSpotForFreeUnit(p: Project, size: { width: number; depth: number }): Vec | null {
+  const centre = centroid(p.room);
+  const box = bbox(p.room);
+  const cands: Array<{ pos: Vec; d: number }> = [{ pos: centre, d: 0 }];
+  for (let x = box.minX + size.width / 2; x <= box.maxX - size.width / 2; x += 100) {
+    for (let y = box.minY + size.depth / 2; y <= box.maxY - size.depth / 2; y += 100) {
+      const pos = { x, y };
+      cands.push({ pos, d: Math.hypot(x - centre.x, y - centre.y) });
+    }
+  }
+  cands.sort((a, b) => a.d - b.d);
+  const taken = p.units.map((u) => unitFootprint(p.room, u));
+  for (const c of cands) {
+    const foot = freeFootprint({ pos: c.pos, rot: 0, ...size });
+    if (!foot.every((pt) => insideOrOn(pt, p.room))) continue;
+    if (taken.some((t) => convexPenetration(foot, t) > 0)) continue;
+    return c.pos;
+  }
+  return null;
+}
+
+/**
+ * A new unit on `wall`, or the reason it cannot be made. Nothing is created on a full wall and nothing is
+ * created on a corner that is already taken: a unit that lands past the wall's end, or on top of another,
+ * is a design error the checks would then have to report.
+ */
+export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: string): NewUnitResult {
   const id = newId('u');
+  const width = catalogueWidth(key);
+  const full: Refusal = { reason: 'wall-full', wall, width };
   switch (key) {
     case 'base':
     case 'appliance': {
       const width = 600;
       const spot = firstFreeSpot(p, wall, width, 'floor');
-      if (spot === null) return null;
-      return {
+      if (spot === null) return { refusal: full };
+      return { unit: {
         shape: 'straight', id, name, category: key, wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: key === 'base' ? 1 : undefined,
-      };
+      } };
     }
     case 'spacer': {
       // His spacer: 2 cm wide by default, and its height and depth are his to type for the appliance beside it.
       // It stands on the wall like any other unit, with no doors, no drawers and no worktop on it.
       const width = 20;
       const spot = firstFreeSpot(p, wall, width, 'floor');
-      if (spot === null) return null;
-      return {
+      if (spot === null) return { refusal: full };
+      return { unit: {
         shape: 'straight', id, name, category: 'base', wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, panel: true,
-      };
+      } };
     }
     case 'wall': {
       const width = 600;
       const spot = firstFreeSpot(p, wall, width, 'wall');
-      if (spot === null) return null;
-      return {
+      if (spot === null) return { refusal: full };
+      return { unit: {
         shape: 'straight', id, name, category: 'wall', wall, along: spot,
         width, depth: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation, doors: 1,
-      };
+      } };
     }
     case 'tall': {
+      // A tall unit stands from the floor to 2100, so it needs the floor layer AND the wall layer clear.
       const width = 600;
-      const spot = firstFreeSpot(p, wall, width, 'floor');
-      if (spot === null) return null;
-      return {
+      const spot = firstFreeSpotBoth(p, wall, width);
+      if (spot === null) return { refusal: full };
+      return { unit: {
         shape: 'straight', id, name, category: 'tall', wall, along: spot,
         width, depth: STD.tallDepth, height: 2100, elevation: 0, doors: 2,
-      };
+      } };
     }
     case 'island':
     case 'bar': {
       const isBar = key === 'bar';
-      return {
-        shape: 'free', id, name, category: 'base', pos: centroid(p.room), rot: 0,
-        width: isBar ? 1400 : 1800, depth: isBar ? 600 : 900, height: isBar ? 1050 : STD.baseHeight, elevation: 0,
-      };
+      const size = { width: isBar ? 1400 : 1800, depth: isBar ? 600 : 900 };
+      // A free-standing unit goes in the middle of the room, but only where it actually stands clear: in a
+      // filled kitchen the centre is inside a base unit, and an island dropped there is a real overlap.
+      const pos = freeSpotForFreeUnit(p, size);
+      if (!pos) return { refusal: { reason: 'no-room-middle', wall, width: size.width } };
+      return { unit: {
+        shape: 'free', id, name, category: 'base', pos, rot: 0,
+        ...size, height: isBar ? 1050 : STD.baseHeight, elevation: 0,
+      } };
     }
     case 'cornerL':
     case 'wallCornerL': {
       const isWall = key === 'wallCornerL';
-      // A corner unit needs its two legs to fit the two walls it stands on; otherwise it is born outside the room.
-      if (!cornerFits(p, wall, isWall ? 700 : 900)) return null;
+      // A corner unit needs its two legs to fit the two walls it stands on, and the corner itself free.
+      const why = cornerProblemAt(p, wall, isWall ? 700 : 900, isWall ? 'wall' : 'floor');
+      if (why) return { refusal: { reason: why === 'short' ? 'corner-short' : 'corner-taken', wall, width: isWall ? 700 : 900 } };
       const c: CornerUnit = {
         shape: 'corner', cornerKind: 'lFold', id, name, category: isWall ? 'wall' : 'base', vertex: wall,
         legA: isWall ? 700 : 900, legB: isWall ? 700 : 900,
         depthA: isWall ? STD.wallDepth : STD.baseDepth, depthB: isWall ? STD.wallDepth : STD.baseDepth,
         height: isWall ? STD.wallHeight : STD.baseHeight, elevation: isWall ? STD.wallElevation : 0,
       };
-      return c;
+      return { unit: c };
     }
     case 'corner135':
     case 'wallCorner135': {
-      if (!cornerFits(p, wall, key === 'corner135' ? 900 : 600)) return null;
+      const leg = key === 'corner135' ? 900 : 600;
+      const layer2: Layer = key === 'corner135' ? 'floor' : 'wall';
+      const why2 = cornerProblemAt(p, wall, leg, layer2);
+      if (why2) return { refusal: { reason: why2 === 'short' ? 'corner-short' : 'corner-taken', wall, width: leg } };
       const c: CornerUnit = key === 'corner135'
         ? { shape: 'corner', id, name, category: 'base', vertex: wall, legA: 900, legB: 900, depthA: STD.baseDepth, depthB: STD.baseDepth, height: STD.baseHeight, elevation: 0 }
         : { shape: 'corner', id, name, category: 'wall', vertex: wall, legA: 600, legB: 600, depthA: STD.wallDepth, depthB: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation };
-      return c;
+      return { unit: c };
     }
   }
+}
+
+/** A new unit on `wall`, or null when it cannot be made. `newUnitOr` carries the reason for the message. */
+export function newUnit(p: Project, key: CatalogueKey, wall: number, name: string): Unit | null {
+  return newUnitOr(p, key, wall, name).unit ?? null;
 }
 
 export function newOpening(p: Project, kind: 'door' | 'window', wall: number): Opening {

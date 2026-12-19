@@ -106,6 +106,11 @@ Each entry stays open until a test proves it works, not until it is coded.
   normalised and no vertex dropped (build 62/63).
 - A full wall refuses a new unit instead of placing it past the wall's end, with an Arabic message naming the
   wall and the width (build 64, REQ-047).
+- One occupancy rule for the fill and for placement, measured on unit footprints inside the wall's strip: filling
+  every wall of a rect, L or U room leaves no overlap and no overrun (build 65, REQ-048). Corner units count on
+  both walls, and a fill stops short of a corner unit already there.
+- A tall unit needs both layers clear (REQ-049); an island or bar goes to the nearest clear spot or is refused
+  (REQ-050).
 
 ## PENDING TASKS
 
@@ -119,9 +124,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 189 tests pass; `tsc --noEmit` clean.
-- Live: build 64 — the full-wall refusal on top of build 63 (per-wall fronts, the spacer unit, the point-label
-  and dimension-label fixes, the four tracking documents).
+- 196 tests pass; `tsc --noEmit` clean.
+- Live: build 65 — one occupancy rule for fill and placement, so a full walk of any preset reports zero issues,
+  on top of build 64 (the full-wall refusal) and build 63 (per-wall fronts, spacer unit, label fixes).
 - His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
   openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
@@ -133,8 +138,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - Collision uses convex polygons; a concave custom unit must be split into convex parts.
 - The plan grows a dimension band per opening per wall; a wall with many openings pushes the drawing out.
 - The plan's opening bands are drawn outside the wall; on a very small room they compete for space.
-- In his own kitchen file: wall 1 uppers 3300 mm in 3000 mm, ترولي overlapping the 135 corner by 200 mm,
-  two upper overlaps (380 and 100), three wall units covering the window. These are his design, not bugs.
+- In his own kitchen file: wall 1 uppers 3100 mm in 3000 mm, ترولي overlapping the 135 corner by 200 mm,
+  two upper overlaps (380 and 100), three wall units covering the window. These are his design, not bugs, and
+  they are the only issues the file raises.
 - `scene.json` is `formatVersion: 1`; any future shape change needs a version bump and a note here.
 
 ## CHANGELOG
@@ -154,10 +160,13 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 19 Dec, build 63 (vc63): same code as 62, rebuilt after the 62 apk job failed on a Maven Central download.
 - 19 Dec, build 64 (vc64): a full wall refuses a new unit instead of placing it past the end, with an Arabic
   message naming the wall and the width; corners whose legs do not fit are refused too (189 tests).
+- 20 Dec, build 65 (vc65): the fill and placement share one occupancy rule measured on footprints, so every wall
+  of a room can be filled with no overlap and no overrun; a taken corner is refused; a tall unit needs both
+  layers; an island goes to the nearest clear spot (196 tests).
 
 ## NEXT ACTIONS
 
-1. Ship build 64 and verify the live bundle and the APK carry it.
+1. Ship build 65 and verify the live bundle and the APK carry it.
 2. Then, in this order when he asks: the aluminium cutting list (his prompt), the room shell (REQ-045), the
    materials tab, the remaining Part B items.
 3. Keep the four documents updated in the same commit as every change.

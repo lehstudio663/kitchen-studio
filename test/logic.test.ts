@@ -4,7 +4,11 @@ import { checkProject } from '../src/core/checks';
 import { addUnit } from '../src/model/commands';
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
-import { firstFreeSpot, newUnit, snapAlong } from '../src/ui/logic';
+import { firstFreeSpot, newUnit, newUnitOr, snapAlong } from '../src/ui/logic';
+import { fillWall, LABELS_AR } from '../src/model/templates';
+import { lRoom, rectRoom, uRoom } from '../src/core/room';
+import { replaceRoom } from '../src/model/commands';
+import { runReports } from '../src/core/checks';
 import type { StraightUnit } from '../src/core/types';
 import { strings } from '../src/ui/strings';
 import { catalogueWidth } from '../src/ui/logic';
@@ -99,4 +103,106 @@ test('the refusal message names the wall and the width in both languages (REQ-04
   assert.equal(catalogueWidth('base'), 600);
   assert.equal(catalogueWidth('spacer'), 20);
   assert.equal(catalogueWidth('island'), 1800);
+});
+
+test('a corner unit refuses a corner another unit already holds (REQ-048)', () => {
+  // 3000 wall filled to the end, then a corner unit at the corner of that wall: its 900 leg has nowhere to go.
+  let p = createProject({ name: 'corner-taken', width: 3000, length: 3000 });
+  p = fillWall(0, 'floor', LABELS_AR)(p);
+  const r = newUnitOr(p, 'corner135', 0, 'c');
+  assert.equal(r.unit, undefined);
+  assert.equal(r.refusal?.reason, 'corner-taken');
+  assert.equal(r.refusal?.wall, 0);
+  assert.equal(r.refusal?.width, 900);
+  assert.equal(newUnit(p, 'corner135', 0, 'c'), null);
+  // nothing was created, so the wall still reads 3000 of 3000 and no overrun is invented
+  const rep = runReports(p).find((x) => x.wall === 0 && x.layer === 'floor');
+  assert.equal(rep?.used, 3000);
+  assert.equal(rep?.overrun, 0);
+  assert.deepEqual(checkProject(p).filter((i) => i.code === 'RUN_OVERRUN' || i.code === 'UNIT_OVERLAP'), []);
+});
+
+test('a corner unit that fits an empty corner is still created (REQ-048)', () => {
+  const p = createProject({ name: 'corner-free', width: 3000, length: 3000 });
+  const r = newUnitOr(p, 'corner135', 0, 'c');
+  assert.ok(r.unit);
+  assert.equal(r.refusal, undefined);
+  // and the fill on that wall stops short of the corner's leg instead of running over it
+  const filled = fillWall(0, 'floor', LABELS_AR)(addUnit(r.unit!)(p));
+  const onWall = filled.units.filter((u) => u.shape === 'straight' && (u as StraightUnit).wall === 0);
+  assert.ok(onWall.length > 0, 'the rest of the wall should still be filled');
+  for (const u of onWall) assert.ok((u as StraightUnit).along >= 900, 'a unit was placed inside the corner leg');
+  const rep = runReports(filled).find((x) => x.wall === 0 && x.layer === 'floor');
+  assert.equal(rep?.overrun, 0);
+  assert.deepEqual(checkProject(filled).filter((i) => i.code === 'RUN_OVERRUN' || i.code === 'UNIT_OVERLAP'), []);
+});
+
+test('filling a wall that a corner unit already holds stops at the corner, on both of its walls (REQ-048)', () => {
+  let p = createProject({ name: 'corner-fill', width: 3000, length: 3000 });
+  p = addUnit(newUnit(p, 'corner135', 0, 'c')!)(p);
+  // wall 0 takes the corner's legA, the wall before it (wall 3) takes legB at its END
+  for (const wall of [0, 3]) {
+    const filled = fillWall(wall, 'floor', LABELS_AR)(p);
+    const rep = runReports(filled).find((x) => x.wall === wall && x.layer === 'floor');
+    assert.equal(rep?.overrun, 0, `wall ${wall} overran the corner`);
+    assert.deepEqual(checkProject(filled).filter((i) => i.code === 'RUN_OVERRUN' || i.code === 'UNIT_OVERLAP'), [], `wall ${wall}`);
+  }
+  // the wall after the corner (wall 1) is untouched by it and fills to the end
+  const next = fillWall(1, 'floor', LABELS_AR)(p);
+  const rep1 = runReports(next).find((x) => x.wall === 1 && x.layer === 'floor');
+  assert.equal(rep1?.used, 3000);
+});
+
+test('filling every wall of a room leaves a clean plan: no overlap, no overrun, on all three presets (REQ-048)', () => {
+  const shapes: Array<[string, (w: number, d: number) => Array<{ x: number; y: number }>]> = [
+    ['rect', (w, d) => rectRoom(w, d)],
+    ['L', (w, d) => lRoom(w, d, 1200, 1000)],
+    ['U', (w, d) => uRoom(w, d, 1200, 1000)],
+  ];
+  for (const [name, make] of shapes) {
+    let p = replaceRoom(make(4100, 3600))(createProject({ name, width: 4100, length: 3600 }));
+    for (let w = 0; w < p.room.length; w++) {
+      for (const layer of ['floor', 'wall'] as const) p = fillWall(w, layer, LABELS_AR)(p);
+    }
+    assert.ok(p.units.length > 0, `${name}: nothing was filled`);
+    const issues = checkProject(p).map((i) => `${i.code} ${JSON.stringify(i.data)}`);
+    assert.deepEqual(issues, [], `${name} room: the fill left issues`);
+  }
+});
+
+test('a unit placed by hand is refused where the fill left only the corner (REQ-048)', () => {
+  // A 4100 x 3600 room, every wall filled: the floor run on wall 3 starts 600 from the corner because the
+  // units on wall 2 reach round it. firstFreeSpot must see that and refuse rather than put a unit at 0.
+  let p = replaceRoom(rectRoom(4100, 3600))(createProject({ name: 'corners', width: 4100, length: 3600 }));
+  for (let w = 0; w < 4; w++) for (const layer of ['floor', 'wall'] as const) p = fillWall(w, layer, LABELS_AR)(p);
+  assert.equal(firstFreeSpot(p, 3, 600, 'floor'), null);
+  assert.equal(newUnitOr(p, 'base', 3, 'x').refusal?.reason, 'wall-full');
+  assert.deepEqual(checkProject(p).filter((i) => i.code === 'UNIT_OVERLAP'), []);
+});
+
+test('a tall unit needs the floor layer and the wall layer clear, and is refused when they are not (REQ-049)', () => {
+  let p = replaceRoom(rectRoom(4100, 3600))(createProject({ name: 'tall', width: 4100, length: 3600 }));
+  for (let w = 0; w < 4; w++) for (const layer of ['floor', 'wall'] as const) p = fillWall(w, layer, LABELS_AR)(p);
+  assert.equal(newUnitOr(p, 'tall', 3, 't').refusal?.reason, 'wall-full');
+  // on a wall with room in both layers it is still placed, and it overlaps nothing
+  const q = createProject({ name: 'empty', width: 4100, length: 3600 });
+  const r = newUnitOr(q, 'tall', 0, 't');
+  assert.ok(r.unit);
+  assert.deepEqual(checkProject(addUnit(r.unit!)(q)).filter((i) => i.code === 'UNIT_OVERLAP'), []);
+});
+
+test('an island goes to the nearest clear spot, and is refused when the room has none (REQ-050)', () => {
+  // A filled room: the centre is inside a base unit, so the island must move to a clear place.
+  let p = replaceRoom(rectRoom(4100, 3600))(createProject({ name: 'island', width: 4100, length: 3600 }));
+  for (let w = 0; w < 4; w++) for (const layer of ['floor', 'wall'] as const) p = fillWall(w, layer, LABELS_AR)(p);
+  const r = newUnitOr(p, 'island', 0, 'i');
+  assert.ok(r.unit, 'the island should find a clear spot in a filled room');
+  const after = addUnit(r.unit!)(p);
+  assert.deepEqual(checkProject(after).filter((i) => i.code === 'UNIT_OVERLAP'), []);
+  // a room too narrow for an island: refused, nothing created
+  const small = replaceRoom(rectRoom(1200, 1200))(createProject({ name: 'small', width: 1200, length: 1200 }));
+  const s = newUnitOr(small, 'island', 0, 'i');
+  assert.equal(s.unit, undefined);
+  assert.equal(s.refusal?.reason, 'no-room-middle');
+  assert.equal(small.units.length, 0);
 });

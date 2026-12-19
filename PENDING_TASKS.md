@@ -45,10 +45,10 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 
 ## Housekeeping
 
-- **L-room `RUN_OVERRUN` on wall 6 (5400 mm of units on 3600 mm).** Seen at build 64 in the walk that fills
-  every wall and then adds a corner unit to each vertex: the corner's leg is counted on a wall that the fill
-  already filled to the end. Pre-existing, present in build 63 too, not touched tonight (main: leave the
-  overhang defects alone). Worth a decision when he next works on the L room.
+- **His own kitchen still shows 7 issues.** They are his design, not the app's: wall 1 uppers 3100 in 3000
+  (100 over), ترولي overlapping the 135 corner by 200, two upper overlaps with the L corner (380 and 100), and
+  three wall units covering the window on wall 1. The app does not move his units. If he wants them gone he
+  changes them himself, or says so and we ask him which way.
 - **The span trace.** `checkProject` can log `SPAN_TRACE {...}` per raised issue: `KCAD_TRACE_SPANS=1` for node,
   `globalThis.__KCAD_TRACE__ = true` for the browser. Logging only, it changes no result, and it stays in the
   code so a disputed span can be read off instead of guessed at.
