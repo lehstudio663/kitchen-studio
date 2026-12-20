@@ -297,7 +297,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // covering the drawing. The number beside it carries the reading.
         `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${34 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${7 * fontScale}"/>` +
         `<text x="${c.x.toFixed(1)}" y="${(c.y + 12 * fontScale).toFixed(1)}" font-size="${34 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
-        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" dominant-baseline="central" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
+        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
         `</g>`,
     );
   }

@@ -64,3 +64,4 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 - [ ] Corner spacing: with the new 92 mm lift, «2100» on wall 2 sits close to the neighbouring wall's chain line at the inner corner. Readable and not crossed; worth a little more room.
 - [ ] Gemini and ChatGPT review of the measurements and the 3D, same brief as Claude's, patches as plain-text diffs.
 - [ ] Claude again for findings and diffs as plain text once its free limit resets (never upgrade it on the owner's behalf).
+- [ ] Point numbers (water/gas/electric): the drawing still puts the anchor on the text baseline while `labelBox` models a centred box, so the two disagree — the same fault as REQ-059 but harmless so far because nothing draws a line through them. Fix it with a test that reads the emitted point group, not with a guess at the width.

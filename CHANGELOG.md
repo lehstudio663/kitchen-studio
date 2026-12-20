@@ -158,3 +158,7 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed: dimension numbers no longer have their own dimension line drawn through the digits. «1300» on the west wall and «20»/«2100» on the right chain were struck through because the text's baseline sat on the anchor while every collision check treated the anchor as the number's centre. The number is now centred on the anchor, sits 92 mm clear of its line (clear of the 45 degree end ticks too), and a stepped-out number's leader stops at its edge instead of running to its middle. Plan drawing only: no measurement, unit or export changes.
 - Added: a test that reads the dimension groups the drawing emits and fails if any line crosses a number (REQ-059).
 - Tests: 207 pass (was 205). tsc clean. Build ok.
+
+## Build 71 — 20 Dec 2026
+- Fixed (regression caught before sending): build 70 also centred the water/gas/electric point numbers on their anchors. On his file at 390x844 that nudged «1000/4» into its neighbour by 0.7x5.0 px. The point numbers are back to their verified placement; only dimension numbers changed. lroom is CLEAN again (12 labels, 0 overlaps at both sizes).
+- Tests: 207 pass. tsc clean. Build ok.
