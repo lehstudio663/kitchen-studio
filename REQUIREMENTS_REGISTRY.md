@@ -364,3 +364,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED
 - Code: `src/core/checks.ts` — `runReports` adds a unit to a wall's report when its footprint occupies that wall's strip (so a wall held only by a neighbouring unit is reported), and counts the wall's own lengths as a union instead of a sum (so two overlapping units are not counted twice).
 - Verification: `test/checks.test.ts` — "a wall occupied only by a neighbouring unit still gets a report line" (one 600 base at the corner makes wall 4 report used 600, free 3000, where before the wall was missing) and "overlapping units on one wall are counted once in the report" (0..600 and 500..1000 report 1000, not 1100). Proved before the fix with the same two cases. 214 tests pass, `tsc` clean.
+
+### REQ-063 — every number on the drawing claims its space, and an opening's numbers are no exception
+- Wording (owner, 20 Dec 16:52, panel rule): a defect a model proves gets fixed. ChatGPT proved two on the drawing file in panel round 1: a chain number that found no clear row after five attempts was drawn anyway on top of another number, and an opening's two end numbers were drawn without being registered against the other numbers at all.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/render2d/planSvg.ts` — `clearRow` now steps out up to twelve rows before it gives up; the opening end numbers go through the same registration, stepping their band out until clear.
+- Verification: `test/dim-labels.test.ts` — "an opening end number never lands on another number" (a 3000 wall with four base units, a door at 200 and a window at 1600: every emitted number box is disjoint from every other). 216 tests pass, `tsc` clean.

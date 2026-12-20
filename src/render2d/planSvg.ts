@@ -365,14 +365,18 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       return { x: mid.x + n.x * sideSign * off, y: mid.y + n.y * sideSign * off };
     };
     const clearRow = (f: { index: number }, a0: number, a1: number, label: string, firstRow: number): number => {
-      for (let row = firstRow; row < firstRow + 5; row++) {
+      // Step out row by row until the number is clear. It used to stop after five rows and register the fifth
+      // even when it overlapped, which drew two numbers on top of each other in a dense corner (ChatGPT, panel
+      // round 1). Twelve rows is far past anything a real room needs.
+      const LAST = 11;
+      for (let row = firstRow; row < firstRow + LAST; row++) {
         const c = labelCentre(f, a0, a1, row);
         const box = labelBox(c.x, c.y, label, fs);
         if (!placedBoxes.some((q) => boxesOverlap(box, q))) { take(box); return row; }
       }
-      const c = labelCentre(f, a0, a1, firstRow + 4);
+      const c = labelCentre(f, a0, a1, firstRow + LAST);
       take(labelBox(c.x, c.y, label, fs));
-      return firstRow + 4;
+      return firstRow + LAST;
     };
 
     // First pass: the fixed labels of every wall (the overall length and the wall badge) claim their space.
@@ -423,15 +427,25 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const opens = p.openings.filter((o) => o.wall === f.index);
       if (opens.length) {
         for (const [oi, o] of opens.entries()) {
-          const band = scale(f.n, -(t + openBand + oi * openStep));
           const ends = openingEnds(p.room, o);
           out.push(`<g data-kind="open-end" data-id="${esc(o.id)}">`);
-          if (ends.fromStart >= 1) {
-            out.push(dimension(frameToWorld(f, 0, 0), frameToWorld(f, o.along, 0), band, fmtMm(ends.fromStart), fontScale, 0, '#0f766e'));
-          }
-          if (ends.fromEnd >= 1) {
-            out.push(dimension(frameToWorld(f, o.along + o.width, 0), frameToWorld(f, f.length, 0), band, fmtMm(ends.fromEnd), fontScale, 0, '#0f766e'));
-          }
+          // Each opening's two numbers claim their space like every other number on the drawing, and step
+          // further out until they are clear: before this they were drawn without being registered, so an
+          // opening's number could land on a chain number (ChatGPT, panel round 1).
+          const place = (a0: number, a1: number, label: string): void => {
+            if (a1 - a0 < 1) return;
+            let off = t + openBand + oi * openStep;
+            for (let row = 0; row < 12; row++) {
+              const o2 = t + openBand + oi * openStep + row * 78 * fontScale;
+              const c = frameToWorld(f, (a0 + a1) / 2, -(o2 + DIM_LABEL_LIFT * fontScale));
+              const box = labelBox(c.x, c.y, label, fs);
+              if (!placedBoxes.some((q) => boxesOverlap(box, q))) { take(box); off = o2; break; }
+              off = o2;
+            }
+            out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), scale(f.n, -off), label, fontScale, 0, '#0f766e'));
+          };
+          if (ends.fromStart >= 1) place(0, o.along, fmtMm(ends.fromStart));
+          if (ends.fromEnd >= 1) place(o.along + o.width, f.length, fmtMm(ends.fromEnd));
           out.push('</g>');
         }
       }

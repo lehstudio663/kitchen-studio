@@ -135,3 +135,34 @@ test('no dimension number is struck through by a line of its own dimension', () 
   }
   assert.deepEqual(bad, [], `dimension numbers struck by their own line: ${bad.join(', ')}`);
 });
+
+/**
+ * ChatGPT, panel round 1, on the drawing file: an opening's two end numbers were drawn without being
+ * registered against the other numbers, so they could land on a chain number. They are registered now, and
+ * this asserts it on a wall carrying a door and a window with a run of units under them.
+ */
+test('an opening end number never lands on another number', () => {
+  let p = createProject({ name: 'open', width: 3000, length: 2400 });
+  const units: StraightUnit[] = [];
+  let at = 0;
+  for (const w of [600, 600, 600, 600]) {
+    units.push({ id: `u${at}`, shape: 'straight', name: 'base', category: 'base', wall: 0, along: at, width: w, depth: 600, height: 900, elevation: 0 });
+    at += w;
+  }
+  p = {
+    ...p,
+    units,
+    openings: [
+      { id: 'd', kind: 'door', wall: 0, along: 200, width: 800, sill: 0, head: 2100, hinge: 'start', swing: 'in' },
+      { id: 'w', kind: 'window', wall: 0, along: 1600, width: 900, sill: 1050, head: 1500 },
+    ],
+  };
+  const boxes = dimGroups(planSvg(p)).map((g) => g.box);
+  const bad: string[] = [];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      if (overlap(boxes[i]!, boxes[j]!)) bad.push(`${boxes[i]!.text} x ${boxes[j]!.text}`);
+    }
+  }
+  assert.deepEqual(bad, [], `numbers printed on each other: ${bad.join(', ')}`);
+});
