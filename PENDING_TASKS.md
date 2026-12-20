@@ -149,3 +149,4 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 - [x] Build 83: materials tab and design-only takeoff with CSV, REQ-071/072. Browser/mobile layout, model tests and simulated Android bridge pass.
 - [ ] Workshop aluminium lengths and stock breakdown: wait for the owner's profile, joints, allowances and stock rules. Do not ship the design takeoff as a fabrication schedule. DXF remains outside build 83.
 - [x] Build 84: distinguish the two materials sections and label the custom colour controls. Checked both cards at 390 px.
+- [x] Build 85: replace blank appliance/cupboard boxes with schematic plan marks, preserving dimensions; checked the real project and a ten-appliance test plan at 390 px (REQ-073).

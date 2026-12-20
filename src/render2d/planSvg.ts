@@ -3,7 +3,7 @@ import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, 
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Project } from '../core/types';
-import { frontLayout } from '../core/fronts';
+import { applianceSymbol, cabinetFrontSymbol, escapeSvg as esc, planAppliance } from './unitSymbols';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
 import { worktopSlabs } from '../core/worktop';
 import { openingEnds } from '../core/openings';
@@ -27,7 +27,6 @@ export interface PlanOptions {
 }
 
 const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * How far a dimension number's centre sits from its own dimension line, in drawing mm at fs = 1.
@@ -110,34 +109,6 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     `<path d="M${pts(outer).replace(/ /g, ' L')} Z M${pts(p.room).replace(/ /g, ' L')} Z" fill="url(#hatch)" fill-rule="evenodd" stroke="#222" stroke-width="12"/>`,
   );
 
-  // The L corner's two leaves meet at the corner: draw each leaf's front so the fold reads on the plan.
-  for (const u of p.units) {
-    if (u.shape !== 'corner' || u.cornerKind !== 'lFold') continue;
-    const f2 = frames[u.vertex];
-    if (!f2) continue;
-    const a1 = frameToWorld(f2, u.depthB, u.depthA);
-    const a2 = frameToWorld(f2, u.legA, u.depthA);
-    const b1 = frameToWorld(f2, u.depthB, u.depthA);
-    const b2 = frameToWorld(f2, u.depthB, u.legB);
-    out.push(`<line x1="${a1.x.toFixed(1)}" y1="${a1.y.toFixed(1)}" x2="${a2.x.toFixed(1)}" y2="${a2.y.toFixed(1)}" stroke="#333" stroke-width="7"/>`);
-    out.push(`<line x1="${b1.x.toFixed(1)}" y1="${b1.y.toFixed(1)}" x2="${b2.x.toFixed(1)}" y2="${b2.y.toFixed(1)}" stroke="#333" stroke-width="7"/>`);
-  }
-
-  // Door-leaf divisions on the front edge (cheap, and it is the only place the plan can show them).
-  for (const u of p.units) {
-    if (u.shape !== 'straight') continue;
-    const slots = frontLayout(u).filter((s2) => s2.kind === 'door');
-    if (slots.length < 2) continue;
-    const f = frames[u.wall];
-    if (!f) continue;
-    for (const s2 of slots.slice(0, -1)) {
-      const x = u.along + s2.x + s2.w + 1.5;
-      const a = frameToWorld(f, x, u.depth);
-      const b = frameToWorld(f, x, 0);
-      out.push(`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="#333" stroke-width="7" stroke-dasharray="70 45" opacity="0.85"/>`);
-    }
-  }
-
   // Openings cut the wall.
   for (const o of p.openings) {
     const f = frames[o.wall];
@@ -171,6 +142,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // Two categories, readable at a glance: bases darker with a solid edge, uppers lighter with a dashed edge.
   // Same function draws the screen and the export, so the two never disagree.
   const labelPass: Array<() => void> = [];
+  const frontPass: string[] = [], symbolPass: string[] = [];
   const unitsOrdered = [...p.units].sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
   for (const u of unitsOrdered) {
     const fp = unitFootprint(p.room, u);
@@ -182,40 +154,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fill = u.panel ? '#3d3a33' : u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : '#8C7A55';
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
-    if (u.shape === 'straight' && u.applianceKind && !u.panel) {
-      // The appliance's own symbol on the plan, so a sink reads as a sink and not as a grey box.
-      const [a0, a1, a2, a3] = fp as [Vec, Vec, Vec, Vec];
-      const at = (s: number, t: number): Vec => ({
-        x: a0.x + s * (a1.x - a0.x) + t * (a3.x - a0.x),
-        y: a0.y + s * (a1.y - a0.y) + t * (a3.y - a0.y),
-      });
-      const w = Math.hypot(a1.x - a0.x, a1.y - a0.y);
-      const d = Math.hypot(a3.x - a0.x, a3.y - a0.y);
-      const r = Math.min(w, d);
-      const line = 'stroke="#1f2933" stroke-width="5" fill="none"';
-      const parts: string[] = [];
-      if (u.applianceKind === 'sink') {
-        const p1 = at(0.18, 0.16), p2 = at(0.82, 0.84);
-        parts.push(`<polygon points="${pts([p1, { x: p2.x, y: p1.y }, p2, { x: p1.x, y: p2.y }])}" ${line} stroke-width="6"/>`);
-        const tap = at(0.5, 0.07);
-        parts.push(`<circle cx="${tap.x.toFixed(1)}" cy="${tap.y.toFixed(1)}" r="${(r * 0.06).toFixed(1)}" ${line} stroke-width="5"/>`);
-      } else if (u.applianceKind === 'cooker') {
-        for (const [sx, sy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]] as Array<[number, number]>) {
-          const c = at(sx, sy);
-          parts.push(`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r * 0.13).toFixed(1)}" ${line} stroke-width="5"/>`);
-        }
-      } else if (u.applianceKind === 'washer') {
-        const c = at(0.5, 0.5);
-        parts.push(`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r * 0.28).toFixed(1)}" ${line} stroke-width="6"/>`);
-      } else if (u.applianceKind === 'fridge') {
-        const l1 = at(0, 0.5), l2 = at(1, 0.5);
-        parts.push(`<line x1="${l1.x.toFixed(1)}" y1="${l1.y.toFixed(1)}" x2="${l2.x.toFixed(1)}" y2="${l2.y.toFixed(1)}" ${line} stroke-width="5"/>`);
-      } else if (u.applianceKind === 'hood') {
-        const q1 = at(0.12, 0.12), q2 = at(0.88, 0.88);
-        parts.push(`<polygon points="${pts([q1, { x: q2.x, y: q1.y }, q2, { x: q1.x, y: q2.y }])}" ${line} stroke-dasharray="26 18" stroke-width="4"/>`);
-      }
-      out.push(`<g data-kind="appliance-symbol" data-appliance="${u.applianceKind}" data-id="${esc(u.id)}">${parts.join('')}</g>`);
-    }
+    const appliance = planAppliance(u);
+    if (appliance) symbolPass.push(applianceSymbol(u, appliance, frames));
+    else frontPass.push(cabinetFrontSymbol(u, frames));
     if (showLabels && !wallLayer) {
       labelPass.push(() => {
       const c = centroid(fp);
@@ -249,8 +190,20 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         tx = c.x + (dx / d) * size * 1.8;
         ty = c.y + (dy / d) * size * 1.8;
       }
+      // Appliance names are secondary to the symbol. Put them by the back edge instead of on the rings.
+      if (appliance && appliance !== 'generic') {
+        if (u.shape === 'straight') {
+          const f = frames[u.wall];
+          if (f) ({ x: tx, y: ty } = frameToWorld(f, u.along + u.width / 2, u.depth * .16));
+        } else if (u.shape === 'free') {
+          const a = u.rot * Math.PI / 180;
+          tx += Math.sin(a) * u.depth * .34;
+          ty -= Math.cos(a) * u.depth * .34;
+        }
+      }
+      const nameSize = appliance && appliance !== 'generic' ? Math.min(size, 67) : size;
       out.push(
-        `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(label)}</text>`,
+        `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${nameSize}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(label)}</text>`,
       );
       // The size line only where there is room for it: a small unit or a corner keeps just its name.
       const sizeLine = u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? '' : `${fmtMm(u.width)}×${fmtMm(u.depth)}`;
@@ -262,6 +215,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       });
     }
   }
+  out.push(...frontPass, ...symbolPass);
   // The marble: one dashed line round each slab, so the worktop's own reach shows on the plan.
   for (const slab of worktopSlabs(p)) {
     const pts = slab.points.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');

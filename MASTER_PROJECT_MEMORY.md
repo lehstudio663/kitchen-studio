@@ -204,6 +204,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 - 20 Dec, app build 84: materials custom picker and name field have visible labels, with separate headings and cards per run. Checked at 390 px (REQ-072).
 
+- 20 Dec, app build 85: plan marks appliances, including legacy names, and shows separate cabinet leaves (REQ-073). Geometry and dimensions are unchanged; symbols are schematic.
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.
