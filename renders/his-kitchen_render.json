@@ -5,26 +5,35 @@
   "views": {
     "perspective": {
       "position_mm": {
-        "x": 1200.0,
-        "y": 1050.0
+        "x": 180.0,
+        "y": 1942.5
       },
       "looks_at_mm": {
-        "x": 385.7926829268293,
-        "y": 253.84146341463415,
+        "x": 1543.1707317073171,
+        "y": 1015.3658536585366,
         "z": 900.0
       },
       "eye_height_mm": 1600.0,
       "frame": {
-        "u_n6vlkj7k": 0.308,
-        "wall": 0.295,
-        "u_onvmvoxb": 0.29,
-        "u_z9gz14ex": 0.051,
-        "floor": 0.028,
-        "u_mc0c4ev2": 0.015,
-        "u_i7dxzaoj": 0.008,
-        "u_t7acuvs0": 0.006
+        "wall": 0.266,
+        "u_onvmvoxb": 0.17,
+        "u_s3yx3q9a": 0.109,
+        "u_rzl996xf": 0.076,
+        "u_t7acuvs0": 0.074,
+        "floor": 0.063,
+        "u_4nldmm96": 0.06,
+        "u_viupqofv": 0.034,
+        "u_z9gz14ex": 0.029,
+        "u_6kr7biow": 0.025,
+        "u_wuvqhiiv": 0.025,
+        "u_i7dxzaoj": 0.022,
+        "u_ymruq1so": 0.021,
+        "u_lkm9b1jx": 0.012,
+        "u_gerfna91": 0.005,
+        "u_31o0h5fh": 0.004,
+        "u_mc0c4ev2": 0.003
       },
-      "runs_in_frame": 6,
+      "runs_in_frame": 15,
       "fallback": false
     }
   },
