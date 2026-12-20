@@ -3,6 +3,7 @@ import type { Vec } from '../core/geometry';
 import { wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
+import { finishesOf, type Finishes } from '../core/finish';
 import { worktopOf, worktopSlabs, type Worktop } from '../core/worktop';
 import { pointAt, pointEnds, pointsOf } from '../core/points';
 
@@ -25,6 +26,11 @@ export interface SceneExportDoc {
   worktop: Worktop & { slabs: Array<{ unitId: string; points: Vec[]; z0: number; z1: number }> };
   /** Water, gas and electric points: where each one is on its wall, and its two end distances. */
   points: SceneExportPoint[];
+  /**
+   * The cabinet finishes, so a render has his colours from the scene file alone. The Blender script reads these
+   * first and only falls back to the .kcad.json beside the scene when they are missing (addon, 20 Dec).
+   */
+  finishes: Finishes;
   counts: { walls: number; openings: number; units: number; fronts: number; worktopSlabs: number; points: number };
 }
 
@@ -193,6 +199,7 @@ export function exportScene(p: Project): SceneExportDoc {
       fromEnd: pointEnds(p, q).fromEnd,
       at: pointAt(p, q),
     })),
+    finishes: finishesOf(p),
     worktop: { ...worktopOf(p), slabs: worktopSlabs(p).map((s) => ({ unitId: s.unitId, points: s.points, z0: s.z0, z1: s.z1 })) },
     counts: {
       walls: walls.length,

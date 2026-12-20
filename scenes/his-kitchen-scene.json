@@ -1,0 +1,1746 @@
+{
+ "format": "kcad-scene",
+ "formatVersion": 1,
+ "units": "mm",
+ "axes": {
+  "planX": "right",
+  "planY": "down the screen",
+  "up": "z above the floor"
+ },
+ "project": {
+  "id": "prj_h7cq7ccs",
+  "name": "Kitchen",
+  "schemaVersion": 1,
+  "ceilingHeight": 2800,
+  "wallThickness": 100
+ },
+ "room": {
+  "polygon": [
+   {
+    "x": 0,
+    "y": 0
+   },
+   {
+    "x": 2400,
+    "y": 0
+   },
+   {
+    "x": 2400,
+    "y": 2100
+   },
+   {
+    "x": 0,
+    "y": 2100
+   }
+  ],
+  "width": 2400,
+  "depth": 2100
+ },
+ "walls": [
+  {
+   "index": 0,
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 2400,
+    "y": 0
+   },
+   "length": 2400,
+   "u": {
+    "x": 1,
+    "y": 0
+   },
+   "n": {
+    "x": 0,
+    "y": 1
+   },
+   "thickness": 100,
+   "height": 2800
+  },
+  {
+   "index": 1,
+   "a": {
+    "x": 2400,
+    "y": 0
+   },
+   "b": {
+    "x": 2400,
+    "y": 2100
+   },
+   "length": 2100,
+   "u": {
+    "x": 0,
+    "y": 1
+   },
+   "n": {
+    "x": -1,
+    "y": 0
+   },
+   "thickness": 100,
+   "height": 2800
+  },
+  {
+   "index": 2,
+   "a": {
+    "x": 2400,
+    "y": 2100
+   },
+   "b": {
+    "x": 0,
+    "y": 2100
+   },
+   "length": 2400,
+   "u": {
+    "x": -1,
+    "y": 0
+   },
+   "n": {
+    "x": 0,
+    "y": -1
+   },
+   "thickness": 100,
+   "height": 2800
+  },
+  {
+   "index": 3,
+   "a": {
+    "x": 0,
+    "y": 2100
+   },
+   "b": {
+    "x": 0,
+    "y": 0
+   },
+   "length": 2100,
+   "u": {
+    "x": 0,
+    "y": -1
+   },
+   "n": {
+    "x": 1,
+    "y": 0
+   },
+   "thickness": 100,
+   "height": 2800
+  }
+ ],
+ "openings": [
+  {
+   "id": "o_cqk5h26q",
+   "kind": "door",
+   "wall": 3,
+   "along": 0,
+   "width": 800,
+   "sill": 0,
+   "head": 2100,
+   "rect": [
+    {
+     "x": 0,
+     "y": 2100
+    },
+    {
+     "x": 0,
+     "y": 1300
+    },
+    {
+     "x": -100,
+     "y": 1300
+    },
+    {
+     "x": -100,
+     "y": 2100
+    }
+   ],
+   "hinge": "start",
+   "swing": "out"
+  },
+  {
+   "id": "o_a03p43so",
+   "kind": "window",
+   "wall": 1,
+   "along": 0,
+   "width": 850,
+   "sill": 1500,
+   "head": 2200,
+   "rect": [
+    {
+     "x": 2400,
+     "y": 0
+    },
+    {
+     "x": 2400,
+     "y": 850
+    },
+    {
+     "x": 2500,
+     "y": 850
+    },
+    {
+     "x": 2500,
+     "y": 0
+    }
+   ]
+  }
+ ],
+ "units3d": [
+  {
+   "id": "u_t7acuvs0",
+   "name": "وحده حوض ",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 1070,
+     "y": 0
+    },
+    {
+     "x": 1770,
+     "y": 0
+    },
+    {
+     "x": 1770,
+     "y": 600
+    },
+    {
+     "x": 1070,
+     "y": 600
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 700,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 348,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 350,
+     "y": 2,
+     "width": 348,
+     "height": 896,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 1070,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 700,
+    "depth": 600
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_onvmvoxb",
+   "name": "تلاجه ",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 0,
+     "y": 0
+    },
+    {
+     "x": 800,
+     "y": 0
+    },
+    {
+     "x": 800,
+     "y": 700
+    },
+    {
+     "x": 0,
+     "y": 700
+    }
+   ],
+   "z0": 0,
+   "z1": 1900,
+   "size": {
+    "width": 800,
+    "depth": 700,
+    "height": 1900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 398,
+     "height": 1896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 400,
+     "y": 2,
+     "width": 398,
+     "height": 1896,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 0,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 800,
+    "depth": 700
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_n6vlkj7k",
+   "name": "فاصل",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 800,
+     "y": 0
+    },
+    {
+     "x": 820,
+     "y": 0
+    },
+    {
+     "x": 820,
+     "y": 700
+    },
+    {
+     "x": 800,
+     "y": 700
+    }
+   ],
+   "z0": 0,
+   "z1": 2300,
+   "size": {
+    "width": 20,
+    "depth": 700,
+    "height": 2300
+   },
+   "fronts": [],
+   "frame": {
+    "origin": {
+     "x": 800,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 20,
+    "depth": 700
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_4nldmm96",
+   "name": "بوتجاز ",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 870
+    },
+    {
+     "x": 2400,
+     "y": 1480
+    },
+    {
+     "x": 1800,
+     "y": 1480
+    },
+    {
+     "x": 1800,
+     "y": 870
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 610,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 303,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 305,
+     "y": 2,
+     "width": 303,
+     "height": 896,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 870
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 610,
+    "depth": 600
+   },
+   "rotationDeg": 90
+  },
+  {
+   "id": "u_gerfna91",
+   "name": "فاصل",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 850
+    },
+    {
+     "x": 2400,
+     "y": 870
+    },
+    {
+     "x": 1800,
+     "y": 870
+    },
+    {
+     "x": 1800,
+     "y": 850
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 20,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 850
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 20,
+    "depth": 600
+   },
+   "rotationDeg": 90
+  },
+  {
+   "id": "u_31o0h5fh",
+   "name": "فاصل",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 1480
+    },
+    {
+     "x": 2400,
+     "y": 1500
+    },
+    {
+     "x": 1800,
+     "y": 1500
+    },
+    {
+     "x": 1800,
+     "y": 1480
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 20,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 1480
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 20,
+    "depth": 600
+   },
+   "rotationDeg": 90
+  },
+  {
+   "id": "u_ymruq1so",
+   "name": "قاعده",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 2100
+    },
+    {
+     "x": 1800,
+     "y": 2100
+    },
+    {
+     "x": 1800,
+     "y": 1500
+    },
+    {
+     "x": 2400,
+     "y": 1500
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 600,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 298,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 300,
+     "y": 2,
+     "width": 298,
+     "height": 896,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 2100
+    },
+    "u": {
+     "x": -1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": -1
+    },
+    "width": 600,
+    "depth": 600
+   },
+   "rotationDeg": 180
+  },
+  {
+   "id": "u_s3yx3q9a",
+   "name": "قاعدة",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 1800,
+     "y": 2100
+    },
+    {
+     "x": 1400,
+     "y": 2100
+    },
+    {
+     "x": 1400,
+     "y": 1500
+    },
+    {
+     "x": 1800,
+     "y": 1500
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 400,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 396,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 1800,
+     "y": 2100
+    },
+    "u": {
+     "x": -1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": -1
+    },
+    "width": 400,
+    "depth": 600
+   },
+   "rotationDeg": 180
+  },
+  {
+   "id": "u_viupqofv",
+   "name": "ادراج تخزين ",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 1400,
+     "y": 2100
+    },
+    {
+     "x": 800,
+     "y": 2100
+    },
+    {
+     "x": 800,
+     "y": 1500
+    },
+    {
+     "x": 1400,
+     "y": 1500
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 600,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "drawer",
+     "x": 2,
+     "y": 2,
+     "width": 596,
+     "height": 298.6666666666667,
+     "handle": "bar"
+    },
+    {
+     "kind": "drawer",
+     "x": 2,
+     "y": 300.6666666666667,
+     "width": 596,
+     "height": 298.6666666666667,
+     "handle": "bar"
+    },
+    {
+     "kind": "drawer",
+     "x": 2,
+     "y": 599.3333333333334,
+     "width": 596,
+     "height": 298.6666666666667,
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 1400,
+     "y": 2100
+    },
+    "u": {
+     "x": -1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": -1
+    },
+    "width": 600,
+    "depth": 600
+   },
+   "rotationDeg": 180
+  },
+  {
+   "id": "u_6ixrhfxd",
+   "name": "وحده تلاجه ",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 0,
+     "y": 0
+    },
+    {
+     "x": 800,
+     "y": 0
+    },
+    {
+     "x": 800,
+     "y": 700
+    },
+    {
+     "x": 0,
+     "y": 700
+    }
+   ],
+   "z0": 1900,
+   "z1": 2300,
+   "size": {
+    "width": 800,
+    "depth": 700,
+    "height": 400
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 398,
+     "height": 396,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 400,
+     "y": 2,
+     "width": 398,
+     "height": 396,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 0,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 800,
+    "depth": 700
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_mc0c4ev2",
+   "name": "علوي",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 820,
+     "y": 0
+    },
+    {
+     "x": 1070,
+     "y": 0
+    },
+    {
+     "x": 1070,
+     "y": 350
+    },
+    {
+     "x": 820,
+     "y": 350
+    }
+   ],
+   "z0": 1500,
+   "z1": 2300,
+   "size": {
+    "width": 250,
+    "depth": 350,
+    "height": 800
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 246,
+     "height": 796,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 820,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 250,
+    "depth": 350
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_i7dxzaoj",
+   "name": "صفايه ",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 1070,
+     "y": 0
+    },
+    {
+     "x": 1770,
+     "y": 0
+    },
+    {
+     "x": 1770,
+     "y": 350
+    },
+    {
+     "x": 1070,
+     "y": 350
+    }
+   ],
+   "z0": 1500,
+   "z1": 2300,
+   "size": {
+    "width": 700,
+    "depth": 350,
+    "height": 800
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 348,
+     "height": 796,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 350,
+     "y": 2,
+     "width": 348,
+     "height": 796,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 1070,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 700,
+    "depth": 350
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_6kr7biow",
+   "name": "شفاط",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 870
+    },
+    {
+     "x": 2400,
+     "y": 1480
+    },
+    {
+     "x": 1800,
+     "y": 1480
+    },
+    {
+     "x": 1800,
+     "y": 870
+    }
+   ],
+   "z0": 1500,
+   "z1": 1900,
+   "size": {
+    "width": 610,
+    "depth": 600,
+    "height": 400
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 303,
+     "height": 396,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 305,
+     "y": 2,
+     "width": 303,
+     "height": 396,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 870
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 610,
+    "depth": 600
+   },
+   "rotationDeg": 90
+  },
+  {
+   "id": "u_a6ke2fuz",
+   "name": "ركنة L علوي",
+   "category": "wall",
+   "shape": "corner",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 2100
+    },
+    {
+     "x": 1800,
+     "y": 2100
+    },
+    {
+     "x": 1800,
+     "y": 1750
+    },
+    {
+     "x": 2050,
+     "y": 1750
+    },
+    {
+     "x": 2050,
+     "y": 1480
+    },
+    {
+     "x": 2400,
+     "y": 1480
+    }
+   ],
+   "z0": 1500,
+   "z1": 2300,
+   "size": {
+    "width": 600,
+    "depth": 620,
+    "height": 800
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 308,
+     "height": 796,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 310,
+     "y": 2,
+     "width": 308,
+     "height": 796,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "parts": [
+    [
+     {
+      "x": 2400,
+      "y": 2100
+     },
+     {
+      "x": 1800,
+      "y": 2100
+     },
+     {
+      "x": 1800,
+      "y": 1750
+     },
+     {
+      "x": 2400,
+      "y": 1750
+     }
+    ],
+    [
+     {
+      "x": 2400,
+      "y": 1750
+     },
+     {
+      "x": 2050,
+      "y": 1750
+     },
+     {
+      "x": 2050,
+      "y": 1480
+     },
+     {
+      "x": 2400,
+      "y": 1480
+     }
+    ]
+   ],
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_hz7rn43q",
+   "name": "علوي",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 870
+    },
+    {
+     "x": 2400,
+     "y": 1480
+    },
+    {
+     "x": 1800,
+     "y": 1480
+    },
+    {
+     "x": 1800,
+     "y": 870
+    }
+   ],
+   "z0": 1900,
+   "z1": 2300,
+   "size": {
+    "width": 610,
+    "depth": 600,
+    "height": 400
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 303,
+     "height": 396,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 305,
+     "y": 2,
+     "width": 303,
+     "height": 396,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 870
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 610,
+    "depth": 600
+   },
+   "rotationDeg": 90
+  },
+  {
+   "id": "u_jwu34ssg",
+   "name": "علوي",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 1800,
+     "y": 2100
+    },
+    {
+     "x": 1400,
+     "y": 2100
+    },
+    {
+     "x": 1400,
+     "y": 1750
+    },
+    {
+     "x": 1800,
+     "y": 1750
+    }
+   ],
+   "z0": 1500,
+   "z1": 2300,
+   "size": {
+    "width": 400,
+    "depth": 350,
+    "height": 800
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 396,
+     "height": 796,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 1800,
+     "y": 2100
+    },
+    "u": {
+     "x": -1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": -1
+    },
+    "width": 400,
+    "depth": 350
+   },
+   "rotationDeg": 180
+  },
+  {
+   "id": "u_rzl996xf",
+   "name": "علوي",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 1400,
+     "y": 2100
+    },
+    {
+     "x": 800,
+     "y": 2100
+    },
+    {
+     "x": 800,
+     "y": 1750
+    },
+    {
+     "x": 1400,
+     "y": 1750
+    }
+   ],
+   "z0": 1500,
+   "z1": 2300,
+   "size": {
+    "width": 600,
+    "depth": 350,
+    "height": 800
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 298,
+     "height": 796,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 300,
+     "y": 2,
+     "width": 298,
+     "height": 796,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 1400,
+     "y": 2100
+    },
+    "u": {
+     "x": -1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": -1
+    },
+    "width": 600,
+    "depth": 350
+   },
+   "rotationDeg": 180
+  },
+  {
+   "id": "u_z9gz14ex",
+   "name": "قاعدة",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 820,
+     "y": 0
+    },
+    {
+     "x": 1070,
+     "y": 0
+    },
+    {
+     "x": 1070,
+     "y": 600
+    },
+    {
+     "x": 820,
+     "y": 600
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 250,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 246,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 820,
+     "y": 0
+    },
+    "u": {
+     "x": 1,
+     "y": 0
+    },
+    "n": {
+     "x": 0,
+     "y": 1
+    },
+    "width": 250,
+    "depth": 600
+   },
+   "rotationDeg": 0
+  },
+  {
+   "id": "u_wuvqhiiv",
+   "name": "قاعدة",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 600
+    },
+    {
+     "x": 2400,
+     "y": 850
+    },
+    {
+     "x": 1770,
+     "y": 850
+    },
+    {
+     "x": 1770,
+     "y": 600
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 250,
+    "depth": 630,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 246,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 600
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 250,
+    "depth": 630
+   },
+   "rotationDeg": 90
+  },
+  {
+   "id": "u_lkm9b1jx",
+   "name": "قاعدة",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 2400,
+     "y": 0
+    },
+    {
+     "x": 2400,
+     "y": 600
+    },
+    {
+     "x": 1770,
+     "y": 600
+    },
+    {
+     "x": 1770,
+     "y": 0
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "size": {
+    "width": 600,
+    "depth": 630,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 2,
+     "y": 2,
+     "width": 298,
+     "height": 896,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 300,
+     "y": 2,
+     "width": 298,
+     "height": 896,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ],
+   "frame": {
+    "origin": {
+     "x": 2400,
+     "y": 0
+    },
+    "u": {
+     "x": 0,
+     "y": 1
+    },
+    "n": {
+     "x": -1,
+     "y": 0
+    },
+    "width": 600,
+    "depth": 630
+   },
+   "rotationDeg": 90
+  }
+ ],
+ "points": [
+  {
+   "id": "pt_00ykausf",
+   "kind": "water",
+   "wall": 0,
+   "along": 1400,
+   "height": 300,
+   "fromStart": 1400,
+   "fromEnd": 1000,
+   "at": {
+    "x": 1400,
+    "y": 0
+   }
+  },
+  {
+   "id": "pt_0b6e50po",
+   "kind": "gas",
+   "wall": 1,
+   "along": 1000,
+   "height": 300,
+   "fromStart": 1000,
+   "fromEnd": 1100,
+   "at": {
+    "x": 2400,
+    "y": 1000
+   }
+  }
+ ],
+ "finishes": {
+  "base": {
+   "name": "بنّي",
+   "colour": "#8C7A55",
+   "face": "panel"
+  },
+  "wall": {
+   "name": "أوف وايت",
+   "colour": "#FFFDF6",
+   "face": "panel"
+  }
+ },
+ "worktop": {
+  "thickness": 30,
+  "frontOverhang": 20,
+  "sideOverhang": 0,
+  "slabs": [
+   {
+    "unitId": "u_t7acuvs0",
+    "points": [
+     {
+      "x": 1070,
+      "y": 0
+     },
+     {
+      "x": 1770,
+      "y": 0
+     },
+     {
+      "x": 1770,
+      "y": 620
+     },
+     {
+      "x": 1070,
+      "y": 620
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_ymruq1so",
+    "points": [
+     {
+      "x": 2400,
+      "y": 2100
+     },
+     {
+      "x": 1800,
+      "y": 2100
+     },
+     {
+      "x": 1800,
+      "y": 1480
+     },
+     {
+      "x": 2400,
+      "y": 1480
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_s3yx3q9a",
+    "points": [
+     {
+      "x": 1800,
+      "y": 2100
+     },
+     {
+      "x": 1400,
+      "y": 2100
+     },
+     {
+      "x": 1400,
+      "y": 1480
+     },
+     {
+      "x": 1800,
+      "y": 1480
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_viupqofv",
+    "points": [
+     {
+      "x": 1400,
+      "y": 2100
+     },
+     {
+      "x": 800,
+      "y": 2100
+     },
+     {
+      "x": 800,
+      "y": 1480
+     },
+     {
+      "x": 1400,
+      "y": 1480
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_z9gz14ex",
+    "points": [
+     {
+      "x": 820,
+      "y": 0
+     },
+     {
+      "x": 1070,
+      "y": 0
+     },
+     {
+      "x": 1070,
+      "y": 620
+     },
+     {
+      "x": 820,
+      "y": 620
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_wuvqhiiv",
+    "points": [
+     {
+      "x": 2400,
+      "y": 600
+     },
+     {
+      "x": 2400,
+      "y": 850
+     },
+     {
+      "x": 1750,
+      "y": 850
+     },
+     {
+      "x": 1750,
+      "y": 600
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_lkm9b1jx",
+    "points": [
+     {
+      "x": 2400,
+      "y": 0
+     },
+     {
+      "x": 2400,
+      "y": 600
+     },
+     {
+      "x": 1750,
+      "y": 600
+     },
+     {
+      "x": 1750,
+      "y": 0
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   }
+  ]
+ },
+ "counts": {
+  "walls": 4,
+  "openings": 2,
+  "units": 20,
+  "fronts": 30,
+  "worktopSlabs": 7,
+  "points": 2
+ }
+}

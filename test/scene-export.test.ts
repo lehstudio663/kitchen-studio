@@ -124,3 +124,11 @@ test('the 3D group carries a slab per base unit and a handle for every bar front
   const barFronts = p.units.filter((u) => u.shape !== 'corner' && !u.panel).reduce((n, u) => n + frontsOf(u).filter((f) => f.handle === 'bar').length, 0);
   assert.equal(handles.length, barFronts);
 });
+
+test('the scene carries the cabinet finishes, so a render has his colours from the scene alone', async () => {
+  const { finishesOf } = await import('../src/core/finish');
+  const p = load();
+  const doc = exportScene(p);
+  assert.deepEqual(doc.finishes, finishesOf(p), 'the export and the model agree');
+  assert.ok(doc.finishes.base.colour && doc.finishes.wall.colour, 'both runs have a colour');
+});

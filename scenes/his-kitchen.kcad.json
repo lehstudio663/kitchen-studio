@@ -1,0 +1,338 @@
+{
+ "schemaVersion": 1,
+ "id": "prj_h7cq7ccs",
+ "name": "Kitchen",
+ "ceilingHeight": 2800,
+ "wallThickness": 100,
+ "room": [
+  {
+   "x": 0,
+   "y": 0
+  },
+  {
+   "x": 2400,
+   "y": 0
+  },
+  {
+   "x": 2400,
+   "y": 2100
+  },
+  {
+   "x": 0,
+   "y": 2100
+  }
+ ],
+ "openings": [
+  {
+   "id": "o_cqk5h26q",
+   "kind": "door",
+   "wall": 3,
+   "along": 0,
+   "width": 800,
+   "sill": 0,
+   "head": 2100,
+   "hinge": "start",
+   "swing": "out"
+  },
+  {
+   "id": "o_a03p43so",
+   "kind": "window",
+   "wall": 1,
+   "along": 0,
+   "width": 850,
+   "sill": 1500,
+   "head": 2200
+  }
+ ],
+ "settings": {
+  "windowClearance": 0,
+  "minUnitWidth": 200
+ },
+ "units": [
+  {
+   "shape": "straight",
+   "id": "u_t7acuvs0",
+   "name": "وحده حوض ",
+   "category": "base",
+   "wall": 0,
+   "along": 1070,
+   "width": 700,
+   "depth": 600,
+   "height": 900,
+   "elevation": 0,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_onvmvoxb",
+   "name": "تلاجه ",
+   "category": "appliance",
+   "wall": 0,
+   "along": 0,
+   "width": 800,
+   "depth": 700,
+   "height": 1900,
+   "elevation": 0
+  },
+  {
+   "id": "u_n6vlkj7k",
+   "name": "فاصل",
+   "category": "appliance",
+   "panel": true,
+   "height": 2300,
+   "elevation": 0,
+   "shape": "straight",
+   "wall": 0,
+   "along": 800,
+   "width": 20,
+   "depth": 700
+  },
+  {
+   "shape": "straight",
+   "id": "u_4nldmm96",
+   "name": "بوتجاز ",
+   "category": "appliance",
+   "wall": 1,
+   "along": 870,
+   "width": 610,
+   "depth": 600,
+   "height": 900,
+   "elevation": 0
+  },
+  {
+   "id": "u_gerfna91",
+   "name": "فاصل",
+   "category": "appliance",
+   "panel": true,
+   "height": 900,
+   "elevation": 0,
+   "shape": "straight",
+   "wall": 1,
+   "along": 850,
+   "width": 20,
+   "depth": 600
+  },
+  {
+   "id": "u_31o0h5fh",
+   "name": "فاصل",
+   "category": "appliance",
+   "panel": true,
+   "height": 900,
+   "elevation": 0,
+   "shape": "straight",
+   "wall": 1,
+   "along": 1480,
+   "width": 20,
+   "depth": 600
+  },
+  {
+   "shape": "straight",
+   "id": "u_ymruq1so",
+   "name": "قاعده",
+   "category": "base",
+   "wall": 2,
+   "along": 0,
+   "width": 600,
+   "depth": 600,
+   "height": 900,
+   "elevation": 0,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_s3yx3q9a",
+   "name": "قاعدة",
+   "category": "base",
+   "wall": 2,
+   "along": 600,
+   "width": 400,
+   "depth": 600,
+   "height": 900,
+   "elevation": 0,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_viupqofv",
+   "name": "ادراج تخزين ",
+   "category": "base",
+   "wall": 2,
+   "along": 1000,
+   "width": 600,
+   "depth": 600,
+   "height": 900,
+   "elevation": 0,
+   "doors": 0,
+   "leaves": 0,
+   "drawers": 3
+  },
+  {
+   "shape": "straight",
+   "id": "u_6ixrhfxd",
+   "name": "وحده تلاجه ",
+   "category": "wall",
+   "wall": 0,
+   "along": 0,
+   "width": 800,
+   "depth": 700,
+   "height": 400,
+   "elevation": 1900,
+   "doors": 2,
+   "leaves": 2
+  },
+  {
+   "shape": "straight",
+   "id": "u_mc0c4ev2",
+   "name": "علوي",
+   "category": "wall",
+   "wall": 0,
+   "along": 820,
+   "width": 250,
+   "depth": 350,
+   "height": 800,
+   "elevation": 1500,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_i7dxzaoj",
+   "name": "صفايه ",
+   "category": "wall",
+   "wall": 0,
+   "along": 1070,
+   "width": 700,
+   "depth": 350,
+   "height": 800,
+   "elevation": 1500,
+   "doors": 2,
+   "leaves": 2
+  },
+  {
+   "shape": "straight",
+   "id": "u_6kr7biow",
+   "name": "شفاط",
+   "category": "appliance",
+   "wall": 1,
+   "along": 870,
+   "width": 610,
+   "depth": 600,
+   "height": 400,
+   "elevation": 1500
+  },
+  {
+   "shape": "corner",
+   "cornerKind": "lFold",
+   "id": "u_a6ke2fuz",
+   "name": "ركنة L علوي",
+   "category": "wall",
+   "vertex": 2,
+   "legA": 600,
+   "legB": 620,
+   "depthA": 350,
+   "depthB": 350,
+   "height": 800,
+   "elevation": 1500
+  },
+  {
+   "shape": "straight",
+   "id": "u_hz7rn43q",
+   "name": "علوي",
+   "category": "wall",
+   "wall": 1,
+   "along": 870,
+   "width": 610,
+   "depth": 600,
+   "height": 400,
+   "elevation": 1900,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_jwu34ssg",
+   "name": "علوي",
+   "category": "wall",
+   "wall": 2,
+   "along": 600,
+   "width": 400,
+   "depth": 350,
+   "height": 800,
+   "elevation": 1500,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_rzl996xf",
+   "name": "علوي",
+   "category": "wall",
+   "wall": 2,
+   "along": 1000,
+   "width": 600,
+   "depth": 350,
+   "height": 800,
+   "elevation": 1500,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_z9gz14ex",
+   "name": "قاعدة",
+   "category": "base",
+   "wall": 0,
+   "along": 820,
+   "width": 250,
+   "depth": 600,
+   "height": 900,
+   "elevation": 0,
+   "doors": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_wuvqhiiv",
+   "name": "قاعدة",
+   "category": "base",
+   "wall": 1,
+   "along": 600,
+   "width": 250,
+   "depth": 630,
+   "height": 900,
+   "elevation": 0,
+   "doors": 1,
+   "leaves": 1
+  },
+  {
+   "shape": "straight",
+   "id": "u_lkm9b1jx",
+   "name": "قاعدة",
+   "category": "base",
+   "wall": 1,
+   "along": 0,
+   "width": 600,
+   "depth": 630,
+   "height": 900,
+   "elevation": 0,
+   "doors": 0,
+   "leaves": 0
+  }
+ ],
+ "worktop": {
+  "thickness": 30,
+  "frontOverhang": 20,
+  "sideOverhang": 0
+ },
+ "points": [
+  {
+   "id": "pt_00ykausf",
+   "kind": "water",
+   "wall": 0,
+   "along": 1400,
+   "height": 300
+  },
+  {
+   "id": "pt_0b6e50po",
+   "kind": "gas",
+   "wall": 1,
+   "along": 1000,
+   "height": 300
+  }
+ ]
+}
