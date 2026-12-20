@@ -167,3 +167,8 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 ## Build 72 — 20 Dec 2026
 - Fixed: the last overlap at 390x844 («1000» and «4» touching by 0.7x5.0 px in the L room). The placement model estimated a number's width at 0.62 em per character; the monospace face the drawings use advances 0.6 em, and the estimate was too tight to keep two numbers apart in real pixels. `labelBox` now estimates 0.66 em, so what the model calls clear is clear on screen. Placement only; no measurement changes.
 - Tests: 207 pass, tsc clean, build ok. lroom CLEAN at 1280x720 and 390x844 on a local build of this commit (0 overlaps, 12 labels each); re-run against the deployed bundle after the import.
+
+## Build 73 — 20 Dec 2026
+- Fixed (claim (c), proved on his own file): the wall report measured with nominal spans while placement and the fill refusal measure with footprints inside the strip, so wall 2 of his kitchen printed «used 1500, free 600» on a wall the app refused to put a unit on, because the neighbouring unit holds that 600 round the corner. The report now counts that corner (merged, so it is counted once) and prints the same numbers the fill uses. His kitchen now reads wall 1 2400/2400 full, wall 2 2100/2100 full, wall 3 800 free.
+- Changed: `STD` (his standards: base 900, wall 800 from 1440, depths 600/380) moved from the UI layer to `src/core/standards.ts` so the checks and the placement share one copy; the UI re-exports it, so nothing else changed.
+- Tests: 209 pass (2 new on his kitchen file). tsc clean. Build ok.

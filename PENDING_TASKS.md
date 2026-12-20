@@ -60,7 +60,7 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 
 ## Open, from the 20 Dec review
 - [ ] Claim to check (not yet proved): a door that swings into the room should block the part of the neighbouring wall's strip that its swing sweeps, not a fixed 400 mm bite. Read the fill code before changing anything.
-- [ ] Claim to check (not yet proved, and the most consequential): `checks.ts` measures wall fill with `unitSpans` (nominal along/width) while placement and the fill refusal measure with `wallStripSpans` (footprints clipped into the strip). Where the two disagree, the app's report and its drawing disagree. If it proves out, make the report measure the same way, with a test on his own kitchen file.
+- [x] Claim (c) PROVED on his own file and fixed in build 73 (REQ-060): wall 2 printed free 600 while the fill refused there. The report now counts the corner, with two tests on his kitchen file.
 - [x] Corner spacing at 390 px: «1000» and «4» touched by 0.7x5.0 px. Fixed in build 72 by widening the placement model's character estimate to 0.66 em (labelBox).
 - [ ] Gemini and ChatGPT review of the measurements and the 3D, same brief as Claude's, patches as plain-text diffs.
 - [ ] Claude again for findings and diffs as plain text once its free limit resets (never upgrade it on the owner's behalf).

@@ -6,20 +6,8 @@ import { wallFrames } from '../core/room';
 import { newId } from '../model/project';
 
 /** The user's own standards (voice note, 18 Dec): base 900 incl. plinth, wall units 800 from 1440, depths 600/380. */
-export const STD = {
-  baseHeight: 900,
-  baseDepth: 600,
-  wallDepth: 380,
-  wallHeight: 800,
-  wallElevation: 1440,
-  tallDepth: 600,
-  fridgeTopElevation: 1800,
-  fridgeTopHeight: 440,
-  windowSill: 1500,
-  windowHeight: 1000,
-  doorWidth: 900,
-  doorHeight: 2100,
-};
+export { STD } from '../core/standards';
+import { STD } from '../core/standards';
 
 export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'

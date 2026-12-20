@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { checkProject, runReports } from '../src/core/checks';
+import { deserializeProject } from '../src/model/project';
 import type { Opening, Project, StraightUnit, Unit } from '../src/core/types';
 import { formatIssue } from '../src/i18n/messages';
 import { createProject } from '../src/model/project';
@@ -114,4 +116,36 @@ test('doors reduce the available floor run', () => {
   const r = runReports(withUnits([base('a', 900, 3200)], [door])).find((x) => x.layer === 'floor')!;
   assert.equal(r.available, 3200);
   assert.equal(r.overrun, 0);
+});
+
+/**
+ * Claim (c), proved on his own kitchen file (20 Dec): the wall report measured with nominal spans only, so
+ * wall 2 said «600 free» while the fill refused a unit there because the neighbouring corner unit holds that
+ * piece. The report now measures the same way placement does, and these are the numbers it must print.
+ */
+test('his kitchen: the wall report counts the corner the neighbouring unit holds', () => {
+  const p = deserializeProject(readFileSync('test/fixtures/user-kitchen-2400x2100.kcad.json', 'utf8'));
+  const floor = (wall: number) => runReports(p).find((r) => r.wall === wall && r.layer === 'floor')!;
+  const w1 = floor(0);
+  const w2 = floor(1);
+  const w3 = floor(2);
+  assert.equal(w1.used, 2400);
+  assert.equal(w1.free, 0);
+  assert.equal(w2.used, 2100);
+  assert.equal(w2.free, 0, 'wall 2 is full: the corner is held by the neighbouring unit');
+  assert.equal(w2.overrun, 0);
+  assert.equal(w3.free, 800);
+});
+
+test('his kitchen: clear the units that hold the corner and the same wall reports its space back', () => {
+  const p = deserializeProject(readFileSync('test/fixtures/user-kitchen-2400x2100.kcad.json', 'utf8'));
+  // What holds wall 2's last 600 mm is the neighbouring wall-3 run plus the corner unit: with both gone the
+  // report must give the space back, which is the other half of the proof that it measures the corner.
+  const without = {
+    ...p,
+    units: p.units.filter((u) => u.shape !== 'corner' && !(u.shape === 'straight' && u.wall === 2)),
+  };
+  const w2 = runReports(without).find((r) => r.wall === 1 && r.layer === 'floor')!;
+  assert.equal(w2.used, 1500);
+  assert.equal(w2.free, 600);
 });

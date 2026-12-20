@@ -2,7 +2,8 @@ import { convexPenetration, overhangsOutside, round } from './geometry';
 import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
-import { cornerProblem, layerOf, unitFootprint, unitFootprintParts, unitSpans, unitZ } from './units';
+import { cornerProblem, layerOf, stripFor, unitFootprint, unitFootprintParts, unitSpans, unitZ, wallStripSpans } from './units';
+import { STD } from './standards';
 import { frontProblems } from './fronts2';
 
 export type IssueCode =
@@ -51,15 +52,45 @@ export function runReports(p: Project): RunReport[] {
   const out: RunReport[] = [];
   for (const f of frames) {
     for (const layer of ['floor', 'wall'] as const) {
+      // The wall's own units are counted on their nominal spans, so a unit that runs past the wall end still
+      // shows its overrun. On top of that, anything else standing in this layer's strip is counted too: a unit
+      // on the neighbouring wall that reaches round the corner. Without that second part the report said
+      // «600 free» on a wall the fill refused, the report and the drawing disagreeing (the owner's claim (c)).
+      const [z0, z1] = layer === 'floor'
+        ? [0, STD.baseHeight]
+        : [STD.wallElevation, STD.wallElevation + STD.wallHeight];
       const ids: string[] = [];
-      let used = 0;
+      const own: Array<[number, number]> = [];
       for (const u of p.units) {
         if (layerOf(u) !== layer) continue;
-        for (const s of unitSpans(p.room, u)) {
-          if (s.wall !== f.index) continue;
-          used += s.to - s.from;
+        for (const sp of unitSpans(p.room, u)) {
+          if (sp.wall !== f.index) continue;
+          own.push([sp.from, sp.to]);
           if (!ids.includes(u.id)) ids.push(u.id);
         }
+      }
+      const coveredBy = (intervals: Array<[number, number]>, a: number, b: number): number => {
+        let covered = 0;
+        let reach = a;
+        for (const [from, to] of intervals.slice().sort((x, y) => x[0] - y[0])) {
+          const lo = Math.max(from, reach);
+          const hi = Math.min(to, b);
+          if (hi > lo) { covered += hi - lo; reach = hi; }
+        }
+        return covered;
+      };
+      let used = own.reduce((acc, [a, b]) => acc + (b - a), 0);
+      // wallStripSpans reports one interval per unit, so two units over the same piece repeat it: merge first,
+      // or the same corner would be counted twice.
+      const merged: Array<[number, number]> = [];
+      for (const [from, to] of wallStripSpans(p.room, f.index, z0, z1, stripFor(layer), p.units).sort((x, y) => x[0] - y[0])) {
+        const last = merged[merged.length - 1];
+        if (last && from <= last[1] + TOL.overlap) last[1] = Math.max(last[1], to);
+        else merged.push([from, to]);
+      }
+      for (const [from, to] of merged) {
+        const extra = (to - from) - coveredBy(own, from, to);
+        if (extra > TOL.overlap) used += extra;
       }
       if (ids.length === 0) continue;
       const doorWidth =
