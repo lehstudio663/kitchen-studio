@@ -309,14 +309,22 @@ def score_view(pos, look, room, units, fov_deg=86.0, samples=41):
     return wall, runs
 
 
+def units_centroid(units):
+    """Where the kitchen actually is, in plan: the middle of everything built."""
+    pts = [q for u in units for q in u["footprint"]]
+    if not pts:
+        return None
+    return {"x": sum(q["x"] for q in pts) / len(pts), "y": sum(q["y"] for q in pts) / len(pts)}
+
+
 def look_target(pos, room, units):
     """Where to point the camera: the middle of the room's far half, at worktop height, so the view looks across
     the room instead of at a point a third of a metre from the lens."""
-    c = centroid(room)
+    c = units_centroid(units) or centroid(room)
     dx, dy = c["x"] - pos["x"], c["y"] - pos["y"]
     d = math.hypot(dx, dy) or 1.0
     if d > 1200.0:
-        return {"x": c["x"], "y": c["y"], "z": 1400.0}
+        return {"x": c["x"], "y": c["y"], "z": 1200.0}
     # too close to the middle: aim at the far wall instead
     far = None
     for v in room:
@@ -324,7 +332,7 @@ def look_target(pos, room, units):
         if far is None or dv > far[0]:
             far = (dv, v)
     v = far[1]
-    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1400.0}
+    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1200.0}
 
 
 def candidate_positions(room, units, n=12, wall_margin=700.0, unit_margin=700.0):
@@ -398,7 +406,7 @@ def choose_camera(room, units):
             if dist_to_poly(p["x"], p["y"], room) < 700.0:
                 continue
             look = look_target(p, room, units)
-            rep = frame_report(p, look, room, units)
+            rep = frame_report(p, look, room, units, fov_h=104.0)
             # What makes a good frame: no single object takes more than a third of it, the wall does not swamp
             # it, and the kitchen actually fills it. Among the views that pass, the fullest one wins.
             unit_share = sum(v for k, v in rep.items() if k not in ("wall", "floor", "ceiling"))
@@ -985,7 +993,7 @@ class Builder:
         cd = bpy.data.cameras.new(name)
         cd.clip_start, cd.clip_end = 0.05, 200.0
         if kind == "persp":
-            cd.lens = 20.0
+            cd.lens = 14.0
         elif kind == "top":
             cd.type = "ORTHO"
         elif kind == "pano":
