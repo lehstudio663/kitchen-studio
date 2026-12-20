@@ -1,5 +1,5 @@
 import { fmtMm } from '../core/format';
-import { add, bbox, centroid, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
+import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Project } from '../core/types';
@@ -84,7 +84,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
   out.push(
-    `<defs><pattern id="hatch" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="60" stroke="#6b6b6b" stroke-width="7"/></pattern></defs>`,
+    `<defs><pattern id="hatch" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="60" stroke="#6b6b6b" stroke-width="7"/></pattern>` +
+      `<pattern id="ghostHatch" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="90" stroke="#7A7164" stroke-width="7" stroke-opacity="0.5"/></pattern></defs>`,
   );
   out.push(`<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#ffffff"/>`);
 
@@ -286,6 +287,31 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     );
   }
   // Names last: a unit drawn later must never paint over an earlier unit's label.
+  // Corner ghosts: a unit on a neighbouring wall that reaches round a corner stands in this wall's strip.
+  // The plan shows it hatched on the wall that does NOT own it, so the corner reads as taken from both sides.
+  // It is a picture only: no dimensions, no second unit, and no change to any total.
+  {
+    const framesAll = wallFrames(p.room);
+    for (const f of framesAll) {
+      for (const u of p.units) {
+        if (u.shape !== 'straight' || u.wall === f.index) continue;
+        const gap = Math.min(
+          (u.wall - f.index + framesAll.length) % framesAll.length,
+          (f.index - u.wall + framesAll.length) % framesAll.length,
+        );
+        if (gap !== 1) continue;
+        const inWall = unitFootprint(p.room, u).map((pt) => {
+          const d = sub(pt, f.a);
+          return { x: dot(d, f.u), y: dot(d, f.n) };
+        });
+        const clipped = clipPolygonToBox(inWall, 0, f.length, 0, Math.max(u.depth, 380));
+        if (clipped.length < 3) continue;
+        const world = clipped.map((pt) => frameToWorld(f, pt.x, pt.y));
+        out.push(`<polygon points="${pts(world)}" fill="url(#ghostHatch)" fill-opacity="0.85" stroke="#7A7164" stroke-width="4" stroke-dasharray="26 16" data-kind="corner-ghost" data-id="${esc(u.id)}" data-wall="${f.index}"/>`);
+      }
+    }
+  }
+
   for (const f2 of labelPass) f2();
 
   if (showDimensions) {

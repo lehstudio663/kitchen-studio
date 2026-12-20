@@ -2,6 +2,17 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 68 — 20 Dec 2026, 14:06
+
+- A corner that a unit on the next wall holds now reads as taken from both sides: the plan draws it as a light
+  hatched ghost on the wall that does not own the unit, with no dimensions and no second unit, so no total moves
+  (REQ-056). The name stays on the wall that owns it.
+- The wall-full refusal now says what holds the wall: how much is units, how much is the corner and which unit on
+  which wall holds it, the largest free gap left, and the unit he would free most space by removing, with
+  «هاتني عليها» selecting it.
+- Verified against: 203 unit tests, 0 fail, including his own export refused for the real reason; his plan
+  rendered and inspected.
+
 ## build 67 — 20 Dec 2026, 14:00
 
 - The door is now in the same place in every view (REQ-054). Every elevation was drawn mirrored, as if seen from

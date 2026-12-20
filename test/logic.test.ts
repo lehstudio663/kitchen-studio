@@ -7,6 +7,8 @@ import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
 import { firstFreeSpot, newUnit, newUnitOr, snapAlong } from '../src/ui/logic';
 import { fillWall, LABELS_AR } from '../src/model/templates';
+import { readFileSync } from 'node:fs';
+import { deserializeProject } from '../src/model/project';
 import { lRoom, rectRoom, uRoom } from '../src/core/room';
 import { replaceRoom } from '../src/model/commands';
 import { runReports } from '../src/core/checks';
@@ -104,10 +106,12 @@ test('the refusal message names the wall, the obstruction and what to do, in bot
       .replace('{c}', String(r.count ?? 0))
       .replace('{u}', String(r.used ?? 0))
       .replace('{a}', String(r.available ?? 0))
+      .replace('{f}', '0')
+      .replace('{corner}', '')
       .replace('{name}', who?.name ?? '');
   const ar = fill(strings('ar').wallFull, { wall: 1, width: 600, used: 2400, available: 2400, count: 4 }, { name: 'قاعدة', width: 600 });
-  assert.match(ar, /الحيطة 2 مليانة: 4 وحدة واخدين 2400 مم من 2400 مم/);
-  assert.match(ar, /«قاعدة» بعرض 600 مم/);
+  assert.match(ar, /الحيطة 2 مليانة: 2400 مم وحدات عليها = 2400 مم/);
+  assert.match(ar, /«قاعدة»/);
   assert.match(ar, /هاتني عليها/);
   const en = fill(strings('en').cornerTaken, { wall: 2, width: 900 }, { name: 'Base', width: 900 });
   assert.match(en, /The corner on wall 3 is taken/);
@@ -310,4 +314,25 @@ test('a fridge needs the wall layer clear as well, because it stands taller than
   const r = newUnitOr(p, 'fridge', 0, 'f');
   assert.equal(r.unit, undefined);
   assert.equal(r.refusal?.reason, 'wall-full');
+});
+
+test('a corner held by the next wall is drawn as a ghost on this wall, without a second unit (REQ-056)', () => {
+  const p = replaceRoom(rectRoom(4100, 3600))(createProject({ name: 'ghost', width: 4100, length: 3600 }));
+  const withUnit = addUnit(newUnit(p, 'base', 0, 'b')!)(p); // a 600-deep base at the start of wall 0
+  const svg = planSvg(withUnit, {});
+  const ghosts = [...svg.matchAll(/data-kind="corner-ghost" data-id="([^"]+)" data-wall="(\d+)"/g)];
+  assert.ok(ghosts.length > 0, 'no corner ghost was drawn');
+  assert.ok(ghosts.some((g) => g[2] === '3'), 'the corner is not shown as taken on the neighbouring wall');
+  assert.equal(withUnit.units.length, 1);
+  assert.equal(runReports(withUnit).find((r) => r.wall === 0 && r.layer === 'floor')?.used, 600);
+});
+
+test('his own export fills the wall for a real reason: the corner is held by the unit on the next wall (REQ-053)', () => {
+  const p = deserializeProject(readFileSync('test/fixtures/user-kitchen-2400x2100.kcad.json', 'utf8'));
+  const r = newUnitOr(p, 'base', 1, 'x'); // wall 2 in his numbering, the one in his screenshot
+  assert.equal(r.unit, undefined);
+  assert.equal(r.refusal?.reason, 'wall-full');
+  assert.ok((r.refusal?.used ?? 0) > 0);
+  assert.ok(r.refusal?.cornerTaker, 'the refusal does not say what holds the corner');
+  assert.equal(r.refusal?.available, 2100);
 });

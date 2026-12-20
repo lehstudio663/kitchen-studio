@@ -1,5 +1,5 @@
 import { bbox, centroid, convexPenetration, insideOrOn } from '../core/geometry';
-import { freeFootprint, layerOf, stripFor, unitFootprint, unitSpans, wallStripSpans } from '../core/units';
+import { freeFootprint, layerOf, stripFor, unitFootprint, unitSpans, wallStripIntruders, wallStripSpans } from '../core/units';
 import type { Layer, Opening, Project, Unit, StraightUnit, CornerUnit } from '../core/types';
 import type { Vec } from '../core/geometry';
 import { wallFrames } from '../core/room';
@@ -117,7 +117,14 @@ function occupancy(
   p: Project,
   wall: number,
   layer: Layer,
-): { used: number; available: number; count: number; widest?: { id: string; name: string; width: number } } {
+): {
+  used: number;
+  available: number;
+  count: number;
+  widest?: { id: string; name: string; width: number };
+  largestGap: number;
+  cornerTaker?: { id: string; name: string; wall: number; width: number };
+} {
   const spans = usedSpans(p, wall, layer);
   const merged: Array<[number, number]> = [];
   for (const [a, b] of spans) {
@@ -135,11 +142,36 @@ function occupancy(
       if (!widest || w > widest.width) widest = { id: u.id, name: u.name, width: Math.round(w) };
     }
   }
+  const intruders = wallStripIntruders(
+    p.room,
+    wall,
+    layer === 'floor' ? 0 : STD.wallElevation,
+    layer === 'floor' ? STD.baseHeight : STD.wallElevation + STD.wallHeight,
+    stripFor(layer),
+    p.units,
+  );
+  let cornerTaker: { id: string; name: string; wall: number; width: number } | undefined;
+  for (const i of intruders) {
+    const w = Math.round(i.to - i.from);
+    if (!cornerTaker || w > cornerTaker.width) {
+      cornerTaker = { id: i.unit.id, name: i.unit.name, wall: i.unit.shape === 'straight' ? i.unit.wall : wall, width: w };
+    }
+  }
+  // The largest gap left between what stands there, for the message that has to explain a refusal.
+  let largestGap = 0;
+  let cursor = 0;
+  for (const [a, b] of merged) {
+    largestGap = Math.max(largestGap, a - cursor);
+    cursor = Math.max(cursor, b);
+  }
+  largestGap = Math.round(Math.max(largestGap, (wallFrames(p.room)[wall]?.length ?? 0) - cursor));
   return {
     used: Math.round(used),
     available: Math.round(wallFrames(p.room)[wall]?.length ?? 0),
     count: spans.length,
     widest,
+    largestGap,
+    cornerTaker,
   };
 }
 
@@ -191,6 +223,10 @@ export interface Refusal {
   blocker?: { id: string; name: string; width: number; from: number };
   /** The widest unit on that wall and layer: removing or narrowing it frees the most space. */
   widest?: { id: string; name: string; width: number };
+  /** The largest free gap left on the wall, mm. */
+  largestGap?: number;
+  /** A unit on a neighbouring wall whose body holds this wall's corner. */
+  cornerTaker?: { id: string; name: string; wall: number; width: number };
 }
 
 export type NewUnitResult = { unit: Unit; refusal?: undefined } | { unit?: undefined; refusal: Refusal };

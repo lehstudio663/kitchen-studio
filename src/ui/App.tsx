@@ -259,13 +259,22 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       // "show me" button takes him straight to that unit so he can remove or narrow it.
       const r = made.refusal;
       const who = r.blocker ?? r.widest;
+      const corner = r.cornerTaker
+        ? t.cornerBy
+            .replace('{cw}', String(r.cornerTaker.width))
+            .replace('{cname}', r.cornerTaker.name)
+            .replace('{cn}', String(r.cornerTaker.wall + 1))
+        : '';
       const fill = (tpl: string): string =>
         tpl
           .replace('{n}', String(r.wall + 1))
-          .replace('{w}', String(who && r.reason !== 'wall-full' ? who.width : r.width))
+          .replace('{w}', String(r.width))
           .replace('{c}', String(r.count ?? 0))
           .replace('{u}', String(r.used ?? 0))
           .replace('{a}', String(r.available ?? 0))
+          .replace('{f}', String(r.largestGap ?? 0))
+          .replace('{corner}', corner)
+          .replace('{nw}', String(who?.width ?? r.width))
           .replace('{name}', who?.name ?? '');
       const tpl =
         r.reason === 'wall-full'

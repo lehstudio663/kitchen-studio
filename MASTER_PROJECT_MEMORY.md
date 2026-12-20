@@ -127,9 +127,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 201 tests pass; `tsc --noEmit` clean.
-- Live: build 67 — elevations drawn as seen from inside the room (the door now reads the same in every view) and
-  small point marks, on top of build 66 (named appliances, 3D framing, actionable refusals).
+- 203 tests pass; `tsc --noEmit` clean.
+- Live: build 68 — corner ghosts on the plan and a wall-full refusal that names the corner taker, on top of
+  build 67 (elevations from inside the room, small point marks) and build 66 (named appliances, 3D, refusals).
 - His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
   openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
@@ -170,6 +170,8 @@ Each entry stays open until a test proves it works, not until it is coded.
   of view and wall culling; refusals that name the unit in the way and offer «هاتني عليها» (201 tests).
 - 20 Dec, build 67 (vc67): elevations mirrored to read as seen from inside the room, so the door is in the same
   place in the plan, the elevation and the 3D; the point marks are small dots (201 tests).
+- 20 Dec, build 68 (vc68): the corner a neighbouring unit holds is drawn as a hatched ghost on this wall, and the
+  wall-full message names the corner taker and the largest free gap (203 tests).
 
 ## NEXT ACTIONS
 

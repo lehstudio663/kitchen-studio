@@ -151,6 +151,41 @@ export function wallStripSpans(
   return out.sort((a, b) => a[0] - b[0]);
 }
 
+/**
+ * Units that stand in `wall`'s strip without being on it: a unit on a neighbouring wall whose body reaches
+ * round the corner. Used to draw the corner as taken from both sides, and to tell him what holds it.
+ */
+export function wallStripIntruders(
+  room: Vec[],
+  wall: number,
+  z0: number,
+  z1: number,
+  strip: number,
+  units: Unit[],
+): Array<{ unit: Unit; from: number; to: number }> {
+  const f = wallFrames(room)[wall];
+  if (!f) return [];
+  const L = f.length;
+  const out: Array<{ unit: Unit; from: number; to: number }> = [];
+  for (const u of units) {
+    if (u.shape === 'corner' || u.shape === 'free') continue;
+    if (u.shape === 'straight' && u.wall === wall) continue;
+    const [uz0, uz1] = unitZ(u);
+    if (!(uz0 < z1 - 1e-9 && uz1 > z0 + 1e-9)) continue;
+    const inWall = unitFootprint(room, u).map((pt) => {
+      const d = sub(pt, f.a);
+      return { x: dot(d, f.u), y: dot(d, f.n) };
+    });
+    const clipped = clipPolygonToBox(inWall, 0, L, 0, strip);
+    if (clipped.length < 3) continue;
+    const xs = clipped.map((pt) => pt.x);
+    const from = Math.max(0, Math.min(...xs));
+    const to = Math.min(L, Math.max(...xs));
+    if (to - from > 0.5) out.push({ unit: u, from, to });
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+
 /** Returns a problem description (or null) for corner-unit parameters / host corner. */
 export function cornerProblem(room: Vec[], u: Unit): string | null {
   if (u.shape !== 'corner') return null;

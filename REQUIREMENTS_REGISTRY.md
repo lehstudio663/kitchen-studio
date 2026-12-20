@@ -67,6 +67,7 @@ the repository history, the README, and the tests in `test/`.
 | REQ-053 | A refusal must name the actual obstruction and the actual number in his terms, and give him a way forward instead of a dead end | 20 Dec 13:46 | TESTED AND VERIFIED |
 | REQ-054 | The door must be in the same place in every view: the plan, the elevation, the 3D and the PDF sheet must all agree with the project file | 20 Dec 14:02 | TESTED AND VERIFIED |
 | REQ-055 | The water and gas marks must be small: «على حرف الغين وحرف الميم عامل لي علامة كبيرة جدا — عايزها صغيرة جدا... تبقى علامة قدامي إن في ده موقع حاجة» | 20 Dec 14:02 | TESTED AND VERIFIED |
+| REQ-056 | The corner a neighbouring unit holds must read as taken from both sides: hatched ghost on the wall that does not own it, no dimensions, no second unit, no change to any total; and the wall-full message must name that unit | 20 Dec 14:05 | TESTED AND VERIFIED |
 
 ---
 
@@ -306,3 +307,15 @@ and the 3D were unchanged because they already agreed with the file.
 elevation; it is now a 34 mm dot on the plan and a 30 mm dot in the elevation, with the number beside it carrying
 the reading. Code: `src/render2d/planSvg.ts`, `src/render2d/elevationSvg.ts`. Verified: rendered from his export
 and inspected, the plan shows two small dots instead of two badges.
+
+**REQ-056 — the corner reads as taken from both sides.** Main's instruction, 14:02: show the occupied corner on the
+neighbouring wall as a ghost, hatched, no dimensions, the name staying on the wall that owns the unit, without
+duplicating the unit or moving any total; the rule stays as it is. Code: `src/render2d/planSvg.ts` draws a
+`corner-ghost` polygon (light hatch, dashed outline) wherever a straight unit on an adjacent wall stands inside
+this wall's strip, using the same footprint geometry the fill uses. `occupancy` in `src/ui/logic.ts` now reports
+the corner taker and the largest free gap, and the refusal names it: «الحيطة 2 مليانة: 1500 مم وحدات عليها، و600 مم
+واخدها «قاعدة» اللي على الحيطة 3 (الركنة) = 2100 مم. أكبر فاضي 0 مم والوحدة 600 مم…» with «هاتني عليها».
+Verified: unit test on his own export — adding a 600 unit on wall 2 is refused, `available` 2100, and the refusal
+carries a corner taker; a test asserting the ghost is drawn on the neighbouring wall while the project keeps one
+unit and the run totals stay at 600; rendered his plan and inspected it: three corners show light hatching with
+the owning unit's name still readable underneath, and no dimensions were added.
