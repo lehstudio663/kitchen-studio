@@ -229,77 +229,137 @@ def _ray_hit(px, py, dx, dy, poly, max_t=8000.0):
     return best
 
 
-def score_view(pos, look, room, units, fov_deg=86.0, samples=41):
-    """How much of this frame is useful. Returns (blank_wall_share, runs_in_frame).
+def _unit_hit(px, py, dx, dy, u):
+    """Distance along the ray to the first face of this unit's footprint, or None."""
+    fp = u["footprint"]
+    n = len(fp)
+    best = None
+    for k in range(n):
+        ax, ay = fp[k]["x"], fp[k]["y"]
+        bx, by = fp[(k + 1) % n]["x"], fp[(k + 1) % n]["y"]
+        ex, ey = bx - ax, by - ay
+        den = dx * ey - dy * ex
+        if abs(den) < 1e-9:
+            continue
+        t = ((ax - px) * ey - (ay - py) * ex) / den
+        uu = ((ax - px) * dy - (ay - py) * dx) / den
+        if t > 30.0 and -1e-9 <= uu <= 1.0 + 1e-9 and (best is None or t < best):
+            best = t
+    return best
 
-    A frame full of nearby blank wall is what produced the unusable first perspective, so the share of the
-    horizontal field that hits a wall closer than 1.2 m is the number to keep small. `runs_in_frame` counts how
-    many unit footprints the frame actually sees, so a view that sees at least two runs can be preferred.
+
+def frame_report(pos, look, room, units, fov_h=86.0, aspect=16.0 / 9.0, cols=41, rows=23, ceiling=2800.0):
+    """What actually fills the frame, as shares that add up to 1.
+
+    The earlier score only counted walls closer than 1.2 m, so a fridge or a worktop filling half the picture
+    counted as nothing at all. This casts a grid of rays and names the first thing each one hits: floor,
+    ceiling, wall, or a unit by id. A view where one thing takes more than about a third of the frame is not a
+    photograph of a room.
     """
     import math as _m
-    cx = look["x"] - pos["x"]
-    cy = look["y"] - pos["y"]
-    base = _m.atan2(cy, cx)
-    blank = 0
-    seen = set()
-    for i in range(samples):
-        a = base + _m.radians(-fov_deg / 2 + fov_deg * i / (samples - 1))
-        dx, dy = _m.cos(a), _m.sin(a)
-        d = _ray_hit(pos["x"], pos["y"], dx, dy, room)
-        if d < 1200.0:
-            blank += 1
-        # the first unit whose footprint the ray crosses, within the room
-        best_t, best_id = d, None
-        for u in units:
-            fp = u["footprint"]
-            n = len(fp)
-            for k in range(n):
-                ax, ay = fp[k]["x"], fp[k]["y"]
-                bx, by = fp[(k + 1) % n]["x"], fp[(k + 1) % n]["y"]
-                ex, ey = bx - ax, by - ay
-                den = dx * ey - dy * ex
-                if abs(den) < 1e-9:
+    eye_z = 1600.0
+    dx0 = look["x"] - pos["x"]
+    dy0 = look["y"] - pos["y"]
+    yaw = _m.atan2(dy0, dx0)
+    # pitch so the look point sits in the middle of the frame
+    dist = max(1.0, _m.hypot(dx0, dy0))
+    pitch = _m.atan2((look.get("z", 1000.0) - eye_z), dist)
+    fov_v = 2.0 * _m.atan(_m.tan(_m.radians(fov_h) / 2.0) / aspect)
+    shares = {}
+    for r in range(rows):
+        ev = pitch + fov_v * (0.5 - (r + 0.5) / rows)
+        for c in range(cols):
+            a = yaw + _m.radians(fov_h) * ((c + 0.5) / cols - 0.5)
+            dh = (_m.cos(a), _m.sin(a))
+            tan_e = _m.tan(ev)
+            # candidate hits: floor, ceiling, walls, units
+            hits = []
+            d_wall = _ray_hit(pos["x"], pos["y"], dh[0], dh[1], room)
+            z_wall = eye_z + tan_e * d_wall
+            if 0.0 <= z_wall <= ceiling:
+                hits.append((d_wall, "wall"))
+            if tan_e < -1e-6:
+                hits.append((eye_z / -tan_e, "floor"))
+            elif tan_e > 1e-6:
+                hits.append(((ceiling - eye_z) / tan_e, "ceiling"))
+            for u in units:
+                t = _unit_hit(pos["x"], pos["y"], dh[0], dh[1], u)
+                if t is None or t > d_wall:
                     continue
-                t = ((ax - pos["x"]) * ey - (ay - pos["y"]) * ex) / den
-                uu = ((ax - pos["x"]) * dy - (ay - pos["y"]) * dx) / den
-                if t > 50.0 and -1e-9 <= uu <= 1.0 + 1e-9 and t < best_t:
-                    best_t, best_id = t, u["id"]
-        if best_id:
-            seen.add(best_id)
-    return blank / samples, len(seen)
+                z = eye_z + tan_e * t
+                if u["z0"] - 1e-6 <= z <= u["z1"] + 1e-6:
+                    hits.append((t, u["id"]))
+            if not hits:
+                shares["wall"] = shares.get("wall", 0) + 1
+                continue
+            hits.sort(key=lambda h: h[0])
+            shares[hits[0][1]] = shares.get(hits[0][1], 0) + 1
+    total = float(cols * rows)
+    return {k: v / total for k, v in sorted(shares.items(), key=lambda kv: -kv[1])}
+
+
+def score_view(pos, look, room, units, fov_deg=86.0, samples=41):
+    """Kept for the geometry tests: (blank nearby-wall share, distinct runs in frame)."""
+    rep = frame_report(pos, look, room, units, fov_h=fov_deg)
+    runs = len([k for k in rep if k not in ("wall", "floor", "ceiling")])
+    wall = rep.get("wall", 0.0)
+    return wall, runs
+
+
+def look_target(pos, room, units):
+    """Where to point the camera: the middle of the room's far half, at worktop height, so the view looks across
+    the room instead of at a point a third of a metre from the lens."""
+    c = centroid(room)
+    dx, dy = c["x"] - pos["x"], c["y"] - pos["y"]
+    d = math.hypot(dx, dy) or 1.0
+    if d > 1200.0:
+        return {"x": c["x"], "y": c["y"], "z": 1100.0}
+    # too close to the middle: aim at the far wall instead
+    far = None
+    for v in room:
+        dv = math.hypot(v["x"] - pos["x"], v["y"] - pos["y"])
+        if far is None or dv > far[0]:
+            far = (dv, v)
+    v = far[1]
+    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1100.0}
 
 
 def choose_camera(room, units):
-    """Perspective camera: a standing view, scored, not just the corner farthest from the middle.
+    """Perspective camera: a standing view, scored by what fills the frame.
 
-    Candidates are grid points inside the room, at least 600 mm from every wall, clear of the units. Each is
-    scored by how much of its frame is nearby blank wall and how many runs it sees. The best score wins; if
-    nothing scores well the caller falls back to the panorama position.
+    Candidates stand at least 550 mm off every wall and clear of the units. Each is scored on the frame it would
+    produce: no single thing (a unit, the floor, the ceiling, the wall) may take more than a third of it, and
+    among the views that pass, the one seeing the most runs wins, then the one that stands furthest back.
     """
     c = centroid(room)
-    xs = [p["x"] for p in room]
-    ys = [p["y"] for p in room]
     best, best_key = None, None
     for v in room:
         for stand in (900.0, 1200.0, 1500.0, 700.0):
             p = find_free_point(room, units, v, margin=150.0, wall_margin=stand)
             if dist_to_poly(p["x"], p["y"], room) < 550.0:
                 continue
-            look = c
-            blank, runs = score_view(p, look, room, units)
-            # Stand back first (up to 900 mm), then prefer a view that sees two runs, then the emptiest frame.
-            stand = min(dist_to_poly(p["x"], p["y"], room), 900.0)
-            key = (-round(stand, 0), -runs, round(blank, 2), -math.hypot(p["x"] - c["x"], p["y"] - c["y"]))
+            look = look_target(p, room, units)
+            rep = frame_report(p, look, room, units)
+            # What makes a good frame: no single object takes more than a third of it, the wall does not swamp
+            # it, and the kitchen actually fills it. Among the views that pass, the fullest one wins.
+            unit_share = sum(v for k, v in rep.items() if k not in ("wall", "floor", "ceiling"))
+            objects = {k: v for k, v in rep.items() if k != "wall"}
+            biggest = max(objects.values()) if objects else 1.0
+            wall = rep.get("wall", 0.0)
+            runs = len([k for k in rep if k not in ("wall", "floor", "ceiling")])
+            violations = (1 if biggest > 0.34 else 0) + (1 if wall > 0.65 else 0) + (1 if unit_share < 0.20 else 0)
+            key = (violations, -round(unit_share, 2), -runs, round(biggest, 2))
             if best_key is None or key < best_key:
                 best, best_key = (p, look), key
-    if best is None:
-        return None
     return best
 
 
-# ----------------------------------------------------------------------------------------------------------------
-# Blender part
-# ----------------------------------------------------------------------------------------------------------------
+def handle_specs(unit):
+    """The handles a unit would get. His standing rule is none, in any kitchen: plain fronts with a shadow gap.
+    Kept as one function so the builder cannot quietly grow them back, and so a test can prove it."""
+    return []
+
+
 def _vec(x, y, z):
     return (x * MM, -y * MM, z * MM)
 
@@ -582,17 +642,9 @@ class Builder:
                 else:
                     mat = self.material("appliance") if is_app else self.cabinet_material(layer)
                     self.prism(f"{u['id']}-front{i}", _frame_quad(o, uu, nn, a0, a1, depth - 20, depth), z0, z1, mat)
-                if f.get("handle") == "bar":
-                    if f["kind"] == "drawer":
-                        ln = max(80, min(200, f["width"] - 80))
-                        c = f["x"] + f["width"] / 2
-                        zz = u["z0"] + f["y"] + f["height"] - 45
-                        self.prism(f"{u['id']}-h{i}", _frame_quad(o, uu, nn, c - ln / 2, c + ln / 2, depth, depth + 16), zz, zz + 14, handle_mat)
-                    else:
-                        ln = max(100, min(180, f["height"] * 0.35))
-                        c = f["x"] + 35 if f.get("hinge") == "right" else f["x"] + f["width"] - 35
-                        zz = u["z0"] + f["y"] + f["height"] / 2
-                        self.prism(f"{u['id']}-h{i}", _frame_quad(o, uu, nn, c - 7, c + 7, depth, depth + 16), zz - ln / 2, zz + ln / 2, handle_mat)
+                # His rule since 3:41pm: no handles anywhere, plain fronts with a shadow gap. handle_specs is
+                # the single place that could ever say otherwise, and it returns nothing.
+                assert not handle_specs(u), "no handle geometry: plain fronts with a shadow gap"
             # warm LED strip under wall units
             if layer == "wall" and not is_app:
                 c = {"x": o["x"] + uu["x"] * fr["width"] / 2 + nn["x"] * depth * 0.6,

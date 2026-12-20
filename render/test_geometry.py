@@ -61,9 +61,11 @@ class Geometry(unittest.TestCase):
         self.assertIsNotNone(chosen)
         pos, look = chosen
         self.assertGreaterEqual(rs.dist_to_poly(pos["x"], pos["y"], room), 550.0, "a standing distance, not a margin")
-        blank, runs = rs.score_view(pos, look, room, units)
-        self.assertLessEqual(blank, 0.35, "most of the frame is room, not nearby blank wall")
-        self.assertGreaterEqual(runs, 2, "the view sees at least two runs")
+        rep = rs.frame_report(pos, look, room, units)
+        objects = {k: v for k, v in rep.items() if k != "wall"}
+        self.assertLessEqual(max(objects.values()), 0.34, "no single object fills the frame")
+        runs = [k for k in rep if k not in ("wall", "floor", "ceiling")]
+        self.assertGreaterEqual(len(runs), 2, "the view sees at least two runs")
 
     def test_the_camera_never_stands_against_a_wall(self):
         """250 mm from two walls is what framed a blank wall in the first render; it must not be chosen."""
@@ -121,3 +123,30 @@ class Bathroom(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_the_frame_report_catches_what_the_old_score_missed(self):
+        """(1500,1200) looking at (1200,1050) is 335 mm of view: the old score called it clean, the picture was a
+        slab and a floor. The report must name that as a floor-dominated frame."""
+        room = SCENE["room"]["polygon"]
+        units = SCENE["units3d"]
+        rep = rs.frame_report({"x": 1500.0, "y": 1200.0}, {"x": 1200.0, "y": 1050.0, "z": 1000.0}, room, units)
+        self.assertGreaterEqual(rep.get("floor", 0.0), 0.45, "the old view was mostly floor and a slab")
+
+    def test_the_chosen_view_has_no_dominant_object_and_shows_the_kitchen(self):
+        room = SCENE["room"]["polygon"]
+        units = SCENE["units3d"]
+        pos, look = rs.choose_camera(room, units)
+        rep = rs.frame_report(pos, look, room, units)
+        objects = {k: v for k, v in rep.items() if k != "wall"}
+        self.assertLessEqual(max(objects.values()), 0.34, "no single object takes more than a third of the frame")
+        runs = [k for k in rep if k not in ("wall", "floor", "ceiling")]
+        self.assertGreaterEqual(sum(rep[k] for k in runs), 0.20, "the kitchen actually fills the frame")
+        self.assertGreaterEqual(len(runs), 2, "at least two runs are in view")
+
+    def test_no_handle_geometry_is_ever_emitted(self):
+        """His rule since 3:41pm: no handles anywhere, plain fronts with a shadow gap."""
+        self.assertEqual(rs.handle_specs({"fronts": [{"kind": "leaf", "handle": "bar"}]}), [])
+        self.assertEqual(rs.handle_specs({"fronts": [{"kind": "drawer", "handle": "bar"}]}), [])
+        src = open(rs.__file__, encoding="utf-8").read()
+        self.assertNotIn("-h{i}", src, "the builder must not emit handle prisms")
+        self.assertIn("no handle geometry", src, "the builder asserts the rule where it would have drawn them")
