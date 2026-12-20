@@ -43,7 +43,8 @@ DEFAULTS = {
     "wall":      {"type": "plain",   "base": "#efe9dd", "rough": 0.72},
     "splashback": {"type": "granite", "base": "#16130f", "fleck": "#b08a44", "rough": 0.10},
     "ceiling":   {"type": "plain",   "base": "#f4f4f2", "rough": 0.9},
-    "worktop":   {"type": "granite", "base": "#16130f", "fleck": "#b08a44", "rough": 0.08},
+    # Satin stone, not a mirror: his reference worktops are honed, and a glossy slab reads as plastic.
+    "worktop":   {"type": "granite", "base": "#16130f", "fleck": "#b08a44", "rough": 0.45},
     "door":      {"type": "plain",   "base": "#d8cbb5", "rough": 0.5},
     "appliance": {"type": "plain",   "base": "#202226", "rough": 0.3, "metal": 0.6},
     "aluminium": {"type": "plain",   "base": "#1a1a1a", "rough": 0.35, "metal": 0.8},
@@ -764,7 +765,11 @@ class Builder:
                         self.prism(f"{u['id']}-fr{i}-{kk}", _frame_quad(o, uu, nn, x0, x1, depth - 20, depth), y0, y1, alu)
                 else:
                     mat = self.material("appliance") if is_app else self.cabinet_material(layer)
-                    self.prism(f"{u['id']}-front{i}", _frame_quad(o, uu, nn, a0, a1, depth - 20, depth), z0, z1, mat)
+                    ob = self.prism(f"{u['id']}-front{i}", _frame_quad(o, uu, nn, a0, a1, depth - 20, depth), z0, z1, mat)
+                    if ob is not None and i == 0:
+                        print("FRONT", u["id"], "layer", layer, "is_app", is_app,
+                              "material", mat.name if mat else "NONE",
+                              "slots", [m.name for m in ob.data.materials])
                 # His rule since 3:41pm: no handles anywhere, plain fronts with a shadow gap. handle_specs is
                 # the single place that could ever say otherwise, and it returns nothing.
                 assert not handle_specs(u), "no handle geometry: plain fronts with a shadow gap"

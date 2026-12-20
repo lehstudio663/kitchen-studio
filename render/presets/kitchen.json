@@ -13,7 +13,7 @@
   "worktop": {
     "type": "granite",
     "base": "#16130f",
-    "fleck": "#c79a3a",
-    "rough": 0.08
+    "fleck": "#b08a44",
+    "rough": 0.45
   }
 }

@@ -2,6 +2,25 @@
 
 What is not built, what is blocked, and on what. Newest state at the top; ids match `REQUIREMENTS_REGISTRY.md`.
 
+## Render round 4 — first kitchen view (20 Dec 21:32)
+
+- `hero_view` is the camera now: the room corner farthest from the kitchen, aimed at the kitchen's centroid, eye
+  1600, 12 mm lens. His room: pos (180, 1942) looking at (1543, 1015). The reason it is a kitchen view and not a
+  room view: measured on a 100 mm grid, no interior point of a 2400 x 2100 room is more than 700 mm from a
+  cabinet. The example scene has 1400 mm, which is why it behaves differently.
+- First usable frame: renders/his-kitchen_perspective.png. Two runs at a corner, worktops, wall units, window with
+  sky behind it, floor at the bottom. No ceiling in frame.
+- PROVED, next fix: the front prisms do not receive the cabinet material. Wall-unit fronts (colour #FFFDF6)
+  render black; the carcass between them shows the correct tan. `cabinet_material()` itself returns the right
+  colours (verified with a stand-in bpy: base linear (0.262,0.195,0.091) = #8C7A55, wall (1.0,0.982,0.922)).
+  So the fault is in build_units passing/keeping `mat` for the front prism. Print the material name and the
+  polygon for the first front of each unit to confirm, then fix.
+- Open: ceiling out of frame; window is a thin strip; exposure/fill for the fronts once they are the right colour.
+- Fixed earlier this round: the wall preset was overriding the painted wall with marble; materials.json pinned
+  exposure 0.0; four tests were nested under `if __name__ == "__main__"` and never ran (19 now run).
+- Panel: ChatGPT reviewed render_scene.py + test_geometry.py and gave 7 findings; the test-discovery one and the
+  preset/material-override one were proved and fixed. Claude still refuses (free-plan limit, returns 21:10).
+
 ## Render round 3 — written, tested, waiting on a GitHub sign-in (20 Dec 20:26)
 
 - In the working copy and committed locally, NOT pushed: appliances kept out of the hero frame (a fridge or a tall
