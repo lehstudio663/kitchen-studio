@@ -277,8 +277,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     takenLabels.push(box);
     out.push(
       `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
-        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${110 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${18 * fontScale}"/>` +
-        `<text x="${c.x.toFixed(1)}" y="${(c.y + 38 * fontScale).toFixed(1)}" font-size="${105 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
+        // A small mark, not a badge: he asked for «حاجة صغيرة كده نعلم بيها بس» so it marks the spot without
+        // covering the drawing. The number beside it carries the reading.
+        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${34 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${7 * fontScale}"/>` +
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + 12 * fontScale).toFixed(1)}" font-size="${34 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
         `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
         `</g>`,
     );

@@ -164,8 +164,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     taken.push(lbox);
     out.push(
       `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
-        `<circle cx="${pt.along.toFixed(1)}" cy="${y(pt.height).toFixed(1)}" r="${70 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${12 * fontScale}"/>` +
-        `<text x="${pt.along.toFixed(1)}" y="${(y(pt.height) + 26 * fontScale).toFixed(1)}" font-size="${70 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
+        // The same small mark as the plan: it marks the position, the number beside it carries the reading.
+        `<circle cx="${pt.along.toFixed(1)}" cy="${y(pt.height).toFixed(1)}" r="${30 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${6 * fontScale}"/>` +
+        `<text x="${pt.along.toFixed(1)}" y="${(y(pt.height) + 11 * fontScale).toFixed(1)}" font-size="${30 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
         `<text x="${pt.along.toFixed(1)}" y="${y(ly).toFixed(1)}" font-size="${fs}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${8 * fontScale}" paint-order="stroke" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(labelText)}</text>` +
         `</g>`,
     );
@@ -239,8 +240,16 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   }
   legend('wallu', 1250, 'علوي');
 
-  out.push('</svg>');
-  return out.join('');
+  // An elevation is what he sees standing in the room looking at that wall, so along=0 is on his RIGHT.
+  // The drawing is built in wall coordinates and mirrored inside the svg; each text element is flipped back
+  // about its own anchor so the words and numbers stay upright and readable.
+  const open = out.shift()!;
+  const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {
+    const x = /x="(-?[\d.]+)"/.exec(attrs)?.[1];
+    if (x === undefined) return m;
+    return `<text ${attrs} transform="translate(${(2 * Number(x)).toFixed(1)} 0) scale(-1 1)">`;
+  });
+  return `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g></svg>`;
 }
 
 /** Elevations for every wall, in order. */

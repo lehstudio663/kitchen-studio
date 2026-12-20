@@ -2,6 +2,17 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 67 — 20 Dec 2026, 14:00
+
+- The door is now in the same place in every view (REQ-054). Every elevation was drawn mirrored, as if seen from
+  outside the wall: along=0 was on the left. An elevation is what he sees standing in the room, so it is now
+  mirrored inside the svg with each text element flipped back, and words and numbers stay upright. Verified on his
+  own export: the door on wall 4 reads on the right in the elevation, matching the plan and the 3D.
+- The water, gas and electric marks are small dots now, 34 mm on the plan and 30 mm in the elevation, with the
+  number beside them (REQ-055).
+- His own export added as a second fixture: `test/fixtures/user-kitchen-2400x2100.kcad.json`.
+- Verified against: 201 unit tests, 0 fail; rendered elevations and plan from his export inspected.
+
 ## build 66 — 20 Dec 2026, 13:50
 
 - The appliances he named, one at a time in the palette with real sizes: شفاط (600x500x600 at 1500), حوض

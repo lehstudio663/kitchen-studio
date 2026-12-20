@@ -65,6 +65,8 @@ the repository history, the README, and the tests in `test/`.
 | REQ-051 | Appliances added one at a time with their real dimensions: شفاط، حوض، تلاجة، غسالة، بوتاجاز كامل بالفرن — each with its own plan symbol, and every size editable | 20 Dec 02:05 | TESTED AND VERIFIED |
 | REQ-052 | The 3D must not feel cramped: «كنت حاسس ان انا مزنوق في وسط المطبخ، الثري دي عايز يتظبط كمان شوية» | 20 Dec 02:06 | TESTED AND VERIFIED |
 | REQ-053 | A refusal must name the actual obstruction and the actual number in his terms, and give him a way forward instead of a dead end | 20 Dec 13:46 | TESTED AND VERIFIED |
+| REQ-054 | The door must be in the same place in every view: the plan, the elevation, the 3D and the PDF sheet must all agree with the project file | 20 Dec 14:02 | TESTED AND VERIFIED |
+| REQ-055 | The water and gas marks must be small: «على حرف الغين وحرف الميم عامل لي علامة كبيرة جدا — عايزها صغيرة جدا... تبقى علامة قدامي إن في ده موقع حاجة» | 20 Dec 14:02 | TESTED AND VERIFIED |
 
 ---
 
@@ -288,3 +290,19 @@ it. Code: `Refusal` in `src/ui/logic.ts` carries `blocker`, `widest`, `used`, `a
 composes the message and renders the jump button. Verified: unit test on the message text in both languages, and a
 browser test on a 3000 mm wall: «الحيطة 1 مليانة: 5 وحدة واخدين 3000 مم من 3000 مم. أوسع وحدة عليها «حوض» بعرض 600
 مم...» with «هاتني عليها: حوض» selecting that unit, and the corner refusal naming «حوض» and the 600 mm it holds.
+
+**REQ-054 — the door in the same place in every view.** His words: «في الصورة 3 دي شايف شكل الباب فين، وفي الصورة
+التانية شوف شكل الباب فين — الباب هنا على اليمين والباب هنا على الشمال». Cause: the elevation was drawn in wall
+coordinates with along=0 on the LEFT, which is the view from outside the wall, through it. An elevation is what he
+sees standing in the room, where along=0 is on his RIGHT. So every elevation was mirrored against the plan and the
+3D. Fix: `src/render2d/elevationSvg.ts` mirrors the drawing inside the svg and flips each text element back about
+its own anchor, so words and numbers stay upright. Verified on his own export
+(`test/fixtures/user-kitchen-2400x2100.kcad.json`, door on wall 4 at 0..800): the rendered elevation now puts the
+door on the right with «1300», «2800», «2100», «800 × 2100», «سفلي» and «علوي» all reading correctly, and the plan
+and the 3D were unchanged because they already agreed with the file.
+
+**REQ-055 — small point marks.** His words: «على حرف الغين وحرف الميم عامل لي علامة كبيرة جدا — عايزها صغيرة جدا،
+حاجة صغيرة كده نعلم بيها بس». The water/gas/electric mark was a badge 110 mm across on the plan and 70 mm in the
+elevation; it is now a 34 mm dot on the plan and a 30 mm dot in the elevation, with the number beside it carrying
+the reading. Code: `src/render2d/planSvg.ts`, `src/render2d/elevationSvg.ts`. Verified: rendered from his export
+and inspected, the plan shows two small dots instead of two badges.
