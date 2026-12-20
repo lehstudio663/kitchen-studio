@@ -101,9 +101,14 @@ export function runReports(p: Project): RunReport[] {
         if (wallStripSpans(p.room, f.index, z0, z1, stripFor(layer), [u]).length) ids.push(u.id);
       }
       if (ids.length === 0) continue;
+      // Only the part of a door that is actually on this wall cuts the run: a door hanging past the wall end
+      // (an error the checks report separately) used to have its full width subtracted here while the fill
+      // blocked only the part inside the wall, so the report and the fill disagreed (DeepSeek, panel round 1).
       const doorWidth =
         layer === 'floor'
-          ? sum(p.openings.filter((o) => o.kind === 'door' && o.wall === f.index).map((o) => o.width))
+          ? sum(p.openings
+              .filter((o) => o.kind === 'door' && o.wall === f.index)
+              .map((o) => Math.max(0, Math.min(f.length, o.along + o.width) - Math.max(0, o.along))))
           : 0;
       const available = f.length - doorWidth;
       out.push({

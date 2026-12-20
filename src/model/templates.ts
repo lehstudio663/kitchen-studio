@@ -140,11 +140,17 @@ export const fillWallWithSink =
     gaps.forEach(([from, to], k) => {
       const isSink = from === widest[0] && to === widest[1] && to - from >= STD.baseDepth + 300;
       if (isSink) {
-        const width = 900;
-        const start = Math.round(from + (to - from - width) / 2);
-        units.push(...fillInterval(`s${wall}_${k}a`, wall, 'floor', from, start, lab, settingsOf(p).minUnitWidth));
+        // The sink goes in the middle of the widest gap, but only where the two ends still take a real unit.
+        // Centring it blindly produced 25 mm fillers on both sides of a 950 mm gap (DeepSeek, panel round 1):
+        // a sliver no kitchen has. If the spare is too small for two units the sink moves flush and the spare
+        // goes to one side; if it is smaller than one unit the sink widens to fill the gap.
+        const minUnit = settingsOf(p).minUnitWidth;
+        const spare = (to - from) - 900;
+        const width = spare < minUnit ? to - from : 900;
+        const start = spare >= 2 * minUnit ? Math.round(from + spare / 2) : from;
+        if (start > from) units.push(...fillInterval(`s${wall}_${k}a`, wall, 'floor', from, start, lab, minUnit));
         units.push(straight({ id: `s${wall}_${k}`, name: lab.sink, category: 'base', wall, along: start, width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: 2 }));
-        units.push(...fillInterval(`s${wall}_${k}b`, wall, 'floor', start + width, to, lab, settingsOf(p).minUnitWidth));
+        if (to > start + width) units.push(...fillInterval(`s${wall}_${k}b`, wall, 'floor', start + width, to, lab, minUnit));
       } else {
         units.push(...fillInterval(`f${wall}_${k}`, wall, 'floor', from, to, lab, settingsOf(p).minUnitWidth));
       }

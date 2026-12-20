@@ -168,3 +168,15 @@ test('overlapping units on one wall are counted once in the report', () => {
   const report = runReports(p).find((r) => r.wall === 0 && r.layer === 'floor')!;
   assert.equal(report.used, 1000, 'the occupied length is the union, not the sum');
 });
+
+/**
+ * DeepSeek, panel round 1: a door hanging past the wall end had its full width subtracted from the run here
+ * while the fill blocked only the part inside the wall, so the report and the fill disagreed.
+ */
+test('a door past the wall end cuts only the part that is on the wall', () => {
+  // the room in withUnits is 4100 wide: a 1200 door at 3800 hangs 900 past the end, so 300 is on the wall
+  const door: Opening = { id: 'd', kind: 'door', wall: 0, along: 3800, width: 1200, sill: 0, head: 2100, hinge: 'start', swing: 'in' };
+  const r = runReports(withUnits([base('a', 0, 600)], [door])).find((x) => x.wall === 0 && x.layer === 'floor')!;
+  assert.equal(r.doorWidth, 300);
+  assert.equal(r.available, 3800);
+});

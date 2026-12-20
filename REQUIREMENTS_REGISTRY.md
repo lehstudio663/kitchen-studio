@@ -371,3 +371,11 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED
 - Code: `src/render2d/planSvg.ts` — `clearRow` now steps out up to twelve rows before it gives up; the opening end numbers go through the same registration, stepping their band out until clear.
 - Verification: `test/dim-labels.test.ts` — "an opening end number never lands on another number" (a 3000 wall with four base units, a door at 200 and a window at 1600: every emitted number box is disjoint from every other). 216 tests pass, `tsc` clean.
+
+### REQ-064 — the sink fills the gap it is given, and a door cuts only what is on the wall
+- Wording (owner, 20 Dec 16:52, panel rule): a defect a model proves gets fixed. DeepSeek proved two in panel round 1; a third it offered was disproved and is recorded as such.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/model/templates.ts` — `fillWallWithSink` centres the sink only when both ends can take a real unit; if the spare is smaller than one unit the sink widens to fill the gap, and if it takes only one unit the sink goes flush. `src/core/checks.ts` — `runReports` subtracts only the part of a door that lies on the wall.
+- Verification: `test/sink-fit.test.ts` — a 950 mm gap now takes a 950 mm sink with no 25 mm fillers (proved before the fix: two 25 mm fillers). `test/checks.test.ts` — "a door past the wall end cuts only the part that is on the wall" (a 1200 door at 3800 on a 4100 wall cuts 300, not 1200). 218 tests pass, `tsc` clean.
+- Disproved: DeepSeek's third claim, that DOOR_BLOCKED misses a unit whose elevation equals the door head. The check skips a unit whose bottom is at or above the head, which is correct because such a unit does not overlap the leaf, and a door in this app has sill 0, so the mirror case cannot arise.

@@ -127,8 +127,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 216 tests pass; `tsc --noEmit` clean.
-- Live: build 76 — the hood at height with its duct, and appliance drawings in the palette, on top of build 68
+- 218 tests pass; `tsc --noEmit` clean.
+- Live: build 77 — the hood at height with its duct, and appliance drawings in the palette, on top of build 68
   (corner ghosts, refusal naming the corner taker).
 - His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
@@ -172,8 +172,8 @@ Each entry stays open until a test proves it works, not until it is coded.
   place in the plan, the elevation and the 3D; the point marks are small dots (201 tests).
 - 20 Dec, build 68 (vc68): the corner a neighbouring unit holds is drawn as a hatched ghost on this wall, and the
   wall-full message names the corner taker and the largest free gap (203 tests).
-- 20 Dec, build 76 (vc69): appliances are placed against their own heights so a hood and its duct stack, and the
-  palette carries a drawing of each appliance (216 tests).
+- 20 Dec, build 77 (vc69): appliances are placed against their own heights so a hood and its duct stack, and the
+  palette carries a drawing of each appliance (218 tests).
 
 ## NEXT ACTIONS
 

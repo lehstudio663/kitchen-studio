@@ -184,3 +184,8 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 ## Build 76 — 20 Dec 2026
 - Fixed (ChatGPT, panel round 1, on the drawing file): a chain number that found no clear row after five attempts was drawn anyway, on top of another number; and an opening's two end numbers were never registered against the other numbers, so they could land on a chain number. Both now claim their space, stepping further out until clear.
 - Tests: 216 pass (2 new: the opening-number case and the earlier dimension-group check). tsc clean. Build ok.
+
+## Build 77 — 20 Dec 2026
+- Fixed (DeepSeek, panel round 1, both proved before changing anything): centring a 900 mm sink in a 950 mm gap left a 25 mm filler at each end; the sink now fills the gap when the spare cannot take a real unit. And a door hanging past the wall end had its full width subtracted from the run while the fill blocked only the part inside the wall; the report now cuts only what is on the wall.
+- Disproved (same model, same round): its claim that a unit at exactly the door head should be flagged as blocking the door. Recorded in REQ-064 with the reason.
+- Tests: 218 pass (2 new). tsc clean. Build ok.
