@@ -7,6 +7,8 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .hbtn:disabled{opacity:.35}
 .save{font-size:11px;color:#9fb0c0;min-width:44px}
 .stage{position:relative;flex:0 0 44%;min-height:220px;background:#fff;border-bottom:2px solid #1f2933}
+/* The 3D tab gives the view most of the screen: a 44% slot on a phone is what made it feel cramped. */
+.stage.three-mode{flex:0 0 58%;min-height:300px}
 .plan{position:absolute;inset:0;overflow:hidden}
 .plan-base,.plan-base svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .plan-over{position:absolute;inset:0;width:100%;height:100%;touch-action:none;direction:ltr}

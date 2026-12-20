@@ -40,6 +40,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const scene = useRef<THREE.Scene | null>(null);
   const camera = useRef<THREE.PerspectiveCamera | null>(null);
   const meshes = useRef(new Map<string, THREE.Mesh>());
+  /** Wall boxes with the direction that points away from the room, so a wall between the camera and the
+   *  kitchen can be dropped instead of filling the frame (his «مزنوق في وسط المطبخ»). */
+  const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
   const [, force] = useState(0);
@@ -64,6 +67,16 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const s = new THREE.Scene();
     s.background = new THREE.Color(0xf3efe8);
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
+    // A phone held upright is narrow: a fixed vertical field of view leaves only ~28 degrees across, which is
+    // what made the inside view feel cramped. Hold the HORIZONTAL field at 70 degrees instead, so the room
+    // reads the same on a phone as on a tablet.
+    const fovFor = (aspect: number): number => {
+      const h = (70 * Math.PI) / 180;
+      const v = 2 * Math.atan(Math.tan(h / 2) / Math.max(aspect, 0.2));
+      return Math.min(95, Math.max(45, (v * 180) / Math.PI));
+    };
+    cam.fov = fovFor(cam.aspect);
+    cam.updateProjectionMatrix();
     s.add(new THREE.HemisphereLight(0xffffff, 0xbbb2a0, 1.05));
     const dir = new THREE.DirectionalLight(0xffffff, 1.1);
     dir.position.set(4, 8, 6);
@@ -81,6 +94,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!w || !h) return;
       r.setSize(w, h);
       cam.aspect = w / h;
+      cam.fov = fovFor(cam.aspect);
       cam.updateProjectionMatrix();
       draw();
     });
@@ -110,6 +124,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       o.target.z + o.radius * sinPhi * Math.sin(o.theta),
     );
     c.lookAt(o.target);
+    // Drop the walls the camera is standing outside of: from outside, a near wall hides the whole kitchen.
+    for (const [id, w] of wallCull.current) {
+      const m = meshes.current.get(id);
+      if (!m) continue;
+      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
+      m.visible = !outside;
+    }
     r.render(s, c);
     requestAnimationFrame(() => { if (renderer.current === r && camera.current === c) r.render(s, c); });
   };
@@ -153,6 +174,20 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       mat.color.setHex(colour);
       mesh.userData.unitId = b.unitId ?? null;
       mat.emissive.setHex(b.unitId !== undefined && b.unitId === selected ? 0x3355aa : 0x000000);
+      if (b.kind === 'wall') {
+        const centre = new THREE.Vector3(position[0], 0, -position[1]);
+        const roomCentre = new THREE.Vector3(
+          mm((data.bounds.minX + data.bounds.maxX) / 2),
+          0,
+          -mm((data.bounds.minY + data.bounds.maxY) / 2),
+        );
+        const outward = centre.clone().sub(roomCentre).setY(0);
+        if (outward.lengthSq() < 1e-6) outward.set(1, 0, 0);
+        outward.normalize();
+        wallCull.current.set(id, { centre, outward });
+      } else {
+        wallCull.current.delete(id);
+      }
     }
     // corner units as extruded footprints
     for (const poly of data.polygons) {
@@ -262,8 +297,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     else if (preset === 'eye') {
       // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
       const corners: Array<{ x: number; z: number }> = [
-        { x: mm(b.minX) + 0.35, z: -mm(b.minY) - 0.35 }, { x: mm(b.maxX) - 0.35, z: -mm(b.minY) - 0.35 },
-        { x: mm(b.minX) + 0.35, z: -mm(b.maxY) + 0.35 }, { x: mm(b.maxX) - 0.35, z: -mm(b.maxY) + 0.35 },
+        { x: mm(b.minX) + 0.7, z: -mm(b.minY) - 0.7 }, { x: mm(b.maxX) - 0.7, z: -mm(b.minY) - 0.7 },
+        { x: mm(b.minX) + 0.7, z: -mm(b.maxY) + 0.7 }, { x: mm(b.maxX) - 0.7, z: -mm(b.maxY) + 0.7 },
       ];
       let far = corners[0] as { x: number; z: number };
       for (const c of corners) {
@@ -271,7 +306,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       look(far.x, 1.62, far.z, kc.x, 1.05, kc.z);
     }
-    else if (preset === 'corner') look(cx + ux * half * 3.0, half * 2.4, cz + uz * half * 3.0, kc.x, 0.8, kc.z);
+    else if (preset === 'corner') {
+      // Above the wall tops, looking down into the room: from eye height outside the walls the near wall
+      // hides the whole kitchen, which is what made the corner view useless on a phone.
+      const wallTop = mm(project.ceilingHeight) * 0.75;
+      look(cx + ux * half * 2.2, Math.max(wallTop + 1.1, half * 2.2), cz + uz * half * 2.2, kc.x, 0.6, kc.z);
+    }
     else {
       // "in front of wall N": stand inside the room facing that wall.
       const w = Number(preset.slice(5)) || 0;

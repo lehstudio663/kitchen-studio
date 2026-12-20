@@ -21,7 +21,10 @@ export const STD = {
   doorHeight: 2100,
 };
 
-export type CatalogueKey = 'base' | 'wall' | 'tall' | 'appliance' | 'spacer' | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
+export type CatalogueKey =
+  | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
+  | 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker'
+  | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -34,6 +37,11 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'wall', ar: 'علوي', en: 'Wall unit' },
   { key: 'tall', ar: 'دولاب طويل', en: 'Tall' },
   { key: 'appliance', ar: 'جهاز', en: 'Appliance' },
+  { key: 'hood', ar: 'شفاط', en: 'Hood' },
+  { key: 'sink', ar: 'حوض', en: 'Sink' },
+  { key: 'fridge', ar: 'تلاجة', en: 'Fridge' },
+  { key: 'washer', ar: 'غسالة', en: 'Washing machine' },
+  { key: 'cooker', ar: 'بوتاجاز', en: 'Cooker' },
   { key: 'spacer', ar: 'فاصل', en: 'Spacer' },
   { key: 'corner135', ar: 'ركنة ١٣٥ سفلي', en: '135° base corner' },
   { key: 'wallCorner135', ar: 'ركنة ١٣٥ علوي', en: '135° wall corner' },
@@ -104,35 +112,86 @@ export function snapAlong(p: Project, u: StraightUnit, along: number, threshold:
   return best;
 }
 
+/** What already stands on a wall and layer, for a refusal that can be acted on. */
+function occupancy(
+  p: Project,
+  wall: number,
+  layer: Layer,
+): { used: number; available: number; count: number; widest?: { id: string; name: string; width: number } } {
+  const spans = usedSpans(p, wall, layer);
+  const merged: Array<[number, number]> = [];
+  for (const [a, b] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  const used = merged.reduce((sum, [a, b]) => sum + (b - a), 0);
+  let widest: { id: string; name: string; width: number } | undefined;
+  for (const u of p.units) {
+    if (u.shape !== 'straight' || layerOf(u) !== layer) continue;
+    for (const sp of unitSpans(p.room, u)) {
+      if (sp.wall !== wall) continue;
+      const w = sp.to - sp.from;
+      if (!widest || w > widest.width) widest = { id: u.id, name: u.name, width: Math.round(w) };
+    }
+  }
+  return {
+    used: Math.round(used),
+    available: Math.round(wallFrames(p.room)[wall]?.length ?? 0),
+    count: spans.length,
+    widest,
+  };
+}
+
 /**
  * Why a corner unit cannot be created at `vertex`, or null when it can. A corner unit stands in the corner
  * itself: it needs `leg` of both walls, and it needs the corner region of both walls free. Its two legs are
  * real spans on two walls (`unitSpans` already reports them), so anything already there is a collision, not
  * something the fill can absorb.
  */
-function cornerProblemAt(p: Project, vertex: number, leg: number, layer: Layer): 'short' | 'taken' | null {
+function cornerProblemAt(
+  p: Project,
+  vertex: number,
+  leg: number,
+  layer: Layer,
+): { reason: 'short' | 'taken'; blocker?: { id: string; name: string; width: number; from: number } } | null {
   const f = wallFrames(p.room);
   const n = f.length;
   const prev = (vertex + n - 1) % n;
   const L = f[vertex]?.length ?? 0;
   const Lp = f[prev]?.length ?? 0;
-  if (L < leg - 1e-6 || Lp < leg - 1e-6) return 'short';
+  if (L < leg - 1e-6 || Lp < leg - 1e-6) return { reason: 'short' };
   for (const u of p.units) {
     if (layerOf(u) !== layer) continue;
     for (const s of unitSpans(p.room, u)) {
-      if (s.wall === vertex && s.from < leg - 1e-6) return 'taken';
-      if (s.wall === prev && s.to > Lp - leg + 1e-6) return 'taken';
+      const inThisCorner = s.wall === vertex && s.from < leg - 1e-6;
+      const inPrevCorner = s.wall === prev && s.to > Lp - leg + 1e-6;
+      if (!inThisCorner && !inPrevCorner) continue;
+      return { reason: 'taken', blocker: { id: u.id, name: u.name, width: Math.round(s.to - s.from), from: Math.round(s.from) } };
     }
   }
   return null;
 }
 
 /** Why a catalogue unit cannot be created on this wall, for the message the app shows. */
-export type Refusal =
-  | { reason: 'wall-full'; wall: number; width: number }
-  | { reason: 'corner-short'; wall: number; width: number }
-  | { reason: 'corner-taken'; wall: number; width: number }
-  | { reason: 'no-room-middle'; wall: number; width: number };
+/**
+ * Why a unit could not be created, with the facts he needs to act: what is in the way (by name, width and
+ * where it starts), how much of the wall is taken and by how many units, and the unit he would free most
+ * space by removing. A refusal that does not say what to do leaves him stuck.
+ */
+export interface Refusal {
+  reason: 'wall-full' | 'corner-short' | 'corner-taken' | 'no-room-middle';
+  wall: number;
+  width: number;
+  /** How much of the wall the layer's units already take, and how much the wall has. */
+  used?: number;
+  available?: number;
+  count?: number;
+  /** The unit standing in the corner he is aiming at. */
+  blocker?: { id: string; name: string; width: number; from: number };
+  /** The widest unit on that wall and layer: removing or narrowing it frees the most space. */
+  widest?: { id: string; name: string; width: number };
+}
 
 export type NewUnitResult = { unit: Unit; refusal?: undefined } | { unit?: undefined; refusal: Refusal };
 
@@ -142,9 +201,27 @@ export function catalogueWidth(key: CatalogueKey): number {
     case 'spacer': return 20;
     case 'island': return 1800;
     case 'bar': return 1400;
+    case 'fridge': return 700;
     default: return 600;
   }
 }
+
+/**
+ * The appliances he named, one at a time, with the real sizes a kitchen is bought in: a 60 cm hood and sink,
+ * a 70 cm fridge, a 60 cm washer and a 60 cm full cooker with its oven. Every size stays editable per unit.
+ */
+const APPLIANCES: Record<'hood' | 'sink' | 'fridge' | 'washer' | 'cooker', { width: number; depth: number; height: number; elevation: number }> = {
+  // A wall-mounted chimney hood hangs 1500 above the floor (600 clear over the hob) and is 600 deep at the body.
+  hood: { width: 600, depth: 500, height: 600, elevation: 1500 },
+  // A sink sits in a 60 cm base cabinet: 900 high with the worktop, 600 deep.
+  sink: { width: 600, depth: 600, height: 900, elevation: 0 },
+  // A two-door fridge: 70 cm wide, 70 cm deep, 180 cm high.
+  fridge: { width: 700, depth: 700, height: 1800, elevation: 0 },
+  // A front-loading washer: 60 × 60, 85 cm high to slide under the worktop.
+  washer: { width: 600, depth: 600, height: 850, elevation: 0 },
+  // A full cooker: oven below, hob on top, 60 × 60, 85 cm high.
+  cooker: { width: 600, depth: 600, height: 850, elevation: 0 },
+};
 
 /**
  * Where a free-standing unit of this size can stand: the room's centre if it is clear, otherwise the nearest
@@ -179,7 +256,8 @@ function freeSpotForFreeUnit(p: Project, size: { width: number; depth: number })
 export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: string): NewUnitResult {
   const id = newId('u');
   const width = catalogueWidth(key);
-  const full: Refusal = { reason: 'wall-full', wall, width };
+  const fullFor = (layer: Layer): Refusal => ({ reason: 'wall-full', wall, width, ...occupancy(p, wall, layer) });
+  const full: Refusal = fullFor('floor');
   switch (key) {
     case 'base':
     case 'appliance': {
@@ -189,6 +267,26 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       return { unit: {
         shape: 'straight', id, name, category: key, wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: key === 'base' ? 1 : undefined,
+      } };
+    }
+    case 'hood':
+    case 'sink':
+    case 'fridge':
+    case 'washer':
+    case 'cooker': {
+      const spec = APPLIANCES[key];
+      const wallLayer = spec.elevation >= 1000;
+      // A fridge stands taller than the upper run, so it needs the wall layer clear as well.
+      const tall = spec.elevation === 0 && spec.height > STD.wallElevation;
+      const spot = wallLayer
+        ? firstFreeSpot(p, wall, spec.width, 'wall')
+        : tall
+          ? firstFreeSpotBoth(p, wall, spec.width)
+          : firstFreeSpot(p, wall, spec.width, 'floor');
+      if (spot === null) return { refusal: fullFor(wallLayer ? 'wall' : 'floor') };
+      return { unit: {
+        shape: 'straight', id, name, category: 'appliance', applianceKind: key, wall, along: spot,
+        ...spec,
       } };
     }
     case 'spacer': {
@@ -205,7 +303,7 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
     case 'wall': {
       const width = 600;
       const spot = firstFreeSpot(p, wall, width, 'wall');
-      if (spot === null) return { refusal: full };
+      if (spot === null) return { refusal: fullFor('wall') };
       return { unit: {
         shape: 'straight', id, name, category: 'wall', wall, along: spot,
         width, depth: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation, doors: 1,
@@ -239,7 +337,7 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       const isWall = key === 'wallCornerL';
       // A corner unit needs its two legs to fit the two walls it stands on, and the corner itself free.
       const why = cornerProblemAt(p, wall, isWall ? 700 : 900, isWall ? 'wall' : 'floor');
-      if (why) return { refusal: { reason: why === 'short' ? 'corner-short' : 'corner-taken', wall, width: isWall ? 700 : 900 } };
+      if (why) return { refusal: { reason: why.reason === 'short' ? 'corner-short' : 'corner-taken', wall, width: isWall ? 700 : 900, blocker: why.blocker } };
       const c: CornerUnit = {
         shape: 'corner', cornerKind: 'lFold', id, name, category: isWall ? 'wall' : 'base', vertex: wall,
         legA: isWall ? 700 : 900, legB: isWall ? 700 : 900,
@@ -253,7 +351,7 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       const leg = key === 'corner135' ? 900 : 600;
       const layer2: Layer = key === 'corner135' ? 'floor' : 'wall';
       const why2 = cornerProblemAt(p, wall, leg, layer2);
-      if (why2) return { refusal: { reason: why2 === 'short' ? 'corner-short' : 'corner-taken', wall, width: leg } };
+      if (why2) return { refusal: { reason: why2.reason === 'short' ? 'corner-short' : 'corner-taken', wall, width: leg, blocker: why2.blocker } };
       const c: CornerUnit = key === 'corner135'
         ? { shape: 'corner', id, name, category: 'base', vertex: wall, legA: 900, legB: 900, depthA: STD.baseDepth, depthB: STD.baseDepth, height: STD.baseHeight, elevation: 0 }
         : { shape: 'corner', id, name, category: 'wall', vertex: wall, legA: 600, legB: 600, depthA: STD.wallDepth, depthB: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation };

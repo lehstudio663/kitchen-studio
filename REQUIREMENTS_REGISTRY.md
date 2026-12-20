@@ -62,6 +62,9 @@ the repository history, the README, and the tests in `test/`.
 | REQ-048 | What occupies a wall is measured on the units' footprints, corner units and neighbours included: the fill and a hand-placed unit use the same rule, so filling every wall of a room leaves a plan with no overlap and no overrun | 19 Dec 23:52 | TESTED AND VERIFIED |
 | REQ-049 | A tall unit stands from the floor to 2100, so it needs the floor layer and the wall layer clear where it goes, and is refused when they are not | 19 Dec 23:52 | TESTED AND VERIFIED |
 | REQ-050 | An island or a bar goes to the nearest clear spot to the middle of the room, and is refused when the room has none | 19 Dec 23:52 | TESTED AND VERIFIED |
+| REQ-051 | Appliances added one at a time with their real dimensions: شفاط، حوض، تلاجة، غسالة، بوتاجاز كامل بالفرن — each with its own plan symbol, and every size editable | 20 Dec 02:05 | TESTED AND VERIFIED |
+| REQ-052 | The 3D must not feel cramped: «كنت حاسس ان انا مزنوق في وسط المطبخ، الثري دي عايز يتظبط كمان شوية» | 20 Dec 02:06 | TESTED AND VERIFIED |
+| REQ-053 | A refusal must name the actual obstruction and the actual number in his terms, and give him a way forward instead of a dead end | 20 Dec 13:46 | TESTED AND VERIFIED |
 
 ---
 
@@ -257,3 +260,31 @@ if it is clear, otherwise the nearest clear spot on a 100 mm grid, with the foot
 every unit. Refused with `no-room-middle` when there is none, and the app says so in Arabic. Verified: an island
 added to a fully filled 4100×3600 room lands clear with no issue; a 1200×1200 room refuses it and creates nothing
 (tests), and the browser walk's island is placed with 0 issues.
+
+**REQ-051 — the appliances, one at a time, with real sizes.** His words, 2:05am: «انا عايزك تضيف شفاط، لازم يبقى
+في شفاط وحوض» and «عايزك تضيف واحدة واحدة للاجهزة», then his own list: a hood, a sink, a fridge, a washing
+machine, and a full cooker with its oven, «اعدل في مقاساتها». Code: `src/ui/logic.ts` `APPLIANCES` and the
+`hood/sink/fridge/washer/cooker` cases of `newUnitOr`; `applianceKind` on the unit; the plan symbol in
+`src/render2d/planSvg.ts`. Sizes: hood 600x500x600 at elevation 1500 (600 clear over the hob); sink 600x600x900;
+fridge 700x700x1800; washer 600x600x850; cooker 600x600x850. The fridge stands above the upper run, so it needs
+the wall layer clear and is refused where it is not. Verified: unit test asserting every width, depth, height and
+elevation and the plan symbol for each; browser test adding hood, sink and cooker and finding the three symbols;
+the separator «فاصل» buttons still work on any appliance.
+
+**REQ-052 — the 3D is not cramped.** His words, 2:06am: «كنت حاسس ان انا مزنوق في وسط المطبخ». Three real
+causes, all fixed: (1) the camera kept a fixed vertical field of view of 55 degrees, which on a phone held upright
+leaves about 28 degrees across, so the room read as a slot - the horizontal field is now held at 70 degrees, so a
+phone frames the room like a tablet; (2) «مستوى العين» stood him 35 cm from a corner - now 70 cm; (3) the walls
+were solid boxes, so any wall between the camera and the kitchen filled the frame - a wall the camera is outside
+of is now dropped, which is what makes the corner view a dollhouse you can see into. The 3D tab also gives the
+view 58% of the screen instead of 44%. Verified: screenshots at 390x844 of the corner and eye presets (canvas 488
+px tall, kitchen visible), and the browser test asserts the canvas height.
+
+**REQ-053 — refusals that can be acted on.** His screenshots, 13:46: «الركنة على الحيطة 3 مش فاضية، في وحدة واحدة
+900 مم من الركن» and «الحيطة 2 مليانة، مفيش مكان لوحدة 600 مم. اختار حيطة تانية» - a number he cannot see and a
+dead end. Now the refusal names the unit that is in the way and where it starts, says how much of the wall is
+taken and by how many units, and carries a «هاتني عليها» button that selects that unit so he can remove or narrow
+it. Code: `Refusal` in `src/ui/logic.ts` carries `blocker`, `widest`, `used`, `available`, `count`; `UnitsTab`
+composes the message and renders the jump button. Verified: unit test on the message text in both languages, and a
+browser test on a 3000 mm wall: «الحيطة 1 مليانة: 5 وحدة واخدين 3000 مم من 3000 مم. أوسع وحدة عليها «حوض» بعرض 600
+مم...» with «هاتني عليها: حوض» selecting that unit, and the corner refusal naming «حوض» and the 600 mm it holds.

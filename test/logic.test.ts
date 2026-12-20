@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkProject } from '../src/core/checks';
+import { planSvg } from '../src/render2d/planSvg';
 import { addUnit } from '../src/model/commands';
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
@@ -95,14 +96,75 @@ test('a corner unit whose legs do not fit the walls is refused (REQ-047)', () =>
   assert.ok(newUnit(p, 'wallCorner135', 0, 'wc'));
 });
 
-test('the refusal message names the wall and the width in both languages (REQ-047)', () => {
-  const ar = strings('ar').wallFull.replace('{n}', '2').replace('{w}', '600');
-  const en = strings('en').wallFull.replace('{n}', '2').replace('{w}', '600');
-  assert.equal(ar, 'الحيطة 2 مليانة، مفيش مكان لوحدة 600 مم. اختار حيطة تانية.');
-  assert.match(en, /Wall 2 is full, no room for a 600 mm unit/);
+test('the refusal message names the wall, the obstruction and what to do, in both languages (REQ-047, REQ-053)', () => {
+  const fill = (tpl: string, r: { wall: number; width: number; used?: number; available?: number; count?: number }, who?: { name: string; width: number }): string =>
+    tpl
+      .replace('{n}', String(r.wall + 1))
+      .replace('{w}', String(who ? who.width : r.width))
+      .replace('{c}', String(r.count ?? 0))
+      .replace('{u}', String(r.used ?? 0))
+      .replace('{a}', String(r.available ?? 0))
+      .replace('{name}', who?.name ?? '');
+  const ar = fill(strings('ar').wallFull, { wall: 1, width: 600, used: 2400, available: 2400, count: 4 }, { name: 'قاعدة', width: 600 });
+  assert.match(ar, /الحيطة 2 مليانة: 4 وحدة واخدين 2400 مم من 2400 مم/);
+  assert.match(ar, /«قاعدة» بعرض 600 مم/);
+  assert.match(ar, /هاتني عليها/);
+  const en = fill(strings('en').cornerTaken, { wall: 2, width: 900 }, { name: 'Base', width: 900 });
+  assert.match(en, /The corner on wall 3 is taken/);
+  assert.match(en, /"Base" holds 900 mm/);
   assert.equal(catalogueWidth('base'), 600);
   assert.equal(catalogueWidth('spacer'), 20);
   assert.equal(catalogueWidth('island'), 1800);
+});
+
+test('a full wall refuses a new unit instead of placing it past the wall end (REQ-047)', () => {
+  // 3000 mm wall, exactly five 600 mm units: nothing fits, so nothing may be created.
+  let p = createProject({ name: 'full', width: 3000, length: 3000 });
+  for (let i = 0; i < 5; i++) {
+    const u = newUnit(p, 'base', 0, `b${i}`);
+    assert.ok(u, `unit ${i} should fit`);
+    p = addUnit(u!)(p);
+  }
+  assert.equal(firstFreeSpot(p, 0, 600, 'floor'), null);
+  assert.equal(newUnit(p, 'base', 0, 'overflow'), null);
+  assert.equal(newUnit(p, 'tall', 0, 'overflow'), null);
+  assert.equal(newUnit(p, 'appliance', 0, 'overflow'), null);
+  // the upper layer is its own layer: it still has room until it is filled too
+  assert.ok(newUnit(p, 'wall', 0, 'upper'));
+  let q = p;
+  for (let i = 0; i < 5; i++) {
+    const u = newUnit(q, 'wall', 0, `w${i}`);
+    assert.ok(u, `upper ${i} should fit`);
+    q = addUnit(u!)(q);
+  }
+  assert.equal(firstFreeSpot(q, 0, 600, 'wall'), null);
+  assert.equal(newUnit(q, 'wall', 0, 'overflowUpper'), null);
+  assert.deepEqual(checkProject(q).filter((i) => i.code === 'OUT_OF_WALL'), []);
+  // the project is untouched and no check reports a unit outside the wall
+  assert.equal(p.units.length, 5);
+  assert.deepEqual(p.units.map((u) => (u as StraightUnit).along), [0, 600, 1200, 1800, 2400]);
+  assert.deepEqual(checkProject(p).filter((i) => i.code === 'OUT_OF_WALL'), []);
+});
+
+test('a wall with exactly the unit width left still accepts that unit (REQ-047)', () => {
+  let p = createProject({ name: 'tight', width: 3000, length: 3000 });
+  for (let i = 0; i < 4; i++) p = addUnit(newUnit(p, 'base', 0, `b${i}`)!)(p);
+  assert.equal(firstFreeSpot(p, 0, 600, 'floor'), 2400);
+  const u = newUnit(p, 'base', 0, 'last');
+  assert.ok(u);
+  p = addUnit(u!)(p);
+  assert.equal((p.units[4] as StraightUnit).along, 2400);
+  assert.deepEqual(checkProject(p).filter((i) => i.code === 'OUT_OF_WALL'), []);
+  // and the wall is now full: the sixth is refused
+  assert.equal(newUnit(p, 'base', 0, 'sixth'), null);
+});
+
+test('a corner unit whose legs do not fit the walls is refused (REQ-047)', () => {
+  // 700 mm walls cannot hold a 900 mm leg of the 135 corner.
+  const p = createProject({ name: 'small', width: 700, length: 700 });
+  assert.equal(newUnit(p, 'corner135', 0, 'c'), null);
+  // but the 600 mm wall corner fits exactly
+  assert.ok(newUnit(p, 'wallCorner135', 0, 'wc'));
 });
 
 test('a corner unit refuses a corner another unit already holds (REQ-048)', () => {
@@ -205,4 +267,47 @@ test('an island goes to the nearest clear spot, and is refused when the room has
   assert.equal(s.unit, undefined);
   assert.equal(s.refusal?.reason, 'no-room-middle');
   assert.equal(small.units.length, 0);
+});
+
+test('the appliances he named are placed one at a time with real sizes (REQ-051)', () => {
+  const p = createProject({ name: 'appliances', width: 6000, length: 3600 });
+  const want: Array<[string, number, number, number, number]> = [
+    // key, width, depth, height, elevation
+    ['hood', 600, 500, 600, 1500],
+    ['sink', 600, 600, 900, 0],
+    ['fridge', 700, 700, 1800, 0],
+    ['washer', 600, 600, 850, 0],
+    ['cooker', 600, 600, 850, 0],
+  ];
+  let cur = p;
+  for (const [key, w, d, h, e] of want) {
+    const r = newUnitOr(cur, key as never, 0, key);
+    assert.ok(r.unit, `${key} was not created`);
+    const u = r.unit!;
+    assert.equal(u.shape, 'straight');
+    if (u.shape !== 'straight') continue;
+    assert.equal(u.category, 'appliance', key);
+    assert.equal(u.applianceKind, key, key);
+    assert.equal(u.width, w, `${key} width`);
+    assert.equal(u.depth, d, `${key} depth`);
+    assert.equal(u.height, h, `${key} height`);
+    assert.equal(u.elevation, e, `${key} elevation`);
+    cur = addUnit(u)(cur);
+  }
+  assert.equal(cur.units.length, 5);
+  // the hood hangs over the base run, so it does not collide with the sink or the cooker below it
+  assert.deepEqual(checkProject(cur).filter((i) => i.code === 'UNIT_OVERLAP'), []);
+  // every one of them draws its own symbol on the plan
+  const svg = planSvg(cur);
+  for (const kind of ['hood', 'sink', 'fridge', 'washer', 'cooker']) {
+    assert.ok(svg.includes(`data-appliance="${kind}"`), `${kind} has no plan symbol`);
+  }
+});
+
+test('a fridge needs the wall layer clear as well, because it stands taller than the uppers (REQ-051)', () => {
+  let p = createProject({ name: 'fridge', width: 3000, length: 3000 });
+  p = fillWall(0, 'wall', LABELS_AR)(p); // uppers all along wall 0
+  const r = newUnitOr(p, 'fridge', 0, 'f');
+  assert.equal(r.unit, undefined);
+  assert.equal(r.refusal?.reason, 'wall-full');
 });

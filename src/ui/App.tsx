@@ -234,6 +234,7 @@ function PointCard({ store, p, pt, t, wallOpts }: { store: Store; p: Project; pt
 
 /* ---------------- Units ---------------- */
 function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
+  const [refusal, setRefusal] = useState<{ id: string; name: string } | null>(null);
   const frames = wallFrames(p.room);
   const wall = Math.min(store.ui.wall, Math.max(0, frames.length - 1));
   const setWall = (w: number) => store.setUi({ wall: w });
@@ -254,18 +255,46 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
   const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
     const made = newUnitOr(p, key, wall, label);
     if (!made.unit) {
-      // A full wall refuses the unit instead of placing it past the wall's end, and a corner that is already
-      // taken refuses the corner unit instead of dropping it on top of what is there.
+      // A refusal he can act on: it names the unit in the way, says how much of the wall is taken, and the
+      // "show me" button takes him straight to that unit so he can remove or narrow it.
       const r = made.refusal;
-      const tpl = r.reason === 'wall-full' ? t.wallFull : r.reason === 'corner-short' ? t.wallFullCorner : r.reason === 'corner-taken' ? t.cornerTaken : t.noRoomMiddle;
-      store.setUi({ message: tpl.replace('{n}', String(r.wall + 1)).replace('{w}', String(r.width)) });
+      const who = r.blocker ?? r.widest;
+      const fill = (tpl: string): string =>
+        tpl
+          .replace('{n}', String(r.wall + 1))
+          .replace('{w}', String(who && r.reason !== 'wall-full' ? who.width : r.width))
+          .replace('{c}', String(r.count ?? 0))
+          .replace('{u}', String(r.used ?? 0))
+          .replace('{a}', String(r.available ?? 0))
+          .replace('{name}', who?.name ?? '');
+      const tpl =
+        r.reason === 'wall-full'
+          ? r.widest
+            ? t.wallFull
+            : t.wallFullPlain
+          : r.reason === 'corner-short'
+            ? t.wallFullCorner
+            : r.reason === 'corner-taken'
+              ? r.blocker
+                ? t.cornerTaken
+                : t.cornerTakenPlain
+              : t.noRoomMiddle;
+      setRefusal(who ? { id: who.id, name: who.name } : null);
+      store.setUi({ message: fill(tpl) });
       return;
     }
+    setRefusal(null);
     store.apply(addUnit(made.unit));
     store.setUi({ selUnit: made.unit.id, selOpening: null });
   };
   return (
     <>
+      {refusal && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 8 }} data-testid="message-actions">
+          <button className="btn pri" data-testid="jump-to-blocker" onClick={() => { store.setUi({ selUnit: refusal.id, tab: 'units', message: '' }); setRefusal(null); }}>{t.jumpTo}: {refusal.name}</button>
+          <button className="btn" data-testid="dismiss-message" onClick={() => { store.setUi({ message: '' }); setRefusal(null); }}>{t.clearMsg}</button>
+        </div>
+      )}
       <h3>{t.catalogue} {t.onWall} {wall + 1}</h3>
       <div className="chips">
         {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}

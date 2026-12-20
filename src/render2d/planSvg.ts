@@ -166,6 +166,40 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fill = u.panel ? '#3d3a33' : u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : '#8C7A55';
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
+    if (u.shape === 'straight' && u.applianceKind && !u.panel) {
+      // The appliance's own symbol on the plan, so a sink reads as a sink and not as a grey box.
+      const [a0, a1, a2, a3] = fp as [Vec, Vec, Vec, Vec];
+      const at = (s: number, t: number): Vec => ({
+        x: a0.x + s * (a1.x - a0.x) + t * (a3.x - a0.x),
+        y: a0.y + s * (a1.y - a0.y) + t * (a3.y - a0.y),
+      });
+      const w = Math.hypot(a1.x - a0.x, a1.y - a0.y);
+      const d = Math.hypot(a3.x - a0.x, a3.y - a0.y);
+      const r = Math.min(w, d);
+      const line = 'stroke="#1f2933" stroke-width="5" fill="none"';
+      const parts: string[] = [];
+      if (u.applianceKind === 'sink') {
+        const p1 = at(0.18, 0.16), p2 = at(0.82, 0.84);
+        parts.push(`<polygon points="${pts([p1, { x: p2.x, y: p1.y }, p2, { x: p1.x, y: p2.y }])}" ${line} stroke-width="6"/>`);
+        const tap = at(0.5, 0.07);
+        parts.push(`<circle cx="${tap.x.toFixed(1)}" cy="${tap.y.toFixed(1)}" r="${(r * 0.06).toFixed(1)}" ${line} stroke-width="5"/>`);
+      } else if (u.applianceKind === 'cooker') {
+        for (const [sx, sy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]] as Array<[number, number]>) {
+          const c = at(sx, sy);
+          parts.push(`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r * 0.13).toFixed(1)}" ${line} stroke-width="5"/>`);
+        }
+      } else if (u.applianceKind === 'washer') {
+        const c = at(0.5, 0.5);
+        parts.push(`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r * 0.28).toFixed(1)}" ${line} stroke-width="6"/>`);
+      } else if (u.applianceKind === 'fridge') {
+        const l1 = at(0, 0.5), l2 = at(1, 0.5);
+        parts.push(`<line x1="${l1.x.toFixed(1)}" y1="${l1.y.toFixed(1)}" x2="${l2.x.toFixed(1)}" y2="${l2.y.toFixed(1)}" ${line} stroke-width="5"/>`);
+      } else if (u.applianceKind === 'hood') {
+        const q1 = at(0.12, 0.12), q2 = at(0.88, 0.88);
+        parts.push(`<polygon points="${pts([q1, { x: q2.x, y: q1.y }, q2, { x: q1.x, y: q2.y }])}" ${line} stroke-dasharray="26 18" stroke-width="4"/>`);
+      }
+      out.push(`<g data-kind="appliance-symbol" data-appliance="${u.applianceKind}" data-id="${esc(u.id)}">${parts.join('')}</g>`);
+    }
     if (showLabels && !wallLayer) {
       labelPass.push(() => {
       const c = centroid(fp);

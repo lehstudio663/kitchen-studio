@@ -2,6 +2,19 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 66 — 20 Dec 2026, 13:50
+
+- The appliances he named, one at a time in the palette with real sizes: شفاط (600x500x600 at 1500), حوض
+  (600x600x900), تلاجة (700x700x1800), غسالة (600x600x850), بوتاجاز كامل بالفرن (600x600x850) (REQ-051). Each
+  draws its own plan symbol, and every size stays editable per unit. The fridge needs the wall layer clear.
+- The 3D is no longer cramped (REQ-052): the horizontal field of view is held at 70 degrees so a phone frames the
+  room like a tablet, the eye view stands 70 cm back from the corner, a wall the camera is outside of is dropped
+  so the room can be seen into, and the 3D tab gives the view 58% of the screen.
+- Refusals can be acted on (REQ-053): they name the unit in the way, where it starts, how much of the wall is
+  taken and by how many units, and offer «هاتني عليها» which selects that unit.
+- Verified against: 201 unit tests, 0 fail; the browser refusal test on a 3000 mm wall and a taken corner;
+  screenshots of the corner and eye 3D presets at 390x844; the earlier full passes re-run.
+
 ## build 65 — 20 Dec 2026, 00:05
 
 - What occupies a wall is now one rule for the fill and for placement, measured on the units' footprints inside

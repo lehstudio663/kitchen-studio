@@ -3,6 +3,9 @@ import type { Vec } from './geometry';
 export type Layer = 'floor' | 'wall';
 export type Category = 'base' | 'wall' | 'tall' | 'appliance';
 
+/** The appliances he asked for by name, each placed on its own with its real dimensions. */
+export type ApplianceKind = 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker';
+
 /** Door or window sitting in wall `wall`, `along` mm from that wall's start point. */
 export interface Opening {
   id: string;
@@ -61,6 +64,8 @@ interface UnitBase {
    * (20 mm by default) and its depth and height follow the appliance it stands next to.
    */
   panel?: boolean;
+  /** Which appliance this unit is: drives its plan symbol, its elevation front and its 3D body. */
+  applianceKind?: ApplianceKind;
   doors?: number;
   drawers?: number;
   shelves?: number;

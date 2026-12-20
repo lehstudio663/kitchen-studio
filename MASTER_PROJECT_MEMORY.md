@@ -111,6 +111,9 @@ Each entry stays open until a test proves it works, not until it is coded.
   both walls, and a fill stops short of a corner unit already there.
 - A tall unit needs both layers clear (REQ-049); an island or bar goes to the nearest clear spot or is refused
   (REQ-050).
+- The appliances he named, one at a time with real sizes and their own plan symbols (REQ-051); a 3D that frames
+  the room instead of hemming him in (REQ-052); refusals that name the obstruction and offer «هاتني عليها»
+  (REQ-053).
 
 ## PENDING TASKS
 
@@ -124,9 +127,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 196 tests pass; `tsc --noEmit` clean.
-- Live: build 65 — one occupancy rule for fill and placement, so a full walk of any preset reports zero issues,
-  on top of build 64 (the full-wall refusal) and build 63 (per-wall fronts, spacer unit, label fixes).
+- 201 tests pass; `tsc --noEmit` clean.
+- Live: build 66 — the named appliances, the 3D framing, and actionable refusals, on top of build 65 (one
+  occupancy rule) and build 64 (the full-wall refusal).
 - His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
   openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
@@ -163,6 +166,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 20 Dec, build 65 (vc65): the fill and placement share one occupancy rule measured on footprints, so every wall
   of a room can be filled with no overlap and no overrun; a taken corner is refused; a tall unit needs both
   layers; an island goes to the nearest clear spot (196 tests).
+- 20 Dec, build 66 (vc66): شفاط، حوض، تلاجة، غسالة، بوتاجاز with real sizes and plan symbols; 3D horizontal field
+  of view and wall culling; refusals that name the unit in the way and offer «هاتني عليها» (201 tests).
 
 ## NEXT ACTIONS
 
