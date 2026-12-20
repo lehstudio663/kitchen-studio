@@ -262,7 +262,10 @@ export function checkProject(p: Project): Issue[] {
     for (let j = i + 1; j < p.units.length; j++) {
       const a = p.units[i]!;
       const b = p.units[j]!;
-      if (zOverlap(a, b) <= 1) continue;
+      // TOL.overlap, not a magic 1 mm: a 0.8 mm vertical intersection was silently ignored while the rest of
+      // the engine uses 0.5 mm, so two units that really do intersect could pass validation (Groq, panel
+      // round 2).
+      if (zOverlap(a, b) <= TOL.overlap) continue;
       const depth = worst(a.id, b.id);
       if (depth > TOL.overlap) {
         issues.push({

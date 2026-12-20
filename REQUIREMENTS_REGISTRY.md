@@ -387,3 +387,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `src/ui/ThreeView.tsx` — the camera framing effect now depends on `layoutKey` (`framingKey` in `src/render3d/keys.ts`, a signature of every unit and corner position), so moving the kitchen inside an unchanged room re-frames the camera, and an edit that does not move it leaves the camera where he put it. The mesh clean-up now skips `sceneKeepIds` (corner extrusions and marble slabs), which it used to dispose and rebuild on every update, including a plain selection change.
 - Verification: `test/three-keys.test.ts` — "the 3D camera re-frames when a unit moves, and only then" (moving a unit changes the key; an unchanged project gives the same key) and "the 3D scene keeps its corner extrusions and marble slabs out of the clean-up" (every polygon id and every worktop key is kept). 220 tests pass, `tsc` clean.
 - Limit, stated plainly: the effect itself cannot run in the test environment (no WebGL, no DOM), so what is proved is the key the effect depends on and the keep-set the clean-up uses. The 3D view is verified in a real browser by the e2e harness (canvas present, tape reading, no page errors).
+
+### REQ-066 — a real intersection between two units is reported, however small
+- Wording (owner, 20 Dec 17:41, panel rule): a defect a model proves gets fixed. Groq proved this one in panel round 2.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/core/checks.ts` — the unit-vs-unit loop skips a pair only when their heights meet by no more than `TOL.overlap` (0.5 mm). It used a magic 1 mm, so a real 0.8 mm intersection passed validation while the rest of the engine called 0.5 mm the tolerance.
+- Verification: `test/checks.test.ts` — "a sub-millimetre intersection between two units is still an overlap" (a unit starting at 849.2 under an 850 unit reports UNIT_OVERLAP; one starting at 849.8 does not). Proved before the fix: 0.8 mm reported nothing. 221 tests pass, `tsc` clean.

@@ -180,3 +180,19 @@ test('a door past the wall end cuts only the part that is on the wall', () => {
   assert.equal(r.doorWidth, 300);
   assert.equal(r.available, 3800);
 });
+
+/**
+ * Groq, panel round 2: the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a
+ * magic number the rest of the engine does not use (TOL.overlap is 0.5 mm), so a real 0.8 mm intersection
+ * passed validation. Proved before the fix: 0.8 mm reported nothing, 2 mm reported UNIT_OVERLAP.
+ */
+test('a sub-millimetre intersection between two units is still an overlap', () => {
+  const a = base('a', 0, 600);
+  // base() is 850 high, so a unit starting at 849.2 meets it by 0.8 mm
+  const b: StraightUnit = { ...base('b', 0, 600), height: 600, elevation: 849.2 };
+  const issues = checkProject(withUnits([a, b]));
+  assert.ok(issues.some((i) => i.code === 'UNIT_OVERLAP'), 'a 0.8 mm intersection must be reported');
+  const inside: StraightUnit = { ...base('c', 0, 600), height: 600, elevation: 849.8 };
+  const tolerated = checkProject(withUnits([a, inside]));
+  assert.ok(!tolerated.some((i) => i.code === 'UNIT_OVERLAP'), '0.2 mm is inside the tolerance');
+});
