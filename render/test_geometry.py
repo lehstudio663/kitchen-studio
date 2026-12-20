@@ -59,5 +59,43 @@ class Geometry(unittest.TestCase):
             self.assertTrue(rs.point_in_poly(mid["x"], mid["y"], room))
 
 
+class Presets(unittest.TestCase):
+    def test_preset_choice(self):
+        self.assertEqual(rs.resolve_preset({"units3d": [{}]}), "kitchen")
+        self.assertEqual(rs.resolve_preset({"units3d": [], "fixtures": [{}]}), "bathroom")
+        self.assertEqual(rs.resolve_preset({"preset": "bathroom", "units3d": [{}]}), "bathroom")
+        self.assertEqual(rs.resolve_preset({"preset": "bathroom"}, "kitchen"), "kitchen")
+
+    def test_ellipse_stays_inside_its_radii(self):
+        for x, y in rs.ellipse_pts(10, 20, 100, 50):
+            self.assertLessEqual(((x - 10) / 100) ** 2 + ((y - 20) / 50) ** 2, 1 + 1e-9)
+
+    def test_fit_scale(self):
+        self.assertEqual(rs.fit_scale((0, 0, 0), (2, 1, 0.5), 1.7, 0.75, 0.56), (0.85, 0.75, 1.12))
+        self.assertEqual(rs.fit_scale((0, 0, 0), (1, 0, 1), 1, 1, 1)[1], 1.0)  # a flat axis is left alone
+
+    def test_preset_files_are_valid_json(self):
+        for sub in ("presets", "variants"):
+            for f in os.listdir(os.path.join(HERE, sub)):
+                json.load(open(os.path.join(HERE, sub, f), encoding="utf-8"))
+        json.load(open(os.path.join(HERE, "materials.json"), encoding="utf-8"))
+
+
+class Bathroom(unittest.TestCase):
+    BATH = json.load(open(os.path.join(HERE, "..", "scenes", "example-bathroom-scene.json"), encoding="utf-8"))
+
+    def test_camera_avoids_fixtures(self):
+        s = self.BATH
+        pos, _ = rs.choose_camera(s["room"]["polygon"], s["units3d"] + s["fixtures"])
+        for f in s["fixtures"]:
+            self.assertFalse(rs.point_in_poly(pos["x"], pos["y"], f["footprint"]), f["id"])
+
+    def test_every_fixture_kind_has_a_builder(self):
+        import inspect
+        src = inspect.getsource(rs.Builder)
+        for f in self.BATH["fixtures"]:
+            self.assertIn("def _fx_" + f["kind"], src)
+
+
 if __name__ == "__main__":
     unittest.main()

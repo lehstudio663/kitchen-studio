@@ -10,6 +10,10 @@ Outputs (PNG) in --out:
     <name>_top.png           top view with the ceiling removed (optional: --views perspective,pano,top)
     <name>_render.json       camera positions and settings used
 
+Rooms: a scene with `units3d` is a kitchen; a scene with `fixtures` (bathtub, vanity, mirror, toilet, shower, fan)
+is a bathroom. Every fixture has a simple built-in shape, and `"model": "x.glb"` swaps it for a real model found in
+assets/models/ (fitted to the fixture's width x depth x height, front facing -Y, i.e. Blender's usual front).
+
 Everything is built from the scene JSON only: millimetres in, metres in Blender.
 Plan axes: x right, y DOWN the screen, z up.  Blender: X right, Y up the screen, so  blender_y = -plan_y.
 The geometry helpers at the top need no Blender, so they can be unit-tested (render/test_geometry.py).
@@ -42,6 +46,12 @@ DEFAULTS = {
     "appliance": {"type": "plain",   "base": "#202226", "rough": 0.3, "metal": 0.6},
     "aluminium": {"type": "plain",   "base": "#1a1a1a", "rough": 0.35, "metal": 0.8},
     "handle":    {"type": "plain",   "base": "#b9c0c4", "rough": 0.3, "metal": 1.0},
+    "window_frame": {"type": "plain", "base": "#1a1a1a", "rough": 0.35, "metal": 0.8},
+    "porcelain": {"type": "plain", "base": "#f6f6f4", "rough": 0.06},
+    "chrome":    {"type": "plain", "base": "#dfe3e6", "rough": 0.12, "metal": 1.0},
+    "mirror":    {"type": "plain", "base": "#e8eef0", "rough": 0.01, "metal": 1.0},
+    "black":     {"type": "plain", "base": "#101010", "rough": 0.3},
+    "fixture_colours": {"vanity": "#a08968", "bathtub": "#f6f6f4", "toilet": "#f6f6f4"},
     "cabinet_rough": 0.38,
     "cabinet_default": {"base": "#8C7A55", "wall": "#FFFDF6"},
     "lighting": {
@@ -66,6 +76,32 @@ def deep_merge(base, extra):
         else:
             out[k] = v
     return out
+
+
+def resolve_preset(scene, cli_preset=None):
+    """Which preset file (render/presets/<name>.json) a scene uses: the command line wins, then the scene's own
+    `preset`, then bathroom if it has fixtures and no kitchen units, else kitchen."""
+    if cli_preset:
+        return cli_preset
+    if scene.get("preset"):
+        return scene["preset"]
+    if scene.get("fixtures") and not scene.get("units3d"):
+        return "bathroom"
+    return "kitchen"
+
+
+def ellipse_pts(cx, cy, rx, ry, k=28):
+    return [(cx + rx * math.cos(2 * math.pi * i / k), cy + ry * math.sin(2 * math.pi * i / k)) for i in range(k)]
+
+
+def fit_scale(mn, mx, width, depth, height):
+    """Per-axis scale that makes an imported model's bounding box (min, max as 3-tuples, metres) exactly
+    width x depth x height (metres). A flat or empty axis is left at scale 1."""
+    out = []
+    for lo, hi, target in zip(mn, mx, (width, depth, height)):
+        size = hi - lo
+        out.append(target / size if size > 1e-9 and target > 0 else 1.0)
+    return tuple(out)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -201,12 +237,14 @@ def _frame_quad(o, u, n, a0, a1, b0, b1):
 
 
 class Builder:
-    def __init__(self, scene, cfg, finishes, out_dir, base_name):
+    def __init__(self, scene, cfg, finishes, out_dir, base_name, assets_dir="assets/models"):
         self.s = scene
         self.cfg = cfg
         self.finishes = finishes
         self.out_dir = out_dir
         self.base = base_name
+        self.assets_dir = assets_dir
+        self.fixture_info = []
         self.H = scene["project"]["ceilingHeight"]
         self.T = scene["project"]["wallThickness"]
         self._mats = {}
@@ -216,14 +254,14 @@ class Builder:
         bpy.context.scene.collection.objects.link(ob)
         return ob
 
-    def prism(self, name, pts, z0, z1, mat):
-        pts = dedupe(pts)
-        if len(pts) < 3 or (z1 - z0) < 0.5:
+    def _solid(self, name, ring0, ring1, mat):
+        """Closed solid between two matching rings of 3D points (mm): a prism whose ends need not be horizontal."""
+        n = len(ring0)
+        if n < 3:
             return None
         bm = bmesh.new()
-        n = len(pts)
-        bot = [bm.verts.new(_vec(p["x"], p["y"], z0)) for p in pts]
-        top = [bm.verts.new(_vec(p["x"], p["y"], z1)) for p in pts]
+        bot = [bm.verts.new((x * MM, -y * MM, z * MM)) for x, y, z in ring0]
+        top = [bm.verts.new((x * MM, -y * MM, z * MM)) for x, y, z in ring1]
         try:
             bm.faces.new(bot)
             bm.faces.new(top)
@@ -241,6 +279,41 @@ class Builder:
         if mat:
             ob.data.materials.append(mat)
         return self.link(ob)
+
+    def prism(self, name, pts, z0, z1, mat):
+        pts = dedupe(pts)
+        if len(pts) < 3 or (z1 - z0) < 0.5:
+            return None
+        return self._solid(name, [(p["x"], p["y"], z0) for p in pts], [(p["x"], p["y"], z1) for p in pts], mat)
+
+    def plate(self, name, o, u, n, pts_az, b0, b1, mat):
+        """A vertical slab: a shape drawn in (along, height) on a wall frame, from b0 to b1 off the wall face."""
+        if len(pts_az) < 3 or (b1 - b0) < 0.5:
+            return None
+        ring0, ring1 = [], []
+        for a, z in pts_az:
+            p0, p1 = _at(o, u, n, a, b0), _at(o, u, n, a, b1)
+            ring0.append((p0["x"], p0["y"], z))
+            ring1.append((p1["x"], p1["y"], z))
+        return self._solid(name, ring0, ring1, mat)
+
+    def cylinder(self, name, o, u, n, a, b, r, z0, z1, mat, k=14):
+        pts = [_at(o, u, n, pa, pb) for pa, pb in ellipse_pts(a, b, r, r, k)]
+        return self.prism(name, pts, z0, z1, mat)
+
+    def cut(self, host, cutter, name):
+        """Subtract `cutter` from `host` at render time. The cutter stays in the file but is not rendered."""
+        if host is None or cutter is None:
+            return
+        cutter.display_type = "WIRE"
+        cutter.hide_render = True
+        mod = host.modifiers.new(name, "BOOLEAN")
+        mod.operation = "DIFFERENCE"
+        mod.object = cutter
+        try:
+            mod.solver = "EXACT"
+        except TypeError:
+            pass
 
     # ---- materials -------------------------------------------------------------------------------------------
     @staticmethod
@@ -375,19 +448,8 @@ class Builder:
             org, u, nn = w["a"], w["u"], w["n"]
             a0, a1 = o["along"], o["along"] + o["width"]
             cutter = self.prism(f"cut-{o['id']}", _frame_quad(org, u, nn, a0, a1, -T - 10, 10), o["sill"], o["head"], None)
-            if cutter is not None:
-                cutter.display_type = "WIRE"
-                cutter.hide_render = True
-                host = self.wall_objs[o["wall"]]
-                if host is not None:
-                    mod = host.modifiers.new(f"open-{o['id']}", "BOOLEAN")
-                    mod.operation = "DIFFERENCE"
-                    mod.object = cutter
-                    try:
-                        mod.solver = "EXACT"
-                    except TypeError:
-                        pass
-            alu = self.material("aluminium")
+            self.cut(self.wall_objs[o["wall"]], cutter, f"open-{o['id']}")
+            alu = self.material("window_frame")
             if o["kind"] == "window":
                 self.prism(f"glass-{o['id']}", _frame_quad(org, u, nn, a0, a1, -T / 2 - 4, -T / 2 + 4), o["sill"], o["head"], self.glass_material())
                 fw, fd = 45, 70
@@ -407,7 +469,7 @@ class Builder:
         handle_mat = self.material("handle")
         back = self.glow_material("glass-backlight", "#ffd9a0", 2.5)
         self.led_count = 0
-        for u in self.s["units3d"]:
+        for u in self.s.get("units3d", []):
             layer = u["layer"]
             is_app = u["category"] == "appliance"
             body = self.material("appliance") if is_app else self.cabinet_material(layer)
@@ -454,8 +516,152 @@ class Builder:
 
     def build_worktop(self):
         mat = self.material("worktop")
-        for sl in self.s["worktop"]["slabs"]:
+        for sl in (self.s.get("worktop") or {}).get("slabs", []):
             self.prism(f"worktop-{sl['unitId']}", sl["points"], sl["z0"], sl["z1"], mat)
+
+    # ---- fixtures (bathroom) ---------------------------------------------------------------------------------
+    def colour_material(self, key, colour, rough=0.4, metal=0.0, coat=0.0):
+        if key in self._mats:
+            return self._mats[key]
+        m, nt, b = self._new_mat(key)
+        b.inputs["Base Color"].default_value = hex_to_linear(colour)
+        self._put(b, ["Roughness"], rough)
+        self._put(b, ["Metallic"], metal)
+        if coat:
+            self._put(b, ["Coat Weight", "Clearcoat"], coat)
+        self._mats[key] = m
+        return m
+
+    def _fx_frame(self, fx):
+        fr = fx["frame"]
+        return fr["origin"], fr["u"], fr["n"], fr["width"], fr["depth"], fx.get("z0", 0), fx.get("z1", 0)
+
+    def _fx_paint(self, fx, default_key="porcelain"):
+        """The fixture's own colour if the scene gives one, else the preset's colour for its kind, else porcelain."""
+        colour = fx.get("colour") or self.cfg["fixture_colours"].get(fx.get("kind"))
+        if colour and (fx.get("colour") or fx.get("kind") == "vanity"):
+            return self.colour_material(f"fx-{fx['id']}", colour, rough=0.28, coat=0.3)
+        return self.material(default_key)
+
+    def _faucet(self, fx, o, u, n, a, b, z, reach=130, handles=True, tall=0):
+        chrome = self.material("chrome")
+        i = fx["id"]
+        self.cylinder(f"{i}-tapbody", o, u, n, a, b, 20, z, z + 90 + tall, chrome)
+        self.prism(f"{i}-spout", _frame_quad(o, u, n, a - 9, a + 9, b, b + reach), z + 70 + tall, z + 90 + tall, chrome)
+        if handles:
+            blue = self.colour_material("tap-blue", "#2a5cff", 0.3)
+            red = self.colour_material("tap-red", "#e22b2b", 0.3)
+            for sgn, mat in ((-1, blue), (1, red)):
+                self.cylinder(f"{i}-handle{sgn}", o, u, n, a + sgn * 75, b, 13, z + 20, z + 55, mat, 10)
+
+    def _fx_box(self, fx):
+        self.prism(f"{fx['id']}-box", fx["footprint"], fx.get("z0", 0), fx.get("z1", 0), self.material("porcelain"))
+
+    def _fx_bathtub(self, fx):
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        body = self.prism(f"{fx['id']}-tub", _frame_quad(o, u, n, 0, W, 0, D), z0, z1, self._fx_paint(fx))
+        rim = 70
+        basin = self.prism(f"{fx['id']}-basin", _frame_quad(o, u, n, rim, W - rim, rim, D - rim), z1 - 400, z1 + 5, None)
+        self.cut(body, basin, f"basin-{fx['id']}")
+        self._faucet(fx, o, u, n, W / 2, 30, z1 + 80)
+
+    def _fx_vanity(self, fx):
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        i = fx["id"]
+        paint = self._fx_paint(fx)
+        black = self.material("black")
+        top = 30
+        self.prism(f"{i}-body", _frame_quad(o, u, n, 0, W, 0, D - 18), z0, z1 - top, paint)
+        mid = z0 + (z1 - top - z0) / 2
+        for k, (za, zb) in enumerate(((z0 + 2, mid - 14), (mid + 14, z1 - top - 2))):
+            self.prism(f"{i}-drawer{k}", _frame_quad(o, u, n, 2, W - 2, D - 18, D), za, zb, paint)
+        self.prism(f"{i}-bar", _frame_quad(o, u, n, 2, W - 2, D - 22, D + 4), mid - 14, mid + 14, black)
+        self.prism(f"{i}-top", _frame_quad(o, u, n, -10, W + 10, 0, D + 10), z1 - top, z1, black)
+        rx, ry = min(260, W * 0.38), min(190, D * 0.42)
+        cx, cy = W / 2, D * 0.5
+        outer = [_at(o, u, n, a, b) for a, b in ellipse_pts(cx, cy, rx, ry)]
+        inner = [_at(o, u, n, a, b) for a, b in ellipse_pts(cx, cy, rx - 22, ry - 22)]
+        bowl = self.prism(f"{i}-bowl", outer, z1, z1 + 130, self.material("porcelain"))
+        self.cut(bowl, self.prism(f"{i}-bowlcut", inner, z1 + 25, z1 + 140, None), f"bowl-{i}")
+        self._faucet(fx, o, u, n, W / 2, max(40, D * 0.5 - ry - 30), z1, reach=110, handles=False, tall=170)
+
+    def _fx_mirror(self, fx):
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        i = fx["id"]
+        cz, rz = (z0 + z1) / 2, (z1 - z0) / 2
+        ring = [(W / 2 + a, cz + z) for a, z in ellipse_pts(0, 0, W / 2, rz)]
+        glass = [(W / 2 + a, cz + z) for a, z in ellipse_pts(0, 0, W / 2 - 25, rz - 25)]
+        self.plate(f"{i}-frame", o, u, n, ring, 0, 28, self.material("black"))
+        self.plate(f"{i}-glass", o, u, n, glass, 26, 32, self.material("mirror"))
+
+    def _fx_toilet(self, fx):
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        i = fx["id"]
+        por = self._fx_paint(fx)
+        self.prism(f"{i}-tank", _frame_quad(o, u, n, W * 0.1, W * 0.9, 0, 150), z0 + 400, z1, por)
+        bowl = [_at(o, u, n, a, b) for a, b in ellipse_pts(W / 2, D * 0.6, W * 0.42, D * 0.4)]
+        self.prism(f"{i}-bowl", bowl, z0, z0 + 400, por)
+        seat = [_at(o, u, n, a, b) for a, b in ellipse_pts(W / 2, D * 0.6, W * 0.45, D * 0.42)]
+        self.prism(f"{i}-seat", seat, z0 + 400, z0 + 425, por)
+
+    def _fx_shower(self, fx):
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        i = fx["id"]
+        chrome = self.material("chrome")
+        self.cylinder(f"{i}-rail", o, u, n, W / 2, 25, 10, z0, z1, chrome, 10)
+        self.prism(f"{i}-arm", _frame_quad(o, u, n, W / 2 - 8, W / 2 + 8, 25, 110), z1 - 40, z1 - 25, chrome)
+        self.cylinder(f"{i}-head", o, u, n, W / 2, 130, 70, z1 - 45, z1 - 25, chrome, 18)
+
+    def _fx_fan(self, fx):
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        i = fx["id"]
+        self.prism(f"{i}-plate", _frame_quad(o, u, n, 0, W, 0, 20), z0, z1, self.material("porcelain"))
+        disc = [(W / 2 + a, (z0 + z1) / 2 + z) for a, z in ellipse_pts(0, 0, W * 0.38, (z1 - z0) * 0.38, 20)]
+        self.plate(f"{i}-grille", o, u, n, disc, 20, 28, self.material("black"))
+
+    def import_model(self, fx):
+        """Load fx['model'] from assets/models/ and fit it to the fixture's box. False if it cannot, so the
+        built-in shape is used instead (never a missing fixture)."""
+        path = os.path.join(self.assets_dir, str(fx["model"]))
+        if not os.path.isfile(path):
+            print(f"[fixture {fx['id']}] {path} not found, using the built-in shape")
+            return False
+        before = set(bpy.data.objects)
+        try:
+            bpy.ops.import_scene.gltf(filepath=path)
+        except Exception as exc:  # the importer raises plain RuntimeError for bad files
+            print(f"[fixture {fx['id']}] could not import {path}: {exc}")
+            return False
+        new = [ob for ob in bpy.data.objects if ob not in before]
+        meshes = [ob for ob in new if ob.type == "MESH"]
+        if not meshes:
+            return False
+        corners = [ob.matrix_world @ Vector(c) for ob in meshes for c in ob.bound_box]
+        mn = (min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners))
+        mx = (max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners))
+        o, u, n, W, D, z0, z1 = self._fx_frame(fx)
+        root = bpy.data.objects.new(f"fx-{fx['id']}", None)
+        self.link(root)
+        root.location = ((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2])
+        bpy.context.view_layer.update()
+        for ob in new:
+            if ob.parent is None:
+                ob.parent = root
+                ob.matrix_parent_inverse = root.matrix_world.inverted()
+        root.scale = fit_scale(mn, mx, W * MM, D * MM, (z1 - z0) * MM)
+        root.rotation_euler = (0.0, 0.0, math.atan2(-u["y"], u["x"]))
+        c = _at(o, u, n, W / 2, D / 2)
+        root.location = (c["x"] * MM, -c["y"] * MM, z0 * MM)
+        return True
+
+    def build_fixtures(self):
+        for fx in self.s.get("fixtures", []):
+            used = "builtin"
+            if fx.get("model") and self.import_model(fx):
+                used = "model"
+            else:
+                getattr(self, "_fx_" + str(fx.get("kind")), self._fx_box)(fx)  # unknown kind: a plain box
+            self.fixture_info.append({"id": fx["id"], "kind": fx.get("kind"), "source": used})
 
     # ---- lights ----------------------------------------------------------------------------------------------
     def area_light(self, name, loc, sx, sy, power, colour, rot_z=0.0):
@@ -568,8 +774,9 @@ class Builder:
         q = self.cfg["quality"][quality]
         self.configure_render(q["samples"])
         room = self.s["room"]["polygon"]
-        units = self.s["units3d"]
-        info = {"blender": bpy.app.version_string, "quality": quality, "samples": q["samples"], "views": {}}
+        units = self.s.get("units3d", []) + self.s.get("fixtures", [])
+        info = {"blender": bpy.app.version_string, "quality": quality, "samples": q["samples"], "views": {},
+                "fixtures": self.fixture_info}
         written = []
 
         if "perspective" in views:
@@ -640,25 +847,37 @@ def main():
     ap.add_argument("--views", default="perspective,pano")
     ap.add_argument("--materials", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "materials.json"))
     ap.add_argument("--project", default=None, help="the .kcad.json, if its name does not match the scene file")
+    ap.add_argument("--preset", default=None, help="kitchen or bathroom (default: from the scene)")
+    ap.add_argument("--variant", default=None, help="a look on top of the preset: a file path or a name in render/variants/")
+    ap.add_argument("--assets", default="assets/models", help="folder with the .glb models fixtures may point to")
     a = ap.parse_args(argv)
 
     with open(a.scene, encoding="utf-8") as fh:
         scene = json.load(fh)
     if scene.get("format") != "kcad-scene":
         sys.exit("Not a kcad-scene file. Export it from the app with «نزّل المشهد كامل JSON».")
+    here = os.path.dirname(os.path.abspath(__file__))
+    preset = resolve_preset(scene, a.preset)
     cfg = DEFAULTS
-    if os.path.exists(a.materials):
-        with open(a.materials, encoding="utf-8") as fh:
-            cfg = deep_merge(DEFAULTS, json.load(fh))
+    layers = [os.path.join(here, "presets", preset + ".json"), a.materials]
+    if a.variant:
+        layers.append(a.variant if os.path.exists(a.variant) else os.path.join(here, "variants", a.variant + ".json"))
+    for path in layers:  # later files win: preset, then your own materials.json, then the variant
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                cfg = deep_merge(cfg, json.load(fh))
+        elif path == layers[-1] and a.variant:
+            sys.exit(f"Variant not found: {path}")
 
     os.makedirs(a.out, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     base = os.path.basename(a.scene)
     base = base[:-len("-scene.json")] if base.endswith("-scene.json") else os.path.splitext(base)[0]
-    b = Builder(scene, cfg, load_finishes(scene, a.scene, a.project), a.out, base)
+    b = Builder(scene, cfg, load_finishes(scene, a.scene, a.project), a.out, base, a.assets)
     b.build_shell()
     b.build_units()
     b.build_worktop()
+    b.build_fixtures()
     b.build_lights()
     files = b.render_views([v.strip() for v in a.views.split(",") if v.strip()], a.quality)
     print("RENDERED:", *files, sep="\n  ")

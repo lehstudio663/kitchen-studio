@@ -1,0 +1,8 @@
+{
+  "wall":    { "type": "marble", "base": "#f4f3f4", "vein": "#c8a9b2", "rough": 0.2, "scale": 0.7 },
+  "floor":   { "type": "plain",  "base": "#f2f2f2", "rough": 0.04 },
+  "window_frame": { "type": "plain", "base": "#a08968", "rough": 0.45 },
+  "door":    { "type": "plain",  "base": "#a08968", "rough": 0.4 },
+  "fixture_colours": { "vanity": "#a08968" },
+  "lighting": { "ceiling_power_per_m2": 130, "sky_strength": 0.6 }
+}

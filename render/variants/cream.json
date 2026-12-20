@@ -1,0 +1,5 @@
+{
+  "window_frame": { "type": "plain", "base": "#e6e3c4", "rough": 0.45 },
+  "door":    { "type": "plain",  "base": "#e6e3c4", "rough": 0.4 },
+  "fixture_colours": { "vanity": "#d9d7b8" }
+}
