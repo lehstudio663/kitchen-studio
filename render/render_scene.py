@@ -333,10 +333,20 @@ def choose_camera(room, units):
     """
     c = centroid(room)
     best, best_key = None, None
-    for v in room:
+    xs = [q["x"] for q in room]
+    ys = [q["y"] for q in room]
+    # Candidates: a coarse grid over the room, not only the corners. In a 2.4 m room the corners are the one
+    # place a camera is guaranteed to be pressed against something.
+    grid = [{"x": float(x), "y": float(y)}
+            for x in range(int(min(xs)) + 200, int(max(xs)) - 199, 250)
+            for y in range(int(min(ys)) + 200, int(max(ys)) - 199, 250)]
+    for v in list(room) + grid:
         for stand in (900.0, 1200.0, 1500.0, 700.0):
-            p = find_free_point(room, units, v, margin=150.0, wall_margin=stand)
-            if dist_to_poly(p["x"], p["y"], room) < 550.0:
+            # Stand clear of the furniture too: 150 mm from a worktop fills half the frame with worktop.
+            p = find_free_point(room, units, v, margin=900.0, wall_margin=stand)
+            # Never stand close enough to a wall for it to fill the frame edge: the 600 mm point is what put a
+            # dark wall down the left of the second image.
+            if dist_to_poly(p["x"], p["y"], room) < 700.0:
                 continue
             look = look_target(p, room, units)
             rep = frame_report(p, look, room, units)
@@ -347,7 +357,7 @@ def choose_camera(room, units):
             biggest = max(objects.values()) if objects else 1.0
             wall = rep.get("wall", 0.0)
             runs = len([k for k in rep if k not in ("wall", "floor", "ceiling")])
-            violations = (1 if biggest > 0.34 else 0) + (1 if wall > 0.65 else 0) + (1 if unit_share < 0.20 else 0)
+            violations = (1 if biggest > 0.34 else 0) + (1 if wall > 0.45 else 0) + (1 if unit_share < 0.20 else 0)
             key = (violations, -round(unit_share, 2), -runs, round(biggest, 2))
             if best_key is None or key < best_key:
                 best, best_key = (p, look), key
@@ -941,7 +951,7 @@ class Builder:
                 fallback = True
             cam = self._camera("cam-persp", (pos["x"] * MM, -pos["y"] * MM, eye * MM), "persp")
             if fallback:
-                cam.data.lens = 14.0
+                cam.data.lens = 24.0
             direction = Vector((look["x"] * MM, -look["y"] * MM, (eye - 500.0) * MM)) - Vector(cam.location)
             cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
             written.append(self.shoot(cam, *q["persp"], "perspective"))
