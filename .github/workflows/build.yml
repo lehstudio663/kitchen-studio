@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['kitchen-cad.zip']
+    paths-ignore: ['kitchen-cad.zip', 'scenes/**', 'render/**']
 permissions:
   contents: write
   pages: write
