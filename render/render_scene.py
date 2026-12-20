@@ -442,6 +442,22 @@ def handle_specs(unit):
     return []
 
 
+def hero_view(room, units):
+    """The hero frame: stand in the corner farthest from the kitchen and look down the room at it.
+
+    Measured on his own file: the farthest any point inside a 2400 x 2100 room can stand from a cabinet is 700 mm,
+    so a "room view" does not exist at this size. This is the widest honest view: the far corner, aimed at the
+    middle of the kitchen, low enough that the floor enters the frame.
+    """
+    kc = units_centroid(units) or centroid(room)
+    mid = centroid(room)
+    far = max(room, key=lambda q: math.hypot(q["x"] - kc["x"], q["y"] - kc["y"]))
+    p = {"x": far["x"] * 0.85 + mid["x"] * 0.15, "y": far["y"] * 0.85 + mid["y"] * 0.15}
+    if not point_in_poly(p["x"], p["y"], room):
+        return choose_camera(room, units)
+    return p, {"x": kc["x"], "y": kc["y"], "z": 900.0}
+
+
 def _vec(x, y, z):
     return (x * MM, -y * MM, z * MM)
 
@@ -1044,7 +1060,7 @@ class Builder:
 
         if "perspective" in views:
             eye = 1600.0
-            chosen = choose_camera(room, units)
+            chosen = hero_view(room, units)
             fallback = False
             if chosen is None:
                 chosen, fallback = None, True
