@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as THREE from 'three';
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
+import { framingKey, sceneKeepIds } from '../render3d/keys';
 import { wallFrames } from '../core/room';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
@@ -48,6 +49,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const [, force] = useState(0);
 
   const data = useMemo(() => buildScene(project), [project]);
+  // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
+  // himself survives an edit that does not move a unit.
+  const layoutKey = useMemo(() => framingKey(data), [data]);
 
   // one renderer, one scene, one camera for the life of the tab
   const [failed, setFailed] = useState(false);
@@ -145,9 +149,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (b.kind === 'wall' && !showWalls) continue;
       wanted.set(b.id, b);
     }
+    // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
+    // they were disposed and rebuilt on every update, including a plain selection change.
+    const keep = sceneKeepIds(data, project);
     // remove what is gone
     for (const [id, mesh] of meshes.current) {
-      if (!wanted.has(id)) {
+      if (!wanted.has(id) && !keep.has(id)) {
         s.remove(mesh);
         mesh.geometry.dispose();
         (mesh.material as THREE.Material).dispose();
@@ -327,7 +334,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     draw();
     (window as unknown as Record<string, unknown>).__three = { orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight] };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetSignal, data.bounds.minX, data.bounds.maxX, data.bounds.minY, data.bounds.maxY]);
+  }, [presetSignal, layoutKey, data.bounds.minX, data.bounds.maxX, data.bounds.minY, data.bounds.maxY]);
 
   // orbit, pinch and pan with real pointer events
   useEffect(() => {

@@ -189,3 +189,7 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (DeepSeek, panel round 1, both proved before changing anything): centring a 900 mm sink in a 950 mm gap left a 25 mm filler at each end; the sink now fills the gap when the spare cannot take a real unit. And a door hanging past the wall end had its full width subtracted from the run while the fill blocked only the part inside the wall; the report now cuts only what is on the wall.
 - Disproved (same model, same round): its claim that a unit at exactly the door head should be flagged as blocking the door. Recorded in REQ-064 with the reason.
 - Tests: 218 pass (2 new). tsc clean. Build ok.
+
+## Build 78 — 20 Dec 2026
+- Fixed (ChatGPT, panel round 1, 3D view): the camera framing effect depended only on the room's bounds, so moving the kitchen inside an unchanged room left the camera looking at where it used to be; it now depends on a layout signature. And the mesh clean-up knew only about boxes, so every corner extrusion and marble slab was destroyed and rebuilt on every update, including a plain selection change; they are kept now.
+- Tests: 220 pass (2 new in test/three-keys.test.ts). tsc clean. Build ok. The effect cannot run without WebGL, so the tests pin the key and the keep-set; the view itself is covered by the browser harness.
