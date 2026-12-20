@@ -1,0 +1,30 @@
+{
+  "blender": "4.2.3 LTS",
+  "quality": "preview",
+  "samples": 32,
+  "views": {
+    "perspective": {
+      "position_mm": {
+        "x": 1200.0,
+        "y": 1050.0
+      },
+      "looks_at_mm": {
+        "x": 385.7926829268293,
+        "y": 253.84146341463415,
+        "z": 1200.0
+      },
+      "eye_height_mm": 1600.0,
+      "frame": {
+        "u_n6vlkj7k": 0.313,
+        "wall": 0.3,
+        "u_onvmvoxb": 0.293,
+        "u_mc0c4ev2": 0.058,
+        "u_i7dxzaoj": 0.03,
+        "u_z9gz14ex": 0.006
+      },
+      "runs_in_frame": 5,
+      "fallback": false
+    }
+  },
+  "fixtures": []
+}
