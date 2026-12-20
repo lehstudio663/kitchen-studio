@@ -453,8 +453,13 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const at = frameToWorld(f, f.length * 0.25, 0);
       const badge = add(at, scale(f.n, -badgeOffset(sorted, opens.length)));
       out.push(
-        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
+        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index}</text>`,
       );
+      // Where this wall's numbers start: the corner `along` is measured from, marked with a 0 so a printed sheet
+      // cannot be read from the wrong end. The badge above is the file's own wall number, not a shifted one.
+      const start = frameToWorld(f, 0, 0);
+      const s0 = add(start, scale(f.n, -34 * fontScale));
+      out.push(`<circle cx="${s0.x.toFixed(1)}" cy="${s0.y.toFixed(1)}" r="${30 * fontScale}" fill="#fff" stroke="#222" stroke-width="${4 * fontScale}" data-kind="wall-start" data-wall="${f.index}"/><text x="${s0.x.toFixed(1)}" y="${(s0.y + 11 * fontScale).toFixed(1)}" font-size="${34 * fontScale}" text-anchor="middle" fill="#222">0</text>`);
     }
   }
 

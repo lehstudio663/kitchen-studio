@@ -65,7 +65,7 @@ export async function sheetPdf(p: Project): Promise<Uint8Array> {
   const plan = await raster(withHeading(planSvg(p, { fontScale: 2, legend: true }), p.name), 2400, 'image/jpeg');
   pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
   for (const f of wallFrames(p.room)) {
-    const el = await raster(withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index + 1}`), 2400, 'image/jpeg');
+    const el = await raster(withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`), 2400, 'image/jpeg');
     pages.push({ jpeg: el.bytes, width: el.width, height: el.height });
   }
   return buildPdf(pages, p.name);

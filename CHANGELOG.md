@@ -198,6 +198,11 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## Build 82 — 20 Dec 2026
+- Fixed (owner, 20 Dec 18:11): every wall number the app shows is now the file's own number. The plan, the elevations, the wall pickers, the unit panel, the issue messages and the PDF sheet used to label walls 1..4 while the model, the export and his own file number them 0..3, so the wall the drawing called 3 was data wall 2 and the one it called 4 was the wall with his door. A design desk read «حيطة ٣» from the drawing as the wall the app would call 4 and put a run across the door. They are the same numbers everywhere now, 0 to 3.
+- Added: the plan marks the corner each wall's distances start from (a small 0 at the wall's start vertex), so a printed sheet cannot be read from the wrong end.
+- Tests: 234 pass (1 new). tsc clean. Build ok.
+
 ## Build 81 — 20 Dec 2026
 - Added: runs that end in a curve. A straight unit takes a radius on either end (or both) — square is the default and stays 0, 100 and 150 are one tap, and any number is accepted up to half the unit's width. The end of the unit is cut by the arc, the worktop follows the same curve pushed out by its overhang, the doors and drawers stop where the curve begins, the plan draws the arc, the elevation shows the end receding with its radius, and the 3D and the GLB carry the rounded outline as a polygon.
 - The square case is pinned: `test/fixtures/square-baseline.json` records every unit outline, the wall report and the sorted worktop slabs of his own 2400x2100 export (20 units) and of the sample kitchen, taken from the code before this change, and `test/square-pin.test.ts` asserts they are still identical. Nothing in his file moved by a millimetre.

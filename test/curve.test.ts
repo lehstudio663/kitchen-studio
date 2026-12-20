@@ -6,6 +6,7 @@ import { buildScene } from '../src/render3d/scene';
 import { worktopSlabs } from '../src/core/worktop';
 import { frontSpan, frontsOf } from '../src/core/fronts2';
 import { elevationSvg } from '../src/render2d/elevationSvg';
+import { planSvg } from '../src/render2d/planSvg';
 import { createProject } from '../src/model/project';
 import type { Project, StraightUnit } from '../src/core/types';
 
@@ -75,4 +76,12 @@ test('the elevation shows the curved end and keeps the marble inside it', () => 
   assert.ok(svg.includes('R150'), 'and labelled with its radius');
   const work = svg.match(/data-kind="worktop"[^>]*/);
   assert.ok(work, 'the marble is drawn');
+});
+
+test('the plan numbers walls as the file does, and marks where each wall starts', () => {
+  const svg = planSvg(room([unit()]));
+  // his polygon: 4 walls, numbered 0..3 — the file's own numbers, never shifted by one
+  for (const i of [0, 1, 2, 3]) assert.ok(svg.includes(`data-wall="${i}"`), `wall ${i} is marked`);
+  assert.equal((svg.match(/data-kind="wall-start"/g) ?? []).length, 4, 'every wall has its along-0 corner marked');
+  assert.ok(!svg.includes('>4</text>'), 'no wall is labelled 4 in a four-wall room');
 });

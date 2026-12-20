@@ -162,7 +162,7 @@ export function checkProject(p: Project): Issue[] {
         severity: 'error',
         wall: o.wall,
         unitIds: [],
-        data: { wall: o.wall + 1, kind: o.kind },
+        data: { wall: o.wall, kind: o.kind },
       });
     }
   }
@@ -210,7 +210,7 @@ export function checkProject(p: Project): Issue[] {
           severity: 'error',
           wall: s.wall,
           unitIds: [u.id],
-          data: { name: u.name, wall: s.wall + 1, by: round(Math.max(before, beyond)) },
+          data: { name: u.name, wall: s.wall, by: round(Math.max(before, beyond)) },
         });
       }
     }
@@ -238,7 +238,7 @@ export function checkProject(p: Project): Issue[] {
           severity: 'error',
           wall: out.wall,
           unitIds: [u.id],
-          data: { name: u.name, by: round(out.by), wall: out.wall + 1 },
+          data: { name: u.name, by: round(out.by), wall: out.wall },
         });
       }
     }
@@ -252,7 +252,7 @@ export function checkProject(p: Project): Issue[] {
         severity: 'error',
         wall: r.wall,
         unitIds: r.unitIds,
-        data: { wall: r.wall + 1, layer: r.layer, used: r.used, available: r.available, overrun: r.overrun },
+        data: { wall: r.wall, layer: r.layer, used: r.used, available: r.available, overrun: r.overrun },
       });
     }
   }
@@ -295,7 +295,7 @@ export function checkProject(p: Project): Issue[] {
             severity: 'error',
             wall: o.wall,
             unitIds: [u.id],
-            data: { name: u.name, wall: o.wall + 1, by: round(inDoorway) },
+            data: { name: u.name, wall: o.wall, by: round(inDoorway) },
           });
         } else if (inSwing > TOL.overlap) {
           issues.push({
@@ -303,7 +303,7 @@ export function checkProject(p: Project): Issue[] {
             severity: 'error',
             wall: o.wall,
             unitIds: [u.id],
-            data: { name: u.name, wall: o.wall + 1, by: round(inSwing) },
+            data: { name: u.name, wall: o.wall, by: round(inSwing) },
           });
         }
       }
@@ -318,7 +318,7 @@ export function checkProject(p: Project): Issue[] {
             severity: layerOf(u) === 'wall' ? 'error' : 'warning',
             wall: o.wall,
             unitIds: [u.id],
-            data: { name: u.name, wall: o.wall + 1 },
+            data: { name: u.name, wall: o.wall },
           });
         }
       }

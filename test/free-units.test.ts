@@ -103,7 +103,8 @@ test('an island out on two axes is reported on each wall it is past, not once', 
   const hits = checkProject(p).filter((i) => i.code === 'OUTSIDE_ROOM' && i.unitIds.includes('island'));
   assert.equal(hits.length, 2, JSON.stringify(hits.map((h) => h.data)));
   const walls = hits.map((h) => h.data.wall).sort();
-  assert.deepEqual(walls, [1, 4], 'the north wall and the west wall');
+  // Wall numbers are the file's own, 0-based: the north wall is 2 and the west wall is 3 in this room's polygon.
+  assert.deepEqual(walls, [0, 3], 'the north wall and the west wall, numbered as the file numbers them');
   // 900 wide and 450 deep centred on the corner: 450 past the west wall, 225 past the north one
   assert.deepEqual(hits.map((h) => h.data.by).sort((a, b) => Number(a) - Number(b)), [225, 450]);
 });

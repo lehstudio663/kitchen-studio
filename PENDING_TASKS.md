@@ -2,6 +2,13 @@
 
 What is not built, what is blocked, and on what. Newest state at the top; ids match `REQUIREMENTS_REGISTRY.md`.
 
+## Build 82 — done (20 Dec): wall numbers are the file's own, and the plan marks each wall's start corner
+- Panel of models, six jobs (parent's list, 20 Dec 18:10): dimensions and 2D drawing; openings against the polygon
+  order; export and PDF/elevations; screen defects and dead buttons; 3D tab and render handoff; his working
+  standards (8 cm plinth, 82 cm body, 3 cm marble, 50 cm gap, uppers 70/80, wall-mounted hood, no handles,
+  shadow gap). Reachable tonight: ChatGPT, Groq. Blocked: Claude (free-plan limit), Gemini, Mistral, Perplexity.
+- One sheet owed: model, finding, real defect or not, fixed in which build.
+
 ## Build 81 — runs that end in a curve (20 Dec)
 
 - Done and tested: the radius on either end of a straight unit, the worktop following it, the fronts stopping at

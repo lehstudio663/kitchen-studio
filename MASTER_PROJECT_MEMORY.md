@@ -47,6 +47,21 @@ Each entry stays open until a test proves it works, not until it is coded.
 | R13 | DXF export | OPEN | not built |
 | R14 | Materials tab (colours/finishes) | OPEN | placeholder only |
 
+## WALL COORDINATES (the convention, stated once, 20 Dec)
+
+- A wall is the polygon edge from vertex i to vertex i+1, and `along` is measured from that start vertex along the
+  edge. `wallFrames` in `src/core/room.ts` is the only definition: `{index, a, b, length, u: unit(b-a), n}`.
+- For his room, polygon (0,0) (2400,0) (2400,2100) (0,2100):
+  wall 0 (0,0)->(2400,0) along-0 = x 0, increasing east; wall 1 (2400,0)->(2400,2100) along-0 = y 0, increasing
+  south; wall 2 (2400,2100)->(0,2100) along-0 = x 2400, increasing WEST; wall 3 (0,2100)->(0,0) along-0 = y 2100,
+  increasing SOUTH.
+- So a wall's along-0 is not always its left-hand corner on the plan. Handing anyone wall numbers without
+  coordinates is what made a design desk lay the north run from x=0 and put cabinets across his door (20 Dec).
+  Always give absolute coordinates, or `sceneExport`'s `walls[]` with `a`, `u` and `n`.
+- Elevations are mirrored (build 67) so along-0 is on his right when he stands in the room.
+- Wall numbers on every sheet are the file's own, 0 to 3 (build 82). The plan also marks each wall's start
+  corner, so a printed sheet cannot be read from the wrong end.
+
 ## STRICT RULES
 
 1. Real working features only. No mockups, no demo data, no dead buttons.
@@ -127,7 +142,7 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 233 tests pass; `tsc --noEmit` clean.
+- 234 tests pass; `tsc --noEmit` clean.
 - Live: build 81 — two-tone cabinetry (build 80) and runs that end in a curve, on top of build 68 (corner
   ghosts, refusal naming the corner taker). The square case is pinned by `test/square-pin.test.ts` against
   `test/fixtures/square-baseline.json`, recorded before the curve work: his own file has not moved by a

@@ -87,7 +87,7 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
   const rect = p.room.length === 4;
   const [nw, setNw] = useState(1200), [nd, setNd] = useState(1000);
   const frames = wallFrames(p.room);
-  const wallOpts: Array<[number, string]> = frames.map((_, i) => [i, `${t.wall} ${i + 1}`]);
+  const wallOpts: Array<[number, string]> = frames.map((_, i) => [i, `${t.wall} ${i}`]);
   /** One rule for anything that would throw away placed work. */
   const mayReplace = () => (p.units.length || p.openings.length) ? confirm(t.resetWarn) : true;
   const preset = (kind: 'rect' | 'l' | 'u') => {
@@ -171,7 +171,7 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       <div className="muted">{t.wallLenNote}</div>
       <div className="grid2" style={{ marginTop: 6 }}>
         {frames.map((f) => (
-          <NumField key={f.index} testId={`wall-${f.index}`} label={`${t.wall} ${f.index + 1} (mm)`} value={f.length} min={100}
+          <NumField key={f.index} testId={`wall-${f.index}`} label={`${t.wall} ${f.index} (mm)`} value={f.length} min={100}
             onCommit={(n) => store.apply(resizeWall(f.index, n))} />
         ))}
       </div>
@@ -296,11 +296,11 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
         ? t.cornerBy
             .replace('{cw}', String(r.cornerTaker.width))
             .replace('{cname}', r.cornerTaker.name)
-            .replace('{cn}', String(r.cornerTaker.wall + 1))
+            .replace('{cn}', String(r.cornerTaker.wall))
         : '';
       const fill = (tpl: string): string =>
         tpl
-          .replace('{n}', String(r.wall + 1))
+          .replace('{n}', String(r.wall))
           .replace('{w}', String(r.width))
           .replace('{c}', String(r.count ?? 0))
           .replace('{u}', String(r.used ?? 0))
@@ -337,12 +337,12 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
           <button className="btn" data-testid="dismiss-message" onClick={() => { store.setUi({ message: '' }); setRefusal(null); }}>{t.clearMsg}</button>
         </div>
       )}
-      <h3>{t.catalogue} {t.onWall} {wall + 1}</h3>
+      <h3>{t.catalogue} {t.onWall} {wall}</h3>
       <div className="chips">
-        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
+        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index}</button>)}
       </div>
       <div className="muted" data-testid="wall-leftover" style={{ marginTop: 4 }}>
-        {`${t.leftover} ${wall + 1}: ${Math.round(wallLeftover(p, wall, 'floor'))} مم سفلي · ${Math.round(wallLeftover(p, wall, 'wall'))} مم علوي`}
+        {`${t.leftover} ${wall}: ${Math.round(wallLeftover(p, wall, 'floor'))} مم سفلي · ${Math.round(wallLeftover(p, wall, 'wall'))} مم علوي`}
       </div>
       <div className="grid2" style={{ marginBottom: 8 }}>
         <button className="btn" data-testid="fill-floor" onClick={() => fill('floor')}>{t.fillWall}</button>
@@ -357,7 +357,7 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       {p.units.map((u) => (
         <div key={u.id} className={'card' + (u.id === store.ui.selUnit ? ' sel' : '')} onClick={() => store.setUi({ selUnit: u.id, selOpening: null })}>
           <div className="cardh"><span>{u.name}</span>
-            <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall + 1} · ${u.along}` : u.shape === 'corner' ? `${t.corner} ${u.vertex + 1}` : `${u.rot}°`}</span></div>
+            <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall} · ${u.along}` : u.shape === 'corner' ? `${t.corner} ${u.vertex}` : `${u.rot}°`}</span></div>
           <div className="muted">{u.shape === 'corner' ? `${u.legA}/${u.legB} · ${u.height}` : `${u.width}×${u.depth}×${u.height}`} · {u.elevation}</div>
         </div>
       ))}
@@ -381,7 +381,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         }}>{armedKey === 'del-unit' ? t.confirmDelete : t.delete}</button></div>
       <div className="muted" data-testid="unit-wall-span">
         {u.shape === 'straight'
-          ? `${t.takesWall} ${u.width} ${t.takesWallEnd} ${u.wall + 1}`
+          ? `${t.takesWall} ${u.width} ${t.takesWallEnd} ${u.wall}`
           : u.shape === 'corner'
             ? `${t.takesBoth}: ${u.legA} + ${u.legB}`
             : `${t.takesWall} ${u.width} ${t.takesWallEnd}`}
@@ -410,7 +410,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField testId="unit-width" label={t.width} value={u.width} min={50} onCommit={(n) => up({ width: n })} />
             <NumField testId="unit-depth" label={t.depth} value={u.depth} min={50} onCommit={(n) => up({ depth: n })} />
             <NumField testId="unit-along" label={t.along} value={u.along} min={0} onCommit={(n) => up({ along: n })} />
-            <Select label={t.wall} value={u.wall} options={wallFrames(p.room).map((f): [number, string] => [f.index, `${t.wall} ${f.index + 1}`])} onChange={(v) => up({ wall: v, along: 0 })} />
+            <Select label={t.wall} value={u.wall} options={wallFrames(p.room).map((f): [number, string] => [f.index, `${t.wall} ${f.index}`])} onChange={(v) => up({ wall: v, along: 0 })} />
           </>
         ) : (
           <>
@@ -540,7 +540,7 @@ function ElevationsStage({ p, t }: { p: Project; t: Strings }) {
     <div className="elev-grid" data-testid="elev-grid">
       {frames.map((f) => (
         <div key={f.index} className="elev-cell" data-testid={`elev-cell-${f.index}`}>
-          <div className="elev-cap">{t.wall} {f.index + 1}</div>
+          <div className="elev-cap">{t.wall} {f.index}</div>
           <div className="elev" dangerouslySetInnerHTML={{ __html: elevationSvg(p, f.index, { fontScale: 2 }) }} />
         </div>
       ))}
@@ -558,7 +558,7 @@ function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'e
       <>
         <div className="grid2" style={{ marginBottom: 8 }}>
           {frames.map((f) => (
-            <button key={f.index} className="btn sm" data-testid={`elev-svg-${f.index}`} onClick={() => download(`wall-${f.index + 1}.svg`, elevationSvg(p, f.index, { fontScale: 2 }), 'image/svg+xml')}>⬇ {t.wall} {f.index + 1}</button>
+            <button key={f.index} className="btn sm" data-testid={`elev-svg-${f.index}`} onClick={() => download(`wall-${f.index}.svg`, elevationSvg(p, f.index, { fontScale: 2 }), 'image/svg+xml')}>⬇ {t.wall} {f.index}</button>
           ))}
         </div>
         <div className="muted">{t.elevNoteWide}</div>
@@ -568,11 +568,11 @@ function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'e
   return (
     <>
       <div className="chips">
-        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} data-testid={`elev-wall-${f.index}`} onClick={() => setWall(f.index)}>{t.wall} {f.index + 1}</button>)}
+        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} data-testid={`elev-wall-${f.index}`} onClick={() => setWall(f.index)}>{t.wall} {f.index}</button>)}
       </div>
       <div className="elev" data-testid="elevation" dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="grid2" style={{ marginTop: 8 }}>
-        <button className="btn" data-testid="elev-svg" onClick={() => download(`wall-${wall + 1}.svg`, svg, 'image/svg+xml')}>{t.exportSvg}</button>
+        <button className="btn" data-testid="elev-svg" onClick={() => download(`wall-${wall}.svg`, svg, 'image/svg+xml')}>{t.exportSvg}</button>
       </div>
       <div className="muted" style={{ marginTop: 8 }}>{t.elevNote}</div>
     </>
