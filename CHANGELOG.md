@@ -198,6 +198,12 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## Render build — 20 Dec 2026 (render pipeline, not an app build)
+- Fixed: doors and drawer fronts were built *inside* the carcass. `build_units` placed a front prism at `depth-20..depth` while the carcass prism already runs the full `0..depth`, so every front was buried in the body with its outer face exactly coplanar with the carcass face — 28 of them in his kitchen. Fronts now sit proud, `depth..depth+20`. Whether that is what made them render black is being checked by the render itself; the geometry fault is real either way and is recorded in REQ-070.
+- Added: `front_diag` in the render metadata (`<name>_render.json`). For the first six fronts it records the material name, the base colour and roughness read back from the Principled node, the object's material slots, the polygon count, each polygon's material index, the polygon normals against the front direction, the front's depth range and how deep the carcass runs behind it. The answer to a render defect is now a fetched file, not a log viewer.
+- Fixed (same run): the worktop was mirror-gloss because `render/presets/kitchen.json` pinned `rough` 0.08 over the code default; 0.45 now, and the code default matches.
+- Tests: `render/test_geometry.py` 20 pass.
+
 ## Build 82 — 20 Dec 2026
 - Fixed (owner, 20 Dec 18:11): every wall number the app shows is now the file's own number. The plan, the elevations, the wall pickers, the unit panel, the issue messages and the PDF sheet used to label walls 1..4 while the model, the export and his own file number them 0..3, so the wall the drawing called 3 was data wall 2 and the one it called 4 was the wall with his door. A design desk read «حيطة ٣» from the drawing as the wall the app would call 4 and put a run across the door. They are the same numbers everywhere now, 0 to 3.
 - Added: the plan marks the corner each wall's distances start from (a small 0 at the wall's start vertex), so a printed sheet cannot be read from the wrong end.

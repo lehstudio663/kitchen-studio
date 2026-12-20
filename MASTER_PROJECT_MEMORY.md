@@ -195,6 +195,11 @@ Each entry stays open until a test proves it works, not until it is coded.
   the worktop following it, the fronts stopping at the tangent, the plan, elevation, 3D and GLB all reading the
   same outline (233 tests, the square case pinned byte-identical).
 
+- 20 Dec, render pipeline: the addon lands in the repo (render/, scenes/, assets/) and runs in Actions; the
+  camera is a measured hero view (700 mm is the farthest anything can stand from a cabinet in a 2400x2100
+  galley, so the panorama is the hero and the perspective supports it); the worktop is satin; fronts were being
+  built inside the carcass and now sit proud (REQ-070).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

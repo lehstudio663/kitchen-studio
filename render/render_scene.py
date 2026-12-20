@@ -481,6 +481,7 @@ class Builder:
         self.base = base_name
         self.assets_dir = assets_dir
         self.fixture_info = []
+        self.front_diag = []
         self.H = scene["project"]["ceilingHeight"]
         self.T = scene["project"]["wallThickness"]
         self._mats = {}
@@ -736,6 +737,39 @@ class Builder:
                 self.prism(f"door-{o['id']}", _frame_quad(org, u, nn, a0 + 5, a1 - 5, -T / 2 - 20, -T / 2 + 20), o["sill"], o["head"] - 10, self.material("door"))
 
     # ---- units -----------------------------------------------------------------------------------------------
+    def _front_diag(self, ob, mat, u, o, uu, nn, depth, parts, i):
+        """What the front prism actually is: its material read back from the node, its faces, and how deep the
+        carcass runs behind it. Written into <name>_render.json so the answer is a fetched file, not a log."""
+        me = ob.data
+        base = rough = None
+        try:
+            for n in mat.node_tree.nodes:
+                if getattr(n, "type", "") == "BSDF_PRINCIPLED":
+                    v = list(n.inputs["Base Color"].default_value)
+                    base = [round(float(c), 4) for c in v[:3]]
+                    rough = round(float(n.inputs["Roughness"].default_value), 3)
+                    break
+        except Exception as e:  # a stand-in bpy in the tests has no node tree
+            base, rough = "unreadable: %s" % e, None
+        polys = list(getattr(me, "polygons", []) or [])
+        dots = []
+        for p in polys:
+            n = getattr(p, "normal", None)
+            if n is None:
+                continue
+            # mesh space is (x*MM, -y*MM, z*MM); nn is in scene space, so the outward dot is n.x*nn.x + n.y*nn.y
+            dots.append(round(float(n[0]) * nn["x"] + float(n[1]) * nn["y"], 3))
+        body_max = None
+        for pts in parts:
+            for q in pts:
+                b = (q["x"] - o["x"]) * nn["x"] + (q["y"] - o["y"]) * nn["y"]
+                body_max = b if body_max is None else max(body_max, b)
+        return {"unit": u["id"], "front": i, "material": mat.name if mat else None, "base_linear": base,
+                "roughness": rough, "slots": [m.name for m in me.materials],
+                "faces": len(polys), "indices": sorted({getattr(p, "material_index", 0) for p in polys}),
+                "normal_dot_front": dots[:12], "front_b": [round(depth, 1), round(depth + 20, 1)],
+                "carcass_max_b": None if body_max is None else round(body_max, 1)}
+
     def build_units(self):
         glass = self.glass_material()
         alu = self.material("aluminium")
@@ -765,11 +799,11 @@ class Builder:
                         self.prism(f"{u['id']}-fr{i}-{kk}", _frame_quad(o, uu, nn, x0, x1, depth - 20, depth), y0, y1, alu)
                 else:
                     mat = self.material("appliance") if is_app else self.cabinet_material(layer)
-                    ob = self.prism(f"{u['id']}-front{i}", _frame_quad(o, uu, nn, a0, a1, depth - 20, depth), z0, z1, mat)
-                    if ob is not None and i == 0:
-                        print("FRONT", u["id"], "layer", layer, "is_app", is_app,
-                              "material", mat.name if mat else "NONE",
-                              "slots", [m.name for m in ob.data.materials])
+                    ob = self.prism(f"{u['id']}-front{i}", _frame_quad(o, uu, nn, a0, a1, depth, depth + 20), z0, z1, mat)
+                    if ob is not None and len(self.front_diag) < 6:
+                        d = self._front_diag(ob, mat, u, o, uu, nn, depth, parts, i)
+                        self.front_diag.append(d)
+                        print("FRONT", json.dumps(d, ensure_ascii=False))
                 # His rule since 3:41pm: no handles anywhere, plain fronts with a shadow gap. handle_specs is
                 # the single place that could ever say otherwise, and it returns nothing.
                 assert not handle_specs(u), "no handle geometry: plain fronts with a shadow gap"
@@ -1118,6 +1152,8 @@ class Builder:
                 self.ceiling.hide_render = False
             info["views"]["top"] = {"ceiling": "removed"}
 
+        if getattr(self, "front_diag", None):
+            info["front_diag"] = self.front_diag
         with open(os.path.join(self.out_dir, f"{self.base}_render.json"), "w", encoding="utf-8") as fh:
             json.dump(info, fh, indent=2)
         return written
