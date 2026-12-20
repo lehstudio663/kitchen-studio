@@ -15,6 +15,9 @@ on:
       views:
         description: 'Comma list: perspective, pano, top'
         default: 'perspective,pano'
+      variant:
+        description: 'Optional look from render/variants/ (e.g. cream), empty = none'
+        default: ''
   push:
     branches: [main]
     paths: ['scenes/*-scene.json']
@@ -82,12 +85,15 @@ jobs:
           QUALITY: ${{ inputs.quality || 'preview' }}
           VIEWS: ${{ inputs.views || 'perspective,pano' }}
           LIST: ${{ steps.pick.outputs.list }}
+          VARIANT: ${{ inputs.variant }}
         run: |
           set -e
           mkdir -p renders
           for f in $LIST; do
             echo "::group::$f ($QUALITY)"
-            ./blender/blender -b -P render/render_scene.py -- "$f" --out renders --quality "$QUALITY" --views "$VIEWS"
+            EXTRA=""
+            if [ -n "$VARIANT" ]; then EXTRA="--variant $VARIANT"; fi
+            ./blender/blender -b -P render/render_scene.py -- "$f" --out renders --quality "$QUALITY" --views "$VIEWS" $EXTRA
             echo "::endgroup::"
           done
           ls -la renders
@@ -99,7 +105,7 @@ jobs:
           retention-days: 30
 
       # The images are also committed back, so they can be looked at on a phone (raw link) without signing in to
-      # download an artifact. Added here, not in his spec: the artifact alone is not readable from a browser session.
+      # download an artifact. Added here, not in his spec.
       - name: Publish the renders into the repo
         if: always()
         run: |
