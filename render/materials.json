@@ -1,0 +1,6 @@
+{
+  "floor":   { "type": "marble",  "base": "#e9dccb", "vein": "#c9a77f", "rough": 0.06 },
+  "wall":    { "type": "marble",  "base": "#efede8", "vein": "#d7b36a", "rough": 0.25 },
+  "worktop": { "type": "granite", "base": "#16130f", "fleck": "#c79a3a", "rough": 0.08 },
+  "lighting": { "exposure": 0.0, "ceiling_power_per_m2": 110, "led_power": 18 }
+}

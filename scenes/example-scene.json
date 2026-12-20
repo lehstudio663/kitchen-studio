@@ -1,0 +1,553 @@
+{
+ "format": "kcad-scene",
+ "formatVersion": 1,
+ "units": "mm",
+ "axes": {
+  "planX": "right",
+  "planY": "down the screen",
+  "up": "z above the floor"
+ },
+ "project": {
+  "id": "example",
+  "name": "example",
+  "schemaVersion": 1,
+  "ceilingHeight": 2800,
+  "wallThickness": 100
+ },
+ "room": {
+  "polygon": [
+   {
+    "x": 0,
+    "y": 0
+   },
+   {
+    "x": 2400,
+    "y": 0
+   },
+   {
+    "x": 2400,
+    "y": 2100
+   },
+   {
+    "x": 0,
+    "y": 2100
+   }
+  ],
+  "width": 2400,
+  "depth": 2100
+ },
+ "walls": [
+  {
+   "index": 0,
+   "a": {
+    "x": 0,
+    "y": 0
+   },
+   "b": {
+    "x": 2400,
+    "y": 0
+   },
+   "length": 2400.0,
+   "u": {
+    "x": 1.0,
+    "y": 0.0
+   },
+   "n": {
+    "x": -0.0,
+    "y": 1.0
+   },
+   "thickness": 100,
+   "height": 2800
+  },
+  {
+   "index": 1,
+   "a": {
+    "x": 2400,
+    "y": 0
+   },
+   "b": {
+    "x": 2400,
+    "y": 2100
+   },
+   "length": 2100.0,
+   "u": {
+    "x": 0.0,
+    "y": 1.0
+   },
+   "n": {
+    "x": -1.0,
+    "y": 0.0
+   },
+   "thickness": 100,
+   "height": 2800
+  },
+  {
+   "index": 2,
+   "a": {
+    "x": 2400,
+    "y": 2100
+   },
+   "b": {
+    "x": 0,
+    "y": 2100
+   },
+   "length": 2400.0,
+   "u": {
+    "x": -1.0,
+    "y": 0.0
+   },
+   "n": {
+    "x": -0.0,
+    "y": -1.0
+   },
+   "thickness": 100,
+   "height": 2800
+  },
+  {
+   "index": 3,
+   "a": {
+    "x": 0,
+    "y": 2100
+   },
+   "b": {
+    "x": 0,
+    "y": 0
+   },
+   "length": 2100.0,
+   "u": {
+    "x": 0.0,
+    "y": -1.0
+   },
+   "n": {
+    "x": 1.0,
+    "y": 0.0
+   },
+   "thickness": 100,
+   "height": 2800
+  }
+ ],
+ "openings": [
+  {
+   "id": "o_door",
+   "kind": "door",
+   "wall": 3,
+   "along": 1000,
+   "width": 800,
+   "sill": 0,
+   "head": 2100,
+   "rect": []
+  },
+  {
+   "id": "o_win",
+   "kind": "window",
+   "wall": 1,
+   "along": 300,
+   "width": 850,
+   "sill": 1500,
+   "head": 2200,
+   "rect": []
+  }
+ ],
+ "units3d": [
+  {
+   "id": "u_sink",
+   "name": "وحدة حوض",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 900.0,
+     "y": 0.0
+    },
+    {
+     "x": 1600.0,
+     "y": 0.0
+    },
+    {
+     "x": 1600.0,
+     "y": 600.0
+    },
+    {
+     "x": 900.0,
+     "y": 600.0
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "frame": {
+    "origin": {
+     "x": 900.0,
+     "y": 0.0
+    },
+    "u": {
+     "x": 1.0,
+     "y": 0.0
+    },
+    "n": {
+     "x": -0.0,
+     "y": 1.0
+    },
+    "width": 700,
+    "depth": 600
+   },
+   "rotationDeg": 0,
+   "size": {
+    "width": 700,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 0,
+     "y": 0,
+     "width": 350.0,
+     "height": 880,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 350.0,
+     "y": 0,
+     "width": 350.0,
+     "height": 880,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ]
+  },
+  {
+   "id": "u_b1",
+   "name": "وحدة",
+   "category": "base",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 1600.0,
+     "y": 0.0
+    },
+    {
+     "x": 2400.0,
+     "y": 0.0
+    },
+    {
+     "x": 2400.0,
+     "y": 600.0
+    },
+    {
+     "x": 1600.0,
+     "y": 600.0
+    }
+   ],
+   "z0": 0,
+   "z1": 900,
+   "frame": {
+    "origin": {
+     "x": 1600.0,
+     "y": 0.0
+    },
+    "u": {
+     "x": 1.0,
+     "y": 0.0
+    },
+    "n": {
+     "x": -0.0,
+     "y": 1.0
+    },
+    "width": 800,
+    "depth": 600
+   },
+   "rotationDeg": 0,
+   "size": {
+    "width": 800,
+    "depth": 600,
+    "height": 900
+   },
+   "fronts": [
+    {
+     "kind": "drawer",
+     "x": 0,
+     "y": 560,
+     "width": 800,
+     "height": 320,
+     "handle": "bar"
+    },
+    {
+     "kind": "drawer",
+     "x": 0,
+     "y": 280,
+     "width": 800,
+     "height": 280,
+     "handle": "bar"
+    },
+    {
+     "kind": "drawer",
+     "x": 0,
+     "y": 0,
+     "width": 800,
+     "height": 280,
+     "handle": "bar"
+    }
+   ]
+  },
+  {
+   "id": "u_fr",
+   "name": "تلاجة",
+   "category": "appliance",
+   "shape": "straight",
+   "layer": "floor",
+   "footprint": [
+    {
+     "x": 0.0,
+     "y": 1800.0
+    },
+    {
+     "x": 0.0,
+     "y": 1100.0
+    },
+    {
+     "x": 700.0,
+     "y": 1100.0
+    },
+    {
+     "x": 700.0,
+     "y": 1800.0
+    }
+   ],
+   "z0": 0,
+   "z1": 1800,
+   "frame": {
+    "origin": {
+     "x": 0.0,
+     "y": 1800.0
+    },
+    "u": {
+     "x": 0.0,
+     "y": -1.0
+    },
+    "n": {
+     "x": 1.0,
+     "y": 0.0
+    },
+    "width": 700,
+    "depth": 700
+   },
+   "rotationDeg": 0,
+   "size": {
+    "width": 700,
+    "depth": 700,
+    "height": 1800
+   },
+   "fronts": []
+  },
+  {
+   "id": "u_w1",
+   "name": "علوي",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 900.0,
+     "y": 0.0
+    },
+    {
+     "x": 1600.0,
+     "y": 0.0
+    },
+    {
+     "x": 1600.0,
+     "y": 330.0
+    },
+    {
+     "x": 900.0,
+     "y": 330.0
+    }
+   ],
+   "z0": 1450,
+   "z1": 2150,
+   "frame": {
+    "origin": {
+     "x": 900.0,
+     "y": 0.0
+    },
+    "u": {
+     "x": 1.0,
+     "y": 0.0
+    },
+    "n": {
+     "x": -0.0,
+     "y": 1.0
+    },
+    "width": 700,
+    "depth": 330
+   },
+   "rotationDeg": 0,
+   "size": {
+    "width": 700,
+    "depth": 330,
+    "height": 700
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 0,
+     "y": 0,
+     "width": 350.0,
+     "height": 700,
+     "face": "glass",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 350.0,
+     "y": 0,
+     "width": 350.0,
+     "height": 700,
+     "face": "glass",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ]
+  },
+  {
+   "id": "u_w2",
+   "name": "علوي",
+   "category": "wall",
+   "shape": "straight",
+   "layer": "wall",
+   "footprint": [
+    {
+     "x": 1600.0,
+     "y": 0.0
+    },
+    {
+     "x": 2400.0,
+     "y": 0.0
+    },
+    {
+     "x": 2400.0,
+     "y": 330.0
+    },
+    {
+     "x": 1600.0,
+     "y": 330.0
+    }
+   ],
+   "z0": 1450,
+   "z1": 2150,
+   "frame": {
+    "origin": {
+     "x": 1600.0,
+     "y": 0.0
+    },
+    "u": {
+     "x": 1.0,
+     "y": 0.0
+    },
+    "n": {
+     "x": -0.0,
+     "y": 1.0
+    },
+    "width": 800,
+    "depth": 330
+   },
+   "rotationDeg": 0,
+   "size": {
+    "width": 800,
+    "depth": 330,
+    "height": 700
+   },
+   "fronts": [
+    {
+     "kind": "leaf",
+     "x": 0,
+     "y": 0,
+     "width": 400.0,
+     "height": 700,
+     "face": "panel",
+     "hinge": "left",
+     "handle": "bar"
+    },
+    {
+     "kind": "leaf",
+     "x": 400.0,
+     "y": 0,
+     "width": 400.0,
+     "height": 700,
+     "face": "panel",
+     "hinge": "right",
+     "handle": "bar"
+    }
+   ]
+  }
+ ],
+ "worktop": {
+  "thickness": 30,
+  "frontOverhang": 20,
+  "sideOverhang": 0,
+  "slabs": [
+   {
+    "unitId": "u_sink",
+    "points": [
+     {
+      "x": 900.0,
+      "y": 0.0
+     },
+     {
+      "x": 1600.0,
+      "y": 0.0
+     },
+     {
+      "x": 1600.0,
+      "y": 620.0
+     },
+     {
+      "x": 900.0,
+      "y": 620.0
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   },
+   {
+    "unitId": "u_b1",
+    "points": [
+     {
+      "x": 1600.0,
+      "y": 0.0
+     },
+     {
+      "x": 2400.0,
+      "y": 0.0
+     },
+     {
+      "x": 2400.0,
+      "y": 620.0
+     },
+     {
+      "x": 1600.0,
+      "y": 620.0
+     }
+    ],
+    "z0": 900,
+    "z1": 930
+   }
+  ]
+ },
+ "points": [],
+ "counts": {
+  "walls": 4,
+  "openings": 2,
+  "units": 5,
+  "fronts": 0,
+  "worktopSlabs": 2,
+  "points": 0
+ }
+}
