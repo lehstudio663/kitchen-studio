@@ -394,3 +394,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED
 - Code: `src/core/checks.ts` — the unit-vs-unit loop skips a pair only when their heights meet by no more than `TOL.overlap` (0.5 mm). It used a magic 1 mm, so a real 0.8 mm intersection passed validation while the rest of the engine called 0.5 mm the tolerance.
 - Verification: `test/checks.test.ts` — "a sub-millimetre intersection between two units is still an overlap" (a unit starting at 849.2 under an 850 unit reports UNIT_OVERLAP; one starting at 849.8 does not). Proved before the fix: 0.8 mm reported nothing. 221 tests pass, `tsc` clean.
+
+### REQ-067 — two-tone cabinetry: the base run and the upper run can wear different finishes
+- Wording (owner, 20 Dec 17:41, from his reference images): dark base units and light uppers in the same kitchen. He must be able to set the base run and the upper run to different fronts and colours and see it in the elevations and the 3D. The plan stays schematic; colour there fights the dimension lines.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/core/finish.ts` is the one reader (`finishesOf`, `finishFor`, `colourHex`, `DEFAULT_FINISHES`, `FINISH_PRESETS`); `Project.finishes` holds the two; `setFinish` in `src/model/commands.ts`; the UI card in `src/ui/App.tsx` (colour picker, name, panel/glass per run); the readers are `src/render2d/elevationSvg.ts`, `src/ui/ThreeView.tsx` and `src/render3d/glb.ts`, which used to hold the same brown and off-white as hardcoded constants in five places.
+- Verification: `test/finish.test.ts` — a project with no finishes wears exactly today's colours; an old project file opens with the defaults and migrates unchanged; the two runs set independently and both colours appear in the elevation SVG; `colourHex` converts and falls back. 225 tests pass, `tsc` clean. Seen in the browser on a local build: navy base run and wood uppers in the elevations and in the 3D, with the legend swatches matching.

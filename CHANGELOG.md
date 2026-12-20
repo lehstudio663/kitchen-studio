@@ -197,3 +197,8 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 ## Build 79 — 20 Dec 2026
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
+
+## Build 80 — 20 Dec 2026
+- Added: two-tone cabinetry. The base run and the upper run each take their own finish — a colour, a name he chooses, and panel or glass fronts — and the elevations, the 3D and the exported GLB all read it from one place (`core/finish.ts`). The plan is deliberately unchanged: it is read for measurements. A project written before this opens looking exactly as it did, which the tests pin.
+- Replaced five hardcoded colour constants (elevation CSS, the 3D materials, the GLB materials) with that one reader.
+- Tests: 225 pass (4 new in test/finish.test.ts). tsc clean. Build ok.

@@ -1,3 +1,4 @@
+import { finishesOf } from '../core/finish';
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
 import type { Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
@@ -75,6 +76,13 @@ export const addSeparator =
       if (faults(trimmed) <= budget) return trimmed;
     }
     return p;
+  };
+
+export const setFinish =
+  (layer: 'base' | 'wall', patch: Partial<{ name: string; colour: string; face: 'panel' | 'glass' }>) =>
+  (p: Project): Project => {
+    const cur = finishesOf(p);
+    return { ...p, finishes: { ...cur, [layer]: { ...cur[layer], ...patch } } };
   };
 
 export const setSettings =

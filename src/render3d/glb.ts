@@ -7,6 +7,7 @@ import { frontsOf } from '../core/fronts2';
 import { worktopOf, worktopSlabs } from '../core/worktop';
 import { pointAt, pointsOf, pointKindOf } from '../core/points';
 import { mm } from './units';
+import { colourHex, finishesOf } from '../core/finish';
 
 const COLOUR = {
   floor: 0xefe9dd,
@@ -69,6 +70,7 @@ export function sceneGroup(p: Project): THREE.Group {
   const t = p.wallThickness;
 
   // floor and ceiling from the room polygon itself, so an L or U room is right
+  const fin = finishesOf(p);
   const floorMat = mat(COLOUR.floor, 0.9, 0);
   g.add(extrude(p.room, -1, 0, floorMat, 'floor'));
   g.add(extrude(p.room, p.ceilingHeight, p.ceilingHeight + 1, mat(COLOUR.ceiling, 0.95, 0), 'ceiling'));
@@ -105,7 +107,7 @@ export function sceneGroup(p: Project): THREE.Group {
   for (const u of p.units) {
     const [z0, z1] = unitZ(u);
     const isWall = layerOf(u) === 'wall';
-    const bodyMat = mat(u.category === 'appliance' ? COLOUR.appliance : isWall ? COLOUR.wallUnit : COLOUR.unit);
+    const bodyMat = mat(u.category === 'appliance' ? COLOUR.appliance : colourHex((isWall ? fin.wall : fin.base).colour));
     if (u.shape === 'corner') {
       const parts = unitFootprintParts(p.room, u);
       parts.forEach((pts, i) => g.add(extrude(pts, z0, z1, bodyMat, `${u.id}-part${i}`)));

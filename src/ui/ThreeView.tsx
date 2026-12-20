@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
+import { colourHex, finishesOf } from '../core/finish';
 import { wallFrames } from '../core/room';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
@@ -21,8 +22,6 @@ interface Props {
   measure: { a: { x: number; y: number }; b: { x: number; y: number } } | null;
 }
 
-const BASE = 0x8c7a55;
-const WALLU = 0xfffdf6;
 const APPLIANCE = 0xb9c2c9;
 const COLOURS: Record<string, number> = {
   floor: 0xefe9dd,
@@ -52,6 +51,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
   // himself survives an edit that does not move a unit.
   const layoutKey = useMemo(() => framingKey(data), [data]);
+  // Base and upper run finishes, the one reader every view shares.
+  const fin = useMemo(() => finishesOf(project), [project]);
 
   // one renderer, one scene, one camera for the life of the tab
   const [failed, setFailed] = useState(false);
@@ -165,7 +166,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     for (const [id, b] of wanted) {
       const isWallUnit = b.layer === 'wall';
       const isAppliance = b.unitId !== undefined && project.units.find((u) => u.id === b.unitId)?.category === 'appliance';
-      const colour = b.kind === 'unit' ? (isWallUnit ? WALLU : isAppliance ? APPLIANCE : BASE) : (COLOURS[b.kind] ?? 0xcccccc);
+      const colour = b.kind === 'unit'
+        ? (isAppliance ? APPLIANCE : colourHex((isWallUnit ? fin.wall : fin.base).colour))
+        : (COLOURS[b.kind] ?? 0xcccccc);
       let mesh = meshes.current.get(id);
       if (!mesh) {
         const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -212,7 +215,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!mesh) {
         const shape = new THREE.Shape(poly.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
-        const mat = new THREE.MeshStandardMaterial({ color: poly.layer === 'wall' ? WALLU : BASE, roughness: 0.85 });
+        const mat = new THREE.MeshStandardMaterial({ color: colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour), roughness: 0.85 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(poly.z0), 0);

@@ -25,7 +25,8 @@ import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
-import { addPoint, removePoint, updatePoint } from '../model/commands';
+import { finishesOf } from '../core/finish';
+import { addPoint, removePoint, updatePoint, setFinish } from '../model/commands';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
 import { NumField, Select } from './widgets';
@@ -113,6 +114,38 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
         <NumField label={t.minUnit} value={settingsOf(p).minUnitWidth} min={0} onCommit={(n) => store.apply(setSettings({ minUnitWidth: n }))} />
         <NumField label={t.worktopT} value={worktopOf(p).thickness} min={0} testId="worktop-thickness" onCommit={(n) => store.apply(setWorktopThickness(n))} />
+      </div>
+      <h3>{t.finishes}</h3>
+      <div className="grid2" data-testid="finishes">
+        {(['base', 'wall'] as const).map((layer) => {
+          const fin = finishesOf(p)[layer];
+          const label = layer === 'base' ? t.baseRun : t.upperRun;
+          return (
+            <div key={layer} className="card">
+              <div className="muted">{label}</div>
+              <input
+                type="color"
+                data-testid={`finish-colour-${layer}`}
+                value={fin.colour}
+                onChange={(e) => store.apply(setFinish(layer, { colour: e.target.value }))}
+                style={{ width: '100%', height: 34, border: '1px solid #cfc7b8', borderRadius: 6 }}
+              />
+              <input
+                className="inp"
+                data-testid={`finish-name-${layer}`}
+                value={fin.name}
+                onChange={(e) => store.apply(setFinish(layer, { name: e.target.value }))}
+                style={{ marginTop: 6, width: '100%' }}
+              />
+              <div className="grid2" style={{ marginTop: 6 }}>
+                <button className={`btn${fin.face === 'panel' ? ' pri' : ''}`} data-testid={`finish-panel-${layer}`}
+                  onClick={() => store.apply(setFinish(layer, { face: 'panel' }))}>{t.panelFace}</button>
+                <button className={`btn${fin.face === 'glass' ? ' pri' : ''}`} data-testid={`finish-glass-${layer}`}
+                  onClick={() => store.apply(setFinish(layer, { face: 'glass' }))}>{t.glassFace}</button>
+              </div>
+            </div>
+          );
+        })}
       </div>
       <h3>{t.template}</h3>
       <div className="grid4">
