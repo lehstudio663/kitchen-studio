@@ -928,9 +928,12 @@ class Builder:
                 chosen, fallback = None, True
             if chosen is not None:
                 pos, look = chosen
-                blank, runs = score_view(pos, look, room, units)
-                # A frame that is mostly nearby blank wall is not a photograph; take the panorama position instead.
-                if blank > 0.35 or runs < 2:
+                rep = frame_report(pos, look, room, units)
+                objects = {k: v for k, v in rep.items() if k != "wall"}
+                unit_share = sum(v for k, v in rep.items() if k not in ("wall", "floor", "ceiling"))
+                # The same rule the chooser scored with: a frame with one object over a third, or one with no
+                # kitchen in it, is not a photograph. Only then fall back to the panorama position.
+                if (max(objects.values()) if objects else 1.0) > 0.34 or unit_share < 0.20:
                     fallback = True
             if chosen is None or fallback:
                 pos = find_free_point(room, units, centroid(room))
@@ -942,10 +945,11 @@ class Builder:
             direction = Vector((look["x"] * MM, -look["y"] * MM, (eye - 500.0) * MM)) - Vector(cam.location)
             cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
             written.append(self.shoot(cam, *q["persp"], "perspective"))
-            blank, runs = score_view(pos, look, room, units)
+            rep = frame_report(pos, look, room, units)
+            runs = len([k for k in rep if k not in ("wall", "floor", "ceiling")])
             info["views"]["perspective"] = {
                 "position_mm": pos, "looks_at_mm": look, "eye_height_mm": eye,
-                "blank_wall_share": round(blank, 3), "runs_in_frame": runs, "fallback": fallback,
+                "frame": {k: round(v, 3) for k, v in rep.items()}, "runs_in_frame": runs, "fallback": fallback,
             }
 
         if "pano" in views:
