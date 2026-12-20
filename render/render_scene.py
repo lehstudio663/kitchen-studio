@@ -55,6 +55,8 @@ DEFAULTS = {
     "black":     {"type": "plain", "base": "#101010", "rough": 0.3},
     "fixture_colours": {"vanity": "#a08968", "bathtub": "#f6f6f4", "toilet": "#f6f6f4"},
     "cabinet_rough": 0.38,
+    # What is outside a window: a soft sky and a ground band, at a strength that reads as a view, not a lightbox.
+    "outside": {"sky": "#c8d6e4", "sky_strength": 2.2, "ground": "#8d8778", "ground_strength": 0.5},
     "cabinet_default": {"base": "#8C7A55", "wall": "#FFFDF6"},
     "lighting": {
         "sun_elevation": 35, "sun_rotation": 200, "sky_strength": 0.45,
@@ -332,6 +334,9 @@ def choose_camera(room, units):
     among the views that pass, the one seeing the most runs wins, then the one that stands furthest back.
     """
     c = centroid(room)
+    # A fridge or a tall unit beside the door eats a corner of any view in a small room: name them so the score
+    # can keep them out of the hero frame.
+    appliance_ids = {u["id"] for u in units if u.get("category") == "appliance" or (u.get("z1", 0) >= 1500 and u.get("layer") == "floor")}
     best, best_key = None, None
     xs = [q["x"] for q in room]
     ys = [q["y"] for q in room]
@@ -357,8 +362,21 @@ def choose_camera(room, units):
             biggest = max(objects.values()) if objects else 1.0
             wall = rep.get("wall", 0.0)
             runs = len([k for k in rep if k not in ("wall", "floor", "ceiling")])
-            violations = (1 if biggest > 0.34 else 0) + (1 if wall > 0.45 else 0) + (1 if unit_share < 0.20 else 0)
-            key = (violations, -round(unit_share, 2), -runs, round(biggest, 2))
+            # The hero frame must not be built around an appliance: a 700 mm fridge at the frame edge is what
+            # made the last two images read as a slab. It also wants two work runs, floor at the bottom and
+            # ceiling at the top.
+            appliance = sum(v for k, v in rep.items() if k in appliance_ids)
+            floor = rep.get("floor", 0.0)
+            ceiling_share = rep.get("ceiling", 0.0)
+            violations = (
+                (1 if biggest > 0.34 else 0)
+                + (1 if wall > 0.45 else 0)
+                + (1 if unit_share < 0.20 else 0)
+                + (2 if appliance > 0.02 else 0)
+                + (1 if runs < 2 else 0)
+                + (1 if not (0.03 <= floor <= 0.40) else 0)
+            )
+            key = (violations, -round(unit_share, 2), -runs, round(biggest, 2), round(appliance, 3))
             if best_key is None or key < best_key:
                 best, best_key = (p, look), key
     return best
@@ -537,13 +555,15 @@ class Builder:
         else:
             b.inputs["Base Color"].default_value = base
         self._mats[key] = m
+        print("MATERIAL", key, "type", typ, "base", spec.get("base"), "rough", spec.get("rough"))
         return m
 
     def cabinet_material(self, layer):
         key = "cab-" + layer
         if key in self._mats:
             return self._mats[key]
-        print("CABINET", key, "colour", (self.finishes.get("wall" if layer == "wall" else "base") or {}).get("colour", "default"))
+        resolved = (self.finishes.get("wall" if layer == "wall" else "base") or {}).get("colour")
+        print("CABINET", key, "finish", resolved or "(none in the scene)", "default", self.cfg["cabinet_default"]["wall" if layer == "wall" else "base"])
         fin = self.finishes.get("wall" if layer == "wall" else "base") or {}
         default = self.cfg["cabinet_default"]["wall" if layer == "wall" else "base"]
         m, nt, b = self._new_mat(key)
@@ -594,9 +614,23 @@ class Builder:
         if base_top <= 0:
             base_top = 900.0
         splash = self.material("splashback")
+        # Only behind the base run, and only 500 mm high — his standard gap between worktop and uppers. Stone
+        # across a whole wall is what made the room read as a hole.
+        band = 500.0
         for i, w in enumerate(walls):
-            quad = _frame_quad(w["a"], w["u"], w["n"], 0.0, w["length"], -16.0, 0.0)
-            self.prism(f"splash{i}", quad, base_top, base_top + 600.0, splash)
+            spans = []
+            for u in s["units3d"]:
+                if u.get("wall") != i or u.get("category") == "appliance":
+                    continue
+                fr = u.get("frame") or {}
+                if u.get("layer") != "floor":
+                    continue
+                a0 = u["along"]
+                a1 = u["along"] + (fr.get("width") or u.get("size", {}).get("width", 600))
+                spans.append((a0, a1))
+            for k, (a0, a1) in enumerate(spans):
+                quad = _frame_quad(w["a"], w["u"], w["n"], a0, a1, -16.0, 0.0)
+                self.prism(f"splash{i}-{k}", quad, base_top, base_top + band, splash)
         self.floor = self.prism("floor", s["room"]["polygon"], -50, 0, self.material("floor"))
         self.ceiling = self.prism("ceiling", s["room"]["polygon"], H, H + 30, self.material("ceiling"))
         if self.ceiling is not None:
@@ -611,6 +645,15 @@ class Builder:
             alu = self.material("window_frame")
             if o["kind"] == "window":
                 self.prism(f"glass-{o['id']}", _frame_quad(org, u, nn, a0, a1, -T / 2 - 4, -T / 2 + 4), o["sill"], o["head"], self.glass_material())
+                # What is outside. Without it the glass shows the world background at full strength and reads as
+                # a lightbox: his references all have a view through the window.
+                sky = self.glow_material("outside-sky", self.cfg["outside"]["sky"], self.cfg["outside"]["sky_strength"])
+                ground = self.glow_material("outside-ground", self.cfg["outside"]["ground"], self.cfg["outside"]["ground_strength"])
+                far = -T - 1600.0
+                self.prism(f"out-sky-{o['id']}", _frame_quad(org, u, nn, a0 - 1400, a1 + 1400, far - 20, far),
+                           o["head"] + 1600.0, o["head"] + 2400.0, sky)
+                self.prism(f"out-ground-{o['id']}", _frame_quad(org, u, nn, a0 - 1400, a1 + 1400, far - 20, far),
+                           o["sill"] - 2000.0, o["sill"] + 60.0, ground)
                 fw, fd = 45, 70
                 bars = [
                     (a0, a0 + fw, o["sill"], o["head"]), (a1 - fw, a1, o["sill"], o["head"]),

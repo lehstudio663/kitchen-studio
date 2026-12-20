@@ -2,6 +2,19 @@
 
 What is not built, what is blocked, and on what. Newest state at the top; ids match `REQUIREMENTS_REGISTRY.md`.
 
+## Render round 3 — written, tested, waiting on a GitHub sign-in (20 Dec 20:26)
+
+- In the working copy and committed locally, NOT pushed: appliances kept out of the hero frame (a fridge or a tall
+  unit with any share > 2% costs the candidate), two runs required, floor between 3% and 40%, wall capped at 45%;
+  a sky plane and a ground plane outside every window at 2.2 and 0.5 strength; every material now prints its
+  resolved colour and every cabinet material prints its finish (or "(none in the scene)") and its default.
+- Blocked on: the config-h saving browser, held by lease L-iwt7ttl6k2bruskoekifpek2cwbvcfs7 (another agent's
+  reel publish). GitHub uploads need the signed-in profile; a non-saving browser keeps no login. Parent asked to
+  be told; the fix is for the holder to release, then acquire with --save-cookies again.
+- Open question the next log answers: the base units render near-black while the resolved default is #8C7A55.
+  The worktop and splashback are #16130f by his own granite spec, so those two are meant to be dark; the cabinet
+  fronts are the ones in doubt. MATERIal/CABINET lines in the run log will say which colour each surface got.
+
 ## Render pipeline (Blender on Actions) — state at 20 Dec 19:04
 
 - Landed: the addon (both versions he sent) in the repo. render.yml and build.yml cannot arrive by the zip path
