@@ -321,10 +321,12 @@ def look_target(pos, room, units):
     """Where to point the camera: the middle of the room's far half, at worktop height, so the view looks across
     the room instead of at a point a third of a metre from the lens."""
     c = units_centroid(units) or centroid(room)
+    # In a galley kitchen no interior point is more than about 700 mm from a cabinet, so the frame is chosen as a
+    # view down the room from the far corner, not as a "room view" that cannot exist at this size.
     dx, dy = c["x"] - pos["x"], c["y"] - pos["y"]
     d = math.hypot(dx, dy) or 1.0
     if d > 1200.0:
-        return {"x": c["x"], "y": c["y"], "z": 1200.0}
+        return {"x": c["x"], "y": c["y"], "z": 900.0}
     # too close to the middle: aim at the far wall instead
     far = None
     for v in room:
@@ -332,7 +334,7 @@ def look_target(pos, room, units):
         if far is None or dv > far[0]:
             far = (dv, v)
     v = far[1]
-    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1200.0}
+    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 900.0}
 
 
 def candidate_positions(room, units, n=12, wall_margin=700.0, unit_margin=700.0):
@@ -993,7 +995,7 @@ class Builder:
         cd = bpy.data.cameras.new(name)
         cd.clip_start, cd.clip_end = 0.05, 200.0
         if kind == "persp":
-            cd.lens = 14.0
+            cd.lens = 12.0
         elif kind == "top":
             cd.type = "ORTHO"
         elif kind == "pano":
