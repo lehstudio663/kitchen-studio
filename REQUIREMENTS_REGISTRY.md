@@ -424,3 +424,15 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `Builder.build_units` in `render/render_scene.py` builds a panel front at `depth..depth + 20` (it was `depth - 20..depth`, inside a carcass prism that already spans `0..depth`); `Builder._front_diag` records the per-front facts and `render_views` writes them into `<name>_render.json` under `front_diag`.
 - Verification so far: `render/test_geometry.py` — 20 tests pass. A stand-in-bpy build of his own scene reports 28 front prisms, each with exactly one material slot and the right one (`cab-floor` 12, `cab-wall` 10, `appliance` 6), so the material assignment is not the fault and the geometry is: before this change `front_b` was [580, 600] against `carcass_max_b` 600, i.e. coplanar with the carcass face; after it, [600, 620]. The colour proof is the next render.
 - Limit: the glass-front branch of the same loop still places its panes and its aluminium frame at `depth-14..depth` and `depth-20..depth`; his file has no glass fronts so it is untouched for now, and it must move with the panel fronts before any kitchen uses glass.
+
+### REQ-071: design takeoff for aluminium kitchen fronts and separators
+- Wording/date: 20 Dec 2026, add the requested app extras. Per the owner's 18 Dec instruction no wood-panel schedule, and aluminium fabrication rules will come separately. Offer model dimensions and nominal outside perimeters only, labelled as design information.
+- Status: TESTED AND VERIFIED (web build and simulated Capacitor bridge).
+- Code: `src/core/takeoff.ts`, `DesignTakeoffView` in `src/ui/App.tsx`. Reads front dimensions and exact separator dimensions from the model. Glazed fronts report their outside size, not the glass infill size. Chamfered corner fronts without a measured model surface are reported as omitted; L-fold leaves use `cornerFronts`.
+- Verification: `test/takeoff.test.ts`, seven checks alongside the existing suite. On the owner's project at 390 px: 27 rows and 50,644 mm nominal exterior perimeter; export works in the browser and reaches both Capacitor bridge calls in simulation. Dimensions and export are marked as non-fabrication.
+
+### REQ-072: real materials tab for base and upper finish colours
+- Wording/date: 20 Dec 2026, replace the empty materials tab with working settings.
+- Status: TESTED AND VERIFIED (web build).
+- Code: `MaterialsTab` in `src/ui/App.tsx`, using `DEFAULT_FINISHES`, `finishesOf` and `setFinish`. The tab uses the brown and off-white already in the project, plus custom name and colour. It leaves the door type and the existing room finish controls intact.
+- Verification: 390 px production browser smoke test on the owner's project: applying the off-white preset to the base leaves the upper unchanged and survives reload, with no browser exceptions. Existing finish tests still pass.

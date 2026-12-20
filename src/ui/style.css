@@ -77,3 +77,6 @@ label.f input.txt{direction:inherit;text-align:start}
 @media (min-width: 1000px){
   .app{grid-template-columns:minmax(0,1fr) 380px}
 }
+
+.takeoff-rows { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.takeoff-rows li { overflow-wrap: anywhere; }

@@ -1,0 +1,76 @@
+import { cornerFronts } from './fronts';
+import { frontsOf } from './fronts2';
+import type { Project, Unit } from './types';
+
+export type TakeoffKind = 'leaf' | 'drawer' | 'panel' | 'separator';
+export interface TakeoffRow {
+  unitId: string;
+  unitName: string;
+  part: string;
+  kind: TakeoffKind;
+  width: number;
+  height: number;
+  thickness: number | null;
+  /** Outside perimeter from the drawing, in mm. This is not a fabrication length. */
+  nominalProfileMm: number | null;
+}
+
+const positive = (value: number): boolean => Number.isFinite(value) && value > 0;
+export const takeoffMm = (n: number): string => String(Math.round(n * 1000) / 1000);
+
+export function designTakeoff(p: Project) {
+  const rows: TakeoffRow[] = [];
+  const omittedUnitNames: string[] = [];
+  for (const u of p.units) {
+    const identity = { unitId: u.id, unitName: u.name };
+    if (u.panel) {
+      if (u.shape !== 'straight' || ![u.width, u.depth, u.height].every(positive)) {
+        omittedUnitNames.push(u.name);
+      } else {
+        rows.push({ ...identity, part: '1', kind: 'separator', width: u.depth, height: u.height, thickness: u.width, nominalProfileMm: null });
+      }
+      continue;
+    }
+    if (u.category === 'appliance') continue;
+    const front = (part: string, kind: TakeoffKind, width: number, height: number): TakeoffRow => ({
+      ...identity, part, kind, width, height, thickness: null, nominalProfileMm: 2 * (width + height),
+    });
+    const fronts = (u: Unit): TakeoffRow[] => {
+      if (u.shape === 'corner') {
+        return cornerFronts(u).map((f) => front(f.side, 'leaf', f.width, f.height));
+      }
+      return frontsOf(u).map((f, i) => front(String(i + 1), f.kind, f.width, f.height));
+    };
+    const measured = fronts(u);
+    if (!measured.length || !measured.every((f) => positive(f.width) && positive(f.height))) {
+      omittedUnitNames.push(u.name);
+    } else {
+      rows.push(...measured);
+    }
+  }
+  return { rows, omittedUnitNames, totalNominalMm: rows.reduce((total, row) => total + (row.nominalProfileMm ?? 0), 0) };
+}
+
+export interface TakeoffLabels {
+  title: string; disclaimer: string; omitted: string; unit: string; part: string; kind: string;
+  width: string; height: string; thickness: string; nominal: string; total: string;
+  kinds: Record<TakeoffKind, string>;
+}
+
+/** Include the warning in the file too. Neutralize spreadsheet formulas in user-entered names. */
+export function designTakeoffCsv(p: Project, labels: TakeoffLabels): string {
+  const { rows, omittedUnitNames, totalNominalMm } = designTakeoff(p);
+  const csv = (fields: string[]) => fields.map((value) => {
+    const safe = /^[\s\u200b-\u200f\ufeff]*[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  }).join(',');
+  return '\ufeff' + [
+    csv([labels.title, '', '', '', '', '', '']),
+    csv([labels.disclaimer, '', '', '', '', '', '']),
+    ...omittedUnitNames.map((name) => csv([labels.omitted, name, '', '', '', '', ''])),
+    csv([labels.unit, labels.part, labels.kind, labels.width, labels.height, labels.thickness, labels.nominal]),
+    ...rows.map((r) => csv([r.unitName, r.part, labels.kinds[r.kind], takeoffMm(r.width), takeoffMm(r.height),
+      r.thickness === null ? '' : takeoffMm(r.thickness), r.nominalProfileMm === null ? '' : takeoffMm(r.nominalProfileMm)])),
+    csv([labels.total, '', '', '', '', '', takeoffMm(totalNominalMm)]),
+  ].join('\r\n') + '\r\n';
+}

@@ -25,7 +25,8 @@ import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
-import { finishesOf } from '../core/finish';
+import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
+import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish } from '../model/commands';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
@@ -694,11 +695,103 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
       </div>
       <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
       <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
+      <DesignTakeoffView p={p} t={t} />
     </>
   );
 }
-function Placeholder({ title, text, t }: { title: string; text: string; t: Strings }) {
-  return <><h3>{title}</h3><div className="card"><b>{t.notBuilt}</b><div className="muted" style={{ marginTop: 6 }}>{text}</div></div></>;
+
+function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
+  const takeoff = designTakeoff(p);
+  const labels: TakeoffLabels = {
+    title: t.takeoff, disclaimer: t.takeoffDisclaimer, omitted: t.takeoffOmitted,
+    unit: t.takeoffUnit, part: t.takeoffPart, kind: t.takeoffKind, width: t.takeoffWidth,
+    height: t.takeoffHeight, thickness: t.takeoffThick, nominal: t.takeoffNominal, total: t.takeoffTotal,
+    kinds: { leaf: t.takeoffLeaf, drawer: t.takeoffDrawer, panel: t.takeoffPanel, separator: t.takeoffSeparator },
+  };
+  return (
+    <>
+      <h3>{labels.title}</h3>
+      <div className="card" data-testid="takeoff-disclaimer"><b>{labels.disclaimer}</b></div>
+      <div className="muted" style={{ marginTop: 8 }}>{t.takeoffIntro}</div>
+      {takeoff.omittedUnitNames.length > 0 && <div className="muted" data-testid="takeoff-omitted" style={{ marginTop: 8 }}>
+        {t.takeoffOmitted} {takeoff.omittedUnitNames.map((name, i) => <span key={i}>{i > 0 ? '، ' : ' '}<bdi>{name}</bdi></span>)}
+      </div>}
+      {takeoff.rows.length === 0 ? <div className="muted">{t.takeoffEmpty}</div> : <>
+        <div className="card" style={{ marginTop: 8 }} data-testid="takeoff-total">
+          {labels.total}: <bdi>{takeoffMm(takeoff.totalNominalMm)}</bdi>
+        </div>
+        <button className="btn pri tall" style={{ marginTop: 8 }} data-testid="takeoff-csv" onClick={() => download(`${p.name}-takeoff.csv`, designTakeoffCsv(p, labels), 'text/csv;charset=utf-8')}>{t.takeoffDownload}</button>
+        <ul className="takeoff-rows" data-testid="takeoff-rows">
+          {takeoff.rows.map((r) => <li className="card" key={`${r.unitId}:${r.part}`} data-testid="takeoff-row">
+            <b><bdi>{r.unitName}</bdi> · {labels.kinds[r.kind]} <bdi>{r.part}</bdi></b>
+            <div>{labels.width}: <bdi>{takeoffMm(r.width)}</bdi> · {labels.height}: <bdi>{takeoffMm(r.height)}</bdi></div>
+            {r.thickness !== null && <div>{labels.thickness}: <bdi>{takeoffMm(r.thickness)}</bdi></div>}
+            {r.nominalProfileMm !== null && <div>{labels.nominal}: <bdi>{takeoffMm(r.nominalProfileMm)}</bdi></div>}
+          </li>)}
+        </ul>
+      </>}
+    </>
+  );
+}
+
+/* The two finishes confirmed in the current design, plus custom finishes. */
+function MaterialsTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+  const fin = finishesOf(p);
+  return (
+    <>
+      <h3>{t.materials}</h3>
+      <div className="muted" data-testid="materials-intro">{t.materialsIntro}</div>
+      {(['base', 'wall'] as const).map((layer) => {
+        const cur = fin[layer];
+        const label = layer === 'base' ? t.baseRun : t.upperRun;
+        return (
+          <div key={layer} className="card" style={{ marginTop: 10 }} data-testid={`materials-${layer}`}>
+            <div className="muted">{label} · {t.materialsCurrent}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+              <span style={{ width: 26, height: 26, borderRadius: 6, background: cur.colour, border: '1px solid #cfc7b8' }} />
+              <b data-testid={`materials-now-${layer}`}>{cur.name}</b>
+            </div>
+            <div className="muted" style={{ marginTop: 8 }}>{t.materialsLib}</div>
+            <div className="grid2" style={{ marginTop: 4 }}>
+              {Object.values(DEFAULT_FINISHES).map((preset) => (
+                <button
+                  key={preset.name}
+                  className={`btn${cur.name === preset.name && cur.colour.toLowerCase() === preset.colour.toLowerCase() ? ' pri' : ''}`}
+                  data-testid={`preset-${layer}-${preset.name}`}
+                  aria-pressed={cur.name === preset.name && cur.colour.toLowerCase() === preset.colour.toLowerCase()}
+                  onClick={() => store.apply(setFinish(layer, { name: preset.name, colour: preset.colour }))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
+                >
+                  <span style={{ width: 14, height: 14, borderRadius: 4, background: preset.colour, border: '1px solid #cfc7b8' }} />
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+            <div className="grid2" style={{ marginTop: 8 }}>
+              <input
+                type="color"
+                data-testid={`materials-colour-${layer}`}
+                aria-label={`${label}: ${t.finishes}`}
+                value={cur.colour}
+                onChange={(e) => store.apply(setFinish(layer, { colour: e.target.value }))}
+                style={{ width: '100%', height: 34, border: '1px solid #cfc7b8', borderRadius: 6 }}
+              />
+              <input
+                className="inp"
+                data-testid={`materials-name-${layer}`}
+                aria-label={`${label}: ${t.name}`}
+                value={cur.name}
+                onChange={(e) => store.apply(setFinish(layer, { name: e.target.value }))}
+                style={{ width: '100%' }}
+              />
+            </div>
+
+          </div>
+        );
+      })}
+      <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
+    </>
+  );
 }
 
 /* ---------------- sheets ---------------- */
@@ -801,7 +894,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
-        {store.ui.tab === 'materials' && <Placeholder title={t.materials} text={t.materialsNote} t={t} />}
+        {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} />}
         {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}
       </main>
