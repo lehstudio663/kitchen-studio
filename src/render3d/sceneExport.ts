@@ -5,6 +5,7 @@ import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units
 import { frontsOf } from '../core/fronts2';
 import { finishesOf, type Finishes } from '../core/finish';
 import { worktopOf, worktopSlabs, type Worktop } from '../core/worktop';
+import { plinthPart, sinkParts, type BasePart } from '../core/baseDetails';
 import { pointAt, pointEnds, pointsOf } from '../core/points';
 
 /**
@@ -23,9 +24,11 @@ export interface SceneExportDoc {
   openings: SceneExportOpening[];
   units3d: SceneExportUnit[];
   /** The marble on the base run, as the model has it, plus one slab polygon per unit it sits on. */
-  worktop: Worktop & { slabs: Array<{ unitId: string; points: Vec[]; z0: number; z1: number }> };
+  worktop: Worktop & { slabs: Array<{ unitId: string; points: Vec[]; z0: number; z1: number; holes?: Vec[][] }> };
   /** Water, gas and electric points: where each one is on its wall, and its two end distances. */
   points: SceneExportPoint[];
+  /** Optional app geometry for dedicated sink and plinth; renderers may opt in. */
+  baseDetails?: BasePart[];
   /**
    * The cabinet finishes, so a render has his colours from the scene file alone. The Blender script reads these
    * first and only falls back to the .kcad.json beside the scene when they are missing (addon, 20 Dec).
@@ -173,6 +176,7 @@ export function exportScene(p: Project): SceneExportDoc {
     };
   });
 
+  const baseDetails = p.units.flatMap(u => { const pl = plinthPart(p,u); return [...(pl ? [pl] : []), ...sinkParts(p,u,worktopOf(p).thickness, frontsOf(u))]; });
   return {
     format: 'kcad-scene',
     formatVersion: 1,
@@ -200,7 +204,8 @@ export function exportScene(p: Project): SceneExportDoc {
       at: pointAt(p, q),
     })),
     finishes: finishesOf(p),
-    worktop: { ...worktopOf(p), slabs: worktopSlabs(p).map((s) => ({ unitId: s.unitId, points: s.points, z0: s.z0, z1: s.z1 })) },
+    ...(baseDetails.length ? {baseDetails} : {}),
+    worktop: { ...worktopOf(p), slabs: worktopSlabs(p) },
     counts: {
       walls: walls.length,
       openings: openings.length,

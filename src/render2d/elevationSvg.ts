@@ -1,3 +1,4 @@
+import { hasSinkBase, plinthColour, plinthHeight, sinkModel } from '../core/baseDetails';
 import { fmtMm } from '../core/format';
 import { cornerFronts } from '../core/fronts';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
@@ -23,7 +24,7 @@ export interface ElevOptions {
   frame?: number;
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 
 export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): string {
   const { fontScale = 2.2, showDimensions = true, frame = 45 } = opt;
@@ -53,23 +54,38 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
   const openingOut: string[] = [];
+  const schedule: string[] = [];
+  const faces: Box[] = [];
+  const recordFace = (x0: number, y0: number, width: number, height: number): void => { faces.push({x0, y0, x1:x0+width, y1:y0+height}); };
+  const overlapsFace = (box: Box): boolean => faces.some(f => boxesOverlap(box, f));
 
   // Units on this wall, base and tall first, then wall units.
   const onWall = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall)
     .sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
-  // The radius labels are drawn after every unit on the wall, so no neighbouring body can cover them.
+  // Curves are geometry on the drawing; their measurements go in the schedule.
   const curveOut: string[] = [];
   for (const u of onWall) {
+    recordFace(u.along,u.elevation,u.width,u.height);
+    const position = `${fmtMm(u.along)} مم من أول الحيطة`;
     if (u.panel) {
       // A 20 mm separator would vanish at drawing scale, so it is drawn at a minimum readable width,
       // centred on its true position, and always labelled with its real thickness.
       const drawn = Math.max(u.width, 70);
       const cx = u.along + u.width / 2;
       out.push(rect(cx - drawn / 2, u.elevation, drawn, u.height, 'sep', `data-kind="panel" data-id="${esc(u.id)}"`));
-      out.push(text(cx, u.elevation + u.height + 90, String(u.width), 46, 'name'));
+      schedule.push(`${u.name} · ${position} · سمك ${fmtMm(u.width)} مم`);
       continue;
     }
     out.push(rect(u.along, u.elevation, u.width, u.height, layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    const plinth = plinthHeight(u);
+    if (plinth) out.push(rect(u.along, u.elevation, u.width, plinth, '', `data-kind="plinth" data-id="${esc(u.id)}" fill="${plinthColour(u)}" stroke="#27241f" stroke-width="8"`));
+    const basin = sinkModel(p,u);
+    if (basin) {
+      const z = u.elevation + u.height + worktopOf(p).thickness;
+      const cx = u.along+u.width/2;
+      out.push(rect(u.along+basin.x0,z,u.width*.72,8,'',`data-kind="sink-rim" data-id="${esc(u.id)}" fill="${basin.colour}" stroke="#35444c" stroke-width="5"`));
+      out.push(`<path data-kind="sink-tap" data-id="${esc(u.id)}" d="M ${cx} ${y(z)} V ${y(z+123)} h 76 v 38" fill="none" stroke="#596b76" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`);
+    }
     // A curved end recedes: the flat face stops where the arc begins, and the band behind it is the curve
     // seen from the front. Drawn and labelled with its radius so the fitter reads it off the elevation.
     const rStart = endRadiusOf(u, 'start');
@@ -79,12 +95,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       if (r <= 0) continue;
       const xa = end === 'start' ? u.along : u.along + u.width - r;
       curveOut.push(rect(xa, u.elevation, r, u.height, 'curve', `data-kind="curve" data-id="${esc(u.id)}" data-end="${end}"`));
-      // On a small chip just clear of the unit: above a base run, below a wall unit. The band itself is too
-      // narrow for type, and the unit's own name already has its place.
-      const above = layerOf(u) !== 'wall';
-      const ly = above ? u.elevation + u.height + 110 : u.elevation - 90;
-      curveOut.push(rect(xa + r / 2 - 85, ly - 60, 170, 72, 'chip', ''));
-      curveOut.push(text(xa + r / 2, ly, `R${r}`, 46, 'name'));
+
     }
     // the marble sits on the base units, at the thickness the model carries
     if (carriesWorktop(u)) {
@@ -103,7 +114,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
         }
       } else if (s.kind === 'panel') {
-        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="frontpanel" data-id="${esc(u.id)}"`));
+        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="${hasSinkBase(u) ? 'sink-fixed-panel' : 'frontpanel'}" data-id="${esc(u.id)}"`));
       } else {
         out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
         const inset = Math.min(frame, s.width / 4, s.height / 4);
@@ -115,15 +126,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         }
       }
     }
-    // A name never wider than the unit it belongs to: narrow units get small type, not an overlap.
-    if (u.width >= 200) {
-      const wallLayer = layerOf(u) === 'wall';
-      // The type must fit inside the unit's own width once fontScale is applied.
-      const size = Math.min(55, u.width / (Math.max(3, u.name.length) * 0.6 * fontScale));
-      // A wall unit is short: its name goes above it, never across its own door leaves.
-      const ty = wallLayer ? u.elevation + u.height + 140 : u.elevation + u.height / 2;
-      out.push(text(u.along + u.width / 2, ty, u.name, size, wallLayer ? 'name' : 'nameb'));
-    }
+    const radii = [rStart ? `بداية R${rStart}` : '', rEnd ? `نهاية R${rEnd}` : ''].filter(Boolean).join('، ');
+    schedule.push(`${u.name} · ${position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}`);
   }
   out.push(...curveOut);
 
@@ -132,11 +136,19 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   for (const c of corners) {
     const n = frames.length;
     const prev = (c.vertex - 1 + n) % n;
+    if (c.vertex === wall) { recordFace(0,c.elevation,c.legA,c.height); schedule.push(`${c.name} · أول الحيطة · عرض ${fmtMm(c.legA)} مم`); }
+    if (prev === wall) { recordFace(L-c.legB,c.elevation,c.legB,c.height); schedule.push(`${c.name} · آخر الحيطة · عرض ${fmtMm(c.legB)} مم`); }
     if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (carriesWorktop(c)) {
       if (c.vertex === wall) out.push(rect(0, c.elevation + c.height, c.legA, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
       if (prev === wall) out.push(rect(L - c.legB, c.elevation + c.height, c.legB, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
+    }
+    const plinth = plinthHeight(c);
+    if (plinth) {
+      const attr = `data-kind="plinth" data-id="${esc(c.id)}" fill="${plinthColour(c)}" stroke="#27241f" stroke-width="8"`;
+      if (c.vertex === wall) out.push(rect(0,c.elevation,c.legA,plinth,'',attr));
+      if (prev === wall) out.push(rect(L-c.legB,c.elevation,c.legB,plinth,'',attr));
     }
     // the L corner's leaves, read from cornerFronts so the elevation never guesses the split
     if (c.cornerKind === 'lFold') {
@@ -144,10 +156,11 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         const onThisWall = leaf.side === 'A' ? c.vertex === wall : prev === wall;
         if (!onThisWall) continue;
         const x = leaf.side === 'A' ? leaf.along : L - c.legB + leaf.along;
-        const yb = c.elevation + (c.height - leaf.height) / 2;
-        out.push(rect(x, yb, leaf.width, leaf.height, 'leaf', `data-kind="leaf" data-id="${esc(c.id)}" data-side="${leaf.side}"`));
-        const inset = Math.min(frame, leaf.width / 4, leaf.height / 4);
-        out.push(rect(x + inset, yb + inset, leaf.width - inset * 2, leaf.height - inset * 2, leaf.face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
+        const yb = c.elevation + (c.height - leaf.height) / 2 + plinth;
+        const leafH = leaf.height - plinth;
+        out.push(rect(x, yb, leaf.width, leafH, 'leaf', `data-kind="leaf" data-id="${esc(c.id)}" data-side="${leaf.side}"`));
+        const inset = Math.min(frame, leaf.width / 4, leafH / 4);
+        out.push(rect(x + inset, yb + inset, leaf.width - inset * 2, leafH - inset * 2, leaf.face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
       }
     }
   }
@@ -157,7 +170,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (o.wall !== wall) continue;
     openingOut.push(rect(o.along, o.sill, o.width, o.head - o.sill, 'open', `data-kind="opening" data-id="${esc(o.id)}"`));
     openingOut.push(`<line x1="${o.along}" y1="${y(o.sill)}" x2="${o.along + o.width}" y2="${y(o.sill)}" stroke="#1565C0" stroke-width="10"/>`);
-    openingOut.push(text(o.along + o.width / 2, o.sill + (o.head - o.sill) / 2, `${fmtMm(o.width)} × ${fmtMm(o.head - o.sill)}`, 60));
+    const size = `${fmtMm(o.width)} × ${fmtMm(o.head - o.sill)}`;
+    const cx = o.along+o.width/2, cy=(o.sill+o.head)/2;
+    if (overlapsFace(labelBox(cx,cy,size,60*fontScale))) schedule.push(`${o.kind==='door' ? 'باب' : 'شباك'} · ${fmtMm(o.along)} مم من أول الحيطة · ${size} مم`);
+    else openingOut.push(text(cx,cy,size,60));
   }
   out.push(...openingOut);
 
@@ -165,7 +181,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // place it along the wall, from the start corner and from the end corner.
   // What is already printed on this wall and must not be printed over: each opening's size, then the numbers
   // of the points placed before this one.
-  const taken: Box[] = [];
+  const taken: Box[] = [...faces];
   for (const o of p.openings) {
     if (o.wall !== wall) continue;
     taken.push(labelBox(o.along + o.width / 2, o.sill + (o.head - o.sill) / 2, `${fmtMm(o.width)} × ${fmtMm(o.head - o.sill)}`, 60 * fontScale));
@@ -178,17 +194,20 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const fs = 52 * fontScale;
     let ly = pt.height + 190;
     let lbox = labelBox(pt.along, ly, labelText, fs);
-    while (taken.some((t) => boxesOverlap(lbox, t)) && ly < pt.height + 190 + 8 * fs) {
+    while (taken.some((t) => boxesOverlap(lbox, t)) && ly + fs < H) {
       ly += fs * 1.6;
       lbox = labelBox(pt.along, ly, labelText, fs);
     }
-    taken.push(lbox);
+    const scheduleNumber = overlapsFace(lbox);
+    if (scheduleNumber) schedule.push(`${k.short} · ${labelText} مم · ارتفاع ${fmtMm(pt.height)} مم`);
+    else taken.push(lbox);
+    const showLetter = !overlapsFace(labelBox(pt.along,pt.height,k.short,30*fontScale));
     out.push(
       `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
         // The same small mark as the plan: it marks the position, the number beside it carries the reading.
         `<circle cx="${pt.along.toFixed(1)}" cy="${y(pt.height).toFixed(1)}" r="${30 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${6 * fontScale}"/>` +
-        `<text x="${pt.along.toFixed(1)}" y="${(y(pt.height) + 11 * fontScale).toFixed(1)}" font-size="${30 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
-        `<text x="${pt.along.toFixed(1)}" y="${y(ly).toFixed(1)}" font-size="${fs}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${8 * fontScale}" paint-order="stroke" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(labelText)}</text>` +
+        (showLetter ? `<text x="${pt.along.toFixed(1)}" y="${(y(pt.height) + 11 * fontScale).toFixed(1)}" font-size="${30 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` : '') +
+        (scheduleNumber ? '' : `<text x="${pt.along.toFixed(1)}" y="${y(ly).toFixed(1)}" font-size="${fs}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${8 * fontScale}" paint-order="stroke" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(labelText)}</text>`) +
         `</g>`,
     );
   }
@@ -260,11 +279,30 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(`<text x="0" y="${y(-880).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
   legend('wallu', 1250, 'علوي');
+  let vbBottom = H + pad;
+  if (schedule.length) {
+    const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
+    const colW = Math.max(1200,L/cols);
+    const rowH = 118;
+    const start = H+1120;
+    const rows = Math.ceil(schedule.length/cols);
+    vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 135);
+    const width = Math.max(L,cols*colW);
+    out.push(`<g data-kind="elevation-unit-schedule"><rect x="0" y="${start-90}" width="${width}" height="${(rows+1)*rowH}" fill="#f6f1e7" stroke="#928878" stroke-width="6"/>`);
+    out.push(`<text x="${width/2}" y="${start}" text-anchor="middle" font-size="86" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
+    schedule.forEach((entry,i) => {
+      const col = i % cols, row = Math.floor(i/cols);
+      const size = Math.min(72,(colW-96)/(Math.max(1,entry.length)*.57));
+      out.push(`<text x="${(col+.5)*colW}" y="${start+(row+1)*rowH}" text-anchor="middle" direction="rtl" font-size="${size}" fill="#24303a">${esc(entry)}</text>`);
+    });
+    out.push('</g>');
+  }
 
   // An elevation is what he sees standing in the room looking at that wall, so along=0 is on his RIGHT.
   // The drawing is built in wall coordinates and mirrored inside the svg; each text element is flipped back
   // about its own anchor so the words and numbers stay upright and readable.
-  const open = out.shift()!;
+  const height = vbBottom - vb.y;
+  const open = out.shift()!.replace(` ${vb.h}" width=`, ` ${height}" width=`).replace(`height="${vb.h/4}"`, `height="${height/4}"`);
   const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {
     const x = /x="(-?[\d.]+)"/.exec(attrs)?.[1];
     if (x === undefined) return m;

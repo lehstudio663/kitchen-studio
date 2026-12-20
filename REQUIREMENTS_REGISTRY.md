@@ -444,3 +444,21 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `src/render2d/unitSymbols.ts` and the symbol/front passes in `src/render2d/planSvg.ts`. Shapes use the existing straight or rotated free-unit frame; folded corners use the measured leaves. Explicit type wins; a strict normalized legacy-name table covers old files and the generic appliance row. No stored project fields change.
 - Verification: `test/plan-symbols.test.ts` covers all named marks, old source data, rotation, layer visibility, one/two/unequal leaves, legacy default counts and dimension invariance. Ran 249 tests and production build. Before/after exact comparison: 39 dimension groups/footprints on the owner's file and 28 on the sample agree at each scale (1 and 2.4). Both plans visible at 390 px. SVG download carries all ten test symbols.
 - Limits: the fridge arc is a symbolic cue inside the footprint, not a measured swing. Generic unknown names are not guessed; name the appliance to get a known symbol. The new marks do not add product-specific dimensions or new 3D models. Design references were checked, not copied as assets: Chief Architect plan lesson, Home Designer kitchen lesson transcript, VDCI AutoCAD workflow, CAD-blocks.net plan blocks, Draftsperson fixtures and ArcSite tank.
+
+### REQ-074: dedicated sink base unit
+- Wording/date: 20 Dec 2026, 22:54 voice note. Add “وحدة حوض”, a proper sink and tap on the worktop, an editable approximately 20 cm fixed section, and two doors below. Keep the separate old sink item.
+- Status: TESTED AND VERIFIED (app model, browser, GLB geometry).
+- Code: `baseDetails.ts`, `fronts2.ts`, sink catalogue and editor in `logic.ts` and `App.tsx`, shared cutout and geometry in the app 3D view and GLB, plan and elevation renderers.
+- Verification: new unit is 200 mm fixed panel + exactly two leaves, no handles; edits persist and do not change worktop height. Plan has bowl and tap; GLB worktop ray passes through cutout to the illustrated water surface; confirmed the 390 px browser plan/elevation and 3D. The drawn sink opening is a design representation, not a product cutout template. Legacy Blender scene consumer is unchanged.
+
+### REQ-075: visible colourable plinth
+- Wording/date: 20 Dec 2026, 22:54 voice note, “الثقل”. Label with the owner's previous “سوكلو” and follow his 80 mm standard inside the overall 900 mm base height, not an extra height. Editable and removable for floor bases.
+- Status: TESTED AND VERIFIED (model, web, and exported geometry).
+- Code: `baseDetails.ts`, optional unit data, unit editor, plan/elevation and 3D/GLB. Old projects are not retrofitted.
+- Verification: 80 mm default, editable colour and height, same original footprint and worktop coordinates. Browser edited the teal plinth and reloaded it successfully; plan mark and elevation/3D geometry remained.
+
+### REQ-076: no cabinet annotations across faces in elevation
+- Wording/date: 20 Dec 2026, 23:10 review, keep unit names and fabricator notes out of all faces, not just the sink.
+- Status: TESTED AND VERIFIED (elevation SVG and 390 px browser).
+- Code: `elevationSvg.ts` moves unit names, widths/locations and radius notes to the schedule below the drawing. Width and wall dimensions stay in outside strips. Opening and utility labels avoid unit faces or move to the schedule if there is not a clear spot.
+- Verification: mixed base/upper/sink/curved case verifies names and radius are only in the schedule and shape geometry stays. Existing point collision tests and all 255 tests pass. The sink elevation was visually checked with the name removed from its doors.

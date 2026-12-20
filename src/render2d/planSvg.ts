@@ -3,6 +3,7 @@ import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, 
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Project } from '../core/types';
+import { plinthPlan, sinkPlan } from './baseDetailsSvg';
 import { applianceSymbol, cabinetFrontSymbol, escapeSvg as esc, planAppliance } from './unitSymbols';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
 import { worktopSlabs } from '../core/worktop';
@@ -155,8 +156,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
     const appliance = planAppliance(u);
-    if (appliance) symbolPass.push(applianceSymbol(u, appliance, frames));
+    const sink = sinkPlan(p,u);
+    if (sink) symbolPass.push(sink);
+    else if (appliance) symbolPass.push(applianceSymbol(u, appliance, frames));
     else frontPass.push(cabinetFrontSymbol(u, frames));
+    symbolPass.push(plinthPlan(p,u));
     if (showLabels && !wallLayer) {
       labelPass.push(() => {
       const c = centroid(fp);

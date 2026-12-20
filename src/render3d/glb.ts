@@ -9,6 +9,7 @@ import { pointAt, pointsOf, pointKindOf } from '../core/points';
 import { mm } from './units';
 import { colourHex, finishesOf } from '../core/finish';
 import { radiusOf } from '../core/units';
+import { plinthHeight, plinthPart, sinkParts } from '../core/baseDetails';
 
 const COLOUR = {
   floor: 0xefe9dd,
@@ -50,8 +51,9 @@ function boxAt(
 }
 
 /** A flat polygon footprint extruded from z0 to z1, standing upright. */
-function extrude(pts: Vec[], z0: number, z1: number, material: THREE.Material, name: string): THREE.Mesh {
+function extrude(pts: Vec[], z0: number, z1: number, material: THREE.Material, name: string, holes?: Vec[][]): THREE.Mesh {
   const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(wx(p.x), mm(p.y))));
+  for (const h of holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x),mm(p.y)))));
   const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(z1 - z0), bevelEnabled: false });
   const m = new THREE.Mesh(geo, material);
   m.rotation.x = -Math.PI / 2;
@@ -106,9 +108,19 @@ export function sceneGroup(p: Project): THREE.Group {
 
   // units, and their fronts as thin plates on the face that looks into the room
   for (const u of p.units) {
-    const [z0, z1] = unitZ(u);
+    const [bottom, z1] = unitZ(u);
+    const z0 = bottom + plinthHeight(u);
     const isWall = layerOf(u) === 'wall';
     const bodyMat = mat(u.category === 'appliance' ? COLOUR.appliance : colourHex((isWall ? fin.wall : fin.base).colour));
+    const plinth = plinthPart(p,u);
+    if (plinth) g.add(extrude(plinth.points,plinth.z0,plinth.z1,mat(colourHex(plinth.colour!)),plinth.id));
+    const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
+    if (sink.length) {
+      const dark = bodyMat.clone();
+      dark.color.multiplyScalar(.72);
+      for (const part of sink) g.add(extrude(part.points,part.z0,part.z1,part.colour ? mat(colourHex(part.colour),.35,part.metal) : part.cue.startsWith('sink-body') ? dark : bodyMat,part.id,part.holes));
+      continue;
+    }
     if (u.shape === 'corner' || (u.shape === 'straight' && (radiusOf(u, 'start') > 0 || radiusOf(u, 'end') > 0))) {
       const parts = unitFootprintParts(p.room, u);
       parts.forEach((pts, i) => g.add(extrude(pts, z0, z1, bodyMat, `${u.id}-part${i}`)));
@@ -129,7 +141,7 @@ export function sceneGroup(p: Project): THREE.Group {
           x: frame.origin.x + frame.u.x * along + frame.n.x * out,
           y: frame.origin.y + frame.u.y * along + frame.n.y * out,
         };
-        const m = boxAt(c, z0 + fr.y, z0 + fr.y + fr.height, fr.width, plate, yaw, mat(fr.kind === 'drawer' ? COLOUR.drawer : COLOUR.front, 0.7, 0.05), `${u.id}-front${i}`);
+        const m = boxAt(c, bottom + fr.y, bottom + fr.y + fr.height, fr.width, plate, yaw, mat(fr.kind === 'drawer' ? COLOUR.drawer : COLOUR.front, 0.7, 0.05), `${u.id}-front${i}`);
         g.add(m);
       });
     }
@@ -137,7 +149,7 @@ export function sceneGroup(p: Project): THREE.Group {
 
   // the marble slab, one solid per unit it sits on
   for (const slab of worktopSlabs(p)) {
-    g.add(extrude(slab.points, slab.z0, slab.z1, mat(0xe9e2d4, 0.45, 0.05), `worktop-${slab.unitId}`));
+    g.add(extrude(slab.points, slab.z0, slab.z1, mat(0xe9e2d4, 0.45, 0.05), `worktop-${slab.unitId}`, slab.holes));
   }
 
   // handles: derived from each front's own hinge side and width, so nothing new is asked of him

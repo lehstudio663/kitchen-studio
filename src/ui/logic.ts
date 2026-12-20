@@ -4,6 +4,8 @@ import type { Layer, Opening, Project, Unit, StraightUnit, CornerUnit } from '..
 import type { Vec } from '../core/geometry';
 import { wallFrames } from '../core/room';
 import { newId } from '../model/project';
+import { finishesOf } from '../core/finish';
+import { PLINTH_HEIGHT, SINK_COLOUR, SINK_FIXED_HEIGHT } from '../core/baseDetails';
 
 /** The user's own standards (voice note, 18 Dec): base 900 incl. plinth, wall units 800 from 1440, depths 600/380. */
 export { STD } from '../core/standards';
@@ -11,7 +13,7 @@ import { STD } from '../core/standards';
 
 export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
-  | 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct'
+  | 'hood' | 'sink' | 'sinkUnit' | 'fridge' | 'washer' | 'cooker' | 'duct'
   | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
 
 export interface CatalogueItem {
@@ -27,6 +29,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'appliance', ar: 'جهاز', en: 'Appliance' },
   { key: 'hood', ar: 'شفاط', en: 'Hood' },
   { key: 'sink', ar: 'حوض', en: 'Sink' },
+  { key: 'sinkUnit', ar: 'وحدة حوض', en: 'Sink base' },
   { key: 'fridge', ar: 'تلاجة', en: 'Fridge' },
   { key: 'washer', ar: 'غسالة', en: 'Washing machine' },
   { key: 'cooker', ar: 'بوتاجاز', en: 'Cooker' },
@@ -298,6 +301,16 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
   const fullFor = (layer: Layer): Refusal => ({ reason: 'wall-full', wall, width, ...occupancy(p, wall, layer) });
   const full: Refusal = fullFor('floor');
   switch (key) {
+    case 'sinkUnit': {
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return { refusal: full };
+      return { unit: {
+        shape: 'straight', id, name, category: 'base', applianceKind: 'sink', wall, along: spot,
+        width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: 2, leaves: 2,
+        sinkUnit: { bandHeight: SINK_FIXED_HEIGHT, colour: SINK_COLOUR },
+        plinth: { height: PLINTH_HEIGHT, colour: finishesOf(p).base.colour },
+      } };
+    }
     case 'base':
     case 'appliance': {
       const width = 600;

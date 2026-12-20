@@ -3,6 +3,9 @@ import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
 import { wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { mm } from './units';
+import { plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
+import { worktopOf } from '../core/worktop';
+import { frontsOf } from '../core/fronts2';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening';
 
@@ -24,6 +27,10 @@ export interface ScenePolygon {
   points: Vec[];
   z0: number;
   z1: number;
+  holes?: Vec[][];
+  colour?: string;
+  metal?: number;
+  cue?: string;
   unitId?: string;
   layer?: 'floor' | 'wall';
 }
@@ -97,7 +104,15 @@ export function buildScene(p: Project): Scene {
   }
 
   for (const u of p.units) {
-    const [z0, z1] = unitZ(u);
+    const [bottom, z1] = unitZ(u);
+    const z0 = bottom + plinthHeight(u);
+    const plinth = plinthPart(p,u);
+    if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
+    const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
+    if (sink.length) {
+      for (const part of sink) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
+      continue;
+    }
     const pts = unitFootprint(p.room, u);
     const b = bboxOf(pts);
     const layer = layerOf(u);

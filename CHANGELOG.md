@@ -198,6 +198,12 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 86 (20 Dec 2026)
+- Added a dedicated sink base from the catalogue: a configurable 200 mm fixed front with two doors below, a basin, tap and illustrated water, and a proper opening in the worktop in the app and GLB. A project retains its old sink item until explicitly changed.
+- Added a configurable, colourable base plinth, default 80 mm, contained within existing unit height. A standard base remains at 900 mm underside / 930 mm top with a 30 mm worktop.
+- Moved unit names, separator notes and curved-end radius callouts into a separate schedule on elevations. Feature labels avoid unit faces. Plan labels, model geometry and door arrangement remain intact.
+- Verification: 255 tests pass, app build passes. Mobile web at 390 px: add a sink, edit fixed panel and plinth colour, reload and inspect the plan, elevation and 3D. Geometry test confirms the GLB worktop hole is unobstructed by a ray cast through the basin.
+
 ## App build 85 (20 Dec 2026)
 - Plan: recognizable appliance symbols and cabinet front strips now paint above footprints, in the room's own frame. Legacy appliance names work without touching saved projects. Door strips show the same leaves and widths as the model; drawer and folded-corner faces have their own marks.
 - A fridge icon's small arc is schematic, not a clearance. Extra trade symbols for dishwashers, microwaves, freezers and water heaters work on existing named appliance units; no arbitrary sizes or new catalogue types were added.

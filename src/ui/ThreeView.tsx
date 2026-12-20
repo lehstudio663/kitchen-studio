@@ -203,7 +203,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     for (const poly of data.polygons) {
       // The footprint is a flat shape in plan; rotating it -90° about X stands it up so the
       // extrusion runs upward (plan y becomes -z, exactly as the boxes do).
-      const sig = poly.points.map((p) => `${p.x},${p.y}`).join(';') + `@${poly.z0}:${poly.z1}`;
+      const sig = JSON.stringify([poly.points,poly.holes,poly.z0,poly.z1]);
       let mesh = meshes.current.get(poly.id);
       if (mesh && mesh.userData.sig !== sig) {
         s.remove(mesh);
@@ -214,8 +214,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       if (!mesh) {
         const shape = new THREE.Shape(poly.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
+        for (const h of poly.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x),mm(p.y)))));
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
-        const mat = new THREE.MeshStandardMaterial({ color: colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour), roughness: 0.85 });
+        const mat = new THREE.MeshStandardMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(poly.z0), 0);
@@ -224,12 +225,15 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         meshes.current.set(poly.id, mesh);
       }
       mesh.userData.unitId = poly.unitId ?? null;
-      (mesh.material as THREE.MeshStandardMaterial).emissive.setHex(poly.unitId === selected ? 0x3355aa : 0x000000);
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      material.color.setHex(colourHex(poly.colour ?? (poly.layer === 'wall' ? fin.wall : fin.base).colour));
+      if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
+      material.emissive.setHex(poly.unitId === selected ? 0x3355aa : 0x000000);
     }
     // the marble slab, extruded from the same polygons the export uses
     for (const slab of worktopSlabs(project)) {
       const key = `worktop-${slab.unitId}`;
-      const sig = slab.points.map((p) => `${p.x},${p.y}`).join(';') + `@${slab.z0}:${slab.z1}`;
+      const sig = JSON.stringify([slab.points,slab.holes,slab.z0,slab.z1]);
       let mesh = meshes.current.get(key);
       if (mesh && mesh.userData.sig !== sig) {
         s.remove(mesh);
@@ -240,6 +244,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       if (!mesh) {
         const shape = new THREE.Shape(slab.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
+        for (const h of slab.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x),mm(p.y)))));
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(slab.z1 - slab.z0), bevelEnabled: false });
         mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcdbf9f, roughness: 0.5, metalness: 0.05 }));
         mesh.rotation.x = -Math.PI / 2;

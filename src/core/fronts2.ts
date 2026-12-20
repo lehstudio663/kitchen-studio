@@ -1,4 +1,5 @@
 import type { Front, Unit } from './types';
+import { hasSinkBase, plinthHeight, sinkFronts } from './baseDetails';
 
 /** Gap between fronts and at the edges, mm. Aluminium doors sit on a small reveal. */
 export const FRONT_GAP = 2;
@@ -113,7 +114,13 @@ export function defaultFronts(u: Unit): Front[] {
 
 /** The fronts the model should be read from: the explicit layout if there is one, otherwise the defaults. */
 export function frontsOf(u: Unit): Front[] {
-  return u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
+  if (hasSinkBase(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
+  const raw = u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
+  const h = plinthHeight(u);
+  if (!h) return raw;
+  // Keep the top of the existing front bank in place and fit it above the plinth, without mutating persisted fronts.
+  const ratio = (u.height - h) / u.height;
+  return raw.map(f => ({ ...f, y: h + f.y * ratio, height: f.height * ratio }));
 }
 
 export interface FrontProblem {
@@ -127,14 +134,14 @@ export function frontProblems(u: Unit): FrontProblem[] {
   const fronts = frontsOf(u);
   const out: FrontProblem[] = [];
   const span = frontSpan(u);
-  const usable = u.height - FRONT_GAP * 2;
+  const usable = (u.height - FRONT_GAP * 2) * (1 - plinthHeight(u) / Math.max(1,u.height));
   const top = u.height - FRONT_GAP;
   const totalW = fronts.reduce((sum, f) => sum + f.width, 0);
   // widths across the unit (only meaningful for a full-height bank; leaves and drawers are compared separately)
-  const leafRow = fronts.filter((f) => f.kind !== 'drawer');
+  const leafRow = fronts.filter((f) => hasSinkBase(u) ? f.kind === 'leaf' : f.kind !== 'drawer');
   if (leafRow.length) {
     const leafTotal = leafRow.reduce((sum, f) => sum + f.width, 0);
-    if (Math.abs(leafTotal - span) > FRONT_TOL) {
+    if (Math.abs(leafTotal - span + (hasSinkBase(u) ? FRONT_GAP : 0)) > FRONT_TOL) {
       out.push({ code: 'WIDTH', message: `leaves ${leafTotal.toFixed(1)} mm, opening ${span.toFixed(1)} mm`, value: leafTotal - span });
     }
   }

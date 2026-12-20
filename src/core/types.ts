@@ -66,6 +66,10 @@ interface UnitBase {
   panel?: boolean;
   /** Which appliance this unit is: drives its plan symbol, its elevation front and its 3D body. */
   applianceKind?: ApplianceKind;
+  /** Dedicated sink base. All values are optional on older projects; no automatic retrofit. */
+  sinkUnit?: { bandHeight: number; colour: string };
+  /** Visible base strip contained inside the unit's existing total height. */
+  plinth?: { height: number; colour: string };
   doors?: number;
   drawers?: number;
   shelves?: number;

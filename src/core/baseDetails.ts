@@ -1,0 +1,94 @@
+import { frameToWorld, wallFrames } from './room';
+import { offsetPolygon, type Vec } from './geometry';
+import type { Front, Project, StraightUnit, Unit } from './types';
+import { unitFootprint } from './units';
+
+export const PLINTH_HEIGHT = 80;
+export const SINK_FIXED_HEIGHT = 200;
+export const SINK_COLOUR = '#B7C4CC';
+const PANEL_GAP = 2;
+export const hexColour = (c: string | undefined, fallback: string): string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
+export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> } => u.shape === 'straight' && u.category === 'base' && !u.panel && !!u.sinkUnit;
+export const canPlinth = (u: Unit): boolean => !u.panel && u.category === 'base' && u.elevation === 0 && u.height >= 80;
+export function plinthHeight(u: Unit): number {
+  if (!canPlinth(u) || !u.plinth || !Number.isFinite(u.plinth.height)) return 0;
+  return Math.max(0, Math.min(u.plinth.height, u.height - (hasSinkBase(u) ? 90 : 50)));
+}
+export function plinthColour(u: Unit): string { return hexColour(u.plinth?.colour, '#433C34'); }
+export function sinkBandHeight(u: Unit): number {
+  if (!hasSinkBase(u)) return 0;
+  const raw = Number.isFinite(u.sinkUnit.bandHeight) ? u.sinkUnit.bandHeight : SINK_FIXED_HEIGHT;
+  return Math.max(0, Math.min(raw, u.height - plinthHeight(u) - 55));
+}
+export function sinkFronts(u: StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> }, left: number, span: number): Front[] {
+  const fixed = sinkBandHeight(u);
+  const bottom = plinthHeight(u) + PANEL_GAP;
+  const top = u.height - PANEL_GAP;
+  const doorH = top - fixed - PANEL_GAP - bottom;
+  if (span <= PANEL_GAP || fixed <= 0 || doorH <= 0) return [];
+  const half = (span - PANEL_GAP) / 2;
+  return [
+    { kind: 'panel', x: left, y: top - fixed, width: span, height: fixed, face: 'panel', handle: 'none' },
+    { kind: 'leaf', x: left, y: bottom, width: half, height: doorH, face: u.doorType ?? 'panel', hinge: 'left', handle: 'none' },
+    { kind: 'leaf', x: left + half + PANEL_GAP, y: bottom, width: half, height: doorH, face: u.doorType ?? 'panel', hinge: 'right', handle: 'none' },
+  ];
+}
+
+export interface BasePart {
+  id: string; unitId: string; points: Vec[]; holes?: Vec[][]; z0: number; z1: number;
+  colour?: string; metal?: number; cue: string;
+}
+
+/** Slightly recessed plinth geometry, independent of footprint/dimension and collision calculations. */
+export function plinthPart(p: Project, u: Unit): BasePart | null {
+  const h = plinthHeight(u);
+  if (h <= 0) return null;
+  const fp = unitFootprint(p.room, u);
+  const min = Math.min(...fp.map((q,i) => { const r = fp[(i+1)%fp.length]!; return Math.hypot(q.x-r.x,q.y-r.y); }));
+  const inset = Math.min(26, min * .18);
+  return { id: `plinth-${u.id}`, unitId: u.id, points: inset > 0 && u.shape !== 'corner' ? offsetPolygon(fp, inset) : fp, z0: u.elevation, z1: u.elevation + h, colour: plinthColour(u), cue: 'plinth' };
+}
+
+/** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */
+export function sinkModel(p: Project, u: Unit) {
+  if (!hasSinkBase(u) || u.width < 160 || u.depth < 160 || u.elevation >= 1000) return null;
+  const wall = wallFrames(p.room)[u.wall];
+  if (!wall) return null;
+  const at = (x: number,y: number) => frameToWorld(wall,u.along+x,y);
+  const w = u.width, d = u.depth;
+  const x0 = w*.14, x1 = w*.86, y0 = d*.24, y1 = d*.82;
+  const rim = Math.min(w,d)*.035;
+  const box = (a: number,b: number,c: number,e: number) => [at(a,b),at(c,b),at(c,e),at(a,e)];
+  const circle = (x: number,y:number,r:number) => Array.from({length:14},(_,i)=>at(x+Math.cos(i*Math.PI/7)*r,y+Math.sin(i*Math.PI/7)*r));
+  const shell = box(x0-rim,y0-rim,x1+rim,y1+rim);
+  const hole = box(x0,y0,x1,y1);
+  const inset = rim*.48;
+  const cavity = box(x0+inset,y0+inset,x1-inset,y1-inset);
+  const tapR = Math.min(15, rim);
+  const tapFoot = circle(w/2,d*.15,tapR);
+  return { shell,hole,cavity,tapFoot,at,w,d,x0,x1,y0,y1,rim,tapR,box,circle, colour:hexColour(u.sinkUnit.colour,SINK_COLOUR) };
+}
+
+export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Front[]): BasePart[] {
+  const s = sinkModel(p,u);
+  if (!s || !hasSinkBase(u)) return [];
+  const deck = u.elevation+u.height, top = deck+topThickness;
+  const base = Math.max(u.elevation+plinthHeight(u)+24, deck - Math.min(150,Math.max(35,sinkBandHeight(u)*.76)));
+  const out: BasePart[] = [];
+  const add = (cue: string, points: Vec[], z0: number, z1: number, colour?: string, metal?: number, holes?: Vec[][]) => {
+    if (z1 > z0) out.push({id:`${u.id}-${cue}`,unitId:u.id,points,z0,z1,colour,metal,holes,cue});
+  };
+  const body = unitFootprint(p.room,u);
+  add('sink-body-bottom', body,u.elevation+plinthHeight(u),base);
+  add('sink-body-ring', body,base,deck,undefined,undefined,[s.hole]);
+  add('sink-basin-bottom',s.hole,base,base+4,s.colour,.72);
+  add('sink-basin-side',s.hole,base+4,top+3,s.colour,.72,[s.cavity]);
+  add('sink-rim',s.shell,top,top+6,s.colour,.75,[s.cavity]);
+  add('sink-water',s.cavity,base+9,base+11,'#6EB4CF',.12);
+  add('sink-tap-post',s.tapFoot,top,top+126,'#BFC9CF',.43);
+  add('sink-tap-spout',s.box(s.w/2-s.tapR*.7,s.d*.14,s.w/2+s.tapR*.7,s.d*.39),top+108,top+126,'#C4CDD4',.43);
+  add('sink-tap-tip',s.circle(s.w/2,s.d*.385,s.tapR*.66),top+88,top+126,'#C4CDD4',.43);
+  // Plates sit a few millimetres proud of the body so they cannot share the carcass face.
+  fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
+  return out;
+}

@@ -206,6 +206,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 - 20 Dec, app build 85: plan marks appliances, including legacy names, and shows separate cabinet leaves (REQ-073). Geometry and dimensions are unchanged; symbols are schematic.
 
+- 20 Dec, app build 86: dedicated sink base and colourable plinth at the owner's 80 mm standard, with 200 mm editable fixed panel and two leaves. Elevation faces carry no cabinet annotations; use the separate schedule. REQ-074 to REQ-076.
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

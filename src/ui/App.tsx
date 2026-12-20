@@ -26,6 +26,7 @@ import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
+import { canPlinth, hasSinkBase, hexColour, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish } from '../model/commands';
 import { Store, type Tab } from './store';
@@ -372,7 +373,8 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
   const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves', testId?: string) => (
     <NumField label={label} testId={testId} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
   );
-  const front = frontsProblemData(u);
+  const sink = hasSinkBase(u) ? u.sinkUnit : null;
+  const front = sink ? null : frontsProblemData(u);
   return (
     <div className="card sel" data-testid="unit-editor">
       <div className="cardh"><span>{t.selected}</span>
@@ -388,6 +390,25 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             : `${t.takesWall} ${u.width} ${t.takesWallEnd}`}
       </div>
       <label className="f">{t.name}<input className="txt" value={u.name} onChange={(e) => up({ name: e.target.value })} /></label>
+      {canPlinth(u) && <fieldset data-testid="unit-plinth" className="card" style={{ marginTop: 8 }}>
+        <legend>{t.plinth}</legend>
+        {!u.plinth ? <button className="btn sm" data-testid="plinth-add" onClick={() => up({ plinth: {height:Math.min(PLINTH_HEIGHT,u.height-50),colour:finishesOf(p).base.colour} })}>{t.plinthAdd}</button> : <>
+          <div className="grid2">
+            <NumField testId="plinth-height" label={t.plinthHeight} value={plinthHeight(u)} min={1} onCommit={(n) => up({ plinth: { height: Math.min(Math.round(n), Math.max(1, u.height - (sink ? sinkBandHeight(u) + 60 : 50))), colour: plinthColour(u) } })} />
+            <label className="f">{t.plinthColour}<input data-testid="plinth-colour" type="color" value={plinthColour(u)} onChange={(e) => up({ plinth: { height:plinthHeight(u), colour:e.target.value } })} /></label>
+          </div>
+          <button className="btn sm" data-testid="plinth-remove" onClick={() => up({ plinth:undefined })}>{t.plinthRemove}</button>
+        </>}
+        <div className="muted">{t.plinthHint}</div>
+      </fieldset>}
+      {sink && <fieldset className="card" data-testid="sink-base-controls" style={{ marginTop: 8 }}>
+        <legend>{t.sinkBase}</legend>
+        <div className="grid2">
+          <NumField testId="sink-band-height" label={t.sinkBandHeight} value={sinkBandHeight(u)} min={1} onCommit={(n) => up({ sinkUnit: {...sink, bandHeight:Math.min(Math.round(n), u.height-plinthHeight(u)-55)} })} />
+          <label className="f">{t.sinkBowlColour}<input type="color" data-testid="sink-bowl-colour" value={hexColour(sink.colour,SINK_COLOUR)} onChange={(e) => up({ sinkUnit:{...sink,colour:e.target.value} })} /></label>
+        </div>
+        <div className="muted">{t.sinkUnitHint}</div>
+      </fieldset>}
       {u.shape === 'straight' && u.category === 'appliance' && !u.panel && (
         <div data-testid="separator-buttons" style={{ marginTop: 8 }}>
           <div className="grid2">
@@ -403,13 +424,13 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField label={`${t.pos} X`} value={u.pos.x} onCommit={(n) => up({ pos: { x: n, y: (u as typeof u & { pos: { x: number; y: number } }).pos.y } })} />
             <NumField label={`${t.pos} Y`} value={u.pos.y} onCommit={(n) => up({ pos: { x: (u as typeof u & { pos: { x: number; y: number } }).pos.x, y: n } })} />
             <NumField testId="unit-rot" label={t.rot} value={u.rot} onCommit={(n) => up({ rot: n })} />
-            <NumField testId="unit-width" label={t.width} value={u.width} min={50} onCommit={(n) => up({ width: n })} />
-            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={50} onCommit={(n) => up({ depth: n })} />
+            <NumField testId="unit-width" label={t.width} value={u.width} min={sink ? 160 : 50} onCommit={(n) => up({ width: n })} />
+            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={sink ? 160 : 50} onCommit={(n) => up({ depth: n })} />
           </>
         ) : u.shape === 'straight' ? (
           <>
-            <NumField testId="unit-width" label={t.width} value={u.width} min={50} onCommit={(n) => up({ width: n })} />
-            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={50} onCommit={(n) => up({ depth: n })} />
+            <NumField testId="unit-width" label={t.width} value={u.width} min={sink ? 160 : 50} onCommit={(n) => up({ width: n })} />
+            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={sink ? 160 : 50} onCommit={(n) => up({ depth: n })} />
             <NumField testId="unit-along" label={t.along} value={u.along} min={0} onCommit={(n) => up({ along: n })} />
             <Select label={t.wall} value={u.wall} options={wallFrames(p.room).map((f): [number, string] => [f.index, `${t.wall} ${f.index}`])} onChange={(v) => up({ wall: v, along: 0 })} />
           </>
@@ -421,7 +442,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
           </>
         )}
-      {u.shape === 'straight' && !u.panel && (
+      {u.shape === 'straight' && !u.panel && !sink && (
         <div data-testid="unit-radius" style={{ marginTop: 8 }}>
           {(['start', 'end'] as const).map((end) => {
             const r = u.endRadius?.[end] ?? 0;
@@ -446,10 +467,10 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
           <div className="muted" style={{ marginTop: 6 }}>{t.radiusHint}</div>
         </div>
       )}
-        <NumField testId="unit-height" label={t.height} value={u.height} min={50} onCommit={(n) => up({ height: n })} />
-        <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />
-        {optNum(t.drawers, 'drawers', 'unit-drawers')}{optNum(t.shelves, 'shelves')}
-        {true ? (
+        <NumField testId="unit-height" label={t.height} value={u.height} min={sink ? Math.max(160, plinthHeight(u) + 90) : 50} onCommit={(n) => up({ height: n })} />
+        {!sink && <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />}
+        {!sink && optNum(t.drawers, 'drawers', 'unit-drawers')}{!sink && optNum(t.shelves, 'shelves')}
+        {!sink ? (
           <>
             <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ doorType: v })} />
@@ -465,7 +486,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
           <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
         ) : null}
       </div>
-      {(u.leaves ?? u.doors ?? 0) > 1 && (
+      {!sink && (u.leaves ?? u.doors ?? 0) > 1 && (
         <div className="grid3" style={{ marginTop: 8 }} data-testid="leaf-widths">
           {frontLayout(u).filter((s2) => s2.kind === 'door').map((s2, i) => (
             <NumField
@@ -611,6 +632,7 @@ function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
       return <svg {...box}><path d="M4 6h16l-3 6H7L4 6z" /><line x1="12" y1="12" x2="12" y2="18" /><line x1="7" y1="18" x2="17" y2="18" /></svg>;
     case 'duct':
       return <svg {...box}><rect x="7" y="2" width="10" height="20" rx="1" /><line x1="7" y1="7" x2="17" y2="7" /><line x1="7" y1="17" x2="17" y2="17" /></svg>;
+    case 'sinkUnit':
     case 'sink':
       return <svg {...box}><rect x="3" y="9" width="18" height="11" rx="2" /><path d="M12 9V5a2 2 0 0 1 4 0" /></svg>;
     default:

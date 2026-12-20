@@ -2,6 +2,7 @@ import type { Vec } from './geometry';
 import { wallFrames } from './room';
 import type { Project, Unit } from './types';
 import { radiusOf, unitFootprint } from './units';
+import { sinkModel } from './baseDetails';
 
 /**
  * The marble on top of the base run: one field in the model, read by the plan, the elevations,
@@ -39,6 +40,7 @@ export interface WorktopSlab {
   unitId: string;
   /** Plan polygon in mm, overhang included. */
   points: Vec[];
+  holes?: Vec[][];
   /** Bottom and top of the slab above the floor, mm. */
   z0: number;
   z1: number;
@@ -55,7 +57,9 @@ export function slabFor(p: Project, u: Unit): WorktopSlab | null {
   const w = worktopOf(p);
   const z0 = u.elevation + u.height;
   const z1 = z0 + w.thickness;
-  if (u.shape === 'corner') return { unitId: u.id, points: unitFootprint(p.room, u), z0, z1 };
+  const sink = sinkModel(p, u);
+  const cut = sink ? { holes: [sink.hole] } : {};
+  if (u.shape === 'corner') return { unitId: u.id, points: unitFootprint(p.room, u), z0, z1, ...cut };
   if (u.shape === 'free') {
     const pts = unitFootprint(p.room, u);
     const cx = pts.reduce((s, q) => s + q.x, 0) / pts.length;
@@ -64,7 +68,7 @@ export function slabFor(p: Project, u: Unit): WorktopSlab | null {
       const d = Math.hypot(q.x - cx, q.y - cy) || 1;
       return { x: q.x + ((q.x - cx) / d) * w.frontOverhang, y: q.y + ((q.y - cy) / d) * w.frontOverhang };
     };
-    return { unitId: u.id, points: pts.map(push), z0, z1 };
+    return { unitId: u.id, points: pts.map(push), z0, z1, ...cut };
   }
   const f = wallFrames(p.room)[u.wall];
   if (!f) return null;
@@ -79,6 +83,7 @@ export function slabFor(p: Project, u: Unit): WorktopSlab | null {
       points: unitFootprint(p.room, u, { front: w.frontOverhang, sides: w.sideOverhang }),
       z0,
       z1,
+      ...cut,
     };
   }
   const a0 = u.along - w.sideOverhang;
@@ -88,6 +93,7 @@ export function slabFor(p: Project, u: Unit): WorktopSlab | null {
     points: [at(a0, 0), at(a1, 0), at(a1, u.depth + w.frontOverhang), at(a0, u.depth + w.frontOverhang)],
     z0,
     z1,
+    ...cut,
   };
 }
 
