@@ -1,0 +1,99 @@
+name: render
+# Photoreal render with Blender Cycles on a free GitHub runner.
+# Trigger: push a scene file to scenes/<name>-scene.json (preview quality), or run it by hand from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: 'Scene file to render'
+        default: 'scenes/example-scene.json'
+      quality:
+        description: 'preview = fast check, final = full resolution'
+        type: choice
+        options: [preview, final]
+        default: preview
+      views:
+        description: 'Comma list: perspective, pano, top'
+        default: 'perspective,pano'
+  push:
+    branches: [main]
+    paths: ['scenes/*-scene.json']
+permissions:
+  contents: read
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  BLENDER_VERSION: '4.2.3'
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Geometry tests (no Blender needed)
+        run: python3 -m unittest discover -s render -v
+
+      - name: Pick the scenes to render
+        id: pick
+        env:
+          SCENE_INPUT: ${{ inputs.scene }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -e
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            LIST="$SCENE_INPUT"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            LIST=$(ls scenes/*-scene.json | tr '\n' ' ')
+          else
+            LIST=$(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- 'scenes/*-scene.json' | tr '\n' ' ')
+          fi
+          echo "Scenes: $LIST"
+          echo "list=$LIST" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: blender
+          key: blender-${{ env.BLENDER_VERSION }}-linux-x64
+
+      - name: Install Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          MAJOR="${BLENDER_VERSION%.*}"
+          curl -fsSL -o blender.tar.xz "https://download.blender.org/release/Blender${MAJOR}/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+          mkdir -p blender
+          tar -xf blender.tar.xz -C blender --strip-components=1
+          rm blender.tar.xz
+
+      - name: System libraries Blender needs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1
+
+      - name: Render
+        env:
+          QUALITY: ${{ inputs.quality || 'preview' }}
+          VIEWS: ${{ inputs.views || 'perspective,pano' }}
+          LIST: ${{ steps.pick.outputs.list }}
+        run: |
+          set -e
+          mkdir -p renders
+          for f in $LIST; do
+            echo "::group::$f ($QUALITY)"
+            ./blender/blender -b -P render/render_scene.py -- "$f" --out renders --quality "$QUALITY" --views "$VIEWS"
+            echo "::endgroup::"
+          done
+          ls -la renders
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: renders
+          path: renders/
+          retention-days: 30
