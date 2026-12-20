@@ -19,7 +19,7 @@ on:
     branches: [main]
     paths: ['scenes/*-scene.json']
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: render-${{ github.ref }}
   cancel-in-progress: true
