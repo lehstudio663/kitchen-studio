@@ -79,7 +79,9 @@ export function runReports(p: Project): RunReport[] {
         }
         return covered;
       };
-      let used = own.reduce((acc, [a, b]) => acc + (b - a), 0);
+      // Union, not sum: two units on the same wall that overlap (an error the checks report separately) must
+      // not be counted twice in the length the wall has used.
+      let used = coveredBy(own, -Infinity, Infinity);
       // wallStripSpans reports one interval per unit, so two units over the same piece repeat it: merge first,
       // or the same corner would be counted twice.
       const merged: Array<[number, number]> = [];
@@ -91,6 +93,12 @@ export function runReports(p: Project): RunReport[] {
       for (const [from, to] of merged) {
         const extra = (to - from) - coveredBy(own, from, to);
         if (extra > TOL.overlap) used += extra;
+      }
+      // A wall can be occupied without holding a unit of its own: a unit on the neighbouring wall reaches round
+      // the corner. It must still get a report line, or a wall the fill refuses looks untouched.
+      for (const u of p.units) {
+        if (ids.includes(u.id)) continue;
+        if (wallStripSpans(p.room, f.index, z0, z1, stripFor(layer), [u]).length) ids.push(u.id);
       }
       if (ids.length === 0) continue;
       const doorWidth =

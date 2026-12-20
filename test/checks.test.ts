@@ -149,3 +149,22 @@ test('his kitchen: clear the units that hold the corner and the same wall report
   assert.equal(w2.used, 1500);
   assert.equal(w2.free, 600);
 });
+
+/**
+ * Two defects ChatGPT proved from the pasted code (20 Dec, panel round 1). Both were real: a wall with no
+ * unit of its own but a neighbour reaching round the corner got no report line at all, and two overlapping
+ * units on one wall had their lengths added twice.
+ */
+test('a wall occupied only by a neighbouring unit still gets a report line', () => {
+  const p = withUnits([base('a', 0, 600)]);
+  const report = runReports(p).find((r) => r.wall === 3 && r.layer === 'floor');
+  assert.ok(report, 'the wall the neighbouring unit reaches into must be reported');
+  assert.equal(report!.used, 600);
+  assert.equal(report!.free, 3000);
+});
+
+test('overlapping units on one wall are counted once in the report', () => {
+  const p = withUnits([base('x', 0, 600), base('y', 500, 500)]);
+  const report = runReports(p).find((r) => r.wall === 0 && r.layer === 'floor')!;
+  assert.equal(report.used, 1000, 'the occupied length is the union, not the sum');
+});

@@ -357,3 +357,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED
 - Code: `src/model/templates.ts` — `freeIntervals` blocks, for a door on another wall, its doorway (the same 100 mm zone the checks use, whichever way the leaf swings) and, when it swings inward, the part of `doorSwingPolygon` that lands in this wall's strip. The fixed `DOOR_ZONE = 400` is gone.
 - Verification: `test/door-swing.test.ts` — three cases: a door hard against the corner leaves the run stopping 900 mm short (a 400 mm bite let a unit stand in the leaf's way); a door 800 mm along its wall no longer wastes the corner, with a unit placed inside 400 mm of it and no swing fault; an outward-swinging door still blocks its doorway. 212 tests pass, `tsc` clean.
+
+### REQ-062 — every wall that is occupied gets a report line, and a length is counted once
+- Wording (owner, 20 Dec 16:52, panel rule): a defect a model proves must be fixed, and the app's report must not hide an occupied wall or count the same length twice. Both were proved from the code by ChatGPT in panel round 1.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/core/checks.ts` — `runReports` adds a unit to a wall's report when its footprint occupies that wall's strip (so a wall held only by a neighbouring unit is reported), and counts the wall's own lengths as a union instead of a sum (so two overlapping units are not counted twice).
+- Verification: `test/checks.test.ts` — "a wall occupied only by a neighbouring unit still gets a report line" (one 600 base at the corner makes wall 4 report used 600, free 3000, where before the wall was missing) and "overlapping units on one wall are counted once in the report" (0..600 and 500..1000 report 1000, not 1100). Proved before the fix with the same two cases. 214 tests pass, `tsc` clean.

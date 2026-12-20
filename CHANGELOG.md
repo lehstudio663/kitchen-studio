@@ -176,3 +176,7 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 ## Build 74 — 20 Dec 2026
 - Fixed (claim (b), proved in the code): the auto-fill treated a door on a neighbouring wall as a fixed 400 mm bite. A door hard against the corner sweeps 900 mm, so a filled run could stand in the leaf's way; a door 800 mm along its wall sweeps nowhere near the corner, so the bite wasted 400 mm that was free. The fill now blocks the door's doorway zone plus the part of its real swing that lands in the strip.
 - Tests: 212 pass (3 new in `test/door-swing.test.ts`). tsc clean. Build ok.
+
+## Build 75 — 20 Dec 2026
+- Fixed (ChatGPT, panel round 1, both proved against the code before anything changed): a wall occupied only by a unit on the neighbouring wall got no report line at all, so a wall the fill refuses looked untouched; and two overlapping units on one wall had their lengths added twice in the wall's used total. The report now lists any wall a unit's footprint occupies and counts lengths as a union.
+- Tests: 214 pass (2 new). tsc clean. Build ok. His kitchen's numbers are unchanged (wall 1 2400/2400, wall 2 2100/2100, wall 3 800 free) and wall 4, which was missing from the report, now reads used 700, free 600.
