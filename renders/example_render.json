@@ -11,17 +11,16 @@
       "looks_at_mm": {
         "x": 2100.0,
         "y": 262.5,
-        "z": 1100.0
+        "z": 1400.0
       },
       "eye_height_mm": 1600.0,
       "frame": {
-        "wall": 0.688,
-        "u_b1": 0.098,
-        "u_w1": 0.089,
-        "u_w2": 0.087,
-        "u_sink": 0.038
+        "wall": 0.674,
+        "u_w1": 0.151,
+        "u_w2": 0.151,
+        "u_b1": 0.024
       },
-      "runs_in_frame": 4,
+      "runs_in_frame": 3,
       "fallback": false
     },
     "pano360": {
