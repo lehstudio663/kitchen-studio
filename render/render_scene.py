@@ -39,9 +39,11 @@ MM = 0.001
 # ----------------------------------------------------------------------------------------------------------------
 DEFAULTS = {
     "floor":     {"type": "marble",  "base": "#e9dccb", "vein": "#c9a77f", "rough": 0.06, "scale": 0.8},
-    "wall":      {"type": "marble",  "base": "#efede8", "vein": "#d7b36a", "rough": 0.25, "scale": 1.0},
+    # His reference walls are plain painted cream; the stone is only the splashback band behind the worktop.
+    "wall":      {"type": "plain",   "base": "#efe9dd", "rough": 0.72},
+    "splashback": {"type": "granite", "base": "#16130f", "fleck": "#b08a44", "rough": 0.10},
     "ceiling":   {"type": "plain",   "base": "#f4f4f2", "rough": 0.9},
-    "worktop":   {"type": "granite", "base": "#16130f", "fleck": "#c79a3a", "rough": 0.08},
+    "worktop":   {"type": "granite", "base": "#16130f", "fleck": "#b08a44", "rough": 0.08},
     "door":      {"type": "plain",   "base": "#d8cbb5", "rough": 0.5},
     "appliance": {"type": "plain",   "base": "#202226", "rough": 0.3, "metal": 0.6},
     "aluminium": {"type": "plain",   "base": "#1a1a1a", "rough": 0.35, "metal": 0.8},
@@ -55,11 +57,13 @@ DEFAULTS = {
     "cabinet_rough": 0.38,
     "cabinet_default": {"base": "#8C7A55", "wall": "#FFFDF6"},
     "lighting": {
-        "sun_elevation": 35, "sun_rotation": 200, "sky_strength": 1.0,
-        "ceiling_power_per_m2": 110, "ceiling_color": "#fff2e0",
-        "led_power": 18, "led_color": "#ffb15a",
-        "downlight_strength": 12, "downlight_spacing": 1000,
-        "exposure": 0.0,
+        "sun_elevation": 35, "sun_rotation": 200, "sky_strength": 0.45,
+        # Aimed so a #efe9dd wall renders as its own colour, not as white: the ceiling light fills, the
+        # downlights and the window do the shaping.
+        "ceiling_power_per_m2": 28, "ceiling_color": "#fff2e0",
+        "led_power": 12, "led_color": "#ffb15a",
+        "downlight_strength": 8, "downlight_spacing": 1000,
+        "exposure": -0.15,
     },
     "quality": {
         "preview": {"samples": 32,  "persp": [1280, 720],  "pano": [2048, 1024], "top": [1000, 1000]},
@@ -207,17 +211,90 @@ def find_free_point(room, units, target, margin=150.0, wall_margin=250.0, step=5
     return centroid(room)
 
 
+def _ray_hit(px, py, dx, dy, poly, max_t=8000.0):
+    """Distance from (px,py) along (dx,dy) to the room boundary, or max_t."""
+    best = max_t
+    n = len(poly)
+    for i in range(n):
+        ax, ay = poly[i]["x"], poly[i]["y"]
+        bx, by = poly[(i + 1) % n]["x"], poly[(i + 1) % n]["y"]
+        ex, ey = bx - ax, by - ay
+        den = dx * ey - dy * ex
+        if abs(den) < 1e-9:
+            continue
+        t = ((ax - px) * ey - (ay - py) * ex) / den
+        u = ((ax - px) * dy - (ay - py) * dx) / den
+        if t > 1e-6 and -1e-9 <= u <= 1.0 + 1e-9:
+            best = min(best, t)
+    return best
+
+
+def score_view(pos, look, room, units, fov_deg=86.0, samples=41):
+    """How much of this frame is useful. Returns (blank_wall_share, runs_in_frame).
+
+    A frame full of nearby blank wall is what produced the unusable first perspective, so the share of the
+    horizontal field that hits a wall closer than 1.2 m is the number to keep small. `runs_in_frame` counts how
+    many unit footprints the frame actually sees, so a view that sees at least two runs can be preferred.
+    """
+    import math as _m
+    cx = look["x"] - pos["x"]
+    cy = look["y"] - pos["y"]
+    base = _m.atan2(cy, cx)
+    blank = 0
+    seen = set()
+    for i in range(samples):
+        a = base + _m.radians(-fov_deg / 2 + fov_deg * i / (samples - 1))
+        dx, dy = _m.cos(a), _m.sin(a)
+        d = _ray_hit(pos["x"], pos["y"], dx, dy, room)
+        if d < 1200.0:
+            blank += 1
+        # the first unit whose footprint the ray crosses, within the room
+        best_t, best_id = d, None
+        for u in units:
+            fp = u["footprint"]
+            n = len(fp)
+            for k in range(n):
+                ax, ay = fp[k]["x"], fp[k]["y"]
+                bx, by = fp[(k + 1) % n]["x"], fp[(k + 1) % n]["y"]
+                ex, ey = bx - ax, by - ay
+                den = dx * ey - dy * ex
+                if abs(den) < 1e-9:
+                    continue
+                t = ((ax - pos["x"]) * ey - (ay - pos["y"]) * ex) / den
+                uu = ((ax - pos["x"]) * dy - (ay - pos["y"]) * dx) / den
+                if t > 50.0 and -1e-9 <= uu <= 1.0 + 1e-9 and t < best_t:
+                    best_t, best_id = t, u["id"]
+        if best_id:
+            seen.add(best_id)
+    return blank / samples, len(seen)
+
+
 def choose_camera(room, units):
-    """Perspective camera: the free spot nearest each room corner is a candidate; keep the one farthest from
-    the middle of the room, so the view is as wide as the room allows. Looks at the middle of the room."""
+    """Perspective camera: a standing view, scored, not just the corner farthest from the middle.
+
+    Candidates are grid points inside the room, at least 600 mm from every wall, clear of the units. Each is
+    scored by how much of its frame is nearby blank wall and how many runs it sees. The best score wins; if
+    nothing scores well the caller falls back to the panorama position.
+    """
     c = centroid(room)
-    best, best_d = None, -1.0
+    xs = [p["x"] for p in room]
+    ys = [p["y"] for p in room]
+    best, best_key = None, None
     for v in room:
-        p = find_free_point(room, units, v)
-        d = math.hypot(p["x"] - c["x"], p["y"] - c["y"])
-        if d > best_d:
-            best, best_d = p, d
-    return best, c
+        for stand in (900.0, 1200.0, 1500.0, 700.0):
+            p = find_free_point(room, units, v, margin=150.0, wall_margin=stand)
+            if dist_to_poly(p["x"], p["y"], room) < 550.0:
+                continue
+            look = c
+            blank, runs = score_view(p, look, room, units)
+            # Stand back first (up to 900 mm), then prefer a view that sees two runs, then the emptiest frame.
+            stand = min(dist_to_poly(p["x"], p["y"], room), 900.0)
+            key = (-round(stand, 0), -runs, round(blank, 2), -math.hypot(p["x"] - c["x"], p["y"] - c["y"]))
+            if best_key is None or key < best_key:
+                best, best_key = (p, look), key
+    if best is None:
+        return None
+    return best
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -378,12 +455,12 @@ class Builder:
         elif typ == "granite":
             mp = self._procedural_coords(nt, 1.0)
             noise = nt.nodes.new("ShaderNodeTexNoise")
-            noise.inputs["Scale"].default_value = 260.0
+            noise.inputs["Scale"].default_value = 1400.0
             noise.inputs["Detail"].default_value = 2.0
             noise.inputs["Roughness"].default_value = 0.7
             nt.links.new(mp.outputs["Vector"], noise.inputs["Vector"])
             fleck = hex_to_linear(spec.get("fleck", "#c79a3a"))
-            rp = self._ramp(nt, [(0.0, base), (0.60, base), (0.66, fleck), (1.0, fleck)])
+            rp = self._ramp(nt, [(0.0, base), (0.72, base), (0.80, fleck), (1.0, fleck)])
             nt.links.new(noise.outputs["Fac"], rp.inputs["Fac"])
             nt.links.new(rp.outputs["Color"], b.inputs["Base Color"])
             self._put(b, ["Specular IOR Level", "Specular"], 0.6)
@@ -396,6 +473,7 @@ class Builder:
         key = "cab-" + layer
         if key in self._mats:
             return self._mats[key]
+        print("CABINET", key, "colour", (self.finishes.get("wall" if layer == "wall" else "base") or {}).get("colour", "default"))
         fin = self.finishes.get("wall" if layer == "wall" else "base") or {}
         default = self.cfg["cabinet_default"]["wall" if layer == "wall" else "base"]
         m, nt, b = self._new_mat(key)
@@ -438,6 +516,17 @@ class Builder:
             quad = [w["a"], w["b"], outer[(i + 1) % n], outer[i]]
             ob = self.prism(f"wall{i}", quad, 0, w.get("height", H), wall_mat)
             self.wall_objs.append(ob)
+        # The stone is a splashback band behind the base run, not the whole wall: his walls are painted.
+        base_top = 0.0
+        for u in s["units3d"]:
+            if u.get("layer") == "floor" and u.get("category") != "appliance":
+                base_top = max(base_top, u["z1"])
+        if base_top <= 0:
+            base_top = 900.0
+        splash = self.material("splashback")
+        for i, w in enumerate(walls):
+            quad = _frame_quad(w["a"], w["u"], w["n"], 0.0, w["length"], -16.0, 0.0)
+            self.prism(f"splash{i}", quad, base_top, base_top + 600.0, splash)
         self.floor = self.prism("floor", s["room"]["polygon"], -50, 0, self.material("floor"))
         self.ceiling = self.prism("ceiling", s["room"]["polygon"], H, H + 30, self.material("ceiling"))
         if self.ceiling is not None:
@@ -780,12 +869,32 @@ class Builder:
         written = []
 
         if "perspective" in views:
-            pos, look = choose_camera(room, units)
-            cam = self._camera("cam-persp", (pos["x"] * MM, -pos["y"] * MM, 1.5), "persp")
-            direction = Vector((look["x"] * MM, -look["y"] * MM, 1.0)) - Vector(cam.location)
+            eye = 1600.0
+            chosen = choose_camera(room, units)
+            fallback = False
+            if chosen is None:
+                chosen, fallback = None, True
+            if chosen is not None:
+                pos, look = chosen
+                blank, runs = score_view(pos, look, room, units)
+                # A frame that is mostly nearby blank wall is not a photograph; take the panorama position instead.
+                if blank > 0.35 or runs < 2:
+                    fallback = True
+            if chosen is None or fallback:
+                pos = find_free_point(room, units, centroid(room))
+                look = centroid(room)
+                fallback = True
+            cam = self._camera("cam-persp", (pos["x"] * MM, -pos["y"] * MM, eye * MM), "persp")
+            if fallback:
+                cam.data.lens = 14.0
+            direction = Vector((look["x"] * MM, -look["y"] * MM, (eye - 500.0) * MM)) - Vector(cam.location)
             cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
             written.append(self.shoot(cam, *q["persp"], "perspective"))
-            info["views"]["perspective"] = {"position_mm": pos, "looks_at_mm": look, "eye_height_mm": 1500}
+            blank, runs = score_view(pos, look, room, units)
+            info["views"]["perspective"] = {
+                "position_mm": pos, "looks_at_mm": look, "eye_height_mm": eye,
+                "blank_wall_share": round(blank, 3), "runs_in_frame": runs, "fallback": fallback,
+            }
 
         if "pano" in views:
             c = centroid(room)

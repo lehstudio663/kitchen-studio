@@ -47,10 +47,32 @@ class Geometry(unittest.TestCase):
         self.assertTrue(rs.point_in_poly(p["x"], p["y"], room))
 
     def test_deep_merge_keeps_unrelated_keys(self):
+        before = rs.DEFAULTS["lighting"]["exposure"]
         m = rs.deep_merge(rs.DEFAULTS, {"lighting": {"exposure": 1.5}})
         self.assertEqual(m["lighting"]["exposure"], 1.5)
         self.assertEqual(m["lighting"]["led_power"], rs.DEFAULTS["lighting"]["led_power"])
-        self.assertEqual(rs.DEFAULTS["lighting"]["exposure"], 0.0)  # original untouched
+        self.assertEqual(rs.DEFAULTS["lighting"]["exposure"], before)  # original untouched
+
+    def test_the_perspective_camera_scores_a_standing_view(self):
+        """The first render stood 250 mm from two walls and framed a blank wall. A candidate must stand back."""
+        room = SCENE["room"]["polygon"]
+        units = SCENE["units3d"]
+        chosen = rs.choose_camera(room, units)
+        self.assertIsNotNone(chosen)
+        pos, look = chosen
+        self.assertGreaterEqual(rs.dist_to_poly(pos["x"], pos["y"], room), 550.0, "a standing distance, not a margin")
+        blank, runs = rs.score_view(pos, look, room, units)
+        self.assertLessEqual(blank, 0.35, "most of the frame is room, not nearby blank wall")
+        self.assertGreaterEqual(runs, 2, "the view sees at least two runs")
+
+    def test_the_camera_never_stands_against_a_wall(self):
+        """250 mm from two walls is what framed a blank wall in the first render; it must not be chosen."""
+        room = SCENE["room"]["polygon"]
+        units = SCENE["units3d"]
+        pos, _ = rs.choose_camera(room, units)
+        self.assertGreaterEqual(rs.dist_to_poly(pos["x"], pos["y"], room), 550.0)
+        hugging = {"x": 250.0, "y": 250.0}
+        self.assertLess(rs.dist_to_poly(hugging["x"], hugging["y"], room), 550.0, "the old position was against the walls")
 
     def test_scene_walls_face_inward(self):
         room = SCENE["room"]["polygon"]

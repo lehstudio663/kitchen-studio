@@ -2,6 +2,28 @@
 
 What is not built, what is blocked, and on what. Newest state at the top; ids match `REQUIREMENTS_REGISTRY.md`.
 
+## Render pipeline (Blender on Actions) — state at 20 Dec 19:04
+
+- Landed: the addon (both versions he sent) in the repo. render.yml and build.yml cannot arrive by the zip path
+  (the repository token is refused for workflow files); they are edited through the web UI instead. render/,
+  scenes/, assets/, README-render.md come by the import workflow as usual.
+- My one addition to his render.yml: `contents: write` plus a "Publish the renders into the repo" step that
+  commits renders/*.png and *_render.json back to main (rebase before push), because an artifact cannot be read
+  without signing in. build.yml paths-ignore also carries `renders/**`.
+- Green run, preview, scenes/example-scene.json, views perspective,pano,top: 3m55s, Blender 4.2.3 LTS, 32 samples.
+  Images at https://raw.githubusercontent.com/lehstudio663/kitchen-studio/main/renders/example_*.png
+- Defects found in that first look, in fix order:
+  1. Perspective camera unusable: eye at (250,250) mm, 250 mm from two walls, frame filled by wall and worktop
+     corner. `choose_camera`/`find_free_point` need a real standing distance and a view-quality check.
+  2. Scene blown out: walls/ceiling/floor near-white, no falloff, no contact shadows. Ceiling area light is
+     110 W/m2 x whole floor area with exposure 0, plus sky; too much for the room.
+  3. Granite reads as gold glitter: noise scale 260 with a hard ramp to the fleck colour.
+  4. Cabinet fronts render near-black while the addon's defaults are #8C7A55 (base) and #FFFDF6 (wall). Not yet
+     instrumented: next step is to print the material colour each prism receives before calling it a bug.
+  5. Appliances are boxes and the fridge face is a smooth gradient: the README's known limit, not a fix tonight.
+- Not started: bathroom example scene, cream variant, GLB override (placeholder model to be generated, nothing
+  downloaded), and judging the renders against the render desk's checklist.
+
 ## Build 82 — done (20 Dec): wall numbers are the file's own, and the plan marks each wall's start corner
 - Panel of models, six jobs (parent's list, 20 Dec 18:10): dimensions and 2D drawing; openings against the polygon
   order; export and PDF/elevations; screen defects and dead buttons; 3D tab and render handoff; his working
