@@ -198,6 +198,9 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 84 (20 Dec 2026)
+- Materials: named and outlined the custom colour picker and its name field. Base and upper finishes now have separate, labelled cards. Both cards checked at 390 px; preset persistence and the 242-test suite pass again.
+
 ## App build 83 (20 Dec 2026)
 - Export now has a design takeoff and UTF-8 CSV: front sizes, separator dimensions, and nominal outside front perimeters only. The warning is part of the screen and CSV. No fabricated allowances, DXF, or wood-panel schedule.
 - Materials now has the project's brown and off-white presets plus custom name/colour for the base and upper runs. Saved projects and the existing room finish editor are unchanged.

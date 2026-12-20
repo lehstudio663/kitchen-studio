@@ -436,3 +436,4 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED (web build).
 - Code: `MaterialsTab` in `src/ui/App.tsx`, using `DEFAULT_FINISHES`, `finishesOf` and `setFinish`. The tab uses the brown and off-white already in the project, plus custom name and colour. It leaves the door type and the existing room finish controls intact.
 - Verification: 390 px production browser smoke test on the owner's project: applying the off-white preset to the base leaves the upper unchanged and survives reload, with no browser exceptions. Existing finish tests still pass.
+- Build 84 check (20 Dec): the custom picker reads “اختار لون” with a swatch and the name field reads “اسم اللون”. Both sections have their own heading and border. Seen in screenshots of both sections at 390 px; project persistence smoke test and all 242 model tests passed.

@@ -202,6 +202,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 - 20 Dec, app build 83: working materials tab for the existing base/upper colours and a design-only front/separator takeoff in Export, with CSV (REQ-071/072). No profile or fabrication rules guessed. 242 tests pass on the app source.
 
+- 20 Dec, app build 84: materials custom picker and name field have visible labels, with separate headings and cards per run. Checked at 390 px (REQ-072).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

@@ -745,8 +745,9 @@ function MaterialsTab({ store, p, t }: { store: Store; p: Project; t: Strings })
         const cur = fin[layer];
         const label = layer === 'base' ? t.baseRun : t.upperRun;
         return (
-          <div key={layer} className="card" style={{ marginTop: 10 }} data-testid={`materials-${layer}`}>
-            <div className="muted">{label} · {t.materialsCurrent}</div>
+          <section key={layer} className="card finish-section" aria-labelledby={`finish-${layer}-heading`} data-testid={`materials-${layer}`}>
+            <h4 id={`finish-${layer}-heading`}>{label}</h4>
+            <div className="muted">{t.materialsCurrent}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
               <span style={{ width: 26, height: 26, borderRadius: 6, background: cur.colour, border: '1px solid #cfc7b8' }} />
               <b data-testid={`materials-now-${layer}`}>{cur.name}</b>
@@ -767,26 +768,20 @@ function MaterialsTab({ store, p, t }: { store: Store; p: Project; t: Strings })
                 </button>
               ))}
             </div>
-            <div className="grid2" style={{ marginTop: 8 }}>
-              <input
-                type="color"
-                data-testid={`materials-colour-${layer}`}
-                aria-label={`${label}: ${t.finishes}`}
-                value={cur.colour}
-                onChange={(e) => store.apply(setFinish(layer, { colour: e.target.value }))}
-                style={{ width: '100%', height: 34, border: '1px solid #cfc7b8', borderRadius: 6 }}
-              />
-              <input
-                className="inp"
-                data-testid={`materials-name-${layer}`}
-                aria-label={`${label}: ${t.name}`}
-                value={cur.name}
-                onChange={(e) => store.apply(setFinish(layer, { name: e.target.value }))}
-                style={{ width: '100%' }}
-              />
+            <div className="grid2 finish-custom">
+              <label className="btn finish-picker">
+                <span className="finish-picker-swatch" style={{ background: cur.colour }} aria-hidden="true" />
+                <span>{t.materialsChooseColour}</span>
+                <input type="color" data-testid={`materials-colour-${layer}`} value={cur.colour}
+                  onChange={(e) => store.apply(setFinish(layer, { colour: e.target.value }))} />
+              </label>
+              <label className="finish-custom-name">
+                <span>{t.materialsColourName}</span>
+                <input className="inp" data-testid={`materials-name-${layer}`} value={cur.name}
+                  onChange={(e) => store.apply(setFinish(layer, { name: e.target.value }))} />
+              </label>
             </div>
-
-          </div>
+          </section>
         );
       })}
       <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
