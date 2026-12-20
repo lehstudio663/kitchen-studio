@@ -11,18 +11,20 @@
       "looks_at_mm": {
         "x": 385.7926829268293,
         "y": 253.84146341463415,
-        "z": 1200.0
+        "z": 900.0
       },
       "eye_height_mm": 1600.0,
       "frame": {
-        "u_n6vlkj7k": 0.313,
-        "wall": 0.3,
-        "u_onvmvoxb": 0.293,
-        "u_mc0c4ev2": 0.058,
-        "u_i7dxzaoj": 0.03,
-        "u_z9gz14ex": 0.006
+        "u_n6vlkj7k": 0.308,
+        "wall": 0.295,
+        "u_onvmvoxb": 0.29,
+        "u_z9gz14ex": 0.051,
+        "floor": 0.028,
+        "u_mc0c4ev2": 0.015,
+        "u_i7dxzaoj": 0.008,
+        "u_t7acuvs0": 0.006
       },
-      "runs_in_frame": 5,
+      "runs_in_frame": 6,
       "fallback": false
     }
   },
