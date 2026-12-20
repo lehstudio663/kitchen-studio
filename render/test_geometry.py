@@ -138,6 +138,17 @@ class Bathroom(unittest.TestCase):
         self.assertGreaterEqual(sum(rep[k] for k in runs), 0.20, "the kitchen actually fills the frame")
         self.assertGreaterEqual(len(runs), 2, "at least two runs are in view")
 
+    def test_the_contact_sheet_gets_distinct_positions_inside_the_room(self):
+        room = SCENE["room"]["polygon"]
+        units = SCENE["units3d"]
+        cands = rs.candidate_positions(room, units, n=12)
+        self.assertGreaterEqual(len(cands), 6, "enough frames to choose from")
+        spots = [(round(p["x"]), round(p["y"])) for p, _ in cands]
+        self.assertEqual(len(spots), len(set(spots)), "no duplicate positions")
+        for p, look in cands:
+            self.assertTrue(rs.point_in_poly(p["x"], p["y"], room), "inside the room")
+            self.assertGreater(math.hypot(p["x"] - look["x"], p["y"] - look["y"]), 500, "looking away, not at its feet")
+
     def test_no_handle_geometry_is_ever_emitted(self):
         """His rule since 3:41pm: no handles anywhere, plain fronts with a shadow gap."""
         self.assertEqual(rs.handle_specs({"fronts": [{"kind": "leaf", "handle": "bar"}]}), [])

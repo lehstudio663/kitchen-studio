@@ -69,6 +69,7 @@ DEFAULTS = {
     },
     "quality": {
         "preview": {"samples": 32,  "persp": [1280, 720],  "pano": [2048, 1024], "top": [1000, 1000]},
+        "sheet":   {"samples": 6,   "persp": [320, 180],   "pano": [320, 160],   "top": [320, 320]},
         "final":   {"samples": 256, "persp": [2560, 1440], "pano": [4096, 2048], "top": [1600, 1600]},
     },
 }
@@ -324,6 +325,49 @@ def look_target(pos, room, units):
             far = (dv, v)
     v = far[1]
     return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1400.0}
+
+
+def candidate_positions(room, units, n=12, wall_margin=700.0, unit_margin=700.0):
+    """Up to n distinct standing positions spread over the room, for the contact sheet.
+
+    The geometric score has called a bad frame good three times, so the frame is now chosen by eye from a grid of
+    renders. These are the positions that grid is rendered from: inside the room, clear of walls and furniture,
+    and spread out by farthest-point selection so the sheet shows different views rather than twelve similar ones.
+    """
+    xs = [q["x"] for q in room]
+    ys = [q["y"] for q in room]
+    pts = []
+    # Small rooms cannot honour a generous clearance: relax until there are enough candidates to fill a sheet.
+    for wall_margin, unit_margin in ((700.0, 700.0), (550.0, 550.0), (450.0, 450.0), (300.0, 300.0)):
+        pts = []
+        for x in range(int(min(xs)) + 250, int(max(xs)) - 249, 200):
+            for y in range(int(min(ys)) + 250, int(max(ys)) - 249, 200):
+                p = {"x": float(x), "y": float(y)}
+                if not point_in_poly(p["x"], p["y"], room):
+                    continue
+                if dist_to_poly(p["x"], p["y"], room) < wall_margin:
+                    continue
+                if units and min(dist_to_poly(p["x"], p["y"], u["footprint"]) for u in units) < unit_margin:
+                    continue
+                pts.append(p)
+        if len(pts) >= n:
+            break
+    if not pts:
+        pts = [find_free_point(room, units, centroid(room))]
+    c = centroid(room)
+    chosen = [max(pts, key=lambda p: math.hypot(p["x"] - c["x"], p["y"] - c["y"]))]
+    while len(chosen) < min(n, len(pts)):
+        best, best_d = None, -1.0
+        for p in pts:
+            if p in chosen:
+                continue
+            d = min(math.hypot(p["x"] - q["x"], p["y"] - q["y"]) for q in chosen)
+            if d > best_d:
+                best, best_d = p, d
+        if best is None:
+            break
+        chosen.append(best)
+    return [(p, look_target(p, room, units)) for p in chosen]
 
 
 def choose_camera(room, units):
@@ -973,6 +1017,21 @@ class Builder:
                 "fixtures": self.fixture_info}
         written = []
 
+        if "sheet" in views:
+            # A grid of candidate frames at low samples, so the camera is chosen by eye. This exists because the
+            # geometric score passed frames that were filled by a worktop or a fridge.
+            q_sheet = self.cfg["quality"]["sheet"]
+            self.configure_render(q_sheet["samples"])
+            cands = candidate_positions(room, units, n=12)
+            info["views"]["sheet"] = []
+            for k, (pos, look) in enumerate(cands):
+                cam = self._camera(f"cam-sheet-{k}", (pos["x"] * MM, -pos["y"] * MM, 1600.0 * MM), "persp")
+                direction = Vector((look["x"] * MM, -look["y"] * MM, look.get("z", 1400.0) * MM)) - Vector(cam.location)
+                cam.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+                written.append(self.shoot(cam, *q_sheet["persp"], f"sheet_{k:02d}"))
+                info["views"]["sheet"].append({"index": k, "position_mm": pos, "looks_at_mm": look})
+            self.configure_render(self.cfg["quality"][quality]["samples"])
+
         if "perspective" in views:
             eye = 1600.0
             chosen = choose_camera(room, units)
@@ -1061,7 +1120,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("scene")
     ap.add_argument("--out", default="renders")
-    ap.add_argument("--quality", choices=["preview", "final"], default="preview")
+    ap.add_argument("--quality", choices=["sheet", "preview", "final"], default="preview")
     ap.add_argument("--views", default="perspective,pano")
     ap.add_argument("--materials", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "materials.json"))
     ap.add_argument("--project", default=None, help="the .kcad.json, if its name does not match the scene file")
