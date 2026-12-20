@@ -118,4 +118,6 @@ jobs:
           git add -f "${files[@]}"
           if git diff --cached --quiet; then echo "unchanged"; exit 0; fi
           git commit -m "Renders: $(basename "${files[0]}")"
+          # The branch can move while a render runs (a scene or code commit lands), so rebase before pushing.
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
           git push
