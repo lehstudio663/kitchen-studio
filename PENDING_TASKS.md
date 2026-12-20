@@ -59,7 +59,7 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
   Worth revisiting when he draws a kitchen with four or five openings on one wall.
 
 ## Open, from the 20 Dec review
-- [ ] Claim to check (not yet proved): a door that swings into the room should block the part of the neighbouring wall's strip that its swing sweeps, not a fixed 400 mm bite. Read the fill code before changing anything.
+- [x] Claim (b) PROVED and fixed in build 74 (REQ-061): the fill's fixed 400 mm door bite replaced by the doorway zone plus the real swing polygon clipped into the strip, with three tests.
 - [x] Claim (c) PROVED on his own file and fixed in build 73 (REQ-060): wall 2 printed free 600 while the fill refused there. The report now counts the corner, with two tests on his kitchen file.
 - [x] Corner spacing at 390 px: «1000» and «4» touched by 0.7x5.0 px. Fixed in build 72 by widening the placement model's character estimate to 0.66 em (labelBox).
 - [ ] Gemini and ChatGPT review of the measurements and the 3D, same brief as Claude's, patches as plain-text diffs.

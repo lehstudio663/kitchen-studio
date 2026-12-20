@@ -1,6 +1,8 @@
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Layer, Project, StraightUnit, Unit } from '../core/types';
 import { stripFor, unitSpans, wallStripSpans } from '../core/units';
+import { doorSwingPolygon, openingRect } from '../core/openings';
+import { clipPolygonToBox, dot, sub, type Vec } from '../core/geometry';
 import { STD } from '../ui/logic';
 import { settingsOf } from './project';
 
@@ -41,22 +43,31 @@ export function freeIntervals(p: Project, wall: number, layer: Layer): Array<[nu
     const pad = o.kind === 'window' ? clear : 0;
     blocked.push([Math.max(0, o.along - pad), Math.min(L, o.along + o.width + pad)]);
   }
-  // A door on a neighbouring wall reaches round the corner: its doorway zone (the same 400 mm the checks
-  // use) eats into the end of this wall, so a run filled here must stop short of it.
-  const frames = wallFrames(p.room);
-  const n = frames.length;
-  const DOOR_ZONE = 400;
-  for (const o of p.openings) {
-    if (o.kind !== 'door') continue;
-    if (!(o.sill < z1 && o.head > z0)) continue;
-    if (o.wall === (wall + 1) % n) {
-      const bite = DOOR_ZONE - o.along;
-      if (bite > 0) blocked.push([Math.max(0, L - bite), L]);
-    }
-    if (o.wall === (wall - 1 + n) % n) {
-      const prev = frames[o.wall]!.length;
-      const bite = DOOR_ZONE - (prev - (o.along + o.width));
-      if (bite > 0) blocked.push([0, Math.min(L, bite)]);
+  // A door on a neighbouring wall takes part of this wall's strip twice over: its doorway (so a unit never
+  // stands across the opening, whichever way the leaf swings) and, when it swings into the room, the part of
+  // its sweep that lands in this strip. Both are measured from the door's own geometry, not from a fixed bite,
+  // so a door hard against the corner blocks exactly as much as it really takes.
+  const f0 = wallFrames(p.room)[wall];
+  if (f0) {
+    const strip = stripFor(layer);
+    const blockPolygon = (poly: Vec[]): void => {
+      const local = poly.map((pt) => {
+        const d = sub(pt, f0.a);
+        return { x: dot(d, f0.u), y: dot(d, f0.n) };
+      });
+      const clipped = clipPolygonToBox(local, 0, L, 0, strip);
+      if (clipped.length < 3) return;
+      const xs = clipped.map((pt) => pt.x);
+      const from = Math.max(0, Math.min(...xs));
+      const to = Math.min(L, Math.max(...xs));
+      if (to - from > 1) blocked.push([from, to]);
+    };
+    for (const o of p.openings) {
+      if (o.kind !== 'door' || o.wall === wall) continue;
+      if (!(o.sill < z1 && o.head > z0)) continue;
+      blockPolygon(openingRect(p.room, o, 100));
+      const swing = doorSwingPolygon(p.room, o);
+      if (swing) blockPolygon(swing);
     }
   }
   blocked.sort((a, b) => a[0] - b[0]);

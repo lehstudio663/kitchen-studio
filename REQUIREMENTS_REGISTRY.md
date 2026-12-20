@@ -350,3 +350,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED
 - Code: `src/core/checks.ts` — `runReports` counts each wall's own units on their nominal spans (so an overrun still shows) and adds any part of the layer's strip that other units' footprints cover, merged so one corner is counted once. The z band and strip come from `src/core/standards.ts` (`STD`), which moved out of the UI so the checks and the placement use the same numbers.
 - Verification: `test/checks.test.ts` — "his kitchen: the wall report counts the corner the neighbouring unit holds" (wall 1 2400/2400, wall 2 2100/2100 with 0 free, wall 3 800 free, matching the fill's refusal) and "clear the units that hold the corner and the same wall reports its space back" (1500 used, 600 free). Proved before the fix: wall 2 printed used 1500 / free 600 while the fill refused a unit there. 209 tests pass, `tsc` clean.
+
+### REQ-061 — a neighbouring door blocks what it really takes, not a fixed 400 mm
+- Wording (owner, 20 Dec 16:10, from Claude's finding): a door that swings into the room must block the part of the neighbouring wall's strip that its swing sweeps, not a fixed bite.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/model/templates.ts` — `freeIntervals` blocks, for a door on another wall, its doorway (the same 100 mm zone the checks use, whichever way the leaf swings) and, when it swings inward, the part of `doorSwingPolygon` that lands in this wall's strip. The fixed `DOOR_ZONE = 400` is gone.
+- Verification: `test/door-swing.test.ts` — three cases: a door hard against the corner leaves the run stopping 900 mm short (a 400 mm bite let a unit stand in the leaf's way); a door 800 mm along its wall no longer wastes the corner, with a unit placed inside 400 mm of it and no swing fault; an outward-swinging door still blocks its doorway. 212 tests pass, `tsc` clean.
