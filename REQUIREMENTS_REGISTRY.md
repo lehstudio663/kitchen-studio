@@ -68,6 +68,7 @@ the repository history, the README, and the tests in `test/`.
 | REQ-054 | The door must be in the same place in every view: the plan, the elevation, the 3D and the PDF sheet must all agree with the project file | 20 Dec 14:02 | TESTED AND VERIFIED |
 | REQ-055 | The water and gas marks must be small: «على حرف الغين وحرف الميم عامل لي علامة كبيرة جدا — عايزها صغيرة جدا... تبقى علامة قدامي إن في ده موقع حاجة» | 20 Dec 14:02 | TESTED AND VERIFIED |
 | REQ-056 | The corner a neighbouring unit holds must read as taken from both sides: hatched ghost on the wall that does not own it, no dimensions, no second unit, no change to any total; and the wall-full message must name that unit | 20 Dec 14:05 | TESTED AND VERIFIED |
+| REQ-057 | The hood must be placeable at height with its duct above it: «في حوار الشفاط، عملته كإنه جهاز ورفعته لفوق فكان في مشكلات بتقابلني» — an appliance is placed against the heights it occupies, and a duct box sits above the hood | 20 Dec 16:10 | TESTED AND VERIFIED |
 
 ---
 
@@ -319,3 +320,18 @@ Verified: unit test on his own export — adding a 600 unit on wall 2 is refused
 carries a corner taker; a test asserting the ghost is drawn on the neighbouring wall while the project keeps one
 unit and the run totals stay at 600; rendered his plan and inspected it: three corners show light hatching with
 the owning unit's name still readable underneath, and no dimensions were added.
+
+**REQ-057 — the hood at height, with its duct.** His words: «في حوار الشفاط، عملته كإنه جهاز ورفعته لفوق فكان في
+مشكلات بتقابلني», and main's note that the two 600-deep uppers on his wall 1 are the hood and its duct, not a
+mistake. Cause: an appliance was placed against a whole layer (everything from 1000 up, or the whole floor), so a
+hood at 1500 fought the base run and a duct at 2100 fought the uppers. Fix: `firstFreeSpotZ` in
+`src/ui/logic.ts` measures the wall between the two heights the appliance actually occupies, so a hood at
+1500..2100 clears a base run at 0..900 and a duct at 2100..2700 clears uppers at 1440..2240. A «دكت الشفاط»
+palette item was added (600 x 300 x 600 at 2100) so the hood and its duct are two real units that stack.
+Verified: two tests — hood then duct on the same wall, both created at the same position, no overlap, elevations
+1500 and 2100; and a hood at 1500 accepted over a filled base run.
+
+**REQ-058 — the appliances read as appliances in the palette.** His words: «أنا عايز صورة جهاز محطوطة، يبقى أنا
+أبص ألاقي غسالة ألاقي تلاجة ألاقي بوتاجاز». Each appliance button now carries a small drawing of itself: a drum for
+the washing machine, a two-door body for the fridge, four burners and an oven line for the cooker, a canopy for the
+hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `src/ui/App.tsx`.

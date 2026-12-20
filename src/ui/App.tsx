@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
@@ -316,7 +316,7 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
         <button className="btn" data-testid="fill-wall" onClick={() => fill('wall')}>{t.fillUpper}</button>
       </div>
       <div className="pal">
-        {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}>{lang === 'ar' ? c.ar : c.en}</button>)}
+        {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}><ApplianceGlyph kind={c.key} />{lang === 'ar' ? c.ar : c.en}</button>)}
       </div>
       {sel && <UnitEditor store={store} p={p} u={sel} t={t} lang={lang} />}
       <h3>{t.units} ({p.units.length})</h3>
@@ -535,6 +535,28 @@ function useConfirm(): [string, (key: string) => boolean] {
     return false;
   };
   return [key, tap];
+}
+
+
+/** A small drawing of the appliance, so a washing machine reads as a washing machine at a glance. */
+function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
+  const box = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, 'aria-hidden': true } as const;
+  switch (kind) {
+    case 'washer':
+      return <svg {...box}><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="12" cy="13" r="5" /><line x1="6" y1="7" x2="9" y2="7" /></svg>;
+    case 'fridge':
+      return <svg {...box}><rect x="6" y="2" width="12" height="20" rx="2" /><line x1="6" y1="9" x2="18" y2="9" /><line x1="9" y1="5" x2="9" y2="7" /></svg>;
+    case 'cooker':
+      return <svg {...box}><rect x="3" y="4" width="18" height="17" rx="2" /><circle cx="8" cy="9" r="1.6" /><circle cx="16" cy="9" r="1.6" /><line x1="3" y1="13" x2="21" y2="13" /></svg>;
+    case 'hood':
+      return <svg {...box}><path d="M4 6h16l-3 6H7L4 6z" /><line x1="12" y1="12" x2="12" y2="18" /><line x1="7" y1="18" x2="17" y2="18" /></svg>;
+    case 'duct':
+      return <svg {...box}><rect x="7" y="2" width="10" height="20" rx="1" /><line x1="7" y1="7" x2="17" y2="7" /><line x1="7" y1="17" x2="17" y2="17" /></svg>;
+    case 'sink':
+      return <svg {...box}><rect x="3" y="9" width="18" height="11" rx="2" /><path d="M12 9V5a2 2 0 0 1 4 0" /></svg>;
+    default:
+      return null;
+  }
 }
 
 /* ---------------- 3D ---------------- */

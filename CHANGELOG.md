@@ -2,6 +2,15 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 69 — 20 Dec 2026, 16:15
+
+- The hood can be placed at height and its duct above it (REQ-057): an appliance is now placed against the two
+  heights it actually occupies, so a hood at 1500 clears a base run and a duct at 2100 clears the uppers. A
+  «دكت الشفاط» item was added (600x300x600 at 2100).
+- Each appliance in the palette carries a small drawing of itself (REQ-058): drum, fridge body, burners and oven
+  line, canopy, duct, basin and tap.
+- Verified against: 205 unit tests, 0 fail (two new for the hood and duct).
+
 ## build 68 — 20 Dec 2026, 14:06
 
 - A corner that a unit on the next wall holds now reads as taken from both sides: the plan draws it as a light

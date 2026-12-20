@@ -4,7 +4,7 @@ export type Layer = 'floor' | 'wall';
 export type Category = 'base' | 'wall' | 'tall' | 'appliance';
 
 /** The appliances he asked for by name, each placed on its own with its real dimensions. */
-export type ApplianceKind = 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker';
+export type ApplianceKind = 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct';
 
 /** Door or window sitting in wall `wall`, `along` mm from that wall's start point. */
 export interface Opening {

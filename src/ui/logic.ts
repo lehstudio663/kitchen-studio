@@ -23,7 +23,7 @@ export const STD = {
 
 export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
-  | 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker'
+  | 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct'
   | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
 
 export interface CatalogueItem {
@@ -42,6 +42,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'fridge', ar: 'تلاجة', en: 'Fridge' },
   { key: 'washer', ar: 'غسالة', en: 'Washing machine' },
   { key: 'cooker', ar: 'بوتاجاز', en: 'Cooker' },
+  { key: 'duct', ar: 'دكت الشفاط', en: 'Hood duct' },
   { key: 'spacer', ar: 'فاصل', en: 'Spacer' },
   { key: 'corner135', ar: 'ركنة ١٣٥ سفلي', en: '135° base corner' },
   { key: 'wallCorner135', ar: 'ركنة ١٣٥ علوي', en: '135° wall corner' },
@@ -64,6 +65,18 @@ function usedSpansBothLayers(p: Project, wall: number, ignoreId?: string): Array
   const a = usedSpans(p, wall, 'floor', ignoreId);
   const b = usedSpans(p, wall, 'wall', ignoreId);
   return [...a, ...b].sort((x, y) => x[0] - y[0]);
+}
+
+/** First spot on the wall free between two heights, for a unit that stands only there (an appliance at height). */
+function firstFreeSpotZ(p: Project, wall: number, width: number, z0: number, z1: number, strip: number): number | null {
+  const spans = wallStripSpans(p.room, wall, z0, z1, strip, p.units);
+  const L = wallFrames(p.room)[wall]?.length ?? 0;
+  let x = 0;
+  for (const [from, to] of spans) {
+    if (from - x >= width - 1e-6) return x;
+    x = Math.max(x, to);
+  }
+  return L - x >= width - 1e-6 ? x : null;
 }
 
 /** First spot on the wall free for both layers, or null. */
@@ -246,7 +259,7 @@ export function catalogueWidth(key: CatalogueKey): number {
  * The appliances he named, one at a time, with the real sizes a kitchen is bought in: a 60 cm hood and sink,
  * a 70 cm fridge, a 60 cm washer and a 60 cm full cooker with its oven. Every size stays editable per unit.
  */
-const APPLIANCES: Record<'hood' | 'sink' | 'fridge' | 'washer' | 'cooker', { width: number; depth: number; height: number; elevation: number }> = {
+const APPLIANCES: Record<'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct', { width: number; depth: number; height: number; elevation: number }> = {
   // A wall-mounted chimney hood hangs 1500 above the floor (600 clear over the hob) and is 600 deep at the body.
   hood: { width: 600, depth: 500, height: 600, elevation: 1500 },
   // A sink sits in a 60 cm base cabinet: 900 high with the worktop, 600 deep.
@@ -257,6 +270,8 @@ const APPLIANCES: Record<'hood' | 'sink' | 'fridge' | 'washer' | 'cooker', { wid
   washer: { width: 600, depth: 600, height: 850, elevation: 0 },
   // A full cooker: oven below, hob on top, 60 × 60, 85 cm high.
   cooker: { width: 600, depth: 600, height: 850, elevation: 0 },
+  // The duct box that sits above a hood, up to the ceiling: 60 wide, 30 deep, 60 high, from 2100 up.
+  duct: { width: 600, depth: 300, height: 600, elevation: 2100 },
 };
 
 /**
@@ -306,19 +321,19 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       } };
     }
     case 'hood':
+    case 'duct':
     case 'sink':
     case 'fridge':
     case 'washer':
     case 'cooker': {
       const spec = APPLIANCES[key];
       const wallLayer = spec.elevation >= 1000;
-      // A fridge stands taller than the upper run, so it needs the wall layer clear as well.
-      const tall = spec.elevation === 0 && spec.height > STD.wallElevation;
-      const spot = wallLayer
-        ? firstFreeSpot(p, wall, spec.width, 'wall')
-        : tall
-          ? firstFreeSpotBoth(p, wall, spec.width)
-          : firstFreeSpot(p, wall, spec.width, 'floor');
+      // An appliance is placed against the heights it actually occupies, not against a whole layer: a hood
+      // raised to 1900 must not be blocked by a base run at 0..900, and a duct above the uppers must fit.
+      const z0 = spec.elevation;
+      const z1 = spec.elevation + spec.height;
+      const strip = Math.max(spec.depth, wallLayer ? 380 : 600);
+      const spot = firstFreeSpotZ(p, wall, spec.width, z0, z1, strip);
       if (spot === null) return { refusal: fullFor(wallLayer ? 'wall' : 'floor') };
       return { unit: {
         shape: 'straight', id, name, category: 'appliance', applianceKind: key, wall, along: spot,

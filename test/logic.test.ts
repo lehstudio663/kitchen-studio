@@ -336,3 +336,29 @@ test('his own export fills the wall for a real reason: the corner is held by the
   assert.ok(r.refusal?.cornerTaker, 'the refusal does not say what holds the corner');
   assert.equal(r.refusal?.available, 2100);
 });
+
+test('a hood and its duct stack on the same wall without fighting (REQ-057)', () => {
+  const p = createProject({ name: 'hood', width: 3000, length: 3000 });
+  const hood = newUnitOr(p, 'hood', 0, 'شفاط');
+  assert.ok(hood.unit, 'the hood was refused on an empty wall');
+  const withHood = addUnit(hood.unit!)(p);
+  const duct = newUnitOr(withHood, 'duct', 0, 'دكت');
+  assert.ok(duct.unit, 'the duct above the hood was refused');
+  const both = addUnit(duct.unit!)(withHood);
+  if (duct.unit!.shape === 'straight' && hood.unit!.shape === 'straight') {
+    assert.equal(duct.unit.along, hood.unit.along, 'the duct should sit above the hood, not beside it');
+    assert.equal(hood.unit.elevation, 1500);
+    assert.equal(hood.unit.height, 600);
+    assert.equal(duct.unit.elevation, 2100);
+  }
+  assert.deepEqual(checkProject(both).filter((i) => i.code === 'UNIT_OVERLAP'), []);
+});
+
+test('a raised appliance is placed against its own heights, not the whole layer (REQ-057)', () => {
+  // A base run fills the floor layer. A hood at 1500 clears it; a hood at 0 would not.
+  let p = createProject({ name: 'raised', width: 3000, length: 3000 });
+  p = fillWall(0, 'floor', LABELS_AR)(p);
+  const hood = newUnitOr(p, 'hood', 0, 'شفاط');
+  assert.ok(hood.unit, 'a hood at 1500 was refused over a base run');
+  assert.equal(hood.unit!.elevation, 1500);
+});
