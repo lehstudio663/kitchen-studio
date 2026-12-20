@@ -37,5 +37,193 @@
       "fallback": false
     }
   },
-  "fixtures": []
+  "fixtures": [],
+  "front_diag": [
+    {
+      "unit": "u_t7acuvs0",
+      "front": 0,
+      "material": "cab-floor",
+      "base_linear": [
+        0.2623,
+        0.1946,
+        0.0908
+      ],
+      "roughness": 0.38,
+      "slots": [
+        "cab-floor"
+      ],
+      "faces": 6,
+      "indices": [
+        0
+      ],
+      "normal_dot_front": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -1.0,
+        -0.0
+      ],
+      "front_b": [
+        600,
+        620
+      ],
+      "carcass_max_b": 600
+    },
+    {
+      "unit": "u_t7acuvs0",
+      "front": 1,
+      "material": "cab-floor",
+      "base_linear": [
+        0.2623,
+        0.1946,
+        0.0908
+      ],
+      "roughness": 0.38,
+      "slots": [
+        "cab-floor"
+      ],
+      "faces": 6,
+      "indices": [
+        0
+      ],
+      "normal_dot_front": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -1.0,
+        -0.0
+      ],
+      "front_b": [
+        600,
+        620
+      ],
+      "carcass_max_b": 600
+    },
+    {
+      "unit": "u_onvmvoxb",
+      "front": 0,
+      "material": "appliance",
+      "base_linear": [
+        0.0144,
+        0.016,
+        0.0194
+      ],
+      "roughness": 0.3,
+      "slots": [
+        "appliance"
+      ],
+      "faces": 6,
+      "indices": [
+        0
+      ],
+      "normal_dot_front": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -1.0,
+        -0.0
+      ],
+      "front_b": [
+        700,
+        720
+      ],
+      "carcass_max_b": 700
+    },
+    {
+      "unit": "u_onvmvoxb",
+      "front": 1,
+      "material": "appliance",
+      "base_linear": [
+        0.0144,
+        0.016,
+        0.0194
+      ],
+      "roughness": 0.3,
+      "slots": [
+        "appliance"
+      ],
+      "faces": 6,
+      "indices": [
+        0
+      ],
+      "normal_dot_front": [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -1.0,
+        -0.0
+      ],
+      "front_b": [
+        700,
+        720
+      ],
+      "carcass_max_b": 700
+    },
+    {
+      "unit": "u_4nldmm96",
+      "front": 0,
+      "material": "appliance",
+      "base_linear": [
+        0.0144,
+        0.016,
+        0.0194
+      ],
+      "roughness": 0.3,
+      "slots": [
+        "appliance"
+      ],
+      "faces": 6,
+      "indices": [
+        0
+      ],
+      "normal_dot_front": [
+        0.0,
+        -0.0,
+        -1.0,
+        -0.0,
+        1.0,
+        0.0
+      ],
+      "front_b": [
+        600,
+        620
+      ],
+      "carcass_max_b": 600
+    },
+    {
+      "unit": "u_4nldmm96",
+      "front": 1,
+      "material": "appliance",
+      "base_linear": [
+        0.0144,
+        0.016,
+        0.0194
+      ],
+      "roughness": 0.3,
+      "slots": [
+        "appliance"
+      ],
+      "faces": 6,
+      "indices": [
+        0
+      ],
+      "normal_dot_front": [
+        0.0,
+        -0.0,
+        -1.0,
+        -0.0,
+        1.0,
+        0.0
+      ],
+      "front_b": [
+        600,
+        620
+      ],
+      "carcass_max_b": 600
+    }
+  ]
 }
