@@ -5,17 +5,26 @@
   "views": {
     "perspective": {
       "position_mm": {
-        "x": 1200.0,
-        "y": 1050.0
+        "x": 1800.0,
+        "y": 1500.0
       },
       "looks_at_mm": {
-        "x": 1200.0,
-        "y": 1050.0
+        "x": 300.0,
+        "y": 262.5,
+        "z": 1100.0
       },
       "eye_height_mm": 1600.0,
-      "blank_wall_share": 0.0,
-      "runs_in_frame": 1,
-      "fallback": true
+      "frame": {
+        "wall": 0.529,
+        "u_fr": 0.257,
+        "u_w1": 0.11,
+        "u_sink": 0.064,
+        "floor": 0.027,
+        "u_w2": 0.01,
+        "u_b1": 0.004
+      },
+      "runs_in_frame": 5,
+      "fallback": false
     },
     "pano360": {
       "position_mm": {
