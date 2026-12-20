@@ -92,8 +92,16 @@ interface UnitBase {
 export type DoorType = 'panel' | 'glass';
 
 /** Rectangular unit standing against a wall: [along, along+width] x [0, depth] in wall coordinates. */
+/** A rounded end of a straight unit: 0 or absent means square, which is every unit written before this. */
+export interface UnitEndRadius {
+  start?: number;
+  end?: number;
+}
+
 export interface StraightUnit extends UnitBase {
   shape: 'straight';
+  /** Rounded ends of the run, in mm, each capped at half the unit's width. Absent = square. */
+  endRadius?: UnitEndRadius;
   wall: number;
   along: number;
   width: number;

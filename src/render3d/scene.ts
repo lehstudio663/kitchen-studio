@@ -1,5 +1,5 @@
 import type { Project, Unit } from '../core/types';
-import { unitFootprint, unitZ, layerOf } from '../core/units';
+import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
 import { wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { mm } from './units';
@@ -101,7 +101,7 @@ export function buildScene(p: Project): Scene {
     const pts = unitFootprint(p.room, u);
     const b = bboxOf(pts);
     const layer = layerOf(u);
-    if (u.shape === 'straight') {
+    if (u.shape === 'straight' && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {
       boxes.push({
         id: u.id, kind: 'unit', unitId: u.id, layer,
         min: { x: b.minX, y: b.minY, z: z0 },

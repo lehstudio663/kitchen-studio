@@ -5,10 +5,25 @@ export const FRONT_GAP = 2;
 /** Tolerance for the front-layout checks, mm. */
 export const FRONT_TOL = 0.5;
 
-/** Width a unit's fronts have to fill: the unit's own width less one gap at each edge. */
+/**
+ * The radius on a straight unit's ends, capped at half its width. A curved end has no flat face, so the doors
+ * and drawers stop where the curve begins: the fronts never run round the bend.
+ */
+export function endRadiusOf(u: Unit, end: 'start' | 'end'): number {
+  if (u.shape !== 'straight' || !u.endRadius) return 0;
+  const r = u.endRadius[end] ?? 0;
+  return Math.max(0, Math.min(r, u.width / 2));
+}
+
+/** Width a unit's fronts have to fill: the unit's own width less one gap at each edge, and less the curved ends. */
 export function frontSpan(u: Unit): number {
   const w = u.shape === 'straight' ? u.width : u.shape === 'corner' ? Math.max(u.legA, u.legB) : u.width;
-  return Math.max(0, w - FRONT_GAP * 2);
+  return Math.max(0, w - FRONT_GAP * 2 - endRadiusOf(u, 'start') - endRadiusOf(u, 'end'));
+}
+
+/** Where the fronts begin across the unit: one gap in from the edge, past the curved start if there is one. */
+export function frontLeft(u: Unit): number {
+  return FRONT_GAP + endRadiusOf(u, 'start');
 }
 
 /**
@@ -43,7 +58,7 @@ export function defaultFronts(u: Unit): Front[] {
     const doorH = Math.max(0, u.height - drawerBand - FRONT_GAP * 3);
     const doorY = drawerTop ? FRONT_GAP : FRONT_GAP + drawerBand + FRONT_GAP;
     const widths = u.leafWidths && u.leafWidths.length === leafCount ? u.leafWidths : Array.from({ length: leafCount }, () => span / leafCount);
-    let x = FRONT_GAP;
+    let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
       out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'bar' });
@@ -60,7 +75,7 @@ export function defaultFronts(u: Unit): Front[] {
     } else {
       let y = FRONT_GAP;
       for (let i = 0; i < drawers; i++) {
-        out.push({ kind: 'drawer', x: FRONT_GAP, y, width: span, height: heights[i]!, handle: 'bar' });
+        out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: heights[i]!, handle: 'bar' });
         y += heights[i]! + FRONT_GAP;
       }
     }
@@ -73,7 +88,7 @@ export function defaultFronts(u: Unit): Front[] {
     let y = FRONT_GAP;
     for (let i = 0; i < drawers; i++) {
       const h = heights[i]!;
-      out.push({ kind: 'drawer', x: FRONT_GAP, y, width: span, height: h, handle: 'bar' });
+      out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: h, handle: 'bar' });
       y += h;
     }
     return out;
@@ -82,7 +97,7 @@ export function defaultFronts(u: Unit): Front[] {
     const widths = u.leafWidths && u.leafWidths.length === leafCount
       ? u.leafWidths
       : Array.from({ length: leafCount }, () => span / leafCount);
-    let x = FRONT_GAP;
+    let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
       out.push({
@@ -93,7 +108,7 @@ export function defaultFronts(u: Unit): Front[] {
     }
     return out;
   }
-  return [{ kind: 'panel', x: FRONT_GAP, y: FRONT_GAP, width: span, height, face }];
+  return [{ kind: 'panel', x: frontLeft(u), y: FRONT_GAP, width: span, height, face }];
 }
 
 /** The fronts the model should be read from: the explicit layout if there is one, otherwise the defaults. */

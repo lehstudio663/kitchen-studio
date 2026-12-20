@@ -1,6 +1,6 @@
 import { fmtMm } from '../core/format';
 import { cornerFronts } from '../core/fronts';
-import { frontsOf } from '../core/fronts2';
+import { endRadiusOf, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
@@ -48,7 +48,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}</style></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}</style></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -57,6 +57,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // Units on this wall, base and tall first, then wall units.
   const onWall = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall)
     .sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
+  // The radius labels are drawn after every unit on the wall, so no neighbouring body can cover them.
+  const curveOut: string[] = [];
   for (const u of onWall) {
     if (u.panel) {
       // A 20 mm separator would vanish at drawing scale, so it is drawn at a minimum readable width,
@@ -68,9 +70,25 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       continue;
     }
     out.push(rect(u.along, u.elevation, u.width, u.height, layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    // A curved end recedes: the flat face stops where the arc begins, and the band behind it is the curve
+    // seen from the front. Drawn and labelled with its radius so the fitter reads it off the elevation.
+    const rStart = endRadiusOf(u, 'start');
+    const rEnd = endRadiusOf(u, 'end');
+    for (const pair of [['start', rStart], ['end', rEnd]] as const) {
+      const end = pair[0], r = pair[1];
+      if (r <= 0) continue;
+      const xa = end === 'start' ? u.along : u.along + u.width - r;
+      curveOut.push(rect(xa, u.elevation, r, u.height, 'curve', `data-kind="curve" data-id="${esc(u.id)}" data-end="${end}"`));
+      // On a small chip just clear of the unit: above a base run, below a wall unit. The band itself is too
+      // narrow for type, and the unit's own name already has its place.
+      const above = layerOf(u) !== 'wall';
+      const ly = above ? u.elevation + u.height + 110 : u.elevation - 90;
+      curveOut.push(rect(xa + r / 2 - 85, ly - 60, 170, 72, 'chip', ''));
+      curveOut.push(text(xa + r / 2, ly, `R${r}`, 46, 'name'));
+    }
     // the marble sits on the base units, at the thickness the model carries
     if (carriesWorktop(u)) {
-      out.push(rect(u.along, u.elevation + u.height, u.width, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
+      out.push(rect(u.along + rStart, u.elevation + u.height, Math.max(0, u.width - rStart - rEnd), worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
     }
     // The fronts come from the unit's own data (frontsOf), the same list scene.json and the GLB carry, so
     // the wall the fitter builds from and the render cannot disagree about a door or a drawer.
@@ -107,6 +125,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(text(u.along + u.width / 2, ty, u.name, size, wallLayer ? 'name' : 'nameb'));
     }
   }
+  out.push(...curveOut);
 
   // Corner units: the leg that lands on this wall, projected straight on.
   const corners = p.units.filter((u): u is CornerUnit => u.shape === 'corner');

@@ -127,9 +127,11 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 ## CURRENT PROJECT STATE
 
-- 225 tests pass; `tsc --noEmit` clean.
-- Live: build 80 — the hood at height with its duct, and appliance drawings in the palette, on top of build 68
-  (corner ghosts, refusal naming the corner taker).
+- 233 tests pass; `tsc --noEmit` clean.
+- Live: build 81 — two-tone cabinetry (build 80) and runs that end in a curve, on top of build 68 (corner
+  ghosts, refusal naming the corner taker). The square case is pinned by `test/square-pin.test.ts` against
+  `test/fixtures/square-baseline.json`, recorded before the curve work: his own file has not moved by a
+  millimetre.
 - His own kitchen file opens, draws, exports and raises only the issues that are his design, not the app's.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
   openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
@@ -174,10 +176,13 @@ Each entry stays open until a test proves it works, not until it is coded.
   wall-full message names the corner taker and the largest free gap (203 tests).
 - 20 Dec, build 80 (vc69): appliances are placed against their own heights so a hood and its duct stack, and the
   palette carries a drawing of each appliance (225 tests).
+- 20 Dec, build 81 (vc70): two-tone cabinetry and curved run ends — a radius on either end of a straight unit,
+  the worktop following it, the fronts stopping at the tangent, the plan, elevation, 3D and GLB all reading the
+  same outline (233 tests, the square case pinned byte-identical).
 
 ## NEXT ACTIONS
 
-1. Ship build 65 and verify the live bundle and the APK carry it.
+1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.
 2. Then, in this order when he asks: the aluminium cutting list (his prompt), the room shell (REQ-045), the
    materials tab, the remaining Part B items.
 3. Keep the four documents updated in the same commit as every change.

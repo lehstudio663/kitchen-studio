@@ -27,19 +27,60 @@ export function unitZ(u: Unit): [number, number] {
 }
 
 /** World-space footprint polygon (convex). */
-export function unitFootprint(room: Vec[], u: Unit): Vec[] {
+export function unitFootprint(room: Vec[], u: Unit, grow: { front?: number; sides?: number } = {}): Vec[] {
   const frames = wallFrames(room);
   if (u.shape === 'straight') {
     const f = frames[u.wall];
     if (!f) throw new Error(`Unit ${u.id}: no wall ${u.wall}`);
-    const x0 = u.along;
-    const x1 = u.along + u.width;
-    return [
-      frameToWorld(f, x0, 0),
-      frameToWorld(f, x1, 0),
-      frameToWorld(f, x1, u.depth),
-      frameToWorld(f, x0, u.depth),
-    ];
+    // `grow` pushes the outline out for the worktop overhang: the front face out by `front`, the ends out by
+    // `sides`. With no grow (the default) the numbers are exactly the unit's own.
+    const sides = grow.sides ?? 0;
+    const front = grow.front ?? 0;
+    const x0 = u.along - sides;
+    const x1 = u.along + u.width + sides;
+    const depth = u.depth + front;
+    const r0 = radiusOf(u, 'start');
+    const r1 = radiusOf(u, 'end');
+    // A convex quarter arc pushed out by `front` is the same arc round the same centre with a longer radius.
+    const R0 = r0 > 0 ? Math.min(r0 + front, u.width / 2) : 0;
+    const R1 = r1 > 0 ? Math.min(r1 + front, u.width / 2) : 0;
+    if (R0 <= 0 && R1 <= 0) {
+      // Square: exactly the four points every existing project, drawing and export already has.
+      return [
+        frameToWorld(f, x0, 0),
+        frameToWorld(f, x1, 0),
+        frameToWorld(f, x1, depth),
+        frameToWorld(f, x0, depth),
+      ];
+    }
+    // Rounded end: the corner is cut by a quarter arc, approximated by short segments so every consumer that
+    // already handles polygons (the plan, the 3D, the GLB, the checks) reads it without a special case.
+    const steps = 8;
+    const pts: Vec[] = [];
+    // Walk the outline once, in order: the wall face, up the end, round its arc if it has one, across the front,
+    // round the start's arc if it has one, and back to the wall face.
+    pts.push(frameToWorld(f, x0, 0), frameToWorld(f, x1, 0));
+    if (R1 > 0) {
+      const cx = u.along + u.width - r1, cy = depth - R1;
+      pts.push(frameToWorld(f, x1, cy));
+      for (let i = 1; i <= steps; i++) {
+        const a = (Math.PI / 2) * (i / steps);
+        pts.push(frameToWorld(f, cx + Math.cos(a) * R1, cy + Math.sin(a) * R1));
+      }
+    } else {
+      pts.push(frameToWorld(f, x1, depth));
+    }
+    if (R0 > 0) {
+      const cx = u.along + r0, cy = depth - R0;
+      pts.push(frameToWorld(f, cx, depth));
+      for (let i = 1; i <= steps; i++) {
+        const a = Math.PI / 2 + (Math.PI / 2) * (i / steps);
+        pts.push(frameToWorld(f, cx + Math.cos(a) * R0, cy + Math.sin(a) * R0));
+      }
+    } else {
+      pts.push(frameToWorld(f, x0, depth));
+    }
+    return pts;
   }
   if (u.shape === 'free') return freeFootprint(u);
   if (u.cornerKind === 'lFold') return lCornerFootprint(room, u);
@@ -98,6 +139,13 @@ export function freeFootprint(u: { pos: Vec; rot: number; width: number; depth: 
     y: u.pos.y + (ex.y * sx * u.width) / 2 + (ey.y * sy * u.depth) / 2,
   });
   return [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
+}
+
+/** The radius of one end of a straight unit, clamped to half its width. Square is 0. */
+export function radiusOf(u: Unit, end: 'start' | 'end'): number {
+  if (u.shape !== 'straight' || !u.endRadius) return 0;
+  const r = u.endRadius[end] ?? 0;
+  return Math.max(0, Math.min(u.width / 2, r));
 }
 
 /** How much of each wall's length this unit consumes, as intervals in wall coordinates. */

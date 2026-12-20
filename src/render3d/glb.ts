@@ -8,6 +8,7 @@ import { worktopOf, worktopSlabs } from '../core/worktop';
 import { pointAt, pointsOf, pointKindOf } from '../core/points';
 import { mm } from './units';
 import { colourHex, finishesOf } from '../core/finish';
+import { radiusOf } from '../core/units';
 
 const COLOUR = {
   floor: 0xefe9dd,
@@ -108,7 +109,7 @@ export function sceneGroup(p: Project): THREE.Group {
     const [z0, z1] = unitZ(u);
     const isWall = layerOf(u) === 'wall';
     const bodyMat = mat(u.category === 'appliance' ? COLOUR.appliance : colourHex((isWall ? fin.wall : fin.base).colour));
-    if (u.shape === 'corner') {
+    if (u.shape === 'corner' || (u.shape === 'straight' && (radiusOf(u, 'start') > 0 || radiusOf(u, 'end') > 0))) {
       const parts = unitFootprintParts(p.room, u);
       parts.forEach((pts, i) => g.add(extrude(pts, z0, z1, bodyMat, `${u.id}-part${i}`)));
     } else {

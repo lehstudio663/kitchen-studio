@@ -198,6 +198,11 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## Build 81 — 20 Dec 2026
+- Added: runs that end in a curve. A straight unit takes a radius on either end (or both) — square is the default and stays 0, 100 and 150 are one tap, and any number is accepted up to half the unit's width. The end of the unit is cut by the arc, the worktop follows the same curve pushed out by its overhang, the doors and drawers stop where the curve begins, the plan draws the arc, the elevation shows the end receding with its radius, and the 3D and the GLB carry the rounded outline as a polygon.
+- The square case is pinned: `test/fixtures/square-baseline.json` records every unit outline, the wall report and the sorted worktop slabs of his own 2400x2100 export (20 units) and of the sample kitchen, taken from the code before this change, and `test/square-pin.test.ts` asserts they are still identical. Nothing in his file moved by a millimetre.
+- Tests: 233 pass (6 new in test/curve.test.ts, 2 in test/square-pin.test.ts). tsc clean. Build ok.
+
 ## Build 80 — 20 Dec 2026
 - Added: two-tone cabinetry. The base run and the upper run each take their own finish — a colour, a name he chooses, and panel or glass fronts — and the elevations, the 3D and the exported GLB all read it from one place (`core/finish.ts`). The plan is deliberately unchanged: it is read for measurements. A project written before this opens looking exactly as it did, which the tests pin.
 - Replaced five hardcoded colour constants (elevation CSS, the 3D materials, the GLB materials) with that one reader.

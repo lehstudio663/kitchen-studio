@@ -1,7 +1,7 @@
 import type { Vec } from './geometry';
 import { wallFrames } from './room';
 import type { Project, Unit } from './types';
-import { unitFootprint } from './units';
+import { radiusOf, unitFootprint } from './units';
 
 /**
  * The marble on top of the base run: one field in the model, read by the plan, the elevations,
@@ -72,6 +72,15 @@ export function slabFor(p: Project, u: Unit): WorktopSlab | null {
     x: f.a.x + f.u.x * along + f.n.x * out,
     y: f.a.y + f.u.y * along + f.n.y * out,
   });
+  if (radiusOf(u, 'start') > 0 || radiusOf(u, 'end') > 0) {
+    // A curved end: the slab follows the curve, pushed out by the same overhang the square slab uses.
+    return {
+      unitId: u.id,
+      points: unitFootprint(p.room, u, { front: w.frontOverhang, sides: w.sideOverhang }),
+      z0,
+      z1,
+    };
+  }
   const a0 = u.along - w.sideOverhang;
   const a1 = u.along + u.width + w.sideOverhang;
   return {

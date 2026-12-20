@@ -420,6 +420,31 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
           </>
         )}
+      {u.shape === 'straight' && !u.panel && (
+        <div data-testid="unit-radius" style={{ marginTop: 8 }}>
+          {(['start', 'end'] as const).map((end) => {
+            const r = u.endRadius?.[end] ?? 0;
+            const cap = Math.floor(u.width / 2);
+            const setR = (n: number) => {
+              const v = Math.max(0, Math.min(Math.round(n), cap));
+              up({ endRadius: end === 'start' ? { ...u.endRadius, start: v } : { ...u.endRadius, end: v } } as Partial<Unit>);
+            };
+            return (
+              <div key={end} style={{ marginTop: 6 }}>
+                <NumField testId={`unit-radius-${end}`} label={end === 'start' ? t.radiusStart : t.radiusEnd} value={r} min={0} onCommit={setR} />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginTop: 4 }}>
+                  {[0, 100, 150].map((v) => (
+                    <button key={v} className={`btn sm${r === Math.min(v, cap) ? ' pri' : ''}`} data-testid={`radius-${end}-${v}`} onClick={() => setR(v)}>
+                      {v === 0 ? t.squareEnd : String(v)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <div className="muted" style={{ marginTop: 6 }}>{t.radiusHint}</div>
+        </div>
+      )}
         <NumField testId="unit-height" label={t.height} value={u.height} min={50} onCommit={(n) => up({ height: n })} />
         <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />
         {optNum(t.drawers, 'drawers', 'unit-drawers')}{optNum(t.shelves, 'shelves')}

@@ -2,6 +2,16 @@
 
 What is not built, what is blocked, and on what. Newest state at the top; ids match `REQUIREMENTS_REGISTRY.md`.
 
+## Build 81 — runs that end in a curve (20 Dec)
+
+- Done and tested: the radius on either end of a straight unit, the worktop following it, the fronts stopping at
+  the tangent, the plan arc, the elevation band with its radius, the polygon in the 3D and the GLB, the UI field
+  and the 0/100/150 presets, the square pin.
+- Not done, and written here so it is not mistaken for done: a curved door front is not built (the leaves stay
+  flat), and the checks still measure the nominal span of a rounded unit, which is what his own numbers are
+  pinned to.
+- Owed: panel round 3 on the curve, and the Claude retry after its reset.
+
 ## Blocked
 
 - **REQ-031 — aluminium cutting list (قايمة التقطيع).** He said he will send his own prompt for the lengths
