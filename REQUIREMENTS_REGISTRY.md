@@ -335,3 +335,11 @@ Verified: two tests — hood then duct on the same wall, both created at the sam
 أبص ألاقي غسالة ألاقي تلاجة ألاقي بوتاجاز». Each appliance button now carries a small drawing of itself: a drum for
 the washing machine, a two-door body for the fridge, four burners and an oven line for the cooker, a canopy for the
 hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `src/ui/App.tsx`.
+
+### REQ-059 — no dimension line may be drawn through a dimension number
+- Wording (owner, 20 Dec 16:10, relayed from Claude's finding): the number that measures a wall or a segment must read cleanly; a line of its own dimension (the dimension line, an end tick, or a leader) must never cross its digits.
+- Date: 20 Dec 2026
+- Status: TESTED AND VERIFIED
+- Code: `src/render2d/planSvg.ts` — `DIM_LABEL_LIFT` (92 mm), the number drawn with `dominant-baseline="central"` so its body is centred on the anchor that `labelBox` already models as centred, `labelCentre()` using the same constant, and a stepped-out number's leader stopping at the number's near edge instead of its centre.
+- Verification: `test/dim-labels.test.ts` — "no dimension number is struck through by a line of its own dimension" parses the `<g class="dim">` groups the drawing actually emits (sample kitchen + a four-wall chain room) and asserts no line crosses a number's box. It failed before the fix on the sample kitchen's leader into «100», and passes after. 207 tests pass, `tsc` clean.
+- Why it happened: the placement model (`labelBox`, and the older dim-label tests) assumed the number is centred on its anchor while the drawing put the anchor on the text's baseline, so the model and the drawing disagreed.

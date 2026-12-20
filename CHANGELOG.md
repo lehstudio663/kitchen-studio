@@ -153,3 +153,8 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
   one leaf, doorway zone blocked on the neighbouring wall), dimension-label collision fixes, Arabic numerals
   inside project names, a build stamp with a hash of `src/`, two-tap delete, separator panels, `wallLeftover`.
 - Verified against: `npm test` — 123 tests, 123 pass; his own `.kcad.json` committed as the regression fixture.
+
+## Build 70 — 20 Dec 2026
+- Fixed: dimension numbers no longer have their own dimension line drawn through the digits. «1300» on the west wall and «20»/«2100» on the right chain were struck through because the text's baseline sat on the anchor while every collision check treated the anchor as the number's centre. The number is now centred on the anchor, sits 92 mm clear of its line (clear of the 45 degree end ticks too), and a stepped-out number's leader stops at its edge instead of running to its middle. Plan drawing only: no measurement, unit or export changes.
+- Added: a test that reads the dimension groups the drawing emits and fails if any line crosses a number (REQ-059).
+- Tests: 207 pass (was 205). tsc clean. Build ok.

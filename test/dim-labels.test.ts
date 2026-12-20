@@ -73,3 +73,65 @@ test('no wall-number badge sits on a dimension label', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+/**
+ * A dimension number must never have its own dimension line drawn through it. The tests above compare label
+ * boxes with each other and passed while «1300» on the west wall was struck through, because both the test
+ * and the placement model assumed the number is centred on its anchor while the drawing put the anchor on
+ * the text's baseline: the model and the drawing disagreed. This test reads the group the drawing actually
+ * emits, so the number's box and its line come from the same place.
+ */
+function dimGroups(svg: string): Array<{ text: string; box: Box; lines: Array<[number, number, number, number]> }> {
+  const out: Array<{ text: string; box: Box; lines: Array<[number, number, number, number]> }> = [];
+  for (const part of svg.split('<g class="dim"').slice(1)) {
+    const body = part.split('</g>')[0] ?? '';
+    const t = /<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"([^>]*)>([^<]*)<\/text>/.exec(body);
+    if (!t) continue;
+    const x = +t[1]!, y = +t[2]!, size = +t[3]!, attrs = t[4] ?? '', text = t[5]!;
+    const rot = /rotate\(([-\d.]+)/.exec(attrs);
+    const angle = rot ? Math.abs(+rot[1]!) : 0;
+    let w = text.length * size * 0.6;
+    let h = size;
+    if (angle > 45) [w, h] = [h, w];
+    const lines: Array<[number, number, number, number]> = [];
+    const re = /<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(body))) lines.push([+m[1]!, +m[2]!, +m[3]!, +m[4]!]);
+    out.push({ text, box: { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2, text }, lines });
+  }
+  return out;
+}
+
+/** Does the segment cross the box's core (inset, so a line grazing the halo does not count)? */
+function segmentCrosses(b: Box, l: [number, number, number, number]): boolean {
+  const ix = (b.x1 - b.x0) * 0.12, iy = (b.y1 - b.y0) * 0.12;
+  const x0 = b.x0 + ix, x1 = b.x1 - ix, y0 = b.y0 + iy, y1 = b.y1 - iy;
+  for (let i = 0; i <= 60; i++) {
+    const x = l[0] + ((l[2] - l[0]) * i) / 60;
+    const y = l[1] + ((l[3] - l[1]) * i) / 60;
+    if (x > x0 && x < x1 && y > y0 && y < y1) return true;
+  }
+  return false;
+}
+
+test('no dimension number is struck through by a line of its own dimension', () => {
+  let four = createProject({ name: 'four', width: 3000, length: 2400 });
+  const units: StraightUnit[] = [];
+  for (const wall of [0, 1, 2, 3]) {
+    const len = wall % 2 === 0 ? 3000 : 2400;
+    let at = 0;
+    for (const w of [800, 600, 400, 600]) {
+      if (at + w > len) break;
+      units.push({ id: `u${wall}-${at}`, shape: 'straight', name: 'قاعدة', category: 'base', wall, along: at, width: w, depth: 600, height: 900, elevation: 0 });
+      at += w;
+    }
+  }
+  four = { ...four, units };
+  const bad: string[] = [];
+  for (const p of [sampleKitchen(), four]) {
+    for (const g of dimGroups(planSvg(p))) {
+      if (g.lines.some((l) => segmentCrosses(g.box, l))) bad.push(g.text);
+    }
+  }
+  assert.deepEqual(bad, [], `dimension numbers struck by their own line: ${bad.join(', ')}`);
+});

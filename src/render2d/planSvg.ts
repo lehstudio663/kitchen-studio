@@ -29,6 +29,14 @@ export interface PlanOptions {
 const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/**
+ * How far a dimension number's centre sits from its own dimension line, in drawing mm at fs = 1.
+ * The text is drawn centred on that point (dominant-baseline central), so its body spans 57 to 127 mm from
+ * the line: clear of the line itself and of the 45-degree tick at each end instead of struck through. labelCentre() below uses the same
+ * number, so the collision check and the drawing can never disagree about where a number is.
+ */
+const DIM_LABEL_LIFT = 92;
+
 function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, colour = '#1565C0'): string {
   const a2 = add(a, offset);
   const b2 = add(b, offset);
@@ -40,7 +48,7 @@ function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, c
   const n = unitVec({ x: -d.y, y: d.x });
   const sideSign = offset.x * n.x + offset.y * n.y >= 0 ? 1 : -1;
   // A label too wide for its own segment moves out to a second row and keeps a leader back to its dimension.
-  const t = add(mid, scale(n, sideSign * (28 + row * 78) * fs));
+  const t = add(mid, scale(n, sideSign * (DIM_LABEL_LIFT + row * 78) * fs));
   const ext = (p: Vec, q: Vec) => {
     const e = scale(unitVec(offset), 40);
     return `<line x1="${(p.x + e.x).toFixed(1)}" y1="${(p.y + e.y).toFixed(1)}" x2="${(q.x + e.x).toFixed(1)}" y2="${(q.y + e.y).toFixed(1)}"/>`;
@@ -53,9 +61,16 @@ function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, c
     `<line x1="${(a2.x - tick.x).toFixed(1)}" y1="${(a2.y - tick.y).toFixed(1)}" x2="${(a2.x + tick.x).toFixed(1)}" y2="${(a2.y + tick.y).toFixed(1)}"/>` +
     `<line x1="${(b2.x - tick.x).toFixed(1)}" y1="${(b2.y - tick.y).toFixed(1)}" x2="${(b2.x + tick.x).toFixed(1)}" y2="${(b2.y + tick.y).toFixed(1)}"/>` +
     (row > 0
-      ? `<line x1="${mid.x.toFixed(1)}" y1="${mid.y.toFixed(1)}" x2="${t.x.toFixed(1)}" y2="${t.y.toFixed(1)}" stroke-width="3"/>`
+      ? (() => {
+          // The leader stops at the number's near edge instead of running on to its centre, so it never draws
+          // a line through the digits it is pointing at.
+          const dir = unitVec(sub(t, mid));
+          const half = (text.length * 70 * fs * 0.6) / 2 + 15;
+          const end = add(t, scale(dir, -half));
+          return `<line x1="${mid.x.toFixed(1)}" y1="${mid.y.toFixed(1)}" x2="${end.x.toFixed(1)}" y2="${end.y.toFixed(1)}" stroke-width="3"/>`;
+        })()
       : '') +
-    `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${70 * fs}" text-anchor="middle" stroke="none" transform="rotate(${angle.toFixed(2)} ${t.x.toFixed(1)} ${t.y.toFixed(1)})">${esc(text)}</text>` +
+    `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${70 * fs}" text-anchor="middle" dominant-baseline="central" stroke="none" transform="rotate(${angle.toFixed(2)} ${t.x.toFixed(1)} ${t.y.toFixed(1)})">${esc(text)}</text>` +
     `</g>`
   );
 }
@@ -282,7 +297,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // covering the drawing. The number beside it carries the reading.
         `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${34 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${7 * fontScale}"/>` +
         `<text x="${c.x.toFixed(1)}" y="${(c.y + 12 * fontScale).toFixed(1)}" font-size="${34 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
-        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
+        `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" dominant-baseline="central" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
         `</g>`,
     );
   }
@@ -346,7 +361,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const d = unitVec(sub(B, A));
       const n = { x: -d.y, y: d.x };
       const sideSign = outward.x * n.x + outward.y * n.y >= 0 ? 1 : -1;
-      const off = (28 + row * 78) * fontScale;
+      const off = (DIM_LABEL_LIFT + row * 78) * fontScale;
       return { x: mid.x + n.x * sideSign * off, y: mid.y + n.y * sideSign * off };
     };
     const clearRow = (f: { index: number }, a0: number, a1: number, label: string, firstRow: number): number => {
@@ -392,12 +407,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // it steps further out, 220 mm at a time, until it is clear.
         let off = overallOffset(sorted);
         let box = labelBox(...(() => {
-          const c = frameToWorld(f, f.length / 2, -(off + 28 * fontScale));
+          const c = frameToWorld(f, f.length / 2, -(off + DIM_LABEL_LIFT * fontScale));
           return [c.x, c.y, fmtMm(f.length), fs] as [number, number, string, number];
         })());
         for (let k = 0; k < 5 && placedBoxes.some((q) => boxesOverlap(box, q)); k++) {
           off += 220;
-          const c = frameToWorld(f, f.length / 2, -(off + 28 * fontScale));
+          const c = frameToWorld(f, f.length / 2, -(off + DIM_LABEL_LIFT * fontScale));
           box = labelBox(c.x, c.y, fmtMm(f.length), fs);
         }
         take(box);
