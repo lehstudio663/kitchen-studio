@@ -315,7 +315,7 @@ def look_target(pos, room, units):
     dx, dy = c["x"] - pos["x"], c["y"] - pos["y"]
     d = math.hypot(dx, dy) or 1.0
     if d > 1200.0:
-        return {"x": c["x"], "y": c["y"], "z": 1100.0}
+        return {"x": c["x"], "y": c["y"], "z": 1400.0}
     # too close to the middle: aim at the far wall instead
     far = None
     for v in room:
@@ -323,7 +323,7 @@ def look_target(pos, room, units):
         if far is None or dv > far[0]:
             far = (dv, v)
     v = far[1]
-    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1100.0}
+    return {"x": v["x"] * 0.75 + c["x"] * 0.25, "y": v["y"] * 0.75 + c["y"] * 0.25, "z": 1400.0}
 
 
 def choose_camera(room, units):

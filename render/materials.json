@@ -1,3 +1,5 @@
 {
-  "lighting": { "exposure": 0.0 }
+  "lighting": {
+    "exposure": -0.15
+  }
 }

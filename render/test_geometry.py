@@ -119,11 +119,6 @@ class Bathroom(unittest.TestCase):
         src = inspect.getsource(rs.Builder)
         for f in self.BATH["fixtures"]:
             self.assertIn("def _fx_" + f["kind"], src)
-
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_the_frame_report_catches_what_the_old_score_missed(self):
         """(1500,1200) looking at (1200,1050) is 335 mm of view: the old score called it clean, the picture was a
         slab and a floor. The report must name that as a floor-dominated frame."""
@@ -150,3 +145,7 @@ if __name__ == "__main__":
         src = open(rs.__file__, encoding="utf-8").read()
         self.assertNotIn("-h{i}", src, "the builder must not emit handle prisms")
         self.assertIn("no handle geometry", src, "the builder asserts the rule where it would have drawn them")
+
+
+if __name__ == "__main__":
+    unittest.main()

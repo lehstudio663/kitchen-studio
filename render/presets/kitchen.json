@@ -1,5 +1,19 @@
 {
-  "floor":   { "type": "marble",  "base": "#e9dccb", "vein": "#c9a77f", "rough": 0.06 },
-  "wall":    { "type": "marble",  "base": "#efede8", "vein": "#d7b36a", "rough": 0.25 },
-  "worktop": { "type": "granite", "base": "#16130f", "fleck": "#c79a3a", "rough": 0.08 }
+  "floor": {
+    "type": "marble",
+    "base": "#e9dccb",
+    "vein": "#c9a77f",
+    "rough": 0.06
+  },
+  "wall": {
+    "type": "plain",
+    "base": "#efe9dd",
+    "rough": 0.72
+  },
+  "worktop": {
+    "type": "granite",
+    "base": "#16130f",
+    "fleck": "#c79a3a",
+    "rough": 0.08
+  }
 }
