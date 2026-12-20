@@ -14,9 +14,14 @@ export function boxesOverlap(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 }
 
-/** The box a centred text occupies, estimated from its length: the same estimate the drawing uses to place it. */
+/**
+ * The box a centred text occupies, estimated from its length: the same estimate the drawing uses to place it.
+ * The advance is 0.6 em in the monospace faces the drawings use, and the estimate is deliberately wider (0.66)
+ * so two numbers the model calls clear stay clear in real pixels: at 0.62 the L room at 390 px showed
+ * «1000» and «4» touching by 0.7 x 5.0 px while the model called them apart.
+ */
 export function labelBox(cx: number, cy: number, text: string, fontSize: number): Box {
-  const w = Math.max(fontSize, text.length * fontSize * 0.62);
+  const w = Math.max(fontSize, text.length * fontSize * 0.66);
   const h = fontSize;
   return { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
 }

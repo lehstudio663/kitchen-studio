@@ -61,7 +61,7 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 ## Open, from the 20 Dec review
 - [ ] Claim to check (not yet proved): a door that swings into the room should block the part of the neighbouring wall's strip that its swing sweeps, not a fixed 400 mm bite. Read the fill code before changing anything.
 - [ ] Claim to check (not yet proved, and the most consequential): `checks.ts` measures wall fill with `unitSpans` (nominal along/width) while placement and the fill refusal measure with `wallStripSpans` (footprints clipped into the strip). Where the two disagree, the app's report and its drawing disagree. If it proves out, make the report measure the same way, with a test on his own kitchen file.
-- [ ] Corner spacing: with the new 92 mm lift, «2100» on wall 2 sits close to the neighbouring wall's chain line at the inner corner. Readable and not crossed; worth a little more room.
+- [x] Corner spacing at 390 px: «1000» and «4» touched by 0.7x5.0 px. Fixed in build 72 by widening the placement model's character estimate to 0.66 em (labelBox).
 - [ ] Gemini and ChatGPT review of the measurements and the 3D, same brief as Claude's, patches as plain-text diffs.
 - [ ] Claude again for findings and diffs as plain text once its free limit resets (never upgrade it on the owner's behalf).
 - [ ] Point numbers (water/gas/electric): the drawing still puts the anchor on the text baseline while `labelBox` models a centred box, so the two disagree — the same fault as REQ-059 but harmless so far because nothing draws a line through them. Fix it with a test that reads the emitted point group, not with a guess at the width.

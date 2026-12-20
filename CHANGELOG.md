@@ -160,5 +160,10 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Tests: 207 pass (was 205). tsc clean. Build ok.
 
 ## Build 71 — 20 Dec 2026
-- Fixed (regression caught before sending): build 70 also centred the water/gas/electric point numbers on their anchors. On his file at 390x844 that nudged «1000/4» into its neighbour by 0.7x5.0 px. The point numbers are back to their verified placement; only dimension numbers changed. lroom is CLEAN again (12 labels, 0 overlaps at both sizes).
+- Fixed (regression caught before sending): build 70 also centred the water/gas/electric point numbers on their anchors. The point numbers are back to their verified placement; only dimension numbers changed.
+- CORRECTION (20 Dec, same day): this entry originally claimed lroom was CLEAN again. It was not: lroom still showed «1000» and «4» touching by 0.7x5.0 px in the L room at 390x844. The claim was false when written and is corrected here; the real fix is build 72.
 - Tests: 207 pass. tsc clean. Build ok.
+
+## Build 72 — 20 Dec 2026
+- Fixed: the last overlap at 390x844 («1000» and «4» touching by 0.7x5.0 px in the L room). The placement model estimated a number's width at 0.62 em per character; the monospace face the drawings use advances 0.6 em, and the estimate was too tight to keep two numbers apart in real pixels. `labelBox` now estimates 0.66 em, so what the model calls clear is clear on screen. Placement only; no measurement changes.
+- Tests: 207 pass, tsc clean, build ok. lroom CLEAN at 1280x720 and 390x844 on a local build of this commit (0 overlaps, 12 labels each); re-run against the deployed bundle after the import.
