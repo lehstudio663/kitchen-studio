@@ -97,3 +97,19 @@ jobs:
           name: renders
           path: renders/
           retention-days: 30
+
+      # The images are also committed back, so they can be looked at on a phone (raw link) without signing in to
+      # download an artifact. Added here, not in his spec: the artifact alone is not readable from a browser session.
+      - name: Publish the renders into the repo
+        if: always()
+        run: |
+          set -e
+          shopt -s nullglob
+          files=(renders/*.png renders/*.json)
+          if [ ${#files[@]} -eq 0 ]; then echo "no renders to publish"; exit 0; fi
+          git config user.name "kitchen-studio bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -f "${files[@]}"
+          if git diff --cached --quiet; then echo "unchanged"; exit 0; fi
+          git commit -m "Renders: $(basename "${files[0]}")"
+          git push
