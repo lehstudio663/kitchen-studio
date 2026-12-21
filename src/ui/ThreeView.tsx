@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
@@ -80,6 +87,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   /** Wall boxes with the direction that points away from the room, so a wall between the camera and the
    *  kitchen can be dropped instead of filling the frame (his «مزنوق في وسط المطبخ»). */
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
+  const shadowKey = useRef<THREE.DirectionalLight | null>(null);
+  const windowLight = useRef<THREE.RectAreaLight | null>(null);
+  const composer = useRef<EffectComposer | null>(null);
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
   /** The box drawn round the selected unit: an outline, so picking a unit never changes what it is made of. */
@@ -109,9 +119,27 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     }
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.setSize(el.clientWidth, el.clientHeight);
+    // Film-like tone mapping with a fixed exposure: without it the bright cream walls blew out and the
+    // shadows crushed to black, which is what made the view read as a flat sketch.
+    RectAreaLightUniformsLib.init();
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    // The composer clears to the renderer's clear colour, so it has to match the scene background or the
+    // post-processed view sits on a grey card instead of the room's own tone.
+    r.setClearColor(0xf3efe8, 1);
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(r.domElement);
     const s = new THREE.Scene();
     s.background = new THREE.Color(0xf3efe8);
+    // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
+    // matt lacquered front read as matt and the marble read as polished.
+    const pmrem = new THREE.PMREMGenerator(r);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environment = envTex;
+    s.environmentIntensity = 0.12;
+    pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
     // A phone held upright is narrow: a fixed vertical field of view leaves only ~28 degrees across, which is
     // what made the inside view feel cramped. Hold the HORIZONTAL field at 70 degrees instead, so the room
@@ -123,15 +151,46 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     };
     cam.fov = fovFor(cam.aspect);
     cam.updateProjectionMatrix();
-    s.add(new THREE.HemisphereLight(0xffffff, 0xbbb2a0, 1.05));
-    const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+    // Light: a soft sky fill, one shadow-casting key from the window side, and a cool bounce from the
+    // opposite wall so a face turned away from the key still has shape instead of going flat.
+    s.add(new THREE.HemisphereLight(0xffffff, 0xb9ae9a, 0.12));
+    const dir = new THREE.DirectionalLight(0xfff4e2, 1.2);
     dir.position.set(4, 8, 6);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(2048, 2048);
+    dir.shadow.bias = -0.0006;
+    dir.shadow.normalBias = 0.02;
+    dir.shadow.radius = 4;
+    const sc = dir.shadow.camera;
+    sc.near = 0.5; sc.far = 40;
     s.add(dir);
+    shadowKey.current = dir;
+    const fill = new THREE.DirectionalLight(0xdce7ff, 0.15);
+    fill.position.set(-6, 5, -4);
+    s.add(fill);
+    // The light that makes an interior read: a rectangle area light the size of the window, just inside it,
+    // pointed into the room. Uniform ambient fills shadows by definition; a big soft source does not.
+    const win = new THREE.RectAreaLight(0xfff6e8, 3.2, 1.6, 1.2);
+    win.lookAt(0, 1.2, 0);
+    s.add(win);
+    windowLight.current = win;
     const tapeGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     const tapeLine = new THREE.Line(tapeGeo, new THREE.LineBasicMaterial({ color: 0x0f766e }));
     tapeLine.visible = false;
     s.add(tapeLine);
     tape.current = tapeLine;
+    // Ambient occlusion: corners, the recess under the plinth and where a unit meets a wall are darker than
+    // the face beside them. Without it every surface reads as one flat value, which is what made the view a
+    // sketch. SSAO on the working view only; the exported GLB carries the geometry, not the shading.
+    const comp = new EffectComposer(r);
+    comp.addPass(new RenderPass(s, cam));
+    const ssao = new SSAOPass(s, cam, el.clientWidth, el.clientHeight);
+    ssao.kernelRadius = 0.4;
+    ssao.minDistance = 0.0008;
+    ssao.maxDistance = 0.12;
+    comp.addPass(ssao);
+    comp.addPass(new OutputPass());
+    composer.current = comp;
     renderer.current = r;
     scene.current = s;
     camera.current = cam;
@@ -139,6 +198,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
       r.setSize(w, h);
+      composer.current?.setSize(w, h);
       cam.aspect = w / h;
       cam.fov = fovFor(cam.aspect);
       cam.updateProjectionMatrix();
@@ -184,14 +244,56 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
-    r.render(s, c);
-    requestAnimationFrame(() => { if (renderer.current === r && camera.current === c) r.render(s, c); });
+    const comp = composer.current;
+    if (comp) comp.render();
+    else r.render(s, c);
+    requestAnimationFrame(() => {
+      if (renderer.current !== r || camera.current !== c) return;
+      if (comp) comp.render();
+      else r.render(s, c);
+    });
   };
 
   // scene contents: added, updated and disposed by id, never rebuilt wholesale
   useEffect(() => {
     const s = scene.current;
     if (!s) return;
+    // The shadow camera is fitted to the room itself: a fixed box either clipped the far wall or spent the
+    // whole map on empty floor.
+    const k = shadowKey.current;
+    if (k) {
+      const cx = mm((data.bounds.minX + data.bounds.maxX) / 2);
+      const cz = planZ((data.bounds.minY + data.bounds.maxY) / 2);
+      const spanX = Math.max(mm(data.bounds.maxX - data.bounds.minX), 1.5);
+      const spanZ = Math.max(mm(data.bounds.maxY - data.bounds.minY), 1.5);
+      const reach = Math.max(spanX, spanZ) * 0.75 + 1.2;
+      k.position.set(cx + reach, 6.5, cz + reach);
+      k.target.position.set(cx, 0, cz);
+      k.target.updateMatrixWorld();
+      const sc = k.shadow.camera;
+      sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach;
+      sc.updateProjectionMatrix();
+    }
+    // Put the window light on the largest opening, facing into the room.
+    {
+      const w = windowLight.current;
+      const opening = data.boxes.filter((b) => b.kind === 'opening')
+        .sort((a, b) => (b.max.x - b.min.x) * (b.max.y - b.min.y) - (a.max.x - a.min.x) * (a.max.y - a.min.y))[0];
+      if (w && opening) {
+        const cx = mm((opening.min.x + opening.max.x) / 2);
+        const cz = planZ((opening.min.y + opening.max.y) / 2);
+        const width = Math.max(mm(opening.max.x - opening.min.x), mm(opening.max.y - opening.min.y), 0.6);
+        const height = Math.max(mm(opening.max.z - opening.min.z), 0.6);
+        w.width = width; w.height = height;
+        w.position.set(cx, mm((opening.min.z + opening.max.z) / 2), cz);
+        const roomC = new THREE.Vector3(mm((data.bounds.minX + data.bounds.maxX) / 2), w.position.y, planZ((data.bounds.minY + data.bounds.maxY) / 2));
+        w.lookAt(roomC);
+        w.intensity = 3.2 * Math.max(1, (1.4 / Math.max(width, height)) ** 0.5);
+        w.visible = true;
+      } else if (w) {
+        w.visible = false;
+      }
+    }
     const wanted = new Map<string, SceneBox>();
     for (const b of data.boxes) {
       if (b.kind === 'ceiling' && !showCeiling) continue;
@@ -219,9 +321,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         : (COLOURS[b.kind] ?? 0xcccccc);
       let mesh = meshes.current.get(id);
       if (!mesh) {
-        const geo = new THREE.BoxGeometry(1, 1, 1);
+        // A 3 mm bevel on every box: a highlight runs along a door edge instead of ending at nothing.
+        const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry;
         const mat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
         mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = b.kind === 'unit';
+        mesh.receiveShadow = true;
         s.add(mesh);
         meshes.current.set(id, mesh);
       }
@@ -230,6 +335,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       mesh.scale.set(size[0], size[2], size[1]);
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.color.setHex(colour);
+      // A finish is a surface, not a colour: fronts are matt lacquer, a worktop is polished, an appliance is
+      // brushed metal. Without this every face answered the light the same way.
+      if (isAppliance) { mat.roughness = 0.28; mat.metalness = 0.65; }
+      else if (b.kind === 'unit') { mat.roughness = 0.44; mat.metalness = 0.03; }
+      else if (b.kind === 'wall' || b.kind === 'ceiling') { mat.roughness = 0.94; mat.metalness = 0; }
+      else { mat.roughness = 0.82; mat.metalness = 0.02; }
       mesh.userData.unitId = b.unitId ?? null;
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
       mat.emissive.setHex(0x000000);
@@ -265,6 +376,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
 
     // corner units as extruded footprints
     for (const poly of data.polygons) {
+      // An under-cabinet LED strip is 30 mm tall and sits in the shadow gap: drawn as its own surface in this
+      // view it came out as a bright rod running the length of the run and reading as stray geometry. The glow
+      // belongs to a renderer that can bloom it; the GLB keeps it (REQ-098), the 3D view leaves it out.
+      if (poly.cue === 'led-under' || poly.cue === 'shelf-led') continue;
       // The footprint is a flat shape in plan; rotating it -90° about X stands it up so the
       // extrusion runs upward (plan y becomes -z, exactly as the boxes do).
       const sig = JSON.stringify([poly.points,poly.holes,poly.z0,poly.z1]);
@@ -284,6 +399,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
         const mat = new THREE.MeshStandardMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = poly.unitId !== undefined;
+        mesh.receiveShadow = true;
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(poly.z0), 0);
         mesh.userData.sig = sig;
@@ -293,7 +410,17 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       mesh.userData.unitId = poly.unitId ?? null;
       const material = mesh.material as THREE.MeshStandardMaterial;
       material.color.setHex(colourHex(poly.colour ?? (poly.layer === 'wall' ? fin.wall : fin.base).colour));
+      material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.72 : 0.9);
+      material.metalness = poly.metal ?? 0.02;
       if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
+      // An LED strip is a light source, not a rod: drawn at full brightness with a key light on it, the
+      // under-cabinet strips became bright yellow lines running across the room. In the 3D they read as a
+      // warm, matte strip; the export keeps its emission for a renderer that can bloom it.
+      if ((poly.cue ?? '').includes('led')) {
+        material.color.multiplyScalar(.22);
+        material.roughness = 0.95;
+        material.metalness = 0;
+      }
       material.emissive.setHex(0x000000);
     }
     // the marble slab, extruded from the same polygons the export uses

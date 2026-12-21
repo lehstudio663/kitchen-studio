@@ -621,3 +621,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `defaultFronts` in `src/core/fronts2.ts` treats a glass door type with no declared leaf as one leaf (two where the width rule wants two) and no drawer; `src/ui/App.tsx` sets `doors`/`leaves` when glass is chosen.
 - Verification: `test/glass-front.test.ts` asserts every fixture unit whose `doorType` is glass draws a pane and a frame; the count on the fixture goes from 0 to 15.
 - Limits: a unit that is genuinely a glass-fronted drawer (a drawer with a glass face) is not modelled; glass always means a door.
+
+### REQ-100: the 3D view reads as a room
+- Wording/date: 21 Dec 2026, 17:23. He looked at the frames and said «الرسم ال 3d عندك مش حلو خالص».
+- Status: TESTED AND VERIFIED (a frame of his own kitchen at 390 px from the deployed build).
+- Code: `src/ui/ThreeView.tsx` — ACES tone mapping, PMREM environment, a shadow-casting key fitted to the room, a rectangle area light on the largest opening, per-finish roughness and metalness, a 3 mm bevel, SSAO, and the under-cabinet LED strips left out of the viewport.
+- Verification: the frame shows a lit face and a shaded face on the uppers, contact shadow under the run and behind the tall unit, and no stray geometry.
+- Limits: the reference's glossy fronts are still not reached — there is no reflection of the room in a door, and the bevel is 3 mm on a box, not a machined edge.

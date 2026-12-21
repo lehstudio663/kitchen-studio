@@ -198,6 +198,11 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 101 (21 Dec 2026)
+- The 3D view is a room, not a sketch (REQ-100). Tone mapping: ACESFilmic at exposure 1.0, sRGB output. Environment: a PMREM of three's procedural room at 0.12, so every finish has something to reflect. Light: a rectangle area light sized to the largest window opening and aimed into the room, a key directional at 1.2 with a 2048² PCFSoft shadow map (bias -0.0006, normalBias 0.02, radius 4) whose orthographic camera is fitted to the room, a cool fill at 0.15 and a hemisphere floor at 0.12. Surfaces: per-finish roughness and metalness (fronts 0.44/0.03, worktop 0.22, appliance 0.28/0.65, walls 0.94, floor 0.82) and a 3 mm bevel on every box, so an edge takes a highlight. Ambient occlusion: SSAO at kernel radius 0.4.
+- The under-cabinet LED strips are left out of the viewport (REQ-100). At 30 mm tall in the shadow gap they read as bright rods running the length of every run once there was a key light and a real background; the GLB keeps them (REQ-098), because the export is the artifact and the viewport is a working view.
+- Verified against: 285 tests pass, `tsc` clean, and a frame of his own kitchen at 390 px from the deployed build.
+
 ## App build 100 (21 Dec 2026)
 - A unit marked glass draws a glazed front (REQ-099). His file records 15 wall units with `doorType: "glass"`, but every one of them also carries `doors: 0, drawers: 1`; the front layout read the door count, saw zero leaves and one drawer, and drew a plain drawer front. `glassFrontParts` then found no glass face and returned nothing, so no frame, no pane and no light appeared on any of them — in the app, the elevations or the export. Before: 15 units marked glass, 0 drawing glass. After: 15 and 15.
 - The door-type control now sets the leaf too (REQ-099): choosing glass on a unit with no leaves sets `doors: 1, leaves: 1, drawers: 0`, so the same silent no-op cannot be created again from the screen.

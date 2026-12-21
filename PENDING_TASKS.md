@@ -1,9 +1,9 @@
-## In progress: the 3D view (Main's order, above price)
+## Next: the quote (Main's order)
 
-Branch `wip/render-quality`, not merged, not deployed: ACES tone mapping, PMREM room environment, a
-shadow-casting key with a shadow radius, a rectangle area light sized to the window opening, per-finish
-roughness/metalness, a 3 mm bevel on every box, SSAO, and the under-cabinet LED strips left out of the viewport
-(the GLB keeps them). Balance is close; SSAO has not been looked at since it went in.
+Started on branch `wip/price-quote`: `src/core/pricing.ts` with the price list he fills himself, a quote line per
+unit from the design's own perimeter, and unpriced lines named rather than counted as zero. The first draft does not
+compile yet (corner units have no `width`), so it is not merged. Then the settings screen and the one-page quote on
+the existing PDF writer.
 
 ## The check this build earned (21 Dec 17:14)
 

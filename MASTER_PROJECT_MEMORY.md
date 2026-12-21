@@ -263,6 +263,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 100: a unit marked glass draws glass, and the door-type control sets the leaf (REQ-099). His
   own file went from 0 to 15 glazed uppers.
 
+- 21 Dec, app build 101: the 3D view has tone mapping, an environment, shadows, a window area light, per-finish
+  materials, a bevel and SSAO (REQ-100).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.
