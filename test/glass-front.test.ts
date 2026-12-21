@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateProject } from '../src/model/project';
-import { glassFrontParts, GLASS_FRAME_COLOUR, LED_COLOUR } from '../src/core/glassFront';
+import { glassFrontParts, shelfParts, underUnitLedParts, GLASS_FRAME_COLOUR, LED_COLOUR } from '../src/core/glassFront';
+import { newUnitOr } from '../src/ui/logic';
 import { buildScene } from '../src/render3d/scene';
 import type { Project, StraightUnit } from '../src/core/types';
 import { readFileSync } from 'node:fs';
@@ -51,4 +52,51 @@ test('the 3D scene carries the glass parts, so the viewport and the export agree
   p.units.pop();
   assert.ok(ids.includes('up-glass-glass-frame-l0'), 'a frame bar reaches the scene');
   assert.ok(ids.includes('up-glass-glass-led1'), 'the light reaches the scene');
+});
+
+test('a glazed unit carries shelves inside it, and the shelves sit behind the glass', () => {
+  const p = load();
+  const u = glassUpper(p, 'glass');
+  p.units.push(u);
+  const shelves = shelfParts(p, u);
+  p.units.pop();
+  assert.ok(shelves.length >= 1, 'an 800 tall glazed upper has a shelf');
+  for (const s of shelves) {
+    assert.equal(s.cue, 'shelf');
+    assert.ok(s.z0 > u.elevation && s.z1 < u.elevation + u.height, 'shelves stay inside the carcass');
+  }
+});
+
+test('a wall unit carries the light that sits under it, outside the bay', () => {
+  const p = load();
+  const u = glassUpper(p, 'panel');
+  p.units.push(u);
+  const led = underUnitLedParts(p, u);
+  p.units.pop();
+  assert.equal(led.length, 1);
+  assert.equal(led[0]!.colour, LED_COLOUR);
+  assert.ok(led[0]!.z1 <= u.elevation, 'the strip is under the unit, not inside it');
+});
+
+test('a base unit carries no under-unit light', () => {
+  const p = load();
+  const u = { ...glassUpper(p, 'panel'), category: 'base', elevation: 0 } as StraightUnit;
+  p.units.push(u);
+  assert.deepEqual(underUnitLedParts(p, u), []);
+  p.units.pop();
+});
+
+test('the glazed display tower is a placeable unit with a glazed front and shelves', () => {
+  const p = load();
+  p.units = []; // an empty wall, so the tower has somewhere to stand
+  const made = newUnitOr(p, 'tower', 0, 'برج عرض');
+  assert.ok(made.unit, 'the tower is placed on a free wall');
+  const u = made.unit as StraightUnit;
+  assert.equal(u.category, 'tall');
+  assert.equal(u.doorType, 'glass');
+  assert.ok(u.height > 1200, 'it is full height');
+  p.units.push(u);
+  assert.ok(glassFrontParts(p, u).length > 0, 'its front is glazed with a frame');
+  assert.ok(shelfParts(p, u).length >= 3, 'it has shelves up its height');
+  p.units.pop();
 });

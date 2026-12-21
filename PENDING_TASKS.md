@@ -1,3 +1,9 @@
+## Owed (21 Dec 17:02)
+
+- The tower's sides and back are solid; his reference shows a glazed side too, and glass shelves.
+- Price and quote is still owed and is the next build: the price list he fills himself, the line price per unit,
+  and the one-page quote on the PDF writer that exists.
+
 ## Owed (21 Dec 16:54)
 
 - The glazed upper's dark frame, glass and inner light are built and tested but have NOT been seen in a rendered

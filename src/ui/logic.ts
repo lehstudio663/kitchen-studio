@@ -14,7 +14,7 @@ import { STD } from '../core/standards';
 export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
   | 'hood' | 'sink' | 'sinkUnit' | 'fridge' | 'washer' | 'cooker' | 'duct'
-  | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar';
+  | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar' | 'tower';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -41,6 +41,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'wallCornerL', ar: 'ركنة L علوي', en: 'L corner wall, two leaves' },
   { key: 'island', ar: 'جزيرة', en: 'Island' },
   { key: 'bar', ar: 'بار', en: 'Bar' },
+  { key: 'tower', ar: 'برج عرض بزجاج', en: 'Glazed display tower' },
 ];
 
 /** Intervals [from,to] on `wall` already used by units of `layer` (corner units included via unitSpans). */
@@ -350,6 +351,18 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       return { unit: {
         shape: 'straight', id, name, category: 'base', wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, panel: true,
+      } };
+    }
+    case 'tower': {
+      // The glazed display tower from his reference: full height, glazed front, shelves inside. It stands on the
+      // floor and reaches the ceiling, so it is placed against the whole height it occupies.
+      const width = 400;
+      const height = Math.max(1200, (p.ceilingHeight ?? 2400) - 40);
+      const spot = firstFreeSpotZ(p, wall, width, 0, height, STD.baseDepth);
+      if (spot === null) return { refusal: full };
+      return { unit: {
+        shape: 'straight', id, name, category: 'tall', wall, along: spot,
+        width, depth: STD.baseDepth, height, elevation: 0, doors: 1, leaves: 1, doorType: 'glass',
       } };
     }
     case 'wall': {

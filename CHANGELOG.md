@@ -198,6 +198,13 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 96 (21 Dec 2026)
+- The glazed front is verified in a rendered frame (REQ-092). The first attempt put the frame, the glass and the light inside the carcass depth, where the carcass hid all three; they now stand proud of the front plane, and a fresh design with a glazed upper shows the black frame around two glass leaves with the light inside the bay.
+- Shelves inside a glazed unit (REQ-093): 20 mm shelves every 400 up the carcass, set 20 clear of the front so the glass shuts in front of them, in the scene and the export.
+- The light outside the bay (REQ-093): every wall unit carries a strip under its front edge, so the worktop is lit from under the unit as well as the bay being lit from inside — «بالإضاءة اللي جواه، بالإضاءة اللي بره».
+- The glazed display tower is a unit he places (REQ-094): «برج عرض بزجاج» in the library, 400 wide, 600 deep, full height to just under the ceiling, glazed front with the dark frame and shelves up its height.
+- Verified against: 282 tests pass (4 new in `test/glass-front.test.ts`), `tsc` clean, production build ok. A fresh design with the tower and the sink unit placed from the library was rendered and looked at: the tower shows its dark frame, its glass and its shelves, and the sink base shows the standard bowl and tap.
+
 ## App build 95 (21 Dec 2026)
 - The sink unit is one standard, taken from his reference images (REQ-091). The bowl was a fraction of the unit (72% x 58%), so a 900 unit and a 600 unit gave different sinks; it is now a fixed single rectangular bowl 520 x 400, set back 110 from the wall with 90 of worktop in front of it, centred on the unit, with the tap centred behind it. A narrower unit keeps a bowl that fits rather than one that overhangs, and no unit ever gets a bowl bigger than its own counter.
 - A glazed front now carries its dark frame, its glass and the light inside the bay (REQ-092), as real prisms in the scene and the export rather than a colour on a door. Frame 40 mm around each leaf, 26 mm proud of the carcass; the glass pane inside that band; a bright strip at the top of the opening. His reference shows black aluminium frames and the light coming from inside the bay, not only from a strip under the unit.

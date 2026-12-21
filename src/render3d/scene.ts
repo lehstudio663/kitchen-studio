@@ -7,7 +7,7 @@ import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDe
 import { applianceParts } from '../core/applianceParts';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
-import { glassFrontParts } from '../core/glassFront';
+import { glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening';
 
@@ -112,7 +112,7 @@ export function buildScene(p: Project): Scene {
     if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
     const appliances = applianceParts(p,u);
     if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
-    for (const part of glassFrontParts(p,u)) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
+    for (const part of [...glassFrontParts(p,u), ...shelfParts(p,u), ...underUnitLedParts(p,u)]) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
     if (sink.length) {
       for (const part of sink) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });

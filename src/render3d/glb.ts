@@ -4,7 +4,7 @@ import type { Vec } from '../core/geometry';
 import { frameToWorld, wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
-import { glassFrontParts, GLASS_FRAME_COLOUR } from '../core/glassFront';
+import { glassFrontParts, shelfParts, underUnitLedParts, GLASS_FRAME_COLOUR } from '../core/glassFront';
 import { worktopOf, worktopSlabs } from '../core/worktop';
 import { pointAt, pointsOf, pointKindOf } from '../core/points';
 import { mm } from './units';
@@ -150,7 +150,7 @@ export function sceneGroup(p: Project): THREE.Group {
 
   // a glazed front carries its dark frame, its glass and the LED inside the bay
   for (const u of p.units) {
-    for (const part of glassFrontParts(p, u)) {
+    for (const part of [...glassFrontParts(p, u), ...shelfParts(p, u), ...underUnitLedParts(p, u)]) {
       g.add(extrude(part.points, part.z0, part.z1, mat(colourHex(part.colour ?? GLASS_FRAME_COLOUR), part.cue === 'glass-pane' ? .12 : .45, part.metal ?? .35), part.id));
     }
   }

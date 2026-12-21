@@ -568,7 +568,21 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 
 ### REQ-092: a glazed upper carries a dark frame and its own light
 - Wording/date: 21 Dec 2026, 16:48. Same voice note: the glazed uppers with the LED inside and outside, and the black frames around the glass.
-- Status: BUILT AND TESTED, NOT YET VISUALLY VERIFIED.
+- Status: TESTED AND VERIFIED (3D, fresh design).
 - Code: `src/core/glassFront.ts` — four frame bars 40 mm around each leaf standing 26 mm proud of the carcass, a 6 mm glass pane inside that band, and a bright strip at the top of the opening; wired into `src/render3d/scene.ts` (viewport) and `src/render3d/glb.ts` (export) so both carry the same parts.
 - Verification: `test/glass-front.test.ts` requires 8 frame bars, 2 panes and 2 lights on a two-leaf glazed upper, the frame colour, the light near the top of the bay, nothing at all on a solid door, and the parts present in the built scene.
-- Limits: the first attempt put the parts inside the carcass depth, where the carcass box hid them completely; they now stand proud. A rendered frame of a glazed upper has not yet been checked, so this is not claimed as done.
+- Limits: the frame stands proud of the carcass because a part inside the carcass depth is hidden by the carcass box — the first attempt failed exactly that way. The glass is a colour, not a transparency.
+
+### REQ-093: light inside the bay and under the unit, and shelves in the glass
+- Wording/date: 21 Dec 2026, 16:54. «بالإضاءة اللي جواه، بالإضاءة اللي بره» — two lights, and the glazed display tower with shelves.
+- Status: TESTED AND VERIFIED (3D, fresh design).
+- Code: `shelfParts` and `underUnitLedParts` in `src/core/glassFront.ts`, wired into the scene and the export beside the glazed front parts.
+- Verification: `test/glass-front.test.ts` requires shelves inside a glazed upper, one under-unit strip on a wall unit, none on a base unit; the rendered fresh design shows the lit strip under the uppers and the light inside the glazed bay.
+- Limits: the LED is a bright prism, not a light source — nothing in the scene emits light, so it reads as a lit strip in the render rather than casting light on the worktop.
+
+### REQ-094: the glazed display tower is a unit he places
+- Wording/date: 21 Dec 2026, 16:54. «برج العرض بالزجاج» as a unit in the library.
+- Status: TESTED AND VERIFIED (3D, fresh design).
+- Code: the `tower` key in `src/ui/logic.ts` — 400 wide, 600 deep, full height to 40 under the ceiling, glazed front, placed against the whole height it occupies.
+- Verification: `test/glass-front.test.ts` places it on a free wall and requires a glazed front and at least three shelves; the rendered fresh design shows the tower with its dark frame, glass and shelves.
+- Limits: the frame is on the front only; the tower's sides and back are solid, where his reference shows glass on the side too.

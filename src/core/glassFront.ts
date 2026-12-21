@@ -50,3 +50,44 @@ export function glassFrontParts(p: Project, u: Unit): BasePart[] {
   });
   return out;
 }
+
+/**
+ * The shelves inside a glazed unit, and the light that sits under a wall unit.
+ *
+ * He asked for the light inside the bay AND outside it («بالإضاءة اللي جواه، بالإضاءة اللي بره»): the strip under
+ * the unit lights the worktop, the strip inside the glass lights what is on the shelves. Both are the same bright
+ * prism the export already understands.
+ */
+export function shelfParts(p: Project, u: Unit): BasePart[] {
+  if (u.shape !== 'straight' || u.panel) return [];
+  if (!frontsOf(u).some((f) => f.face === 'glass')) return [];
+  const wall = wallFrames(p.room)[u.wall];
+  if (!wall) return [];
+  const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
+  const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  const out: BasePart[] = [];
+  // shelves every 400 up the carcass, 20 thick, 20 clear of the front so the glass shuts in front of them
+  const gap = 400, thick = 20;
+  for (let z = u.elevation + gap; z < u.elevation + u.height - 120; z += gap) {
+    out.push({
+      id: `${u.id}-shelf-${Math.round(z)}`, unitId: u.id,
+      points: rect(20, u.width - 20, 20, u.depth - 60), z0: z, z1: z + thick,
+      colour: '#E7E3D8', metal: 0.1, cue: 'shelf',
+    });
+  }
+  return out;
+}
+
+/** The strip under a wall unit: the light that lights the worktop, outside the bay. */
+export function underUnitLedParts(p: Project, u: Unit): BasePart[] {
+  if (u.shape !== 'straight' || u.panel || u.category !== 'wall') return [];
+  const wall = wallFrames(p.room)[u.wall];
+  if (!wall) return [];
+  const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
+  const y0 = u.depth - 50, y1 = u.depth - 20;
+  return [{
+    id: `${u.id}-led-under`, unitId: u.id,
+    points: [at(10, y0), at(u.width - 10, y0), at(u.width - 10, y1), at(10, y1)],
+    z0: u.elevation - 16, z1: u.elevation - 8, colour: LED_COLOUR, metal: 0.05, cue: 'led-under',
+  }];
+}
