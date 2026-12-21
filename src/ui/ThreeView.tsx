@@ -8,6 +8,15 @@ import { wallFrames } from '../core/room';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
 
+/**
+ * Plan millimetres to world metres, without mirroring the plan.
+ *
+ * The plan is drawn with y down (wall 0 at the top of the sheet), so a unit at plan (x, y) must land at
+ * world (x, z = +y): negating y flipped the whole room, which put wall 1 on the left and wall 3 on the
+ * right and made the 3D disagree with the plan. `planZ` is the only place that conversion happens.
+ */
+const planZ = (planY: number): number => mm(planY);
+
 export type ViewPreset = 'corner' | 'top' | 'eye' | 'front0' | 'front1' | 'front2' | 'front3';
 
 interface Props {
@@ -214,18 +223,18 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         meshes.current.set(id, mesh);
       }
       const { position, size } = unitBoxMetres(b);
-      mesh.position.set(position[0], position[2], -position[1]);
+      mesh.position.set(position[0], position[2], planZ(position[1]));
       mesh.scale.set(size[0], size[2], size[1]);
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.color.setHex(colour);
       mesh.userData.unitId = b.unitId ?? null;
       mat.emissive.setHex(b.unitId !== undefined && b.unitId === selected ? 0x3355aa : 0x000000);
       if (b.kind === 'wall') {
-        const centre = new THREE.Vector3(position[0], 0, -position[1]);
+        const centre = new THREE.Vector3(position[0], 0, planZ(position[1]));
         const roomCentre = new THREE.Vector3(
           mm((data.bounds.minX + data.bounds.maxX) / 2),
           0,
-          -mm((data.bounds.minY + data.bounds.maxY) / 2),
+          planZ((data.bounds.minY + data.bounds.maxY) / 2),
         );
         const outward = centre.clone().sub(roomCentre).setY(0);
         if (outward.lengthSq() < 1e-6) outward.set(1, 0, 0);
@@ -247,7 +256,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         wallLabels.current.set(f.index, sp);
       }
       // the wall frame's normal points into the room, so step 220 mm off the wall face toward the middle
-      sp.position.set(mm(mid.x + f.n.x * 220), 0.9, -mm(mid.y + f.n.y * 220));
+      sp.position.set(mm(mid.x + f.n.x * 220), 0.9, planZ(mid.y + f.n.y * 220));
     });
 
     // corner units as extruded footprints
@@ -264,8 +273,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         mesh = undefined;
       }
       if (!mesh) {
-        const shape = new THREE.Shape(poly.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
-        for (const h of poly.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x),mm(p.y)))));
+        // The shape is drawn in a y-down plane, so it is mirrored in y to land on z = +plan y; reversing the
+        // point order restores the winding the mirror would otherwise turn inside out.
+        const shape = new THREE.Shape(poly.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse());
+        for (const h of poly.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
         const mat = new THREE.MeshStandardMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
@@ -294,8 +305,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         mesh = undefined;
       }
       if (!mesh) {
-        const shape = new THREE.Shape(slab.points.map((p) => new THREE.Vector2(mm(p.x), mm(p.y))));
-        for (const h of slab.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x),mm(p.y)))));
+        const shape = new THREE.Shape(slab.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse());
+        for (const h of slab.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(slab.z1 - slab.z0), bevelEnabled: false });
         mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcdbf9f, roughness: 0.5, metalness: 0.05 }));
         mesh.rotation.x = -Math.PI / 2;
@@ -315,8 +326,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     if (!line) return;
     if (!measure) { line.visible = false; draw(); return; }
     const pos = line.geometry.getAttribute('position') as THREE.BufferAttribute;
-    pos.setXYZ(0, mm(measure.a.x), 0.02, -mm(measure.a.y));
-    pos.setXYZ(1, mm(measure.b.x), 0.02, -mm(measure.b.y));
+    pos.setXYZ(0, mm(measure.a.x), 0.02, planZ(measure.a.y));
+    pos.setXYZ(1, mm(measure.b.x), 0.02, planZ(measure.b.y));
     pos.needsUpdate = true;
     line.geometry.computeBoundingSphere();
     line.visible = true;
@@ -329,7 +340,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const o = orbit.current;
     const b = data.bounds;
     const cx = mm((b.minX + b.maxX) / 2);
-    const cz = -mm((b.minY + b.maxY) / 2);
+    const cz = planZ((b.minY + b.maxY) / 2);
     const span = Math.max(mm(b.maxX - b.minX), mm(b.maxY - b.minY));
     // Every preset is an explicit camera position and look-at point, both in metres, so the
     // framing is the same on a phone and on a tablet and does not depend on the room's aspect.
@@ -345,11 +356,11 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // which walls carry them. Falls back to the room centre when there are no units yet.
     const centres = [
       ...data.boxes.filter((b) => b.kind === 'unit' || b.kind === 'corner')
-        .map((b) => ({ x: mm((b.min.x + b.max.x) / 2), z: -mm((b.min.y + b.max.y) / 2) })),
+        .map((b) => ({ x: mm((b.min.x + b.max.x) / 2), z: planZ((b.min.y + b.max.y) / 2) })),
       ...data.polygons.map((poly) => {
         const xs = poly.points.map((p) => mm(p.x));
         const ys = poly.points.map((p) => mm(p.y));
-        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: -(Math.min(...ys) + Math.max(...ys)) / 2 };
+        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...ys) + Math.max(...ys)) / 2 };
       }),
     ];
     const kc = centres.length
@@ -365,12 +376,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // Shot from the wall-2 side looking back at wall 0, which is the plan's own orientation: wall 0 at the
     // top of the screen, wall 2 at the bottom, wall 3 on the left and wall 1 on the right. From the other
     // side the whole room read 180 degrees from the plan.
-    if (preset === 'top') look(cx, half * 1.8, cz - half * 0.8, cx, 0, cz);
+    if (preset === 'top') look(cx, half * 1.8, cz + half * 0.8, cx, 0, cz);
     else if (preset === 'eye') {
       // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
       const corners: Array<{ x: number; z: number }> = [
-        { x: mm(b.minX) + 0.7, z: -mm(b.minY) - 0.7 }, { x: mm(b.maxX) - 0.7, z: -mm(b.minY) - 0.7 },
-        { x: mm(b.minX) + 0.7, z: -mm(b.maxY) + 0.7 }, { x: mm(b.maxX) - 0.7, z: -mm(b.maxY) + 0.7 },
+        { x: mm(b.minX) + 0.7, z: planZ(b.minY) + 0.7 }, { x: mm(b.maxX) - 0.7, z: planZ(b.minY) + 0.7 },
+        { x: mm(b.minX) + 0.7, z: planZ(b.maxY) - 0.7 }, { x: mm(b.maxX) - 0.7, z: planZ(b.maxY) - 0.7 },
       ];
       let far = corners[0] as { x: number; z: number };
       for (const c of corners) {
@@ -391,9 +402,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!f) look(cx + ux * half * 2.0, half * 2.0, cz + uz * half * 2.0, cx, 0.9, cz);
       else {
         const mx = mm(f.a.x + (f.u.x * f.length) / 2);
-        const mz = -mm(f.a.y + (f.u.y * f.length) / 2);
+        const mz = planZ(f.a.y + (f.u.y * f.length) / 2);
         // n is a unit vector, not a length: never run it through mm(). -n points into the room.
-        look(mx - f.n.x * half * 0.8, 1.55, mz + f.n.y * half * 0.8, mx, 1.15, mz);
+        look(mx - f.n.x * half * 0.8, 1.55, mz - f.n.y * half * 0.8, mx, 1.15, mz);
       }
     }
     draw();

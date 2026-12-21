@@ -198,6 +198,11 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 92 (21 Dec 2026)
+- The 3D was a mirror image of the plan (REQ-089). Plan y was negated into world z, which is a reflection, so the room was built backwards: his cooker sat on the 3D's right while the plan draws it on wall 3, the tall run was swapped with it, and no camera could put wall 0 at the top and wall 1 on the right at the same time. The conversion is now `planZ` in `src/ui/ThreeView.tsx`, one function used by every box, extrusion, slab, tape point, label and camera preset; the plan's y is no longer negated.
+- The four wall numbers now read where the plan puts them: wall 0 top, wall 1 right, wall 2 bottom, wall 3 left, with the sink on wall 0 and the cooker on wall 3 exactly as the sheet draws them.
+- Verified against: 270 tests pass, `tsc` clean, production build ok; his own kitchen rendered in the 390 px top view next to the plan SVG and compared unit by unit (sink, cooker, tall run, door wall).
+
 ## App build 91 (21 Dec 2026)
 - The views now agree on which side you are looking from (REQ-087). «من فوق» was shot from the wall-0 side, so the plan's top wall appeared at the bottom of the screen and a unit could not be followed from the plan into the 3D. The camera now sits on the wall-2 side looking at wall 0: wall 0 top, wall 2 bottom, wall 3 left, wall 1 right, exactly the plan's orientation. The elevations are untouched — they are inside views and were correct.
 - Every elevation sheet carries a direction note under the schedule (REQ-087): which wall it is, that you are looking at it from inside the room, that wall-start (0) is on your right and the end on your left, and that what the plan draws on a wall's right appears here on its left. Two lines, so the whole note fits inside the sheet.

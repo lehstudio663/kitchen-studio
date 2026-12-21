@@ -1,3 +1,8 @@
+## Views (21 Dec 14:45)
+
+Build 92 fixes the mirror: the 3D is now the plan, not its reflection (REQ-089), on top of build 91's direction
+note, wall numbers and handle removal (REQ-087, REQ-088).
+
 ## Views and hardware (21 Dec 14:37)
 
 Done in build 91: the top view is shot from the plan's side, every elevation sheet says which wall it is and which

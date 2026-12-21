@@ -544,3 +544,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: the handle loop is gone from `src/render3d/glb.ts`; `src/core/fronts2.ts` sets `handle: 'none'` on every front it makes.
 - Verification: `test/scene-export.test.ts` requires zero `-handle` meshes in the exported group and still requires the front panels; his own export carries 61 fewer meshes and no handle.
 - Limits: a front still records a handle field, so a future routed pull can be described without re-adding a bar.
+
+### REQ-089: the 3D is the plan, not its mirror
+- Wording/date: 21 Dec 2026, 14:34. «the views do not agree with each other» — with the wall numbers on the 3D it became provable: wall 1 drew on the left and wall 3 on the right, the cooker and the tall run swapped sides, and the sink appeared mirrored across the room.
+- Status: TESTED AND VERIFIED (390 px top frame against the plan SVG).
+- Code: `planZ` in `src/ui/ThreeView.tsx` — plan millimetres to world metres with no negation of y, used by the boxes, the extrusions, the slabs, the tape, the wall labels and every camera preset. The extrusion shapes are mirrored in y and their winding reversed so they still stand up.
+- Verification: the 390 px top view puts wall 0 with the sink at the top, the cooker on wall 3 on the left, the tall run on wall 1 on the right and the door wall at the bottom, matching the plan sheet drawn from the same file.
+- Limits: the corner view is now the same kitchen seen from the other side than before; the units, finishes and sizes are unchanged.
