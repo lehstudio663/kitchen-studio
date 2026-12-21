@@ -1,3 +1,33 @@
+## Open after build 123 (local build, NOT shipped)
+
+- **SHIP FIRST.** Build 123 is the build to ship: white band gone, window framed, doorway a hole, window light out
+  of the opening. Upload the changed files, let the workflow build Pages and the APK, then verify the live page's
+  bundle name equals the bundle inside the APK and the versionName.
+- **The two end panels beside the window** now read as a grey stripe, about 30 levels below the wall. Not settled.
+- **Contact shading (REQ-121).** Not started tonight; the AO pass is the remaining route, with its cost measured.
+- **The Android save path.** Filesystem + Share still needs a run on the handset.
+
+## Open after build 122 (local build, not shipped)
+
+- **Contact shading (REQ-121).** Still open after three reverted attempts. Remaining route is a real AO post pass
+  with its frame cost measured at 720x1600 before anything ships.
+- **The window light halo.** In the wall-0 view the plaster round the window blows to white. It is the RectAreaLight
+  standing at the opening; a halo, not a hole. Not addressed yet.
+- **The Android save path.** Filesystem + Share still needs a run on the handset.
+- **Build 122 is local only.** No APK; the live site still serves 1.0.184. Nothing goes to him unless he writes.
+- Closed by build 122: the window with no frame, the doorway drawn as a window (the pale slab in the corner view),
+  a sky card visible from outside the room.
+
+## Open after build 121 (local build, not shipped)
+
+- **Contact shading (REQ-121).** Still open after three reverted attempts (VSM, a drawn strip, a second shadow
+  light). Remaining route is a real AO post pass, with its frame cost measured at 720x1600 before anything ships.
+- **The Android save path.** Filesystem + Share still needs a run on the handset. Never exercised on a device.
+- **Build 121 is local only.** Committed locally, no APK, the live site still serves 1.0.184. Nothing goes to him
+  unless he writes again; when he does, ship 121 and rebuild the APK so the live bundle and the APK stamp match.
+- Closed by build 121: the white band above the uppers, the white strip beside the cooker, the two-burner cooker,
+  the splashback stopping mid-wall.
+
 ## Open after build 120
 
 - **The cooker is not a cooker.** He asked for four burners, a grate, an oven and handles, in those words. It draws
