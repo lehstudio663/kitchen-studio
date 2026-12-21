@@ -331,3 +331,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 - The wall presets must stay inside the room: past 90% of the room depth the near wall is culled and the frame fills
   with the back of a wall.
 - His device is a Realme C65: CSS 360x800, DPR 2, buffer 720x1600. Every visual check runs at that size.
+
+## Build 120 (22 Dec 2026)
+- The 3D canvas takes the whole screen except the controls, and the controls fold away with `panel-toggle`. Pixel
+  ratio cap is 2. Measured at 360x800 DPR2: 360x473 open, 360x697 folded, buffer 720x946 / 720x1394.
+- The splashback band spans the full wall width by design; it is not limited to the base-unit run.
