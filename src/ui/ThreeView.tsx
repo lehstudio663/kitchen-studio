@@ -233,7 +233,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     }
     // A phone at DPR 2 means 780x1688 with antialias, a 1024 shadow map and a full-screen post pass. 1.5 is
     // the point where the edge still reads sharp on a phone and the fragment count drops by 44%.
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    // A phone at DPR 3 was the single most expensive thing per frame, so the ratio was capped at 1.5 — which on his
+    // 720x1600 phone drew the 3D at 540x693 and left it soft. The cap is 2: full sharpness on a 2x screen, and still
+    // half the pixels of a 3x one.
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.setSize(el.clientWidth, el.clientHeight);
     // Film-like tone mapping with a fixed exposure: without it the bright cream walls blew out and the
     // shadows crushed to black, which is what made the view read as a flat sketch.
@@ -624,8 +627,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const uppers = onWall.filter((u) => u.category === 'wall' && u.elevation > worktopTop);
         const key = `splash-${f.index}`;
         if (!base.length) { const old3 = meshes.current.get(key); if (old3) { s.remove(old3); meshes.current.delete(key); } continue; }
-        const along0 = Math.min(...base.map((u) => u.along));
-        const along1 = Math.max(...base.map((u) => u.along + u.width));
+        // The band runs the whole wall, not just the stretch that carries base units: it stopped mid-wall and left
+        // bare plaster above and beside it, which he read as a strip cut in half.
+        const along0 = 0;
+        const along1 = f.length;
         const top = uppers.length ? Math.min(...uppers.map((u) => u.elevation)) : worktopTop + 500;
         const height = Math.max(0, top - worktopTop);
         if (height < 20) continue;
