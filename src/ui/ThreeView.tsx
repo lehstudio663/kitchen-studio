@@ -188,6 +188,16 @@ export function drawsBox(
   return true;
 }
 
+
+/** Contact shading is on by default; `?ao=0` draws the frame exactly as it was before it existed. */
+const contactWanted = (): boolean => {
+  try {
+    return new URLSearchParams(window.location.search).get('ao') !== '0';
+  } catch {
+    return true;
+  }
+};
+
 export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
@@ -203,6 +213,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   // Where each sky card faces, and whether the corner preset already cut its wall away: a card is only ever
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
   // door stood in front of the room as a pale slab lying across the floor.
+  const contact = useRef<THREE.Mesh | null>(null);
   const skyOut = useRef(new Map<string, { x: number; y: number }>());
   const skyNear = useRef(new Map<string, boolean>());
   const brushed = useRef<THREE.Texture | null>(null);
@@ -349,6 +360,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       dbg.__scene = s;
       dbg.__cam = cam;
       dbg.__THREE = THREE;
+      dbg.__draw = draw;
+      dbg.__info = (): { calls: number; tris: number } => ({ calls: r.info.render.calls, tris: r.info.render.triangles });
     }
     camera.current = cam;
     const ro = new ResizeObserver(() => {
@@ -549,6 +562,107 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!drawsBox(b, { preset, showCeiling, showWalls })) continue;
       if (b.kind === 'wall' && cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
       wanted.set(b.id, b);
+    }
+    // Contact shading, baked into the geometry: a band of floor just outside each base unit's footprint,
+    // black with an alpha ramp from the unit outwards. Every surface used to meet every other at one flat
+    // value, which is what made the view read as a sketch. A screen-space AO pass would be the other route,
+    // but SSAOPass and GTAOPass both render a blank canvas on the software GL this is checked on, and a
+    // shading pass that cannot be seen in a frame is not a fix.
+    {
+      const on = contactWanted();
+      if (!on) {
+        if (contact.current) { s.remove(contact.current); contact.current.geometry.dispose(); contact.current = null; }
+      } else {
+        const pos: number[] = [];
+        const uv: number[] = [];
+        const band = 0.09;
+        const wallBand = 0.09;
+        const y = 0.002;
+        const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number): void => {
+          const d = band;
+          const p1 = [ax, y, az], p2 = [bx, y, bz];
+          const p3 = [bx + ox * d, y, bz + oz * d], p4 = [ax + ox * d, y, az + oz * d];
+          pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
+          uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+        };
+        const walls = [...wanted.values()].filter((w) => w.kind === 'wall');
+        const againstWall = (x: number, y: number): boolean =>
+          walls.some((w) => x >= w.min.x - 2 && x <= w.max.x + 2 && y >= w.min.y - 2 && y <= w.max.y + 2);
+        for (const b of wanted.values()) {
+          if (b.kind !== 'unit') continue;
+          const x0 = mm(b.min.x), x1 = mm(b.max.x), z0 = mm(b.min.y), z1 = mm(b.max.y);
+          if (b.layer !== 'wall') {
+            push(x0, z0, x1, z0, 0, -1);
+            push(x0, z1, x1, z1, 0, 1);
+            push(x0, z0, x0, z1, -1, 0);
+            push(x1, z0, x1, z1, 1, 0);
+          }
+          // Wall contact: the sides of the footprint that a wall stands against, in plan mm.
+          const sides: Array<{ mx: number; my: number; ox: number; oz: number }> = [
+            { mx: (b.min.x + b.max.x) / 2, my: b.min.y, ox: 0, oz: -1 },
+            { mx: (b.min.x + b.max.x) / 2, my: b.max.y, ox: 0, oz: 1 },
+            { mx: b.min.x, my: (b.min.y + b.max.y) / 2, ox: -1, oz: 0 },
+            { mx: b.max.x, my: (b.min.y + b.max.y) / 2, ox: 1, oz: 0 },
+          ];
+          const y0 = mm(b.min.z), y1 = mm(b.max.z);
+          for (const sd of sides) {
+            if (!againstWall(sd.mx + sd.ox * 45, sd.my + sd.oz * 45)) continue;
+            // the wall face sits on the unit's own side plane, 2 mm into the room
+            const off = 0.002;
+            if (sd.oz !== 0) {
+              const zf = mm(sd.my) - sd.oz * off;
+              const a = mm(b.min.x), c = mm(b.max.x);
+              // left and right of the unit, full height
+              const strip = (xa: number, xb: number, xc: number, xd: number): void => {
+                pos.push(xa, y0, zf, xb, y0, zf, xc, y1, zf, xa, y0, zf, xc, y1, zf, xd, y1, zf);
+                uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+              };
+              strip(a - wallBand, a - wallBand, a, a);
+              strip(c, c, c + wallBand, c + wallBand);
+              // above the unit
+              const topZ = y1;
+              pos.push(a, topZ, zf, c, topZ, zf, c, topZ + wallBand, zf, a, topZ, zf, c, topZ + wallBand, zf, a, topZ + wallBand, zf);
+              uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+            } else {
+              const xf = mm(sd.mx) - sd.ox * off;
+              const a = mm(b.min.y), c = mm(b.max.y);
+              const strip = (za: number, zb: number, zc: number, zd: number): void => {
+                pos.push(xf, y0, za, xf, y0, zb, xf, y1, zc, xf, y0, za, xf, y1, zc, xf, y1, zd);
+                uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+              };
+              strip(a - wallBand, a - wallBand, a, a);
+              strip(c, c, c + wallBand, c + wallBand);
+              pos.push(xf, y1, a, xf, y1, c, xf, y1 + wallBand, c, xf, y1, a, xf, y1 + wallBand, c, xf, y1 + wallBand, a);
+              uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+            }
+          }
+        }
+        if (!contact.current) {
+          const cv = document.createElement('canvas');
+          cv.width = 4; cv.height = 64;
+          const g2 = cv.getContext('2d');
+          if (g2) {
+            const grd = g2.createLinearGradient(0, 0, 0, 64);
+            grd.addColorStop(0, 'rgba(0,0,0,0)');
+            grd.addColorStop(1, 'rgba(0,0,0,1)');
+            g2.fillStyle = grd;
+            g2.fillRect(0, 0, 4, 64);
+          }
+          const tex = new THREE.CanvasTexture(cv);
+          const mat = new THREE.MeshBasicMaterial({
+            map: tex, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+          });
+          const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+          mesh.renderOrder = 3;
+          s.add(mesh);
+          contact.current = mesh;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        contact.current.geometry.dispose();
+        contact.current.geometry = geo;
+      }
     }
     // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
     // they were disposed and rebuilt on every update, including a plain selection change.
