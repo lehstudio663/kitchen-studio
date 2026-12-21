@@ -1,3 +1,21 @@
+## Build 124 — 22 Dec 2026, 02:00
+- **Contact shading, baked into the geometry and on by default.** Two bands, both black with an alpha ramp and
+  drawn 2 mm off the surface with depthWrite off: a 90 mm band of floor outside each base unit's footprint, and a
+  90 mm band on the wall face at the sides and above every unit that stands against a wall. Where a unit meets the
+  floor or the wall is now darker than the face beside it. `?ao=0` draws the frame exactly as 1.0.193 did: the band
+  mesh is never created and the frame is 206 draw calls and 8,318 triangles, the same as before.
+- Measured at 720x1600 buffer / CSS 360x800 / DPR 2 (Chrome + SwiftShader software GL), eye preset: the floor pixel
+  12 px below the plinth line is (108,105,101) with the bands and (196,191,183) without, fading back within about
+  12 px. Cost: 208 draw calls and 8,954 triangles against 206 and 8,318; the frame-time difference is inside the
+  run-to-run noise of this instrument, which is a software rasteriser, so the numbers are relative, not phone
+  numbers.
+- Checked in all six cameras at that size - before wall 0, 1 and 3, eye level, corner and from above - for the
+  failure a flat band invites: a separated grey line or a floating strip. None of the six shows one.
+- **Tried first and thrown away:** a real screen-space pass. SSAOPass and GTAOPass both render a blank white canvas
+  here with no console error, while RenderPass + OutputPass in the same composer renders the scene correctly, so the
+  composer path is sound and the AO passes are what produce nothing on this renderer.
+- Tests: 297 pass, 0 fail. tsc clean. Build ok.
+
 ## Build 123 — 22 Dec 2026, 01:29 (local build, NOT shipped yet)
 - **Fixed: two bright white stripes down the wall on either side of the window in «قبل حيطة 0».** They were not
   the wall: a ray through pixel (240,400) at 720x1600 hits `u_dga37xhr`, the end panel of the wall-unit run that
