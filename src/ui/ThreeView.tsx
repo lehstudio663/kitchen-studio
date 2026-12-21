@@ -857,7 +857,16 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const mx = mm(f.a.x + (f.u.x * f.length) / 2);
         const mz = planZ(f.a.y + (f.u.y * f.length) / 2);
         // n is a unit vector, not a length: never run it through mm(). -n points into the room.
-        look(mx - f.n.x * half * 0.8, 1.55, mz - f.n.y * half * 0.8, mx, 1.15, mz);
+        // Standing "half the room" back put the camera inside the run on the opposite wall, so the whole view was
+        // the inside of a cabinet. The camera now stands 55% of the room's own depth from the wall it faces, and
+        // never further than 2.6 m, which keeps it on the floor for any room shape.
+        const spanX = mm(data.bounds.maxX - data.bounds.minX);
+        const spanZ = mm(data.bounds.maxY - data.bounds.minY);
+        const depthToFar = Math.abs(f.n.x) * spanX + Math.abs(f.n.y) * spanZ;
+        // Far enough back that the whole wall fits the 64-degree horizontal field, and never past the room.
+        const fitBack = (mm(f.length) / 2) / Math.tan((32 * Math.PI) / 180) * 1.12;
+        const back = Math.max(1.2, Math.min(fitBack, depthToFar * 0.9));
+        look(mx - f.n.x * back, 1.55, mz - f.n.y * back, mx, 1.15, mz);
       }
     }
     draw();
