@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 00:20 (Africa/Cairo).
+Last updated: 22 Dec 2026, 01:29 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,39 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## A BRIGHT BAND IS A SURFACE, NOT ALWAYS A HOLE (build 123)
+
+The white band above the uppers was a hole; the two white stripes beside the window were the opposite. A ray through
+the pixel named the object: the end panel of the wall-unit run that flanks the window, blasted by the RectAreaLight
+that stands for the window because that light sat in the opening itself, a few centimetres from the panel's face.
+The light now stands 350 mm inside the room.
+
+Rule: before touching geometry, name the object under the pixel. `__cam` + a Raycaster in the dev build answers it in
+one call, and `mesh.name = id` makes the answer readable.
+
+## AN OPENING IS A HOLE WITH DEPTH (build 122)
+
+An opening in a wall is a volume as thick as the wall, not a line. `buildScene` built the opening box from the
+opening's two ends, so it had zero depth through the wall: the frame bars round it came out zero-thick, the glass
+was the only thing with a thickness, and the glass covered the bars. The window read as a bare pale sheet.
+An opening now spans the wall's thickness and the bars stand 10 mm proud of each face.
+
+A doorway is not a window. Every opening used to get glass, a dark frame, a sill and a sky card, so the door stood
+in the room as a pale blue slab across the floor and, from outside, as a sheet of sky where the wall was cut away.
+Rule: a doorway (sill 0, head 1900 or more) draws as a hole, and a sky card is only visible from inside its own
+wall — hidden whenever the camera is on the outside.
+
+## A PLAN COORDINATE IS METRES ONCE (build 121)
+
+`unitBoxMetres` returns metres; `planZ()` is the mm->m conversion. Passing a value through both divides it by 1000
+twice. The wall and ceiling boxes in `ThreeView.tsx` did exactly that, so every wall box and the ceiling sat at
+z ~ 0 instead of its place on the plan: the room kept the one wall behind the camera and lost the faces the camera
+looked at. The visible result was a pure-white band above the wall units and a white strip beside the cooker, and
+it read as a lighting or finish fault for three builds. It was missing geometry. The clear colour is (255,255,255)
+and the plaster finish is (255,253,248); that 2-level difference is how to tell the two apart in a frame.
+Rule: convert once, where the data enters the renderer, and never hand a metre value to `mm()`, `planZ()` or any
+other mm->m helper.
 
 ## THE 3D VIEW'S COST (build 112)
 
