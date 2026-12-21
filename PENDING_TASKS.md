@@ -1,3 +1,10 @@
+## Open after build 114
+
+- The 8 issues reported on the deployed default project do not reproduce: `checkProject` returns 0 for a blank
+  project, the sample and all four templates. Need the reviewer's screenshot of the project that showed them.
+- His own file has 7 real issues (corner overlaps, uppers crossing the window, a front split) — the messages are
+  accurate but read like machine output; reword them.
+- The selected unit in the 3D still reads as a bare wire box.
 ## Open after build 112
 
 - The base run still does not draw the finish he chose: painting the unit boxes red proved the visible fronts come

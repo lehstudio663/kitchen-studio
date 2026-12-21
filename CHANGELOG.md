@@ -2,6 +2,20 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 114 — 22 Dec 2026, 01:00
+
+- **The 3D tab opens outside the room** (REQ-113). It opened on «مستوى العين» with the camera standing inside the
+  cabinets, which read as a broken model. The default is now «زاوية»: the whole room from outside, one tap from the
+  eye view.
+- **«ملاءمة» reframes the 3D** (REQ-114). The button only reframed the plan and did nothing in the 3D tab, where
+  the camera is what needs fitting.
+- **The wall numbers are out of the 3D** (REQ-115). They sat inside the room at eye height and covered the kitchen;
+  a wall badge is a plan annotation. The plan keeps them.
+- The default project and all four templates were re-checked with `checkProject`: 0 issues each (straight, L, U,
+  galley, and the sample). The 8 issues reported on the deployed app did not reproduce; what does reproduce on his
+  own file is 7 (two overlaps at the corner, three uppers crossing the window, one front split).
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; the default 3D frame inspected at 390x844.
+
 ## build 113 — 22 Dec 2026, 00:40
 
 - **The base run now wears the finish he chose** (REQ-112). The polygon colour keyed the floor on
