@@ -939,6 +939,8 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
 
 /* ---------------- app ---------------- */
 export function App({ store }: { store: Store }) {
+  // The camera controls fold away so the 3D drawing can take the whole screen.
+  const [panelClosed, setPanelClosed] = useState(false);
   useStore(store);
   const [fitSignal, setFit] = useState(0);
   const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'corner', signal: 0, ceiling: true, walls: true });
@@ -952,7 +954,7 @@ export function App({ store }: { store: Store }) {
   const tape = mA && mB ? measure(mA, mB) : null;
   const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
   return (
-    <div className="app" dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+    <div className={"app" + (panelClosed ? ' panel-closed' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <header>
         <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}><BidiName text={p.name} /> ▾</button>
         <span className="save">{save}</span>
@@ -973,6 +975,14 @@ export function App({ store }: { store: Store }) {
             // fitting. It now reframes whichever view is on screen.
             onClick={() => (store.ui.tab === '3d' ? setView3d({ ...view3d, signal: view3d.signal + 1 }) : setFit((n) => n + 1))}
           >{t.fit}</button>
+        )}
+        {store.ui.tab === '3d' && (
+          <button
+            className="fitbtn"
+            style={{ left: 'auto', right: 8, insetInlineStart: 'auto', insetInlineEnd: 'auto' }}
+            data-testid="panel-toggle"
+            onClick={() => setPanelClosed((v: boolean) => !v)}
+          >{panelClosed ? '☰' : '⌄'}</button>
         )}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
           {issues.length ? `⚠ ${issues.length}` : '✓'}
