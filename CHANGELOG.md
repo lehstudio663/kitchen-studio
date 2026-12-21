@@ -1,3 +1,16 @@
+## Build 120 — 22 Dec 2026
+- Canvas, on his phone size: the 3D drawing now takes every pixel the controls do not need, and the pixel ratio is
+  capped at 2 instead of 1.5. Measured in Chrome at CSS 360x800 DPR2: with the camera controls open the canvas is
+  360x473 CSS / 720x946 buffer (was 360x462 / 540x693); with them folded away it is 360x697 / 720x1394.
+- Added: a fold button on the 3D view (`panel-toggle`) that hides the camera controls, so the drawing can take the
+  whole screen without any control covering the model.
+- Fixed: the tiled splashback ran only along the stretch that carries base units, so it stopped mid-wall with bare
+  plaster above and beside it. It now runs the full width of the wall, from the worktop to the underside of the
+  wall units.
+- Not done yet, and named as open: the cooker still draws two burners instead of four, and the wall face above the
+  wall units still clips to white in the wall view.
+- Tests: unchanged suite. tsc clean. Build ok.
+
 ## Build 119 — 22 Dec 2026
 - Fixed, on his own phone size: every 3D preset framed the room at a fixed distance in metres, so how much of the frame the kitchen filled depended on the viewport's shape. Measured in Chrome at CSS 360x800 DPR2 (his Realme C65, 720x1600 buffer): the canvas is 360x462 CSS / 540x693 buffer, and the room was drawn about 300 px wide inside it, with white space above and below.
 - «من فوق» and «زاوية» now take their distance from the room's own size and the lens in use (bounding sphere against the smaller of the two fields), so the room fills the frame at any aspect. «مستوى العين» is deliberately not re-framed by distance: it stands inside the room, and pushing it back moved the camera through the wall and turned the interior into a dollhouse.
