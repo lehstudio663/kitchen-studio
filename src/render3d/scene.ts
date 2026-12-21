@@ -7,6 +7,7 @@ import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDe
 import { applianceParts } from '../core/applianceParts';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
+import { cornerFronts } from '../core/fronts';
 import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening';
@@ -125,6 +126,23 @@ export function buildScene(p: Project): Scene {
     const pts = unitFootprint(p.room, u);
     const b = bboxOf(pts);
     const layer = layerOf(u);
+    // A corner unit's two leaves, from cornerFronts — the same list the elevation draws. Without them his
+    // corner was a blank carcass in the one view he designs in, while the render desk drew leaves on it.
+    if (u.shape === 'corner') {
+      const n = p.room.length;
+      const prevWall = (u.vertex - 1 + n) % n;
+      cornerFronts(u).forEach((leaf, i) => {
+        const f = frames[leaf.side === 'A' ? u.vertex : prevWall];
+        if (!f) return;
+        const out = leaf.side === 'A' ? u.depthA : u.depthB;
+        const at = (along: number, y: number) => frameToWorld(f, along, y);
+        polygons.push({
+          id: `${u.id}-front${i}`, kind: 'unit', layer,
+          points: [at(leaf.along, out), at(leaf.along + leaf.width, out), at(leaf.along + leaf.width, out + 20), at(leaf.along, out + 20)],
+          z0: u.elevation + 2, z1: u.elevation + 2 + leaf.height, unitId: u.id, cue: leaf.face === 'glass' ? 'front-glass' : 'front',
+        });
+      });
+    }
     // The fronts, as plates on the face that looks into the room: the 3D view drew carcasses and no doors,
     // so a unit with a fixed strip at the top of it (every sink unit he builds) showed nothing there, and the
     // run read as a row of plain boxes. A glass leaf is left to glassFrontParts, which draws its frame and pane.

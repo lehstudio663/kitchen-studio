@@ -198,6 +198,15 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 105 (21 Dec 2026)
+- The L corner unit draws its two leaves in the 3D (REQ-107), from `cornerFronts` — the same list the elevation
+  draws. Until now the corner was a blank carcass in the one view he designs in.
+- The worktop was checked and is clean (REQ-108): every slab is its unit's footprint plus the 20 mm front
+  overhang, and no slab corner lies more than that overhang beyond the nearest unit. The earlier "25 corners
+  outside" number came from a boundary-exclusive point test and is withdrawn.
+- Verified against: 290 tests pass, `tsc` clean, a frame of his kitchen from the corner preset, and a test that
+  the corner's two plates land on two different walls.
+
 ## App build 104 (21 Dec 2026)
 - A sink unit records its fixed top strip (REQ-104). His sink unit is a 200 mm fixed section at the top round the pipe with two doors under it, and nothing in the model said where the strip went, so every output guessed. The unit now carries `sinkTop: { present, height }`, defaulting to his 200 mm, and one function (`sinkFronts`) builds the strip and the doors for every sink unit, dedicated or an older appliance named «حوض». His own file needed no rewrite: it stored the strip as a 200 mm drawer front at the top, which is read as the strip.
 - The 3D view draws the fronts (REQ-105). It drew carcasses and no doors at all: the strip would have been invisible there even once modelled. Every straight unit now gets its fronts as 20 mm plates on the face, from the same `frontsOf` list the elevation and the GLB read.

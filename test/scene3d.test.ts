@@ -13,7 +13,8 @@ test('every unit in his kitchen appears in the scene with its own footprint and 
   const scene = buildScene(p);
   for (const u of p.units) {
     const box = scene.boxes.find((b) => b.unitId === u.id);
-    const poly = scene.polygons.find((b) => b.unitId === u.id);
+    // the unit's own body polygon, not one of its front plates (id === u.id)
+    const poly = scene.polygons.find((b) => b.id === u.id);
     const [z0, z1] = unitZ(u);
     const pts = unitFootprint(p.room, u);
     const minX = Math.min(...pts.map((q) => q.x));

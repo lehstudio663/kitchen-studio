@@ -670,3 +670,17 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `src/ui/ThreeView.tsx` — the brushed map, anisotropy and metalness now only on an appliance; a panel is matt lacquer with no map.
 - Verification: the frame of his kitchen at 390 px: the base run reads as matt brown board, not glass.
 - Limits: the panel has no grain map at all; a wood-grain panel would need a CC0 set chosen the way the splashback tile set was.
+
+### REQ-107: the corner unit draws its leaves
+- Wording/date: 21 Dec 2026, 18:16. Main: a corner with two doors and no doors drawn is not acceptable in a tool he designs in.
+- Status: TESTED AND VERIFIED.
+- Code: `src/render3d/scene.ts` emits one plate per `cornerFronts` leaf, on the wall and at the depth of that leg.
+- Verification: `test/cornerfronts3d.test.ts` on his kitchen — two leaves, two plates, on two different walls, both full height.
+- Limits: a glass corner leaf is drawn as a plate in the panel material, not as a glazed frame with a dark post.
+
+### REQ-108: the worktop stops at the unit
+- Wording/date: 21 Dec 2026, 18:07 (his review). Re-examined 18:16 after the first measurement was withdrawn.
+- Status: CHECKED, NOT A DEFECT IN THE MODEL.
+- Check: every slab corner tested against every unit footprint — 0 corners lie further than the 20 mm front overhang from the nearest unit. Sink unit: footprint 1650,0–2450,600, slab 1650,0–2450,620.
+- Instrument: containment test plus edge distance, both run on his own file; the first instrument (boundary-exclusive point test) was wrong and its "25 corners" figure is withdrawn.
+- Limits: this proves the model, not the render. If a frame still shows the counter crossing the corner, the cause is in the drawing or the render, not the slab.
