@@ -708,5 +708,36 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 
 ### REQ-112: the sink and the hob are set out on the drawing
 - Wording/date: 21 Dec 2026, 18:25. Main: a fitter sets out from the drawing, not from a schedule line.
-- Status: OPEN — not started.
-- Needed: a dimension from the start of the wall to the sink centre line and to the hob centre line, drawn as its own chain on the elevation, plus the same for the window and door openings (already present).
+- Status: TESTED AND VERIFIED.
+- Code: `src/render2d/elevationSvg.ts` — a set-out band per wall, one row per sink or hob, from the left end of the wall to the centre line, the centre line drawn up the face; the legend and schedule shift down for each extra row; the fitting is named in the schedule with its centre and width.
+- Verification: wall 0 sets the sink at 2050 and wall 3 the cooker at 2130; both sheets rendered at full size and inspected; the drawing's own "no text on a face" test passes with the band in place.
+- Limits: service points (water, gas, electric) are not yet in the band — they are drawn with their two distances in the schedule only.
+
+### REQ-113: the from-above view shows every counter
+- Wording/date: 21 Dec 2026, 20:07. Main, from the frame: walls 1 and 3 read as flat dark brown with no worktop, and he sampled the pixels.
+- Status: TESTED AND VERIFIED.
+- Finding: the worktop was never missing. Nine slabs in his file — wall 0 ×3, wall 1 ×3, wall 3 ×1, both corners — and a pixel scan across each run finds the pale stone band between the fronts and the wall on all three. The dark brown he sampled is the door face under the key light.
+- Cause of what he saw: the preset's camera was oblique enough that the near runs were almost edge-on, so their counter tops read as a sliver.
+- Code: `src/ui/ThreeView.tsx`, the `top` preset camera, now 2.3 of the half-diagonal up and 0.55 back.
+- Verification: frames before and after at 390 px on the deployed app; the counters read as bands on all three runs and the fronts are still visible.
+- Limits: the floor still shows the key light's shadow edge as a straight line across the room; that is a shadow, not geometry (the floor is one box), but it reads as a seam and can be softened.
+
+### REQ-114: the light shapes a room without cutting it
+- Wording/date: 21 Dec 2026, 21:23. Main: a hard diagonal shadow cuts the base run in half; soften the key once, in both presets.
+- Status: TESTED AND VERIFIED (softer, not gone).
+- Code: `src/ui/ThreeView.tsx` — key 0.75 with shadow radius 9, hemisphere 0.34, fill 0.3, window light 4.2.
+- Verification: eye-height frame on the deployed app before and after; the diagonal is still visible but no longer has a cut edge, and the floor crease is softer.
+- Limits: three's PCFSoft shadow does not take `radius` the way VSM does, so the softness comes mostly from the fill and the lower key, not from the blur.
+
+### REQ-115: a window looks like a window
+- Wording/date: 21 Dec 2026, 21:23. Main: a flat pale rectangle with a hard shadow beside it; he asked for frame, sill and something behind it.
+- Status: TESTED AND VERIFIED.
+- Code: `src/ui/ThreeView.tsx` builds 60 mm frame bars and a 120 mm sill per opening from the opening's own box; `frame` and `sill` are new scene kinds.
+- Verification: frame of his kitchen: the window reads with a dark frame, the glass keeps the sky card behind it.
+- Limits: the frame is one colour for every opening; a sill is drawn only on the room side.
+
+### REQ-116: ambient occlusion in the corners
+- Wording/date: 21 Dec 2026, 21:23. Main: no AO is visible where units meet walls; check it in the deployed build.
+- Status: CHECKED — RUNS BUT IS NOT VISIBLE. Not done.
+- Evidence: the pass is in the deployed bundle, and driving `kernelRadius` to 2.0 and `maxDistance` to 1.5 changes the frame slightly, so it executes; but the junction pixels and the mid-wall pixels differ by 2/255, which is not visible.
+- Next: either a contact shadow drawn as geometry under the wall units and along the wall junction, or a much stronger AO pass — the first is the one that will read at phone size.

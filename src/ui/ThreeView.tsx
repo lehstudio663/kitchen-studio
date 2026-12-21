@@ -111,6 +111,8 @@ const COLOURS: Record<string, number> = {
   appliance: 0xb9c2c9,
   corner: 0x8c7a55,
   opening: 0xcfe8f5,
+  frame: 0x3b3f43,
+  sill: 0xe9e3d6,
 };
 
 /** A wall number as a camera-facing chip: a filled disc with the digit, drawn once into a canvas texture. */
@@ -223,24 +225,27 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     cam.updateProjectionMatrix();
     // Light: a soft sky fill, one shadow-casting key from the window side, and a cool bounce from the
     // opposite wall so a face turned away from the key still has shape instead of going flat.
-    s.add(new THREE.HemisphereLight(0xffffff, 0xb9ae9a, 0.12));
-    const dir = new THREE.DirectionalLight(0xfff4e2, 1.2);
+    // A hard key drew a straight-edged diagonal across the base run and a crease across the floor. The light
+    // that makes an interior read is the window, not the key: the key is now a soft top light and the fill is
+    // raised so a face turned away from it keeps its shape instead of falling into a shadow with a cut edge.
+    s.add(new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.34));
+    const dir = new THREE.DirectionalLight(0xfff4e2, 0.75);
     dir.position.set(4, 8, 6);
     dir.castShadow = true;
     dir.shadow.mapSize.set(2048, 2048);
     dir.shadow.bias = -0.0006;
     dir.shadow.normalBias = 0.02;
-    dir.shadow.radius = 4;
+    dir.shadow.radius = 9;
     const sc = dir.shadow.camera;
     sc.near = 0.5; sc.far = 40;
     s.add(dir);
     shadowKey.current = dir;
-    const fill = new THREE.DirectionalLight(0xdce7ff, 0.15);
+    const fill = new THREE.DirectionalLight(0xdce7ff, 0.3);
     fill.position.set(-6, 5, -4);
     s.add(fill);
     // The light that makes an interior read: a rectangle area light the size of the window, just inside it,
     // pointed into the room. Uniform ambient fills shadows by definition; a big soft source does not.
-    const win = new THREE.RectAreaLight(0xfff6e8, 3.2, 1.6, 1.2);
+    const win = new THREE.RectAreaLight(0xfff6e8, 4.2, 1.6, 1.2);
     win.lookAt(0, 1.2, 0);
     s.add(win);
     windowLight.current = win;
@@ -255,9 +260,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const comp = new EffectComposer(r);
     comp.addPass(new RenderPass(s, cam));
     const ssao = new SSAOPass(s, cam, el.clientWidth, el.clientHeight);
-    ssao.kernelRadius = 0.4;
-    ssao.minDistance = 0.0008;
-    ssao.maxDistance = 0.12;
+    ssao.kernelRadius = 0.25;
+    ssao.minDistance = 0.001;
+    ssao.maxDistance = 0.35;
     comp.addPass(ssao);
     comp.addPass(new OutputPass());
     composer.current = comp;
@@ -414,6 +419,45 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
     }
     const wanted = new Map<string, SceneBox>();
+    // A window that is only a pale rectangle reads as a model, not as a window. Every opening gets a frame
+    // round it and a sill under it, sized off the opening itself: 60 mm bars, 20 mm proud of the wall each
+    // side, and a 120 mm sill pushed into the room on the side the room is on.
+    const roomMid = {
+      x: (data.bounds.minX + data.bounds.maxX) / 2,
+      y: (data.bounds.minY + data.bounds.maxY) / 2,
+    };
+    for (const b of data.boxes) {
+      if (b.kind !== 'opening') continue;
+      const spanX = b.max.x - b.min.x;
+      const spanY = b.max.y - b.min.y;
+      const throughX = spanX <= spanY;
+      const bar = 60;
+      const proud = 20;
+      const inner = { ...b };
+      const box = (id: string, kind: 'frame' | 'sill', x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void => {
+        wanted.set(id, { id, kind, min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } });
+      };
+      if (throughX) {
+        const x0 = b.min.x - proud, x1 = b.max.x + proud;
+        box(`${b.id}-f0`, 'frame', x0, b.min.y, b.max.z - bar, x1, b.max.y, b.max.z);
+        box(`${b.id}-f1`, 'frame', x0, b.min.y, b.min.z, x1, b.max.y, b.min.z + bar);
+        box(`${b.id}-f2`, 'frame', x0, b.min.y, b.min.z, x1, b.min.y + bar, b.max.z);
+        box(`${b.id}-f3`, 'frame', x0, b.max.y - bar, b.min.z, x1, b.max.y, b.max.z);
+        const into = roomMid.x < b.min.x ? -1 : 1;
+        const sx = into < 0 ? b.min.x - 120 : b.max.x;
+        box(`${b.id}-sill`, 'sill', sx, b.min.y, b.min.z - 30, sx + 120, b.max.y, b.min.z + 10);
+      } else {
+        const y0 = b.min.y - proud, y1 = b.max.y + proud;
+        box(`${b.id}-f0`, 'frame', b.min.x, y0, b.max.z - bar, b.max.x, y1, b.max.z);
+        box(`${b.id}-f1`, 'frame', b.min.x, y0, b.min.z, b.max.x, y1, b.min.z + bar);
+        box(`${b.id}-f2`, 'frame', b.min.x, y0, b.min.z, b.min.x + bar, y1, b.max.z);
+        box(`${b.id}-f3`, 'frame', b.max.x - bar, y0, b.min.z, b.max.x, y1, b.max.z);
+        const into = roomMid.y < b.min.y ? -1 : 1;
+        const sy = into < 0 ? b.min.y - 120 : b.max.y;
+        box(`${b.id}-sill`, 'sill', b.min.x, sy, b.min.z - 30, b.max.x, sy + 120, b.min.z + 10);
+      }
+      void inner;
+    }
     for (const b of data.boxes) {
       // The from-above preset is the one he will use to read a whole layout, and a roof slab over an open box
       // read as broken geometry. Looking down, the ceiling comes off whatever the toggle says.
@@ -714,7 +758,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // Shot from the wall-2 side looking back at wall 0, which is the plan's own orientation: wall 0 at the
     // top of the screen, wall 2 at the bottom, wall 3 on the left and wall 1 on the right. From the other
     // side the whole room read 180 degrees from the plan.
-    if (preset === 'top') look(cx, half * 1.8, cz + half * 0.8, cx, 0, cz);
+    // Steepened from 1.8/0.8: at that angle the near runs were seen almost edge-on, so their worktops read as
+    // a sliver and the run looked like bare brown boxes — he read that as "no worktop on two walls". At
+    // 2.3/0.55 every counter top reads as a band on all four runs and the fronts are still visible.
+    if (preset === 'top') look(cx, half * 2.3, cz + half * 0.55, cx, 0, cz);
     else if (preset === 'eye') {
       // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
       const corners: Array<{ x: number; z: number }> = [

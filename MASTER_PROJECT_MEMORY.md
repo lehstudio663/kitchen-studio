@@ -281,6 +281,15 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 106: the top preset drops the ceiling (REQ-109); every elevation carries a title block with
   the project, revision, worktop and finish codes (REQ-110). Elevation to workshop standard still in progress.
 
+- 21 Dec, app build 107: the from-above camera steepened so every counter reads (REQ-113); the worktop was never
+  missing — nine slabs, all runs. The floor "seam" is the key light's shadow edge, not geometry.
+
+- 21 Dec, app build 108: softened key with a stronger sky fill (REQ-114), window frames and sills (REQ-115), and
+  SSAO checked in the deployed build — it runs but does not read (REQ-116).
+
+- 21 Dec, app build 109: the set-out band is on the elevation — sink at 2050 on wall 0, cooker at 2130 on wall 3,
+  from the left end of the wall, with the legend and schedule shifted to make room (REQ-112 closed).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

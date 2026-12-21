@@ -1,4 +1,5 @@
 import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel } from '../core/baseDetails';
+import { applianceKindOf } from '../core/applianceNames';
 import { fmtMm } from '../core/format';
 import { cornerFronts } from '../core/fronts';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
@@ -443,19 +444,41 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     }
   }
 
+  // Set-out band: the fittings dimensioned from one datum on every sheet — the left end of the wall — with
+  // the centre line as well as the edges, because a fitter sets a sink and a hob out from a centre line. It
+  // gets its own reserved band between the total dimension and the legend, and the band below it moves down by
+  // a row for every extra fitting, rather than the numbers being squeezed in among the existing chains.
+  const fittings = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall
+    && (isSinkUnit(u) || ['cooker', 'hob'].includes(applianceKindOf(u) ?? '')));
+  const setoutShift = Math.max(0, fittings.length - 1) * 230;
+  fittings.forEach((u, i) => {
+    const centre = u.along + u.width / 2;
+    const rowY = -540 - i * 230;
+    const tick = (x: number): string => `<line x1="${x.toFixed(1)}" y1="${y(rowY - 45).toFixed(1)}" x2="${x.toFixed(1)}" y2="${y(rowY + 45).toFixed(1)}" stroke="#7c3aed" stroke-width="5"/>`;
+    out.push(`<g data-kind="setout" data-id="${esc(u.id)}">`);
+    // the centre line up the face of the fitting, so the set-out reads as a line and not as a lone number
+    out.push(`<line x1="${centre.toFixed(1)}" y1="${y(u.elevation).toFixed(1)}" x2="${centre.toFixed(1)}" y2="${y(u.elevation + u.height).toFixed(1)}" stroke="#7c3aed" stroke-width="4" stroke-dasharray="70 30 10 30"/>`);
+    out.push(`<line x1="0" y1="${y(rowY).toFixed(1)}" x2="${centre.toFixed(1)}" y2="${y(rowY).toFixed(1)}" stroke="#7c3aed" stroke-width="6"/>`);
+    out.push(tick(0), tick(centre));
+    out.push(text(centre / 2, rowY + 70, `${fmtMm(centre)}`, 62, 'name'));
+    out.push('</g>');
+    // Named in words in the schedule block, so the drawing keeps only the dimension and the datum is stated once.
+    schedule.push(`${u.name} · المحور ${fmtMm(centre)} مم من أول الحيطة · العرض ${fmtMm(u.width)} مم`);
+  });
+
   // The same two-category key the plan carries, so a page read on its own still says which is which.
   const legend = (cls: string, x: number, label: string): void => {
-    out.push(rect(x, -760, 220, 180, cls, 'data-kind="legend"'));
-    out.push(text(x + 220 + 330, -675, label, 95, 'name'));
+    out.push(rect(x, -720 - setoutShift, 220, 180, cls, 'data-kind="legend"'));
+    out.push(text(x + 220 + 330, -635 - setoutShift, label, 95, 'name'));
   };
   legend('unit', 0, 'سفلي');
   if (pointsOf(p).some((q) => q.wall === wall)) {
-    out.push(`<text x="0" y="${y(-880).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
+    out.push(`<text x="0" y="${y(-840 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
   legend('wallu', 1250, 'علوي');
   // What the hatched zones mean, on the sheet itself: a fitter should not have to ask what a dashed
   // rectangle in the upper zone is.
-  out.push(text(1250, -930, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
+  out.push(text(L / 2, -960 - setoutShift, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
   // Which way the reader is facing, on every sheet: the elevation is an inside view, so a run that sits on
   // the right of the plan comes to the left here. A drawing that needs the reader to work that out has
   // already failed him once.
@@ -493,7 +516,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
     const colW = Math.max(1200,L/cols);
     const rowH = 118;
-    const start = H+1120;
+    const start = H+1120+setoutShift;
     const rows = Math.ceil(schedule.length/cols);
     vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 135);
     const width = Math.max(L,cols*colW);

@@ -10,7 +10,7 @@ import { frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
 import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
-export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening';
+export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening' | 'frame' | 'sill';
 
 export interface SceneBox {
   id: string;
