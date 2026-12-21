@@ -605,20 +605,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         wallCull.current.delete(id);
       }
     }
-    // The four wall numbers, just inside the room at each wall's middle, so the 3D speaks the plan's
-    // numbering: wall 0 top, wall 2 bottom, wall 3 left, wall 1 right.
-    const frames = wallFrames(project.room);
-    frames.forEach((f) => {
-      const mid = { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 };
-      let sp = wallLabels.current.get(f.index);
-      if (!sp) {
-        sp = wallNumberSprite(f.index);
-        s.add(sp);
-        wallLabels.current.set(f.index, sp);
-      }
-      // the wall frame's normal points into the room, so step 220 mm off the wall face toward the middle
-      sp.position.set(mm(mid.x + f.n.x * 220), 0.9, planZ(mid.y + f.n.y * 220));
-    });
+    // The wall numbers stay in the plan. In the 3D they sat inside the room at eye height and covered the very
+    // thing he opens the view to look at: a badge is a plan annotation, not part of the room.
+    for (const [index, sp] of wallLabels.current) {
+      s.remove(sp);
+      wallLabels.current.delete(index);
+    }
 
     // The splashback: the band between the worktop and the wall units, and behind the hob up to the hood.
     // Every kitchen in his references has that surface, and without it the run reads as boxes against plaster.

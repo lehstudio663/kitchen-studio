@@ -890,7 +890,7 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
 export function App({ store }: { store: Store }) {
   useStore(store);
   const [fitSignal, setFit] = useState(0);
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'eye', signal: 0, ceiling: true, walls: true });
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'corner', signal: 0, ceiling: true, walls: true });
   const wide = useWide();
   const p = store.project;
   const lang = store.ui.lang;
@@ -915,7 +915,14 @@ export function App({ store }: { store: Store }) {
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
             : <PlanView store={store} project={p} fitSignal={fitSignal} />}
-        {!(wide && store.ui.tab === 'elev') && <button className="fitbtn" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>}
+        {!(wide && store.ui.tab === 'elev') && (
+          <button
+            className="fitbtn"
+            // «ملاءمة» reframed the plan and did nothing in the 3D tab, where the camera is the thing that needs
+            // fitting. It now reframes whichever view is on screen.
+            onClick={() => (store.ui.tab === '3d' ? setView3d({ ...view3d, signal: view3d.signal + 1 }) : setFit((n) => n + 1))}
+          >{t.fit}</button>
+        )}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
           {issues.length ? `⚠ ${issues.length}` : '✓'}
         </button>
