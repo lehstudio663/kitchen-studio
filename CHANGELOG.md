@@ -1,3 +1,8 @@
+## Build 118 — 22 Dec 2026
+- Fixed: the front-N wall preset aimed the camera at counter height, so the top of the wall fell out of frame and the background showed above the uppers. It now stands square to the wall, centred on the wall's own middle height (`ceilingHeight / 2`), so the wall fills the width of the frame and the run is centred top to bottom.
+- Measured, not assumed: a 390x844 portrait frame holding a 3600 mm wall at a 64-degree horizontal field cannot also fill the frame vertically — the wall fills the width and the wall's own surface is the margin. What is still open in this view is listed in PENDING_TASKS (the wall face clipping to pure white, the dark-framed uppers, the gap band under the uppers, the adjacent wall receding at the right edge).
+- Tests: unchanged suite. tsc clean. Build ok.
+
 # CHANGELOG — رسام المطبخ (kitchen-cad)
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
@@ -432,7 +437,7 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Verified against: 270 tests pass, `tsc` clean, production build ok; the 390 px elevation sheet of wall 1 shows both note lines above the drawing, and the exported svg carries them as `data-kind="elevation-facing"`.
 
 ## App build 92 (21 Dec 2026)
-- The 3D was a mirror image of the plan (REQ-089). Plan y was negated into world z, which is a reflection, so the room was built backwards: his cooker sat on the 3D's right while the plan draws it on wall 3, the tall run was swapped with it, and no camera could put wall 0 at the top and wall 1 on the right at the same time. The conversion is now `planZ` in `src/ui/CHANGELOG.md`, one function used by every box, extrusion, slab, tape point, label and camera preset; the plan's y is no longer negated.
+- The 3D was a mirror image of the plan (REQ-089). Plan y was negated into world z, which is a reflection, so the room was built backwards: his cooker sat on the 3D's right while the plan draws it on wall 3, the tall run was swapped with it, and no camera could put wall 0 at the top and wall 1 on the right at the same time. The conversion is now `planZ` in `src/ui/ThreeView.tsx`, one function used by every box, extrusion, slab, tape point, label and camera preset; the plan's y is no longer negated.
 - The four wall numbers now read where the plan puts them: wall 0 top, wall 1 right, wall 2 bottom, wall 3 left, with the sink on wall 0 and the cooker on wall 3 exactly as the sheet draws them.
 - Verified against: 270 tests pass, `tsc` clean, production build ok; his own kitchen rendered in the 390 px top view next to the plan SVG and compared unit by unit (sink, cooker, tall run, door wall).
 
