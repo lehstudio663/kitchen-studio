@@ -660,6 +660,7 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
   setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }) => void;
   selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
 }) {
+  const [busy, setBusy] = useState('');
   const preset = (k: ViewPreset): void => setView({ ...view, preset: k, signal: view.signal + 1 });
   return (
     <>
@@ -678,11 +679,59 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
         <button className={'btn' + (view.ceiling ? ' pri' : '')} data-testid="toggle-ceiling" onClick={() => setView({ ...view, ceiling: !view.ceiling })}>{t.ceilingOn}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
+      <button
+        className="btn pri"
+        style={{ marginTop: 8, width: '100%' }}
+        data-testid="render-still"
+        disabled={busy !== ''}
+        onClick={() => {
+          setBusy(t.rendering);
+          // let the button paint before the render blocks the thread
+          setTimeout(() => {
+            void saveStill(1600).then((r) => setBusy(r === 'saved' ? '' : t.renderFail));
+          }, 30);
+        }}
+      >{busy || t.renderStill}</button>
       {tapeText && <div className="card" style={{ marginTop: 8 }} data-testid="three-measure">{t.measureChip} {tapeText}</div>}
       <div className="muted" style={{ marginTop: 8 }}>{t.threeDNote}</div>
       <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit ? p.units.find((u) => u.id === selUnit)?.name ?? '' : ''}</div>
     </>
   );
+}
+
+/* ---------------- Render a still ---------------- */
+
+/**
+ * Save a still of the 3D view as a real file on the phone. In the browser that is a download; in the Android
+ * build it is written to Documents and handed to the share sheet, so he can open it, send it, or print it. The
+ * picture is rendered by the same scene he is looking at, at print width rather than screen width.
+ */
+async function saveStill(width: number): Promise<'saved' | 'fail'> {
+  const api = (window as unknown as { __three?: { still?: (w: number) => string | null } }).__three;
+  const url = api?.still?.(width) ?? null;
+  if (!url) return 'fail';
+  const base64 = url.slice(url.indexOf(',') + 1);
+  const name = `render-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+  const cap = (window as unknown as {
+    Capacitor?: { Plugins?: { Filesystem?: { writeFile: (o: Record<string, unknown>) => Promise<{ uri: string }> }; Share?: { share: (o: Record<string, unknown>) => Promise<unknown> } } };
+  }).Capacitor;
+  const fs = cap?.Plugins?.Filesystem;
+  if (fs && cap?.Plugins?.Share) {
+    try {
+      const res = await fs.writeFile({ path: name, data: base64, directory: 'DOCUMENTS', recursive: true });
+      await cap.Plugins.Share.share({ title: name, url: res.uri });
+      return 'saved';
+    } catch {
+      return 'fail';
+    }
+  }
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return 'saved';
 }
 
 /* ---------------- Export / placeholders ---------------- */

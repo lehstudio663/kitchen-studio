@@ -225,7 +225,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const el = host.current!;
     let r: THREE.WebGLRenderer;
     try {
-      r = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      r = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     } catch {
       // No WebGL on this device: say so plainly instead of leaving a dead screen.
       setFailed(true);
@@ -861,7 +861,34 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
     }
     draw();
-    (window as unknown as Record<string, unknown>).__three = { orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight] };
+    (window as unknown as Record<string, unknown>).__three = {
+      orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight],
+      /**
+       * A still of what is on screen, at `width` pixels across. The camera and the renderer are put back exactly
+       * as they were, so pressing render never leaves the live view resized. This is the picture the app saves:
+       * the same scene he is looking at, at print resolution rather than phone resolution.
+       */
+      still: (width: number): string | null => {
+        const rr = renderer.current, ss = scene.current, cc = camera.current;
+        if (!rr || !ss || !cc) return null;
+        const prevRatio = rr.getPixelRatio();
+        const prev = rr.getSize(new THREE.Vector2());
+        const prevAspect = cc.aspect;
+        const height = Math.max(1, Math.round((width * prev.y) / Math.max(prev.x, 1)));
+        rr.setPixelRatio(1);
+        rr.setSize(width, height, false);
+        cc.aspect = width / height;
+        cc.updateProjectionMatrix();
+        rr.render(ss, cc);
+        const url = rr.domElement.toDataURL('image/png');
+        rr.setPixelRatio(prevRatio);
+        rr.setSize(prev.x, prev.y, false);
+        cc.aspect = prevAspect;
+        cc.updateProjectionMatrix();
+        rr.render(ss, cc);
+        return url;
+      },
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetSignal, layoutKey, data.bounds.minX, data.bounds.maxX, data.bounds.minY, data.bounds.maxY]);
 
