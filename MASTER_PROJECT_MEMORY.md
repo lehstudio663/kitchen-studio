@@ -322,3 +322,12 @@ Each entry stays open until a test proves it works, not until it is coded.
   cannot fill both dimensions of a 3600 mm wall: the wall fills the width, and the vertical margin is the wall itself.
 - Do not read a wall frame as "the wall is missing" — check whether the pale region is the wall face clipping to
   white (finish «أوف وايت» at full key light) before touching geometry.
+
+## Build 119 (22 Dec 2026)
+- 3D framing must be derived from the room's size and the live lens, never from fixed metres: a fixed distance framed
+  the room on 390x844 and lost it in white space at 360x800, which is his phone.
+- Interior presets (eye) stand inside the room; pushing their distance back puts the camera through a wall. Only
+  views from outside the room (top, corner) may be re-framed by distance.
+- The wall presets must stay inside the room: past 90% of the room depth the near wall is culled and the frame fills
+  with the back of a wall.
+- His device is a Realme C65: CSS 360x800, DPR 2, buffer 720x1600. Every visual check runs at that size.
