@@ -72,9 +72,14 @@ test('changing a wall length moves the scene with the plan', () => {
   const wide = { ...p, room: p.room.map((q) => ({ x: q.x * 1.1, y: q.y })) };
   const after = buildScene(wide);
   assert.notDeepEqual(before.bounds, after.bounds);
-  const floorBefore = before.boxes.find((b) => b.kind === 'floor')!;
-  const floorAfter = after.boxes.find((b) => b.kind === 'floor')!;
-  assert.ok(floorAfter.max.x > floorBefore.max.x);
+  // The floor is a polygon in the room's own shape since build 111 (a bounding box ran past the walls at a
+  // corner), so it is read from the polygons now.
+  const spanOf = (sc: { polygons: Array<{ id: string; points: Array<{ x: number }> }> }) => {
+    const floor = sc.polygons.find((q) => q.id === 'floor')!;
+    return Math.max(...floor.points.map((q) => q.x)) - Math.min(...floor.points.map((q) => q.x));
+  };
+  assert.ok(spanOf(after) > spanOf(before));
+  assert.ok(before.polygons.some((q) => q.id === 'floor'), 'the floor is drawn from the room polygon');
 });
 
 test('building the scene twice gives the same object count, and undo leaves nothing behind', () => {
