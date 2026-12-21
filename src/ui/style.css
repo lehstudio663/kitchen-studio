@@ -8,7 +8,16 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .save{font-size:11px;color:#9fb0c0;min-width:44px}
 .stage{position:relative;flex:0 0 44%;min-height:220px;background:#fff;border-bottom:2px solid #1f2933}
 /* The 3D tab gives the view most of the screen: a 44% slot on a phone is what made it feel cramped. */
-.stage.three-mode{flex:0 0 58%;min-height:300px}
+/* The 3D view takes every pixel the screen can give it: a fixed 58% slot left a band of empty canvas on a phone
+   and made the kitchen read small. The panel below keeps its own scroll, so the stage can take what is left. */
+.stage.three-mode{flex:1 1 auto;min-height:220px}
+/* The controls under the 3D view keep a capped height and scroll inside it, so the drawing takes the rest of the
+   screen instead of splitting it. */
+/* The controls under the 3D view keep a capped height and scroll inside it, and the stage can be opened to the
+   whole screen with the collapse button, so the drawing is never left small in the middle of an empty canvas. */
+.stage.three-mode + .panel{flex:0 1 auto;max-height:28dvh;min-height:96px;overflow-y:auto}
+.app.panel-closed .stage{flex:1 1 auto}
+.app.panel-closed .panel{display:none}
 .plan{position:absolute;inset:0;overflow:hidden}
 .plan-base,.plan-base svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .plan-over{position:absolute;inset:0;width:100%;height:100%;touch-action:none;direction:ltr}
