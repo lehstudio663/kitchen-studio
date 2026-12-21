@@ -62,7 +62,7 @@ export function defaultFronts(u: Unit): Front[] {
     let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
-      out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'bar' });
+      out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none' });
       x += w;
     }
     const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
@@ -70,13 +70,13 @@ export function defaultFronts(u: Unit): Front[] {
       let yTop = u.height - FRONT_GAP;
       for (let i = drawers - 1; i >= 0; i--) {
         yTop -= heights[i]!;
-        out.push({ kind: 'drawer', x: FRONT_GAP, y: yTop, width: span, height: heights[i]!, handle: 'bar' });
+        out.push({ kind: 'drawer', x: FRONT_GAP, y: yTop, width: span, height: heights[i]!, handle: 'none' });
         yTop -= FRONT_GAP;
       }
     } else {
       let y = FRONT_GAP;
       for (let i = 0; i < drawers; i++) {
-        out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: heights[i]!, handle: 'bar' });
+        out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: heights[i]!, handle: 'none' });
         y += heights[i]! + FRONT_GAP;
       }
     }
@@ -89,7 +89,7 @@ export function defaultFronts(u: Unit): Front[] {
     let y = FRONT_GAP;
     for (let i = 0; i < drawers; i++) {
       const h = heights[i]!;
-      out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: h, handle: 'bar' });
+      out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: h, handle: 'none' });
       y += h;
     }
     return out;
@@ -103,7 +103,7 @@ export function defaultFronts(u: Unit): Front[] {
       const w = widths[i]!;
       out.push({
         kind: 'leaf', x, y: FRONT_GAP, width: w, height,
-        face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'bar',
+        face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none',
       });
       x += w;
     }

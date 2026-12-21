@@ -198,6 +198,13 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 91 (21 Dec 2026)
+- The views now agree on which side you are looking from (REQ-087). «من فوق» was shot from the wall-0 side, so the plan's top wall appeared at the bottom of the screen and a unit could not be followed from the plan into the 3D. The camera now sits on the wall-2 side looking at wall 0: wall 0 top, wall 2 bottom, wall 3 left, wall 1 right, exactly the plan's orientation. The elevations are untouched — they are inside views and were correct.
+- Every elevation sheet carries a direction note under the schedule (REQ-087): which wall it is, that you are looking at it from inside the room, that wall-start (0) is on your right and the end on your left, and that what the plan draws on a wall's right appears here on its left. Two lines, so the whole note fits inside the sheet.
+- The 3D carries the plan's wall numbers (REQ-087): four chips, one just inside each wall at its middle, so a unit can be followed from one view to another by its wall alone. The plan already numbered its walls and marked the start-0 end.
+- No handle geometry anywhere (REQ-088). His rule is no visible hardware on any unit; the export was emitting a bar for every bar-front (61 meshes in his kitchen). The bars are gone from the GLB and the fronts no longer claim one, so the aluminium fronts read as push-to-open. Checked first: every one of the 61 was a bar derived from a front's own hinge side, none was standing in for a door edge or a profile, so nothing else was lost with them.
+- Verification: 270 tests pass, `tsc` clean, production build ok. The scene-export test now requires zero `-handle` meshes and still requires the front panels.
+
 ## App build 90 (21 Dec 2026)
 - «من فوق» is a dollhouse view, not a straight-down one (REQ-086). From directly overhead every front is edge-on, so the room read as grey blocks with no finish and no unit divisions; from about 66 degrees, over the room's own footprint, the worktops, the fronts, the sink bowl and the base/wall/tall difference are all visible.
 - Verification: 270 tests pass, `tsc` clean, production build ok. The 390 px frame shows the sink with its bowl and tap, the cooker with its burners and oven door, the worktops and the upper run in their own finishes.

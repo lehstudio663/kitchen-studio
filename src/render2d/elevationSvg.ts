@@ -453,6 +453,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(`<text x="0" y="${y(-880).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
   legend('wallu', 1250, 'علوي');
+  // Which way the reader is facing, on every sheet: the elevation is an inside view, so a run that sits on
+  // the right of the plan comes to the left here. A drawing that needs the reader to work that out has
+  // already failed him once.
+  const facing: [string, string] = [
+    `حيطة ${wall} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
+    'اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها',
+  ];
   let vbBottom = H + pad;
   if (schedule.length) {
     const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
@@ -475,6 +482,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // An elevation is what he sees standing in the room looking at that wall, so along=0 is on his RIGHT.
   // The drawing is built in wall coordinates and mirrored inside the svg; each text element is flipped back
   // about its own anchor so the words and numbers stay upright and readable.
+  const noteY = vbBottom + 90;
+  vbBottom = noteY + 300;
+  facing.forEach((line, i) => {
+    out.push(`<text x="${(L / 2).toFixed(1)}" y="${(noteY + i * 140).toFixed(1)}" font-size="${58 * fontScale}" fill="#24303a" text-anchor="middle" direction="rtl" data-kind="elevation-facing">${esc(line)}</text>`);
+  });
+
   const height = vbBottom - vb.y;
   const open = out.shift()!.replace(` ${vb.h}" width=`, ` ${height}" width=`).replace(`height="${vb.h/4}"`, `height="${height/4}"`);
   const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {

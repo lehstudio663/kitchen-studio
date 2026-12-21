@@ -34,6 +34,34 @@ const COLOURS: Record<string, number> = {
   opening: 0xcfe8f5,
 };
 
+/** A wall number as a camera-facing chip: a filled disc with the digit, drawn once into a canvas texture. */
+function wallNumberSprite(wall: number): THREE.Sprite {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(255,255,255,0.94)';
+  g.beginPath();
+  g.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#2f6fd0';
+  g.lineWidth = 8;
+  g.stroke();
+  g.fillStyle = '#16324f';
+  g.font = 'bold 76px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(wall), size / 2, size / 2 + 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(0.42, 0.42, 0.42);
+  sp.renderOrder = 10;
+  sp.userData.wall = wall;
+  return sp;
+}
+
 export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
@@ -45,6 +73,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
+  /** The four wall numbers, so a unit can be followed from the plan to the 3D by its wall alone. */
+  const wallLabels = useRef(new Map<number, THREE.Sprite>());
   const [, force] = useState(0);
 
   const data = useMemo(() => buildScene(project), [project]);
@@ -112,6 +142,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         (m.material as THREE.Material).dispose();
       }
       meshes.current.clear();
+      for (const sp of wallLabels.current.values()) {
+        scene.current?.remove(sp);
+        sp.material.map?.dispose();
+        sp.material.dispose();
+      }
+      wallLabels.current.clear();
       r.dispose();
       if (r.domElement.parentElement === el) el.removeChild(r.domElement);
     };
@@ -199,6 +235,21 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         wallCull.current.delete(id);
       }
     }
+    // The four wall numbers, just inside the room at each wall's middle, so the 3D speaks the plan's
+    // numbering: wall 0 top, wall 2 bottom, wall 3 left, wall 1 right.
+    const frames = wallFrames(project.room);
+    frames.forEach((f) => {
+      const mid = { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 };
+      let sp = wallLabels.current.get(f.index);
+      if (!sp) {
+        sp = wallNumberSprite(f.index);
+        s.add(sp);
+        wallLabels.current.set(f.index, sp);
+      }
+      // the wall frame's normal points into the room, so step 220 mm off the wall face toward the middle
+      sp.position.set(mm(mid.x + f.n.x * 220), 0.9, -mm(mid.y + f.n.y * 220));
+    });
+
     // corner units as extruded footprints
     for (const poly of data.polygons) {
       // The footprint is a flat shape in plan; rotating it -90° about X stands it up so the
@@ -311,7 +362,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // «من فوق» is a dollhouse view, not a straight-down one: from directly overhead the fronts are edge-on,
     // so the room reads as grey blocks with no finishes and no unit divisions. From about 58 degrees the
     // worktops, the fronts and the base/wall/tall distinction are all visible, which is what he looks for.
-    if (preset === 'top') look(cx, half * 1.8, cz + half * 0.8, cx, 0, cz);
+    // Shot from the wall-2 side looking back at wall 0, which is the plan's own orientation: wall 0 at the
+    // top of the screen, wall 2 at the bottom, wall 3 on the left and wall 1 on the right. From the other
+    // side the whole room read 180 degrees from the plan.
+    if (preset === 'top') look(cx, half * 1.8, cz - half * 0.8, cx, 0, cz);
     else if (preset === 'eye') {
       // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
       const corners: Array<{ x: number; z: number }> = [

@@ -233,6 +233,10 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 - 21 Dec, app build 90: «من فوق» is a dollhouse view so the top view carries the finishes and the fronts (REQ-086).
 
+- 21 Dec, app build 91: the views agree on direction (REQ-087) — «من فوق» is shot from the wall-2 side so wall
+  0 is at the top like the plan, every elevation sheet carries a two-line direction note, and the 3D carries the
+  plan's four wall numbers. No handle geometry is emitted anywhere (REQ-088).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

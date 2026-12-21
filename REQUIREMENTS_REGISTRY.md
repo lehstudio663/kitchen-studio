@@ -530,3 +530,17 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: the `top` preset in `src/ui/ThreeView.tsx` — eye at 1.8 x half the room diagonal above the centre and 0.8 x half toward the viewer, instead of 2.2 x half straight down.
 - Verification: the 390 px frame shows the worktops in their own finish, the sink bowl and tap, the cooker's burners and oven door, the upper run in cream and the base run in brown.
 - Limits: it is a camera change; the meshes and materials were already the corner view's.
+
+### REQ-087: every view says which way you are looking
+- Wording/date: 21 Dec 2026, 14:34. His words: «the views do not agree with each other». The top view was shot from the wrong side, and no sheet said which wall it was or which way he was facing.
+- Status: TESTED AND VERIFIED (390 px top frame, rendered elevation).
+- Code: the `top` preset in `src/ui/ThreeView.tsx` (camera on the wall-2 side, looking at wall 0); `wallNumberSprite` and the label loop in the same file for the four wall numbers; the `facing` note in `src/render2d/elevationSvg.ts`, emitted as `<text data-kind="elevation-facing">` under the schedule.
+- Verification: the 390 px top frame puts wall 0 with the sink at the top and the door wall at the bottom; a rendered wall-1 sheet carries both note lines legibly under the schedule; the four numbers are drawn inside the room at each wall's middle.
+- Limits: the elevations themselves were not changed — they are inside views and were already right; only the note was added.
+
+### REQ-088: no visible hardware on any unit
+- Wording/date: 21 Dec 2026, 14:35. His standing rule: no handles on kitchen units, no visible hardware at all.
+- Status: TESTED AND VERIFIED (export, suite).
+- Code: the handle loop is gone from `src/render3d/glb.ts`; `src/core/fronts2.ts` sets `handle: 'none'` on every front it makes.
+- Verification: `test/scene-export.test.ts` requires zero `-handle` meshes in the exported group and still requires the front panels; his own export carries 61 fewer meshes and no handle.
+- Limits: a front still records a handle field, so a future routed pull can be described without re-adding a bar.

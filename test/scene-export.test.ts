@@ -114,15 +114,17 @@ test('a project with a 40 mm top exports 40 mm, not the default', () => {
   for (const s of doc.worktop.slabs) assert.equal(s.z1 - s.z0, 40);
 });
 
-test('the 3D group carries a slab per base unit and a handle for every bar front', async () => {
+test('the 3D group carries a slab per base unit and no handle at all', async () => {
   const { sceneGroup } = await import('../src/render3d/glb');
   const p = load();
   const g = sceneGroup(p);
   const names = g.children.map((c) => c.name);
   for (const slab of exportScene(p).worktop.slabs) assert.ok(names.includes(`worktop-${slab.unitId}`), `slab for ${slab.unitId}`);
   const handles = names.filter((n) => n.includes('-handle'));
-  const barFronts = p.units.filter((u) => u.shape !== 'corner' && !u.panel).reduce((n, u) => n + frontsOf(u).filter((f) => f.handle === 'bar').length, 0);
-  assert.equal(handles.length, barFronts);
+  assert.equal(handles.length, 0, 'his rule: no visible hardware on any unit, so no handle mesh');
+  const fronts = p.units.filter((u) => u.shape !== 'corner' && !u.panel).reduce((n, u) => n + frontsOf(u).length, 0);
+  assert.ok(fronts > 0, 'the fronts themselves are still there');
+  assert.ok(names.filter((n) => n.includes('-front')).length > 0, 'the front panels are exported');
 });
 
 test('the scene carries the cabinet finishes, so a render has his colours from the scene alone', async () => {

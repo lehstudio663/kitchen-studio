@@ -1,3 +1,8 @@
+## Views and hardware (21 Dec 14:37)
+
+Done in build 91: the top view is shot from the plan's side, every elevation sheet says which wall it is and which
+way he is facing, the 3D carries the four wall numbers, and no handle geometry is emitted (REQ-087, REQ-088).
+
 ## App — what the appliance bodies still do not carry (21 Dec 14:15)
 
 Both items the render desk reported on 21 Dec are fixed in build 88: the older «حوض» now carries a bowl, a tap
