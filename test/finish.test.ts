@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { DEFAULT_FINISHES, colourHex, finishFor, finishesOf } from '../src/core/finish';
+import { DEFAULT_FINISHES, FINISH_PRESETS, colourHex, finishFor, finishesOf } from '../src/core/finish';
 import { createProject, deserializeProject, migrateProject } from '../src/model/project';
 import { setFinish } from '../src/model/commands';
 import { elevationSvg } from '../src/render2d/elevationSvg';
@@ -43,4 +43,15 @@ test('a colour becomes a 3D number, and a bad one falls back to today’s brown'
   assert.equal(colourHex('#2F3E52'), 0x2f3e52);
   assert.equal(colourHex('2f3e52'), 0x2f3e52);
   assert.equal(colourHex('not a colour'), 0x8c7a55);
+});
+
+test('a finish named after a preset carries that preset colour, whatever the file stores', () => {
+  // His own file: base «بنّي» stored #757575, wall «أوف وايت» stored #a6a6a6. A name he chose cannot mean a
+  // colour he did not.
+  const p = migrateProject(JSON.parse(readFileSync('test/fixtures/user-kitchen-4100x3600.kcad.json', 'utf8')));
+  const f = finishesOf(p);
+  const brown = FINISH_PRESETS.find((x) => x.name === 'بنّي')!;
+  const offWhite = FINISH_PRESETS.find((x) => x.name === 'أوف وايت')!;
+  assert.equal(f.base.colour.toLowerCase(), brown.colour.toLowerCase());
+  assert.equal(f.wall.colour.toLowerCase(), offWhite.colour.toLowerCase());
 });

@@ -198,6 +198,14 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 103 (21 Dec 2026)
+- Finishes cannot lie any more (REQ-102): `finishesOf` reconciles, so a preset name always carries the preset's colour. His own file stored base «بنّي» as #757575 and wall «أوف وايت» as #a6a6a6 — the name he chose and a grey — and now reads #8C7A55 and #FFFDF6. Nothing else in his design was touched.
+- The splashback exists (REQ-103): a band from the worktop top to the underside of the wall units on every wall that carries base units, in its own tile material, stopping at the hood where the hood is. His references all have that surface; without it the run read as boxes against plaster.
+- The default 3D view frames the kitchen (REQ-101): 64° horizontal, 0.45 of the room diagonal, eye 1.55 m, aimed at 1.20 m, so the run fills the frame and the floor is about a fifth of it.
+- Fillers and the hood duct take the unit's finish instead of brushed grey metal; they are stored under the appliance category and were drawn as appliances.
+- Poly Haven CC0 sets downloaded into `public/tex`; only the tile band uses one. The plaster and terrazzo sets read mottled and dark at this size and were left out rather than compensated for with the lights.
+- Verified against: 286 tests pass, `tsc` clean, and a frame of his own kitchen at 390 px from the production build.
+
 ## App build 102 (21 Dec 2026)
 - The 3D opens as a room, not a model on a table (REQ-101). The default view is the eye-height preset and the ceiling is on by default, so the room closes instead of floating. Every window opening gets a sky card just outside the wall, because an opening showing the clear colour reads as a grey panel.
 - The viewport background is set above 1.0 in linear space so ACES lands it on the room's cream instead of the grey the tone mapper was making of a plain colour.

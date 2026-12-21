@@ -635,3 +635,17 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `src/ui/App.tsx` (eye preset and ceiling on by default), `src/ui/ThreeView.tsx` (sky card per opening, background above 1.0, brushed and stone maps).
 - Verification: the eye-view frame from the production build shows the room closed, a sky panel in the window and shadows on the floor.
 - Limits: the brushed map is too fine at 390 px, the worktop grain is faint and the walls are untextured; the frame is better than 101 and still not a photograph.
+
+### REQ-102: a finish name and its colour cannot disagree
+- Wording/date: 21 Dec 2026, 17:52. Main: the third control in two days that wrote a label and not the thing the label means.
+- Status: TESTED AND VERIFIED.
+- Code: `finishesOf` in `src/core/finish.ts` reconciles on read; a preset name wins over a stored colour, a hand-typed name keeps its own.
+- Verification: `test/finish.test.ts` on his fixture — base «بنّي» reads #8C7A55, wall «أوف وايت» reads #FFFDF6.
+- Limits: a colour typed by hand with a custom name is kept as typed; nothing checks it against a swatch because there is no swatch for a custom name.
+
+### REQ-103: a kitchen has a splashback
+- Wording/date: 21 Dec 2026, 18:00. Main: every kitchen in his references has that surface, and its absence is why the run reads as boxes.
+- Status: TESTED AND VERIFIED (3D).
+- Code: `src/ui/ThreeView.tsx` builds one band per wall, from the worktop top to the lowest wall unit above it, in a tile material.
+- Verification: the frame from the production build shows the band along the run and stopping at the hood.
+- Limits: it stops at the lowest wall unit on the wall, so a wall with mixed heights gets one band height; it is not yet drawn on the elevations as a hatched zone.

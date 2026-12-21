@@ -9,6 +9,8 @@ import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
+import { frameToWorld } from '../core/room';
+import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
 import { colourHex, finishesOf } from '../core/finish';
 import { wallFrames } from '../core/room';
@@ -56,6 +58,20 @@ function brushedTexture(): THREE.Texture {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(1, 4);
   return t;
+}
+
+function skyTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 16; c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, '#7fb3d9');
+  grad.addColorStop(0.55, '#cfe3ef');
+  grad.addColorStop(0.78, '#e8e2d4');
+  grad.addColorStop(1, '#b9b39f');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 16, 128);
+  return new THREE.CanvasTexture(c);
 }
 
 function stoneTexture(): THREE.Texture {
@@ -140,6 +156,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const sky = useRef(new Map<string, THREE.Mesh>());
   const brushed = useRef<THREE.Texture | null>(null);
   const stone = useRef<THREE.Texture | null>(null);
+  const skyTex = useRef<THREE.Texture | null>(null);
+  const pbr = useRef<{ metal?: THREE.Texture[]; stone?: THREE.Texture[]; wall?: THREE.Texture[]; floor?: THREE.Texture[]; tile?: THREE.Texture[] }>({});
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
   /** The box drawn round the selected unit: an outline, so picking a unit never changes what it is made of. */
@@ -197,7 +215,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // what made the inside view feel cramped. Hold the HORIZONTAL field at 70 degrees instead, so the room
     // reads the same on a phone as on a tablet.
     const fovFor = (aspect: number): number => {
-      const h = (70 * Math.PI) / 180;
+      const h = (64 * Math.PI) / 180;
       const v = 2 * Math.atan(Math.tan(h / 2) / Math.max(aspect, 0.2));
       return Math.min(95, Math.max(45, (v * 180) / Math.PI));
     };
@@ -243,8 +261,31 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     comp.addPass(ssao);
     comp.addPass(new OutputPass());
     composer.current = comp;
+    // Poly Haven, CC0: real PBR sets rather than a procedural wash. A flat colour with a roughness number
+    // never reads as a surface, whatever the exposure.
+    const base = import.meta.env.BASE_URL || '/';
+    const load = (set: string, repeat: [number, number]): THREE.Texture[] => {
+      const map = (file: string): THREE.Texture => {
+        const t = new THREE.TextureLoader().load(`${base}tex/${set}/${file}`);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(repeat[0], repeat[1]);
+        // Albedo is sRGB; a roughness or normal map read as sRGB renders everything dark and shiny in the
+        // wrong places. Getting this wrong is what turned the first textured frame almost black.
+        t.colorSpace = file === 'diffuse.jpg' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        return t;
+      };
+      return [map('diffuse.jpg'), map('rough.jpg'), map('nor_gl.jpg')];
+    };
+    pbr.current = {
+      metal: load('metal_plate_02', [2, 2]),
+      stone: load('marble_01', [1, 1]),
+      tile: load('long_white_tiles', [3, 1]),
+      wall: load('white_plaster_02', [3, 3]),
+      floor: load('terrazzo_tiles', [5, 5]),
+    };
     brushed.current = brushedTexture();
     stone.current = stoneTexture();
+    skyTex.current = skyTexture();
     renderer.current = r;
     scene.current = s;
     camera.current = cam;
@@ -365,7 +406,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const sign = thinX ? Math.sign(px - cxRoom) || 1 : Math.sign(pz - czRoom) || 1;
         const m = sky.current.get(o.id);
         const geo = new THREE.PlaneGeometry(1, 1);
-        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xbcd8ea }));
+        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         mesh.scale.set(Math.max(w, d) + 0.6, h + 0.6, 1);
         if (thinX) { mesh.position.set(px + sign * 0.45, py, pz); mesh.rotation.set(0, Math.PI / 2, 0); }
@@ -393,7 +434,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // add or update
     for (const [id, b] of wanted) {
       const isWallUnit = b.layer === 'wall';
-      const isAppliance = b.unitId !== undefined && project.units.find((u) => u.id === b.unitId)?.category === 'appliance';
+      // A «فاصل» spacer and the hood duct are stored under the appliance category, so every filler in his
+      // design was drawn in brushed grey metal: the olive-brown / grey-blue / brown run he saw. A filler is
+      // carcass, not an appliance, so it takes the unit's own finish.
+      const owner = b.unitId !== undefined ? project.units.find((u) => u.id === b.unitId) : undefined;
+      const isAppliance = owner?.category === 'appliance' && owner.panel !== true
+        && !!owner.applianceKind && owner.applianceKind !== 'duct' && owner.applianceKind !== 'sink';
       const colour = b.kind === 'unit'
         ? (isAppliance ? APPLIANCE : colourHex((isWallUnit ? fin.wall : fin.base).colour))
         : (COLOURS[b.kind] ?? 0xcccccc);
@@ -403,7 +449,11 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry;
         // A cabinet front is a material, not a colour: brushed aluminium is metal with a direction in it.
         const mat = b.kind === 'unit'
-          ? new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.38, metalness: 0.35, map: brushed.current, anisotropy: 0.65 })
+          ? new THREE.MeshPhysicalMaterial({
+              color: colour, roughness: 0.42, metalness: 0.25,
+              map: brushed.current,
+              anisotropy: 0.65,
+            })
           : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.castShadow = b.kind === 'unit';
@@ -420,8 +470,15 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       // brushed metal. Without this every face answered the light the same way.
       if (isAppliance) { mat.roughness = 0.28; mat.metalness = 0.65; }
       else if (b.kind === 'unit') { mat.roughness = 0.44; mat.metalness = 0.03; }
-      else if (b.kind === 'wall' || b.kind === 'ceiling') { mat.roughness = 0.94; mat.metalness = 0; }
-      else { mat.roughness = 0.82; mat.metalness = 0.02; }
+      else if (b.kind === 'wall' || b.kind === 'ceiling') {
+        mat.roughness = 0.94; mat.metalness = 0;
+        // Plain walls: the CC0 plaster sets I tried read mottled and dark at this size, and a wrong texture is
+        // worse than a clean flat wall. The tile splashback keeps its set because it reads correctly.
+      }
+      else {
+        mat.roughness = 0.82; mat.metalness = 0.02;
+        // Floor plain for the same reason: the terrazzo set reads brown under the warm key.
+      }
       mesh.userData.unitId = b.unitId ?? null;
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
       mat.emissive.setHex(0x000000);
@@ -455,6 +512,43 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       sp.position.set(mm(mid.x + f.n.x * 220), 0.9, planZ(mid.y + f.n.y * 220));
     });
 
+    // The splashback: the band between the worktop and the wall units, and behind the hob up to the hood.
+    // Every kitchen in his references has that surface, and without it the run reads as boxes against plaster.
+    {
+      const frames2 = wallFrames(project.room);
+      const worktopTop = 900 + worktopOf(project).thickness;
+      for (const f of frames2) {
+        // Corner units carry no `wall`/`along`; the band is built from the straight units on the wall.
+        const onWall = project.units.filter((u): u is Extract<typeof u, { shape: 'straight' }> => u.shape === 'straight' && u.wall === f.index);
+        const base = onWall.filter((u) => u.category === 'base' || (u.category === 'appliance' && u.elevation < 1000));
+        const uppers = onWall.filter((u) => u.category === 'wall' && u.elevation > worktopTop);
+        const key = `splash-${f.index}`;
+        if (!base.length) { const old3 = meshes.current.get(key); if (old3) { s.remove(old3); meshes.current.delete(key); } continue; }
+        const along0 = Math.min(...base.map((u) => u.along));
+        const along1 = Math.max(...base.map((u) => u.along + u.width));
+        const top = uppers.length ? Math.min(...uppers.map((u) => u.elevation)) : worktopTop + 500;
+        const height = Math.max(0, top - worktopTop);
+        if (height < 20) continue;
+        let mesh = meshes.current.get(key);
+        if (!mesh) {
+          const geo = new THREE.BoxGeometry(1, 1, 1);
+          const mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff, roughness: 0.25, metalness: 0.04,
+            map: pbr.current.tile?.[0] ?? null, roughnessMap: pbr.current.tile?.[1] ?? null, normalMap: pbr.current.tile?.[2] ?? null,
+          });
+          mesh = new THREE.Mesh(geo, mat);
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          s.add(mesh);
+          meshes.current.set(key, mesh);
+        }
+        const mid = (along0 + along1) / 2;
+        const at = frameToWorld(f, mid, 3);
+        mesh.scale.set(mm(along1 - along0), mm(height), 0.02);
+        mesh.position.set(mm(at.x), mm(worktopTop + height / 2), planZ(at.y));
+        mesh.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+      }
+    }
     // corner units as extruded footprints
     for (const poly of data.polygons) {
       // An under-cabinet LED strip is 30 mm tall and sits in the shadow gap: drawn as its own surface in this
@@ -624,7 +718,23 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       for (const c of corners) {
         if (Math.hypot(c.x - kc.x, c.z - kc.z) > Math.hypot(far.x - kc.x, far.z - kc.z)) far = c;
       }
-      look(far.x, 1.62, far.z, kc.x, 1.05, kc.z);
+      // Pulled back to the room's own bounds and aimed at the middle of the run: standing 0.7 m off the
+      // corner put the near end of the run in the lens and left half the frame as empty floor.
+      // Stand on the line from the kitchen's centre to the farthest corner, far enough back that the whole run
+      // is in frame, but never outside the room: from outside, the near wall is culled and the room reads as a
+      // stage set. The distance comes from the room's own diagonal.
+      // The default view exists to show the kitchen, so the kitchen fills the frame: stand on the line from the
+      // run's centre toward the farthest corner, close enough that the run spans the width, low enough to see
+      // under the wall units, and aim at the middle of the run. The lens is wide because a phone is narrow.
+      const dx = far.x - kc.x, dz = far.z - kc.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const roomDiag = Math.hypot(mm(b.maxX - b.minX), mm(b.maxY - b.minY));
+      const dist = Math.max(1.8, Math.min(len * 0.95, roomDiag * 0.45));
+      const camX = kc.x + (dx / len) * dist, camZ = kc.z + (dz / len) * dist;
+      const inset = 0.35;
+      const clampX = Math.min(Math.max(camX, mm(b.minX) + inset), mm(b.maxX) - inset);
+      const clampZ = Math.min(Math.max(camZ, planZ(b.minY) + inset), planZ(b.maxY) - inset);
+      look(clampX, 1.55, clampZ, kc.x, 1.2, kc.z);
     }
     else if (preset === 'corner') {
       // Above the wall tops, looking down into the room: from eye height outside the walls the near wall

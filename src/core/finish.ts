@@ -80,11 +80,10 @@ export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
 }
 
 export function finishesOf(p: Project): Finishes {
-  const f = p.finishes;
-  return {
-    base: { ...DEFAULT_FINISHES.base, ...(f?.base ?? {}) },
-    wall: { ...DEFAULT_FINISHES.wall, ...(f?.wall ?? {}) },
-  };
+  // Reconciled, not merely merged: his own file stores base «بنّي» with #757575 and wall «أوف وايت» with
+  // #a6a6a6 — the name he chose and a grey. A preset name always wins over a stored colour that disagrees
+  // with it, so the colour he reads is the colour he named. A hand-typed name keeps its own colour.
+  return reconcileFinishes(p.finishes);
 }
 
 /** The finish a unit of this layer wears. */
