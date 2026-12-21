@@ -1,3 +1,17 @@
+## Owed (21 Dec 16:54)
+
+- The glazed upper's dark frame, glass and inner light are built and tested but have NOT been seen in a rendered
+  frame yet. Next run: place a glazed upper in a fresh design, look at the 3D from the front, and only then call it
+  done. The first attempt failed exactly this way — the parts sat inside the carcass depth and the carcass hid them.
+- The sink standard should also be exported to the GLB and looked at, not only seen in the app's 3D.
+- Price and quote is still owed and still the next build after these.
+
+## Pipeline (21 Dec 15:03)
+
+`npm run build` now refuses a checkout that still carries `kitchen-cad.zip` and prints the bundle name (REQ-090).
+Still owed on the Actions side: `import.yml` must dispatch `build.yml` after it commits, because a push made with
+GITHUB_TOKEN does not trigger another workflow — that is why the import commit never builds on its own.
+
 ## Views closed out (21 Dec 14:54)
 
 Builds 91-93: direction note on every elevation sheet (at the top), wall numbers on the plan and the 3D, no handle

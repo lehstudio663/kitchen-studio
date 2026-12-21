@@ -243,6 +243,12 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 93: the direction note sits at the top of every elevation sheet (REQ-087), where a phone
   shows it without scrolling.
 
+- 21 Dec, build 94: `npm run build` refuses to build a checkout that still holds the import zip, and prints the
+  bundle name it produced (REQ-090). This is the guard against shipping the previous commit's code.
+
+- 21 Dec, app build 95: one standard sink — a fixed 520 x 400 bowl, centred, tap behind it (REQ-091) — and glazed
+  uppers with a dark frame, glass and a light inside the bay (REQ-092, built and tested, not yet seen rendered).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

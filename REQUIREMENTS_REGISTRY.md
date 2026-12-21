@@ -551,3 +551,24 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `planZ` in `src/ui/ThreeView.tsx` — plan millimetres to world metres with no negation of y, used by the boxes, the extrusions, the slabs, the tape, the wall labels and every camera preset. The extrusion shapes are mirrored in y and their winding reversed so they still stand up.
 - Verification: the 390 px top view puts wall 0 with the sink at the top, the cooker on wall 3 on the left, the tall run on wall 1 on the right and the door wall at the bottom, matching the plan sheet drawn from the same file.
 - Limits: the corner view is now the same kitchen seen from the other side than before; the units, finishes and sizes are unchanged.
+
+### REQ-090: a build proves which source it built
+- Wording/date: 21 Dec 2026, 15:01. Main: a build that can be green on the wrong commit will be green on the wrong commit again, and the cost is an app that does not contain the fix.
+- Status: TESTED AND VERIFIED (guard run by hand, suite).
+- Code: `scripts/verify-build.ts`, wired into `npm run build`; it refuses a checkout that still holds a `.zip` and writes `dist/build-stamp.json` with the bundle name.
+- Verification: `test/build-guard.test.ts` pins the rule; running `npm run build` with `kitchen-cad.zip` present stops with the message, and without it completes and prints `bundle: index-….js`.
+- Limits: the workflow files are not in the import archive, so the matching change on the Actions side — dispatching the build after the import commits — is a separate edit in the repository itself.
+
+### REQ-091: one standard sink unit, the same in every design
+- Wording/date: 21 Dec 2026, 16:48. His words: «أي وحدة حوض تتعمل بنفس الشكل ده، ثبت شكل وحدة الحوض اللي انا باينهولك ده عندك، أي تصميم هتعمله نفس وحدة الحوض دي.»
+- Status: TESTED AND VERIFIED (model, 3D, fresh design in the app).
+- Code: `SINK_STANDARD` in `src/core/baseDetails.ts` — bowl 520 x 400, back 110, front 90, rim 18, tap 50 behind the bowl, centred on the unit; `sinkModel` uses those sizes instead of fractions of the unit.
+- Verification: `test/sink-standard.test.ts` requires the same bowl in a 700, 800, 900 and 1200 unit, a bowl that fits in a narrow one, and a tap centred behind the bowl; a fresh design with the unit placed from the library shows the bowl and the tap in the 3D.
+- Limits: what sits under the basin is the existing sink base — a 200 fixed band above two doors — which is what the reference reads as; the reference is a render, so the bowl's exact 520 x 400 is judged from its proportion against the unit, not measured.
+
+### REQ-092: a glazed upper carries a dark frame and its own light
+- Wording/date: 21 Dec 2026, 16:48. Same voice note: the glazed uppers with the LED inside and outside, and the black frames around the glass.
+- Status: BUILT AND TESTED, NOT YET VISUALLY VERIFIED.
+- Code: `src/core/glassFront.ts` — four frame bars 40 mm around each leaf standing 26 mm proud of the carcass, a 6 mm glass pane inside that band, and a bright strip at the top of the opening; wired into `src/render3d/scene.ts` (viewport) and `src/render3d/glb.ts` (export) so both carry the same parts.
+- Verification: `test/glass-front.test.ts` requires 8 frame bars, 2 panes and 2 lights on a two-leaf glazed upper, the frame colour, the light near the top of the bay, nothing at all on a solid door, and the parts present in the built scene.
+- Limits: the first attempt put the parts inside the carcass depth, where the carcass box hid them completely; they now stand proud. A rendered frame of a glazed upper has not yet been checked, so this is not claimed as done.

@@ -7,6 +7,11 @@ import { applianceKindOf } from './applianceNames';
 export const PLINTH_HEIGHT = 80;
 export const SINK_FIXED_HEIGHT = 200;
 export const SINK_COLOUR = '#B7C4CC';
+/**
+ * The one sink, measured off his reference: a single rectangular bowl, tap centred behind it. Every sink unit
+ * in every design is this bowl, which is what «أي وحدة حوض تتعمل بنفس الشكل ده» asks for.
+ */
+export const SINK_STANDARD = { bowlWidth: 520, bowlDepth: 400, back: 110, front: 90, rim: 18, tapBehind: 50 } as const;
 const PANEL_GAP = 2;
 export const hexColour = (c: string | undefined, fallback: string): string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
 export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> } => u.shape === 'straight' && u.category === 'base' && !u.panel && !!u.sinkUnit;
@@ -63,8 +68,14 @@ export function sinkModel(p: Project, u: Unit) {
   if (!wall) return null;
   const at = (x: number,y: number) => frameToWorld(wall,u.along+x,y);
   const w = u.width, d = u.depth;
-  const x0 = w*.14, x1 = w*.86, y0 = d*.24, y1 = d*.82;
-  const rim = Math.min(w,d)*.035;
+  // The standard bowl, from his own reference: one rectangular bowl about 520 x 400, set back 110 from the
+  // wall with 90 of worktop in front of it, and the tap centred behind it. Fixed sizes, not a fraction of the
+  // unit, so the same sink comes out of a 600 unit and a 900 unit and every design reads the same.
+  const bw = Math.min(SINK_STANDARD.bowlWidth, Math.max(180, w - 120));
+  const bd = Math.min(SINK_STANDARD.bowlDepth, Math.max(180, d - SINK_STANDARD.back - SINK_STANDARD.front));
+  const x0 = (w - bw) / 2, x1 = x0 + bw;
+  const y0 = Math.min(SINK_STANDARD.back, d - bd - 40), y1 = y0 + bd;
+  const rim = SINK_STANDARD.rim;
   const box = (a: number,b: number,c: number,e: number) => [at(a,b),at(c,b),at(c,e),at(a,e)];
   const circle = (x: number,y:number,r:number) => Array.from({length:14},(_,i)=>at(x+Math.cos(i*Math.PI/7)*r,y+Math.sin(i*Math.PI/7)*r));
   const shell = box(x0-rim,y0-rim,x1+rim,y1+rim);
@@ -72,8 +83,9 @@ export function sinkModel(p: Project, u: Unit) {
   const inset = rim*.48;
   const cavity = box(x0+inset,y0+inset,x1-inset,y1-inset);
   const tapR = Math.min(15, rim);
-  const tapFoot = circle(w/2,d*.15,tapR);
-  return { shell,hole,cavity,tapFoot,at,w,d,x0,x1,y0,y1,rim,tapR,box,circle, colour:hexColour(hasSinkBase(u) ? u.sinkUnit.colour : undefined, SINK_COLOUR) };
+  const tapY = Math.max(35, y0 - SINK_STANDARD.tapBehind);
+  const tapFoot = circle(w/2,tapY,tapR);
+  return { shell,hole,cavity,tapFoot,at,w,d,x0,x1,y0,y1,rim,tapR,tapY,bw,bd, box,circle, colour:hexColour(hasSinkBase(u) ? u.sinkUnit.colour : undefined, SINK_COLOUR) };
 }
 
 export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Front[]): BasePart[] {
@@ -98,8 +110,8 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   add('sink-rim',s.shell,top,top+6,s.colour,.75,[s.cavity]);
   add('sink-water',s.cavity,base+9,base+11,'#6EB4CF',.12);
   add('sink-tap-post',s.tapFoot,top,top+126,'#BFC9CF',.43);
-  add('sink-tap-spout',s.box(s.w/2-s.tapR*.7,s.d*.14,s.w/2+s.tapR*.7,s.d*.39),top+108,top+126,'#C4CDD4',.43);
-  add('sink-tap-tip',s.circle(s.w/2,s.d*.385,s.tapR*.66),top+88,top+126,'#C4CDD4',.43);
+  add('sink-tap-spout',s.box(s.w/2-s.tapR*.7,s.tapY,s.w/2+s.tapR*.7,s.tapY+150),top+108,top+126,'#C4CDD4',.43);
+  add('sink-tap-tip',s.circle(s.w/2,s.tapY+147,s.tapR*.66),top+88,top+126,'#C4CDD4',.43);
   // Plates sit a few millimetres proud of the body so they cannot share the carcass face.
   if (dedicated) fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
   return out;
