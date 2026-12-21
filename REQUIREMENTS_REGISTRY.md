@@ -794,3 +794,8 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Must stand square to the named wall, centred on the wall's middle height, with the whole run in frame.
 - Status after build 118: camera fixed. Open: wall face clipping white, dark door frames on handleless uppers,
   white band under the uppers, adjacent wall visible at the right edge.
+
+## 3D framing at any aspect ratio (his phone)
+- The kitchen must fill the 3D frame at 360x800 CSS / DPR 2 (his Realme C65), not only at 390x844.
+- Every preset must keep the camera inside the room; the wall presets must show the kitchen, never a bare wall.
+- Status after build 119: framing derived from the room and the lens. Verified in frames at 360x800 and 390x844.
