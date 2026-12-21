@@ -686,10 +686,12 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
         disabled={busy !== ''}
         onClick={() => {
           setBusy(t.rendering);
-          // let the button paint before the render blocks the thread
+          // The still is taken from «مستوى العين»: a corner view cut open is a plan, not a picture. The view
+          // switches first, then the render runs on the next frames, so the saved file is the print view.
+          setView({ ...view, preset: 'eye', signal: view.signal + 1 });
           setTimeout(() => {
-            void saveStill(1600).then((r) => setBusy(r === 'saved' ? '' : t.renderFail));
-          }, 30);
+            void saveStill(2000).then((r) => setBusy(r === 'saved' ? '' : t.renderFail));
+          }, 600);
         }}
       >{busy || t.renderStill}</button>
       {tapeText && <div className="card" style={{ marginTop: 8 }} data-testid="three-measure">{t.measureChip} {tapeText}</div>}

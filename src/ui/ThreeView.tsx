@@ -875,6 +875,16 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const prev = rr.getSize(new THREE.Vector2());
         const prevAspect = cc.aspect;
         const height = Math.max(1, Math.round((width * prev.y) / Math.max(prev.x, 1)));
+        // A still can afford the shadow map the live view cannot: 2048 with a wider blur, for the picture only.
+        const key = shadowKey.current;
+        const prevMap = key?.shadow.mapSize.x ?? 0;
+        if (key) {
+          key.shadow.map?.dispose();
+          key.shadow.map = null;
+          key.shadow.mapSize.set(2048, 2048);
+          key.shadow.radius = 6;
+          rr.shadowMap.needsUpdate = true;
+        }
         rr.setPixelRatio(1);
         rr.setSize(width, height, false);
         cc.aspect = width / height;
@@ -885,6 +895,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         rr.setSize(prev.x, prev.y, false);
         cc.aspect = prevAspect;
         cc.updateProjectionMatrix();
+        if (key && prevMap) {
+          key.shadow.map?.dispose();
+          key.shadow.map = null;
+          key.shadow.mapSize.set(prevMap, prevMap);
+          key.shadow.radius = 9;
+          rr.shadowMap.needsUpdate = true;
+        }
         rr.render(ss, cc);
         return url;
       },
