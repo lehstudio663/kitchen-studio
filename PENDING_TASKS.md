@@ -1,3 +1,8 @@
+## Open after build 115
+
+- The render's camera: a still from the corner preset is an odd picture. A print camera (3/4 at 1.6 m, 35 mm,
+  aimed at the counter) belongs with the render.
+- The Android save path (Filesystem + Share) needs a real device run.
 ## Open after build 114
 
 - The 8 issues reported on the deployed default project do not reproduce: `checkProject` returns 0 for a blank

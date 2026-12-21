@@ -2,6 +2,19 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 115 — 22 Dec 2026, 02:00
+
+- **The render button** (REQ-116). «رندر صورة» in the 3D panel renders the scene he is looking at at 1600 px across
+  and **saves it as a real file**: on the web a PNG download, in the Android build a file in Documents handed to
+  the share sheet, so he can open it, send it or print it. The camera and the renderer are put back exactly as they
+  were, so pressing render never leaves the live view resized.
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; in the browser at 390x844 on his own file the
+  button produced `render-2026-12-21-21-59-06.png`, 1600x2002, 615 KB, in 6.2 s on software GL (a phone GPU is
+  faster). The Android save path uses the Capacitor Filesystem + Share plugins the APK already ships; it has not
+  been exercised on a device yet, and that is the honest limit of tonight's proof.
+- Known: the still inherits whatever view is on screen, and the corner view is an odd picture to print. A proper
+  print camera (3/4 at 1.6 m, 35 mm) is the next hour.
+
 ## build 114 — 22 Dec 2026, 01:00
 
 - **The 3D tab opens outside the room** (REQ-113). It opened on «مستوى العين» with the camera standing inside the
