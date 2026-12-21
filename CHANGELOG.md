@@ -198,6 +198,12 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 99 (21 Dec 2026)
+- A glazed unit now leaves the app as glass (REQ-098). The export wrote every part as one solid material, so the GLB carried the glass at alpha 1 with no transparency flag and the LED strips with no emission: a customer opening the file saw a pale solid box with a yellow stripe. Glass parts export transparent (opacity 0.28, no depth write) and the three LED cues carry their own light.
+- The GLB read-back is a permanent test (`test/glass-front.test.ts`): it builds the scene for a glazed unit and fails if a glass part comes out opaque, if the frame loses its colour, or if an LED loses its emission or its strength. Main's point: those three drift the same way, so the test holds all three.
+- Found by the check recorded in build 98 — export a glazed unit, read the exported file, look at it with its light on, before calling it done. It was the first defect tonight found by a check rather than by him.
+- Verified against: 284 tests pass, `tsc` clean, and a GLB exported from the deployed build read back by hand: the glass panes carry alpha 0.28 with BLEND, the LED carries its emissive factor, the frame keeps its dark colour.
+
 ## App build 98 (21 Dec 2026)
 - Picking a unit no longer repaints it (REQ-096). The selected unit was drawn with a blue emissive tint, so a freshly placed cabinet came up blue and read as a broken material — his first question about the sink unit was why it was blue. Selection is now a blue box outline round the unit, and the unit keeps its own finish. A sink base has no single mesh of its own (it is drawn from its parts), so the outline is the union of every mesh carrying its unit id.
 - A glazed unit is glazed on its side too (REQ-097): the shell's two sides are glass with a dark post at each front corner, where the first shell was panelled on the sides and his reference shows glass.

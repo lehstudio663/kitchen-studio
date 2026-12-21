@@ -27,6 +27,25 @@ const COLOUR = {
 const mat = (hex: number, rough = 0.85, metal = 0.05): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
 
+/**
+ * A glazed part's material. Glass is see-through and an LED strip lights itself: without this the exported
+ * unit is a solid pale box with a yellow bar on it, which is what a renderer (or a customer) sees when the
+ * design leaves the app. The check that caught it is recorded in PENDING_TASKS.md.
+ */
+const glassMat = (hex: number, rough: number, metal: number, cue?: string): THREE.MeshStandardMaterial => {
+  const m = mat(hex, rough, metal);
+  if (cue === 'glass-pane' || cue === 'bay-glass') {
+    m.transparent = true;
+    m.opacity = 0.28;
+    m.depthWrite = false;
+  }
+  if (cue === 'shelf-led' || cue === 'led-under' || cue === 'glass-led') {
+    m.emissive.setHex(hex);
+    m.emissiveIntensity = 1;
+  }
+  return m;
+};
+
 /** Plan mm to world metres: x stays, plan y becomes -z, height becomes +y. */
 const wx = (x: number): number => mm(x);
 const wz = (y: number): number => -mm(y);
@@ -151,7 +170,7 @@ export function sceneGroup(p: Project): THREE.Group {
   // a glazed front carries its dark frame, its glass and the LED inside the bay
   for (const u of p.units) {
     for (const part of [...glassFrontParts(p, u), ...shelfParts(p, u), ...underUnitLedParts(p, u), ...glassCarcassParts(p, u)]) {
-      g.add(extrude(part.points, part.z0, part.z1, mat(colourHex(part.colour ?? GLASS_FRAME_COLOUR), part.cue === 'glass-pane' ? .12 : .45, part.metal ?? .35), part.id));
+      g.add(extrude(part.points, part.z0, part.z1, glassMat(colourHex(part.colour ?? GLASS_FRAME_COLOUR), part.cue === 'glass-pane' ? .12 : .45, part.metal ?? .35, part.cue), part.id));
     }
   }
 

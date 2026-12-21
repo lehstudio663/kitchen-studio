@@ -4,6 +4,8 @@ import { migrateProject } from '../src/model/project';
 import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts, GLASS_COLOUR, GLASS_FRAME_COLOUR, LED_COLOUR } from '../src/core/glassFront';
 import { newUnitOr } from '../src/ui/logic';
 import { buildScene } from '../src/render3d/scene';
+import { sceneGroup } from '../src/render3d/glb';
+import { colourHex } from '../src/core/finish';
 import type { Project, StraightUnit } from '../src/core/types';
 import { readFileSync } from 'node:fs';
 
@@ -114,4 +116,33 @@ test('a glazed unit is glazed on its side too, with a dark post at each front co
   const posts = shell.filter((x) => x.cue === 'bay-post');
   assert.equal(posts.length, 2, 'a post at each front corner');
   for (const s of posts) assert.equal(s.colour, GLASS_FRAME_COLOUR);
+});
+
+test('an exported glazed unit is see-through and its LED lights itself', () => {
+  const p = load();
+  const u = glassUpper(p, 'glass');
+  p.units.push(u);
+  const g = sceneGroup(p);
+  p.units.pop();
+  const named = (frag: string) => g.children.filter((c) => c.name.includes(frag)) as import('three').Mesh[];
+  const panes = [...named('-glass-pane'), ...named('-bay-left'), ...named('-bay-right')];
+  assert.ok(panes.length >= 2, 'the unit has glass to export');
+  for (const pane of panes) {
+    const m = pane.material as import('three').MeshStandardMaterial;
+    assert.equal(m.transparent, true, `${pane.name} is exported as glass, not as a solid panel`);
+    assert.ok(m.opacity < 0.6, `${pane.name} keeps its transparency in the export`);
+  }
+  const frames = [...named('-glass-frame-'), ...named('-bay-post-')];
+  assert.ok(frames.length >= 2, 'the unit has a dark frame to export');
+  for (const fr of frames) {
+    const m = fr.material as import('three').MeshStandardMaterial;
+    assert.equal(m.color.getHex(), colourHex(GLASS_FRAME_COLOUR), `${fr.name} keeps the frame's colour in the export`);
+  }
+  const leds = [...named('-glass-led'), ...named('-shelf-led')];
+  assert.ok(leds.length >= 1, 'the unit has an LED to export');
+  for (const led of leds) {
+    const m = led.material as import('three').MeshStandardMaterial;
+    assert.ok(m.emissive.getHex() !== 0, `${led.name} carries its own light in the export`);
+    assert.ok(m.emissiveIntensity >= 0.5, `${led.name} keeps its emission strength in the export`);
+  }
 });

@@ -257,6 +257,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 98: selection is an outline, not a repaint (REQ-096), and a glazed unit is glazed on its side
   too (REQ-097).
 
+- 21 Dec, app build 99: a glazed unit exports as glass with its LED lit (REQ-098), and the GLB read-back is a
+  permanent test.
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

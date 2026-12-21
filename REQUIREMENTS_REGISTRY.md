@@ -607,3 +607,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `glassCarcassParts` in `src/core/glassFront.ts` — both side panels are glass, with a dark post at each front corner.
 - Verification: `test/glass-front.test.ts` requires two glass sides and two posts; the rendered fresh design shows the tower's side in glass.
 - Limits: no props inside the bay; the app places units, not crockery, so the shelves read empty.
+
+### REQ-098: an exported glazed unit is glass, with its light on
+- Wording/date: 21 Dec 2026, 17:20. Main: the export is what a customer opens; a solid box with a yellow stripe is what he would have shipped.
+- Status: TESTED AND VERIFIED (GLB read back from the deployed build).
+- Code: `glassMat` in `src/render3d/glb.ts` — glass parts export transparent, the LED cues (`glass-led`, `shelf-led`, `led-under`) export with emission.
+- Verification: `test/glass-front.test.ts` fails if a glass part is opaque, a frame loses its colour, or an LED loses its emission or strength; and a GLB exported from the live build reads back with alpha 0.28, BLEND and a non-zero emissive factor.
+- Limits: the exported glass has no refraction and no reflection map; a renderer will show it as tinted clear, not as the app's lit bay.

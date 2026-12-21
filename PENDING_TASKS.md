@@ -5,6 +5,8 @@ Every defect he found in ten seconds tonight was invisible to a check of the thi
 at from outside with its light on before it is called done, and any change to how a unit is drawn is looked at with
 the unit selected and not selected.
 
+The GLB read-back is a permanent test now: opaque glass, a colourless frame or a dark LED each fail it.
+
 ## Owed
 
 - Props inside the tower's bay: the app places units, not crockery. Left until he asks for the tower to look furnished
