@@ -20,9 +20,13 @@ function sourceHash(dir = 'src'): string {
   return hash.digest('hex').slice(0, 6);
 }
 
-const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
-  .format(new Date())
-  .replace(',', '');
+/**
+ * The stamp must be the same for every build of the same commit. It used to be the wall clock, and the workflow
+ * builds twice (the APK job and the Pages job), so the two artifacts of one commit could carry different stamps
+ * and therefore different bundle filenames: the site and the APK could never be shown to be the same code. The
+ * run number is fixed for the whole run, so both jobs now produce byte-identical bundles.
+ */
+const stamp = process.env.GITHUB_RUN_NUMBER ? `#${process.env.GITHUB_RUN_NUMBER}` : 'local';
 
 export default defineConfig({
   base: './',

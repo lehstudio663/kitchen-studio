@@ -15,6 +15,9 @@ Newest first. One entry per build. "Verified against" names the tests that ran a
 - **Landscape** (REQ-109): a phone held sideways gets the same two-column shell with a 300 px tool column, a 40 px
   header and a scrolling tab bar, so every screen built from here on is responsive by construction.
 - Verified against: 295 unit tests, 0 fail; `tsc --noEmit` clean; production build ok; landscape and both 3D views
+- **The build stamp is the run number, not the clock** (REQ-111). The workflow builds twice (one job for the APK,
+  one for Pages) and the stamp was the wall clock, so one commit could produce two different bundle filenames and
+  the live site could never be shown to be the same code as the APK. Both jobs now produce byte-identical bundles.
   inspected at 844x390 and 390x844 on his own file.
 
 ## build 111 — 21 Dec 2026, 23:55
