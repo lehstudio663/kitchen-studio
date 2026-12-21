@@ -880,7 +880,7 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
 export function App({ store }: { store: Store }) {
   useStore(store);
   const [fitSignal, setFit] = useState(0);
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'eye', signal: 0, ceiling: false, walls: true });
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'eye', signal: 0, ceiling: true, walls: true });
   const wide = useWide();
   const p = store.project;
   const lang = store.ui.lang;

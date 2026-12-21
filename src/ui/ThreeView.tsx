@@ -38,6 +38,53 @@ interface Props {
   measure: { a: { x: number; y: number }; b: { x: number; y: number } } | null;
 }
 
+
+/** Small procedural maps, made once: a brushed direction for aluminium, a grain for the worktop. Flat colours
+ *  with a roughness number read as a render preview; a surface needs something in it to be a material. */
+function brushedTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 1) {
+    const v = 226 + Math.round(Math.random() * 29);
+    g.strokeStyle = `rgb(${v},${v},${v})`;
+    g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(128, y + 0.5); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 4);
+  return t;
+}
+
+function stoneTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i += 1) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = 0.4 + Math.random() * 2.4;
+    const v = 196 + Math.round(Math.random() * 59);
+    g.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 5; i += 1) {
+    g.strokeStyle = 'rgba(120,120,120,0.18)';
+    g.lineWidth = 0.7 + Math.random() * 1.4;
+    g.beginPath();
+    let x = Math.random() * 256, y = 0;
+    g.moveTo(x, y);
+    while (y < 256) { x += (Math.random() - 0.5) * 40; y += 12 + Math.random() * 20; g.lineTo(x, y); }
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  return t;
+}
+
 const APPLIANCE = 0xb9c2c9;
 const COLOURS: Record<string, number> = {
   floor: 0xefe9dd,
@@ -90,6 +137,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
   const composer = useRef<EffectComposer | null>(null);
+  const sky = useRef(new Map<string, THREE.Mesh>());
+  const brushed = useRef<THREE.Texture | null>(null);
+  const stone = useRef<THREE.Texture | null>(null);
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
   /** The box drawn round the selected unit: an outline, so picking a unit never changes what it is made of. */
@@ -127,12 +177,14 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     r.outputColorSpace = THREE.SRGBColorSpace;
     // The composer clears to the renderer's clear colour, so it has to match the scene background or the
     // post-processed view sits on a grey card instead of the room's own tone.
-    r.setClearColor(0xf3efe8, 1);
+    r.setClearColor(0xffffff, 1);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(r.domElement);
     const s = new THREE.Scene();
-    s.background = new THREE.Color(0xf3efe8);
+    // The composer tone-maps everything, the clear colour included, so a plain 0xf3efe8 came out grey. The
+    // background is set above 1.0 in linear space so ACES lands it on the room's own cream.
+    s.background = new THREE.Color(1.55, 1.47, 1.33);
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
     const pmrem = new THREE.PMREMGenerator(r);
@@ -191,6 +243,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     comp.addPass(ssao);
     comp.addPass(new OutputPass());
     composer.current = comp;
+    brushed.current = brushedTexture();
+    stone.current = stoneTexture();
     renderer.current = r;
     scene.current = s;
     camera.current = cam;
@@ -294,6 +348,30 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         w.visible = false;
       }
     }
+    // Sky behind every window: an opening that shows the clear colour reads as a grey panel, and that single
+    // detail kills the illusion faster than any material. One flat sky card per opening, just outside the wall.
+    {
+      const openings = data.boxes.filter((b) => b.kind === 'opening');
+      const live = new Set(openings.map((o) => o.id));
+      for (const [id, m] of sky.current) {
+        if (!live.has(id)) { s.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); sky.current.delete(id); }
+      }
+      for (const o of openings) {
+        const w = mm(o.max.x - o.min.x), d = mm(o.max.y - o.min.y), h = mm(o.max.z - o.min.z);
+        const thinX = w < d;
+        const px = mm((o.min.x + o.max.x) / 2), pz = planZ((o.min.y + o.max.y) / 2), py = mm((o.min.z + o.max.z) / 2);
+        const cxRoom = mm((data.bounds.minX + data.bounds.maxX) / 2), czRoom = planZ((data.bounds.minY + data.bounds.maxY) / 2);
+        // step out of the room along the opening's thin axis, away from the room centre
+        const sign = thinX ? Math.sign(px - cxRoom) || 1 : Math.sign(pz - czRoom) || 1;
+        const m = sky.current.get(o.id);
+        const geo = new THREE.PlaneGeometry(1, 1);
+        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xbcd8ea }));
+        if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
+        mesh.scale.set(Math.max(w, d) + 0.6, h + 0.6, 1);
+        if (thinX) { mesh.position.set(px + sign * 0.45, py, pz); mesh.rotation.set(0, Math.PI / 2, 0); }
+        else { mesh.position.set(px, py, pz + sign * 0.45); mesh.rotation.set(0, 0, 0); }
+      }
+    }
     const wanted = new Map<string, SceneBox>();
     for (const b of data.boxes) {
       if (b.kind === 'ceiling' && !showCeiling) continue;
@@ -323,7 +401,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!mesh) {
         // A 3 mm bevel on every box: a highlight runs along a door edge instead of ending at nothing.
         const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry;
-        const mat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
+        // A cabinet front is a material, not a colour: brushed aluminium is metal with a direction in it.
+        const mat = b.kind === 'unit'
+          ? new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.38, metalness: 0.35, map: brushed.current, anisotropy: 0.65 })
+          : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.castShadow = b.kind === 'unit';
         mesh.receiveShadow = true;
@@ -439,7 +520,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const shape = new THREE.Shape(slab.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse());
         for (const h of slab.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(slab.z1 - slab.z0), bevelEnabled: false });
-        mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcdbf9f, roughness: 0.5, metalness: 0.05 }));
+        mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcdbf9f, roughness: 0.3, metalness: 0.04, map: stone.current }));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(slab.z0), 0);
         mesh.userData.sig = sig;

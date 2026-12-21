@@ -266,6 +266,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 101: the 3D view has tone mapping, an environment, shadows, a window area light, per-finish
   materials, a bevel and SSAO (REQ-100).
 
+- 21 Dec, app build 102: the 3D opens at eye height with the ceiling on, sky behind every window, a fixed
+  background and a first material pass (REQ-101).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.
