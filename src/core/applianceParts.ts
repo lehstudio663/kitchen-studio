@@ -40,10 +40,27 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
   };
 
   if (kind === 'cooker') {
+    // The hob sits ON the worktop, not at the top of the carcass: the carcass is 850 and the worktop 900, so the
+    // burners were drawn 50 mm under the counter and only the front pair showed past its edge. Every hob part is
+    // now stacked above the worktop line.
+    const hob = Math.max(top, 900 + (p.worktop?.thickness ?? 40));
+    const plate = hob;
+    add('hob-plate', box(w * 0.04, d * 0.06, w * 0.96, d * 0.94), plate, plate + 6, '#22262b', 0.25);
     const r = Math.min(w, d) * 0.11;
     for (const [i, fx] of [0.27, 0.73].entries()) {
-      for (const [j, fy] of [0.3, 0.7].entries()) add(`burner-${i}${j}`, disc(w * fx, d * fy, r), top, top + 4, '#2b2b2b', 0.35);
+      for (const [j, fy] of [0.3, 0.7].entries()) {
+        // A burner has to be seen: a dark disc on a black plate was one black slab. The ring is light steel, the
+        // cap inside it is dark, and both stand proud of the plate.
+        add(`burner-${i}${j}`, disc(w * fx, d * fy, r), plate + 6, plate + 11, '#9aa0a6', 0.65);
+        add(`burner-cap-${i}${j}`, disc(w * fx, d * fy, r * 0.55), plate + 11, plate + 14, '#2b2f33', 0.4);
+        // The grate around each burner: four bars, so a hob reads as a hob and not as four dots.
+        const gx = w * fx, gy = d * fy, gw = r * 1.5;
+        add(`grate-x-${i}${j}`, box(gx - gw, gy - 3, gx + gw, gy + 3), plate + 12, plate + 16, '#3d4247', 0.7);
+        add(`grate-y-${i}${j}`, box(gx - 3, gy - gw, gx + 3, gy + gw), plate + 12, plate + 16, '#3d4247', 0.7);
+      }
     }
+    // A knob strip on the front of the hob, above the oven door: the controls of a cooker are on its face.
+    add('hob-knobs', box(w * 0.08, d - 6, w * 0.92, d + 2), plate + 2, plate + 14, '#3a3a3a', 0.45);
     // The oven door is drawn ON the face, proud of it: a recess behind the cooker's own door line read as a
     // dark artefact on the one appliance he looks at first. The window band is a dark inset in that door and
     // the knob strip sits above it, both derived from the unit's own width and height.
@@ -57,6 +74,8 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
       if (winTop > winBottom) add('oven-window', box(w * 0.14, face + 5, w * 0.86, face + 8), winBottom, winTop, '#20242a', 0.1);
     }
     if (top - 40 > ovenTop) add('knob-strip', box(0, face, w, face + 5), ovenTop, top - 40, '#3a3a3a', 0.4);
+    // A bar handle across the top of the oven door: a cooker without one reads as a box with a window.
+    add('oven-handle', box(w * 0.1, face + 6, w * 0.9, face + 16), ovenTop - 60, ovenTop - 40, '#b9c0c6', 0.7);
   }
   if (kind === 'washer' && u.height >= 300) {
     add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
