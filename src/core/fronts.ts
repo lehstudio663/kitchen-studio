@@ -21,6 +21,21 @@ export interface FrontSlot {
 
 export const FRONT_GAP = 3;
 
+/**
+ * Drop a front list that no longer matches the count it belongs to. The editor used to keep the old
+ * drawerHeights when the drawer count changed, so the app could write a file its own validator refused to
+ * read back: a kitchen he had drawn for an hour could not be opened. A stale list is worse than none,
+ * because the equal split is what the unit actually draws, so it is dropped rather than trimmed.
+ */
+export function normalizeFrontCounts(u: Unit): Unit {
+  let out = u;
+  const drawers = Math.max(0, Math.round(u.drawers ?? 0));
+  if (out.drawerHeights && out.drawerHeights.length !== drawers) out = { ...out, drawerHeights: undefined };
+  const leaves = leafCount(out);
+  if (out.leafWidths && out.leafWidths.length !== leaves) out = { ...out, leafWidths: undefined };
+  return out;
+}
+
 /** Number of door leaves: `leaves` if set, else `doors`, else 0. */
 export function leafCount(u: Unit): number {
   if (u.shape === 'corner') return 0;

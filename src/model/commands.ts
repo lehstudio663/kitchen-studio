@@ -1,8 +1,9 @@
-import { finishesOf } from '../core/finish';
+import { finishesOf, nextFinish } from '../core/finish';
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
 import type { Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { checkProject } from '../core/checks';
+import { normalizeFrontCounts } from '../core/fronts';
 import { layerOf } from '../core/units';
 import { setProjectWallLength, setRoomSize } from './project';
 
@@ -16,7 +17,9 @@ export const updateUnit =
   (id: string, patch: Partial<Unit>) =>
   (p: Project): Project => ({
     ...p,
-    units: p.units.map((u) => (u.id === id ? ({ ...u, ...patch } as Unit) : u)),
+    // A count and its list are one edit: changing the drawer count drops the old heights with it, so the
+    // app can never write a file that its own validator would refuse to open.
+    units: p.units.map((u) => (u.id === id ? normalizeFrontCounts({ ...u, ...patch } as Unit) : u)),
   });
 
 export const removeUnit =
@@ -82,7 +85,7 @@ export const setFinish =
   (layer: 'base' | 'wall', patch: Partial<{ name: string; colour: string; face: 'panel' | 'glass' }>) =>
   (p: Project): Project => {
     const cur = finishesOf(p);
-    return { ...p, finishes: { ...cur, [layer]: { ...cur[layer], ...patch } } };
+    return { ...p, finishes: { ...cur, [layer]: nextFinish(cur[layer], patch) } };
   };
 
 export const setSettings =

@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 19 Dec 2026, 20:35 (Africa/Cairo).
+Last updated: 21 Dec 2026, 14:02 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -151,6 +151,18 @@ Each entry stays open until a test proves it works, not until it is coded.
 - The whole path is exercised end to end in a phone-sized Chrome against the live site: new project, room,
   openings, points, units, fill, tape, 3D, elevations, six exports, then his own file imported and exported.
 
+## DRAWING RULES (stated once, 21 Dec)
+
+- A cabinet face carries geometry only. Names, sizes, types and codes go outside the face or into the schedule
+  under the drawing. `test/elevation-drawing.test.ts` measures this in drawing units for every wall.
+- The chain under an elevation must add up to the wall length printed under it. Corner legs are part of the
+  chain; bare runs are dashed gap segments. A layer that stands in two tiers is not one chain and is read per
+  unit (see PENDING_TASKS).
+- A void the drawing cannot fill (a corner upper that stops below the second tier) is hatched and named, never
+  left as bare wall, and never fixed by inventing a unit.
+- The finish name decides the colour for the palette names; a hand-picked colour under a palette name becomes
+  «لون مخصص». A drawing can never show «بنّي» in grey again.
+
 ## KNOWN ISSUES
 
 - Corner units work only in 90° corners; anything else is reported as `BAD_CORNER_UNIT`.
@@ -207,6 +219,11 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 20 Dec, app build 85: plan marks appliances, including legacy names, and shows separate cabinet leaves (REQ-073). Geometry and dimensions are unchanged; symbols are schematic.
 
 - 20 Dec, app build 86: dedicated sink base and colourable plinth at the owner's 80 mm standard, with 200 mm editable fixed panel and two leaves. Elevation faces carry no cabinet annotations; use the separate schedule. REQ-074 to REQ-076.
+
+- 21 Dec, app build 87: the elevation dimension chain closes on the wall length (corner legs and bare runs are
+  in it), a corner upper that stops below the second tier is hatched and named «فراغ», the window reveal is
+  drawn as clearance and named, a file the editor wrote always reopens (stale drawer/leaf lists are dropped),
+  and a finish named after a palette colour wears that colour. REQ-077 to REQ-081.
 
 ## NEXT ACTIONS
 

@@ -3,13 +3,14 @@ import { fmtMm } from '../core/format';
 import { cornerFronts } from '../core/fronts';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
-import type { CornerUnit, Project, StraightUnit } from '../core/types';
+import type { CornerUnit, Layer, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
 import { carriesWorktop, worktopOf } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf } from '../core/points';
 import { boxesOverlap, labelBox, type Box } from './labelPlace';
 import { finishesOf } from '../core/finish';
+import { settingsOf } from '../model/project';
 
 /**
  * One wall seen straight on: x is the wall length, y is height above the floor.
@@ -22,6 +23,82 @@ export interface ElevOptions {
   showDimensions?: boolean;
   /** Frame width drawn inside each door leaf, mm. Implied, not a modelled part. */
   frame?: number;
+}
+
+/** A gap narrower than this beside a window is a reveal, not free wall. */
+const REVEAL_MIN = 150;
+
+/** One piece of the dimension chain under the floor layer, or over the wall layer. */
+export interface ChainSegment {
+  x0: number;
+  x1: number;
+  layer: Layer;
+  /** A unit or separator, a corner leg that lands on this wall, or a run of bare wall that fills the chain. */
+  kind: 'unit' | 'corner' | 'gap';
+}
+
+/**
+ * The elevation's dimension chain, in wall coordinates. Corner units carry no `wall` or `along`, so a chain
+ * built from straight units alone left their legs out and stopped short of the wall length: a workshop reads
+ * that chain first and finds the numbers do not add up to the length printed under it. Every leg that lands
+ * on this wall is in the chain now, and whatever no unit covers is filled as a gap, so each layer's numbers
+ * add up to the wall exactly.
+ */
+export function elevationChain(p: Project, wall: number): ChainSegment[] {
+  const frames = wallFrames(p.room);
+  const f = frames[wall];
+  if (!f) return [];
+  const L = f.length;
+  const n = frames.length;
+  const segs: ChainSegment[] = [];
+  for (const u of p.units) {
+    if (u.shape !== 'straight' || u.wall !== wall || u.width < 1) continue;
+    segs.push({ x0: u.along, x1: u.along + u.width, layer: layerOf(u), kind: 'unit' });
+  }
+  for (const c of p.units) {
+    if (c.shape !== 'corner') continue;
+    const prev = (c.vertex - 1 + n) % n;
+    if (c.vertex === wall) segs.push({ x0: 0, x1: c.legA, layer: layerOf(c), kind: 'corner' });
+    if (prev === wall) segs.push({ x0: L - c.legB, x1: L, layer: layerOf(c), kind: 'corner' });
+  }
+  for (const layer of ['floor', 'wall'] as const) {
+    const own = segs.filter((s) => s.layer === layer).sort((a, b) => a.x0 - b.x0);
+    if (!own.length) continue; // an empty wall keeps its overall length and nothing else
+    // Only a layer that tiles the wall without overlapping is one chain: the upper run in his kitchen stands
+    // in two tiers, so its widths are read per unit and are not summed into a length.
+    const overlaps = own.some((s, i) => i > 0 && s.x0 < own[i - 1]!.x1 - 0.5);
+    if (overlaps) continue;
+    let at = 0;
+    for (const s of own) {
+      const x0 = Math.max(0, Math.min(s.x0, L));
+      if (x0 > at + 0.5) segs.push({ x0: at, x1: x0, layer, kind: 'gap' });
+      at = Math.max(at, Math.min(s.x1, L));
+    }
+    if (L > at + 0.5) segs.push({ x0: at, x1: L, layer, kind: 'gap' });
+  }
+  return segs;
+}
+
+interface WallSpan { x0: number; x1: number; y0: number; y1: number; kind: 'unit' | 'corner' | 'opening' }
+
+/** Every rectangle standing on this wall: cabinets, corner legs and the openings cut into it. */
+function spansOnWall(p: Project, wall: number, L: number): WallSpan[] {
+  const frames = wallFrames(p.room);
+  const n = frames.length;
+  const out: WallSpan[] = [];
+  for (const u of p.units) {
+    if (u.shape === 'straight' && u.wall === wall && u.width >= 1) {
+      out.push({ x0: u.along, x1: u.along + u.width, y0: u.elevation, y1: u.elevation + u.height, kind: 'unit' });
+    } else if (u.shape === 'corner') {
+      const prev = (u.vertex - 1 + n) % n;
+      if (u.vertex === wall) out.push({ x0: 0, x1: u.legA, y0: u.elevation, y1: u.elevation + u.height, kind: 'corner' });
+      if (prev === wall) out.push({ x0: L - u.legB, x1: L, y0: u.elevation, y1: u.elevation + u.height, kind: 'corner' });
+    }
+  }
+  for (const o of p.openings) {
+    if (o.wall === wall) out.push({ x0: o.along, x1: o.along + o.width, y0: o.sill, y1: o.head, kind: 'opening' });
+  }
+  return out;
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
@@ -45,11 +122,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // Measurements always use a face where 1 cannot be read as I, and Western digits throughout.
   const text = (x: number, yb: number, s: string, size = 70, cls = 'dim') =>
     `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" class="${cls}" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(s)}</text>`;
+  // Words on the drawing, as opposed to measurements: the drawing's own Arabic face and right-to-left, never
+  // the monospace face the numbers use, which would print «فراغ» as four unjoined letters.
+  const note = (x: number, yb: number, s: string, size = 60, fill = '#24303a') =>
+    `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" fill="${fill}" text-anchor="middle" direction="rtl">${esc(s)}</text>`;
 
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}</style></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -165,6 +246,90 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     }
   }
 
+  // Two things the unit rectangles do not say on their own, both of them annotations on the drawing and
+  // never a change to the data. A corner upper that stops below the second tier leaves a notch at the top of
+  // the corner: it is hatched and named, so the elevation cannot be read as one tall cabinet that is not
+  // there. And a cabinet that stops a few centimetres short of a window leaves a strip of bare wall that a
+  // fitter reads as a mistake unless the drawing says it is the window clearance.
+  const spans = spansOnWall(p, wall, L);
+  const noteOut: string[] = [];
+  for (const c of p.units) {
+    if (c.shape !== 'corner' || layerOf(c) !== 'wall') continue;
+    const top = c.elevation + c.height;
+    if (top >= H - 1) continue;
+    const n = frames.length;
+    const prev = (c.vertex - 1 + n) % n;
+    const legs: Array<[number, number]> = [];
+    if (c.vertex === wall) legs.push([0, c.legA]);
+    if (prev === wall) legs.push([L - c.legB, L]);
+    for (const [legX0, legX1] of legs) {
+      const blocked = spans
+        .filter((s) => s.kind !== 'opening' && s.y0 < H - 1 && s.y1 > top + 1 && s.x1 > legX0 + 1 && s.x0 < legX1 - 1)
+        .map((s): [number, number] => [Math.max(s.x0, legX0), Math.min(s.x1, legX1)])
+        .sort((a, b) => a[0] - b[0]);
+      const open: Array<[number, number]> = [];
+      let at = legX0;
+      for (const [bx0, bx1] of blocked) {
+        if (bx0 > at + 1) open.push([at, Math.min(bx0, legX1)]);
+        at = Math.max(at, bx1);
+      }
+      if (legX1 > at + 1) open.push([at, legX1]);
+      for (const [gx0, gx1] of open) {
+        const w = gx1 - gx0;
+        const h = H - top;
+        if (w < 100 || h < 150) continue;
+        // Only a notch that something beside it climbs past: a run that simply ends at one level is not a void.
+        const beside = spans.some((s) => s.kind !== 'opening' && s.y1 > top + 1 && (Math.abs(s.x1 - gx0) < 1 || Math.abs(s.x0 - gx1) < 1));
+        if (!beside) continue;
+        noteOut.push(rect(gx0, top, w, h, 'void', `data-kind="corner-void" data-id="${esc(c.id)}"`));
+        const fs = Math.min(60, w * 0.34, h * 0.3);
+        noteOut.push(note(gx0 + w / 2, top + h / 2 + fs * 0.25, 'فراغ', fs, '#3d3a33'));
+        if (w >= 420 && h >= 340) noteOut.push(text(gx0 + w / 2, top + h / 2 - fs * 1.1, `${fmtMm(w)}×${fmtMm(h)}`, fs * 0.7, 'name'));
+        schedule.push(`${c.name} · فراغ أعلى الركنة ${fmtMm(w)}×${fmtMm(h)} مم من منسوب ${fmtMm(top)} مم`);
+      }
+    }
+  }
+  const revealMax = Math.max(REVEAL_MIN, settingsOf(p).windowClearance);
+  for (const o of p.openings) {
+    if (o.wall !== wall || o.kind !== 'window') continue;
+    const beside = spans.filter((s) => s.kind !== 'opening' && s.y0 < o.head && s.y1 > o.sill);
+    const bands: Array<{ x0: number; w: number; y0: number; y1: number }> = [];
+    const leftEdge = o.along;
+    const rightEdge = o.along + o.width;
+    const left = beside.filter((s) => s.x1 <= leftEdge + 0.5).sort((a, b) => b.x1 - a.x1)[0];
+    if (left && leftEdge - left.x1 > 0 && leftEdge - left.x1 <= revealMax) {
+      const same = beside.filter((s) => Math.abs(s.x1 - left.x1) < 0.5);
+      bands.push({ x0: left.x1, w: leftEdge - left.x1, y0: Math.min(o.sill, ...same.map((s) => s.y0)), y1: Math.max(o.head, ...same.map((s) => s.y1)) });
+    }
+    const right = beside.filter((s) => s.x0 >= rightEdge - 0.5).sort((a, b) => a.x0 - b.x0)[0];
+    if (right && right.x0 - rightEdge > 0 && right.x0 - rightEdge <= revealMax) {
+      const same = beside.filter((s) => Math.abs(s.x0 - right.x0) < 0.5);
+      bands.push({ x0: rightEdge, w: right.x0 - rightEdge, y0: Math.min(o.sill, ...same.map((s) => s.y0)), y1: Math.max(o.head, ...same.map((s) => s.y1)) });
+    }
+    // Only a strip that runs up to the ceiling: that is the reveal a fitter sees between the upper run and the
+    // window, and it is the one that reads as a mistake when it is left as bare wall. A narrow gap at the
+    // opening's own level is the opening's business and is already in the chain.
+    const marked = bands.filter((b) => b.y1 >= H - 1);
+    if (!marked.length) continue;
+    for (const b of marked) noteOut.push(rect(b.x0, b.y0, b.w, b.y1 - b.y0, 'clear', `data-kind="window-clearance" data-id="${esc(o.id)}"`));
+    // The words sit on the bare wall above the opening with a leader to each strip: a 50 mm strip cannot hold
+    // a readable number, and a number printed across the window would be read as the window's own size.
+    const label = `خلوص ${fmtMm(Math.max(...marked.map((b) => b.w)))}`;
+    const fs = 60;
+    const cx = o.along + o.width / 2;
+    const ly = o.head + 140;
+    const box = labelBox(cx, ly, label, fs * fontScale);
+    if (!overlapsFace(box) && ly + fs * fontScale < H) {
+      noteOut.push(note(cx, ly, label, fs, '#B4552A'));
+      for (const b of marked) {
+        const yMid = Math.min(Math.max(ly - fs * 0.95, b.y0 + 20), b.y1 - 20);
+        noteOut.push(`<line x1="${(box.x0 < b.x0 ? box.x0 : box.x1).toFixed(1)}" y1="${y(yMid).toFixed(1)}" x2="${(b.x0 + b.w / 2).toFixed(1)}" y2="${y(yMid).toFixed(1)}" stroke="#B4552A" stroke-width="6" data-kind="clear-leader"/>`);
+      }
+    }
+    for (const b of marked) schedule.push(`خلوص الشباك · ${fmtMm(b.w)} مم · من ${fmtMm(b.y0)} إلى ${fmtMm(b.y1)} مم`);
+  }
+  out.push(...noteOut);
+
   // Openings last, so a window reads over the units in front of it.
   for (const o of p.openings) {
     if (o.wall !== wall) continue;
@@ -219,24 +384,33 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // Labels that do not fit their own segment step out to a second row with a leader, so two narrow
     // pieces side by side can never print on top of each other.
     const placed: Array<{ x0: number; x1: number; row: number }> = [];
-    for (const u of onWall) {
-      if (u.width < 1) continue;
-      const wallLayer = layerOf(u) === 'wall';
+    let wallRows = 0;
+    // The chain covers the whole wall in each layer: units, separators, the corner legs that land here, and
+    // the bare runs between them, so the numbers under the drawing add up to the length printed under them.
+    const chain = elevationChain(p, wall).sort((a, b) => (a.layer === b.layer ? a.x0 - b.x0 : a.layer === 'floor' ? -1 : 1));
+    for (const seg of chain) {
+      const width = seg.x1 - seg.x0;
+      if (width < 0.5) continue;
+      const wallLayer = seg.layer === 'wall';
       const lineY = wallLayer ? H + 110 : -110;
-      const label = fmtMm(u.width);
+      const label = fmtMm(width);
       const need = label.length * 60 * fontScale * 0.6 + 40;
-      let row = 0;
-      const x0 = u.along;
-      const x1 = u.along + u.width;
+      const x0 = seg.x0;
+      const x1 = seg.x1;
       const collides = (r: number): boolean => placed.some((q) => q.row === r && x0 < q.x1 && q.x0 < x1);
-      if (need > u.width || collides(0)) {
-        row = collides(1) ? 2 : 1;
+      let row = 0;
+      if (need > width || collides(0)) {
+        row = 1;
+        const last = wallLayer ? 3 : 2;
+        while (collides(row) && row < last) row++;
       }
       placed.push({ x0, x1, row });
+      if (wallLayer) wallRows = Math.max(wallRows, row);
       const textY = (wallLayer ? H + 210 : -200) + (wallLayer ? 1 : -1) * row * 150;
-      out.push(`<line x1="${x0}" y1="${y(lineY)}" x2="${x1}" y2="${y(lineY)}" stroke="#1565C0" stroke-width="4"/>`);
-      if (row > 0) out.push(`<line x1="${(x0 + x1) / 2}" y1="${y(lineY)}" x2="${(x0 + x1) / 2}" y2="${y(textY)}" stroke="#1565C0" stroke-width="3"/>`);
-      out.push(text((x0 + x1) / 2, textY, label, 60));
+      const bare = seg.kind === 'gap';
+      out.push(`<line x1="${x0}" y1="${y(lineY)}" x2="${x1}" y2="${y(lineY)}" stroke="${bare ? '#6b7280' : '#1565C0'}" stroke-width="4"${bare ? ' stroke-dasharray="40 24" data-kind="dim-gap"' : ''}/>`);
+      if (row > 0) out.push(`<line x1="${(x0 + x1) / 2}" y1="${y(lineY)}" x2="${(x0 + x1) / 2}" y2="${y(textY)}" stroke="${bare ? '#6b7280' : '#1565C0'}" stroke-width="3"/>`);
+      out.push(text((x0 + x1) / 2, textY, label, 60, bare ? 'dim gap' : 'dim'));
     }
     out.push(`<line x1="0" y1="${y(-360)}" x2="${L}" y2="${y(-360)}" stroke="#1565C0" stroke-width="6"/>`);
     out.push(text(L / 2, -440, `${fmtMm(L)}`, 75));
@@ -249,7 +423,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // Above the ceiling, clear of the unit strips below the floor and of the legend, so nothing overlaps;
       // one row per opening on the wall, so two openings close together cannot print over each other.
       for (const [oi, o] of wallOpens.entries()) {
-        const lineY = H + 560 + oi * 260;
+        const lineY = H + 560 + wallRows * 150 + oi * 260;
         const ends = openingEnds(p.room, o);
         const tick = (x: number): string =>
           `<line x1="${x}" y1="${y(lineY - 45)}" x2="${x}" y2="${y(lineY + 45)}" stroke="#0f766e" stroke-width="5"/>`;

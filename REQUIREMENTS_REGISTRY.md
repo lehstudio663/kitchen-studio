@@ -462,3 +462,38 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED (elevation SVG and 390 px browser).
 - Code: `elevationSvg.ts` moves unit names, widths/locations and radius notes to the schedule below the drawing. Width and wall dimensions stay in outside strips. Opening and utility labels avoid unit faces or move to the schedule if there is not a clear spot.
 - Verification: mixed base/upper/sink/curved case verifies names and radius are only in the schedule and shape geometry stays. Existing point collision tests and all 255 tests pass. The sink elevation was visually checked with the name removed from its doors.
+
+### REQ-077: the elevation dimension chain closes on the wall length
+- Wording/date: 21 Dec 2026, 13:54 review of his own 5-page export. The chain under the wall 3 elevation read 20+900+20+600+640+20 = 2200 while the overall length printed below it was 3600; the 400 cleaner's tall unit and the 1000 corner base leg were missing.
+- Status: TESTED AND VERIFIED (elevation SVG, exported sheet, 390 px browser).
+- Code: `elevationChain` in `src/render2d/elevationSvg.ts` builds the chain from straight units, separators and every corner leg that lands on the wall; a layer whose intervals tile the wall without overlapping also gets its bare runs as dashed gap segments. A layer standing in two tiers (his upper run) is not one chain and its widths are read per unit, not summed.
+- Verification: `test/elevation-drawing.test.ts` asserts the floor chain of every wall of his kitchen and of the sample sums to the wall length, and that wall 3 reads 400+20+640+600+20+900+20+1000 = 3600 with the corner leg as the last segment.
+- Limits: the chain is a drawing annotation; it does not add, move or resize a unit.
+
+### REQ-078: a corner upper that stops below the second tier is marked open
+- Wording/date: 21 Dec 2026, 13:54 review. The corner wall units stop at 2300 and nothing fills above them, so each corner showed a bare notch; the drawing must say the corner is open rather than leave it unreadable.
+- Status: TESTED AND VERIFIED (elevation SVG, exported sheet, 390 px browser).
+- Code: `elevationSvg.ts` finds the uncovered part of each corner leg's column above its top, and marks it only when something beside it climbs higher, so a run that simply ends at one level is left alone.
+- Verification: his kitchen marks exactly one 500x500 notch on wall 1 and one on wall 3, none on walls 0 and 2; the label reads «فراغ» with the size, and the schedule carries «فراغ أعلى الركنة 500×500 مم من منسوب 2300 مم».
+- Limits: annotation only. The data is untouched: he chose not to put a second tier on the corner uppers.
+
+### REQ-079: the window reveal reads as window clearance
+- Wording/date: 21 Dec 2026, 13:54 review. The 50 mm reveals either side of the window on wall 0 were drawn as plain wall, an unexplained gap between the last cabinet and the window.
+- Status: TESTED AND VERIFIED (elevation SVG, exported sheet, 390 px browser).
+- Code: `elevationSvg.ts` measures the gap between each window edge and the nearest cabinet that overlaps the window's height band, and marks a strip narrower than the project's window clearance (150 mm minimum) when it runs to the ceiling.
+- Verification: wall 0 carries two hatched strips 50 mm wide at 1400 and 2650, each 1300 mm tall (1500 to 2800), the note «خلوص 50» above the window with a leader to each, and two schedule rows. The older fixtures and the sample are unchanged, because their reveals stop below the ceiling.
+- Limits: annotation only; it does not assert a clearance rule or change the design.
+
+### REQ-080: a file the editor wrote can always be reopened
+- Wording/date: 21 Dec 2026, 13:54. His own kitchen, exported at 13:43, could not be opened: unit u_ue9aauka recorded drawers: 2 with three drawer heights, and the app refused the file with «3 drawer heights for 2 drawers».
+- Status: TESTED AND VERIFIED (model, loader, 390 px browser).
+- Code: `normalizeFrontCounts` in `src/core/fronts.ts`, applied by `updateUnit` and by `repairProject` in `src/model/project.ts`. A stale drawer-height or leaf-width list is dropped on the edit that changed the count and on load; the unit then draws the equal split it was already drawing.
+- Verification: his file opens with 48 units and the drawer unit on two drawers; a project reduced from three drawers to two saves and reloads; `validateProject` is still strict when called directly, so a bad file is still reported, and it is the loader that recovers.
+- Limits: the stale list is dropped rather than trimmed, because a trimmed list would draw drawers that do not fill the front.
+
+### REQ-081: the colour he sees is the colour he named
+- Wording/date: 21 Dec 2026, 13:54. The base finish is named «بنّي» with colour #757575 and the wall finish «أوف وايت» with #a6a6a6; both hexes are mid grey and his elevations came out grey.
+- Status: TESTED AND VERIFIED (model, loader, 390 px browser).
+- Code: `nextFinish` and `reconcileFinishes` in `src/core/finish.ts`; `setFinish` applies the first, the loader applies the second. A palette name carries its palette colour, a palette colour carries its palette name, and a hand-picked colour under a palette name becomes «لون مخصص».
+- Verification: his file opens with #8C7A55 and #FFFDF6, the elevation fills carry those values, and no #757575 or #a6a6a6 is left in the drawing. `test/load-repair.test.ts` pins the three rules.
+- Limits: a finish whose name he types himself keeps whatever colour he picks; only the palette names are authoritative.

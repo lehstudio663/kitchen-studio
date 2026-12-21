@@ -37,6 +37,48 @@ export const FINISH_PRESETS: Finish[] = [
   { name: 'ألومنيوم وزجاج', colour: '#3C4043', face: 'glass' },
 ];
 
+export const CUSTOM_FINISH_NAME = 'لون مخصص';
+
+const presetByName = (name: string): Finish | undefined => FINISH_PRESETS.find((p) => p.name === name.trim());
+const presetByColour = (colour: string): Finish | undefined => {
+  const c = colour.trim().toLowerCase();
+  return FINISH_PRESETS.find((p) => p.colour.toLowerCase() === c);
+};
+
+/**
+ * One edit to a finish, with the name and the colour kept honest to each other. Naming a finish after a
+ * palette colour adopts that colour; picking a palette colour gives it the palette's name; and a palette
+ * name with a hand-picked colour becomes a custom finish instead of a label that lies. The colour he sees
+ * is the colour he named.
+ */
+export function nextFinish(cur: Finish, patch: Partial<Finish>): Finish {
+  const next = { ...cur, ...patch };
+  if (patch.name !== undefined) {
+    const byName = presetByName(next.name);
+    return byName ? { ...next, name: byName.name, colour: byName.colour } : next;
+  }
+  if (patch.colour !== undefined) {
+    const byColour = presetByColour(next.colour);
+    if (byColour) return { ...next, name: byColour.name };
+    if (presetByName(cur.name)) return { ...next, name: CUSTOM_FINISH_NAME };
+  }
+  return next;
+}
+
+/** Loading repairs a stored pair the way an edit would: the name he gave decides the colour. */
+export function reconcileFinish(f: Partial<Finish> | undefined, fallback: Finish): Finish {
+  const cur: Finish = { ...fallback, ...(f ?? {}) };
+  if (typeof cur.name !== 'string' || !cur.name.trim()) cur.name = fallback.name;
+  if (typeof cur.colour !== 'string' || !cur.colour.trim()) cur.colour = fallback.colour;
+  const byName = presetByName(cur.name);
+  if (byName && byName.colour.toLowerCase() !== cur.colour.trim().toLowerCase()) return { ...cur, colour: byName.colour };
+  return cur;
+}
+
+export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
+  return { base: reconcileFinish(f?.base, DEFAULT_FINISHES.base), wall: reconcileFinish(f?.wall, DEFAULT_FINISHES.wall) };
+}
+
 export function finishesOf(p: Project): Finishes {
   const f = p.finishes;
   return {

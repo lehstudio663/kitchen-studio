@@ -1,3 +1,26 @@
+## App — what the scene export still does not carry (21 Dec 13:54)
+
+Reported by the render desk and confirmed in the code. Both are the app's, not the render's, and they are open
+for every frame after this one:
+
+- A sink exports no bowl and no worktop cut-out. The worktop slabs on his wall 0 are 0-1000, 1000-1650 and
+  2450-3100, which leaves an 800 mm opening exactly at the sink (1650-2450), and the unit itself is a cabinet
+  with doors and no basin. Build 86 gave the *dedicated* «وحدة حوض» a basin, tap and a real hole in the slab
+  (REQ-074); his kitchen uses the older «حوض» item, which has neither. The render desk modelled a bowl and tap by
+  hand for this frame.
+- No appliance carries a body: the fridge, cooker, hob, oven, hood, duct and washer export as boxes with door
+  fronts. Everything seen inside them in a render is the render desk's own modelling to his sizes.
+
+Not started, and not guessed: the shape of a bowl, the tap position and the body of each appliance are his to
+specify or to approve from a proposed set. Next build after his exam, and only if he asks for it.
+
+## App — the upper run's chain is not summed (21 Dec 13:54)
+
+- The chain under an elevation closes on the wall length (REQ-077) for a layer that tiles the wall: his base run
+  does. His upper run stands in two tiers (1500-2300 and 2300-2800), so its widths overlap in projection and are
+  printed per unit, not summed. Dimensioning it as two chains, one per tier, is the correct drawing and needs a
+  second strip above the ceiling; it changes the page height, so it is left for a build of its own.
+
 # PENDING TASKS — رسام المطبخ (kitchen-cad)
 
 What is not built, what is blocked, and on what. Newest state at the top; ids match `REQUIREMENTS_REGISTRY.md`.

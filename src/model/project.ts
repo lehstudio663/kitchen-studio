@@ -1,7 +1,8 @@
-import { frontsProblem } from '../core/fronts';
+import { frontsProblem, normalizeFrontCounts } from '../core/fronts';
+import { reconcileFinishes, type Finishes } from '../core/finish';
 import { boundingSize, normalizeRoom, rectRoom, setWallLength } from '../core/room';
 import { DEFAULT_SETTINGS } from '../core/types';
-import type { Project, ProjectSettings } from '../core/types';
+import type { Project, ProjectSettings, Unit } from '../core/types';
 
 export const SCHEMA_VERSION = 1;
 
@@ -91,6 +92,21 @@ export function settingsOf(p: Project): ProjectSettings {
   return { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
 }
 
+/**
+ * Faults the editor used to write are repaired on load instead of refusing the file: a front list that no
+ * longer matches its count is dropped, and a finish named after a palette colour wears that colour. A user
+ * who loses a session's work to a refusal will not draw a second kitchen.
+ */
+export function repairProject(raw: Record<string, unknown>): Record<string, unknown> {
+  const units = Array.isArray(raw.units)
+    ? (raw.units as unknown[]).map((u) => (u && typeof u === 'object' ? normalizeFrontCounts(u as Unit) : u))
+    : raw.units;
+  const out: Record<string, unknown> = { ...raw, units };
+  // A project that carries no finishes keeps none: the defaults are read, not written into his file.
+  if (raw.finishes && typeof raw.finishes === 'object') out.finishes = reconcileFinishes(raw.finishes as Partial<Finishes>);
+  return out;
+}
+
 export function migrateProject(raw: unknown): Project {
   if (typeof raw !== 'object' || raw === null) throw new Error('Not a project file');
   let cur = { ...(raw as Record<string, unknown>) };
@@ -102,6 +118,7 @@ export function migrateProject(raw: unknown): Project {
     cur = step(cur);
     v = cur.schemaVersion as number;
   }
+  cur = repairProject(cur);
   const errs = validateProject(cur);
   if (errs.length) throw new Error(`Invalid project: ${errs.join('; ')}`);
   return cur as unknown as Project;
