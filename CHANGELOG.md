@@ -1,3 +1,60 @@
+## Build 123 — 22 Dec 2026, 01:29 (local build, NOT shipped yet)
+- **Fixed: two bright white stripes down the wall on either side of the window in «قبل حيطة 0».** They were not
+  the wall: a ray through pixel (240,400) at 720x1600 hits `u_dga37xhr`, the end panel of the wall-unit run that
+  flanks the window, at (1.40, 2.29, 0.12) m. The RectAreaLight that stands for the window was placed in the
+  opening itself, so it blasted those two end panels to white. It now stands 350 mm inside the room: behind its own
+  plane, those faces take nothing from it, and the window still lights the room.
+- Measured on the same frame (Chrome + SwiftShader, CSS 360x800, DPR 2, buffer 720x1600), row y=400: the panel left
+  of the window was (239,237,234) and is now (148,143,135); the panel right of it was (240,239,236) and is now
+  (135,134,133); the wall away from the window is (179,176,169) and did not change.
+- Walls, the floor and the ceiling now take a plain box instead of the bevelled one the cabinet fronts use: the
+  bevel is cut into the unit cube, so two wall pieces meeting at an opening each came up a few millimetres short.
+- Still open, named: the two end panels now read as a grey stripe beside the window (about 30 levels below the wall).
+  It is a shaded side panel rather than a white hole, but it is not settled.
+- Not shipped: no APK yet, the live site still serves 1.0.184.
+- Tests: 297 pass, 0 fail. tsc clean. Build ok (bundle index-Xfu04UfR.js).
+
+## Build 122 — 22 Dec 2026, 01:26 (local build, NOT shipped)
+- **Fixed: the window had no frame.** The opening box in `buildScene` was built from the opening's two ends
+  alone, so it was a line with no depth through the wall. Every frame bar round it came out zero-thick and sat in
+  the wall's mid plane, exactly where the 30 mm glass is, so the glass covered the bars: from inside, the window
+  was a bare pale sheet with no frame and no mullions. The opening now carries the wall's own thickness
+  (`p.wallThickness`), and the bars stand 10 mm proud of each face. Pinned by a new test in
+  `test/scene3d.test.ts`.
+- **Fixed: a doorway was drawn as a window.** Every opening got glass, a dark frame, a sill and a sky card, so the
+  door on wall 2 stood in the room as a pale blue slab lying across the floor and, from the corner view, as a
+  sheet of sky where the wall had been cut away. A doorway (sill 0, head 1900 or more) now draws as a hole:
+  no glass, no frame, no sill, no sky card.
+- **Fixed: a sky card was visible from outside.** The card is only ever seen from inside, through its own opening.
+  It is now hidden whenever the camera is on the outside of its wall, so the corner view cannot show a pane of sky
+  standing where a wall was cut away.
+- Verified in frames at 720x1600 buffer / CSS 360x800 / DPR 2 on his file: corner, eye, front-0, front-3. The
+  window on wall 0 has a thick black frame with the glass inside it, the doorway is a plain opening, no pale slab
+  anywhere in the room.
+- Still visible and not addressed here: the window light blows the plaster just round the opening to white in the
+  wall-0 view (a halo, not a hole).
+- Not shipped: no APK, the live site still serves 1.0.184.
+- Tests: 297 pass, 0 fail. tsc clean. Build ok.
+
+## Build 121 — 22 Dec 2026, 01:25 (local build, NOT shipped)
+- **Root cause of the white band above the wall units, and of the white strip beside the cooker.** `unitBoxMetres`
+  returns metres; `planZ()` is the mm->m conversion. `mesh.position.set(position[0], position[2], planZ(position[1]))`
+  ran the already-metre plan coordinate through the conversion a second time, so every wall box and the ceiling were
+  placed at z ~ 0 instead of their place on the plan. The room kept one wall where the camera stood and lost the
+  faces it was looking at; the canvas clear colour showed through. Measured in the frame: clear colour (255,255,255),
+  plaster finish (255,253,248). The band was missing geometry, not a colour and not a light.
+- Fixed in `src/ui/ThreeView.tsx`: wall and ceiling boxes, and the ceiling centre, take their plan coordinates in
+  metres as they come.
+- Verified in frames at 720x1600 buffer / CSS 360x800 / DPR 2, on his own file, in all six presets — eye, corner,
+  top, front-0, front-1, front-3: a continuous wall above the wall units on every wall, no white band, no white
+  strip beside the cooker, the splashback running the full wall width under the uppers.
+- Walls run 200 mm past the ceiling (`WALL_OVER_CEILING`, `src/render3d/scene.ts`) and wall, floor and ceiling take
+  `THREE.DoubleSide`, so the ceiling line has no seam where the boxes meet it.
+- The cooker draws four burners on the worktop at 930 mm with grates, light steel rings, dark caps, an oven door, a
+  handle and a knob strip; `test/appliance-bodies.test.ts` allows hob parts above the carcass top up to 1000 mm.
+- Not shipped: no APK was built and the live site still serves 1.0.184 (build 120). Everything here is local.
+- Tests: 296 pass, 0 fail. tsc clean. Build ok.
+
 ## Build 120 — 22 Dec 2026
 - Canvas, on his phone size: the 3D drawing now takes every pixel the controls do not need, and the pixel ratio is
   capped at 2 instead of 1.5. Measured in Chrome at CSS 360x800 DPR2: with the camera controls open the canvas is
