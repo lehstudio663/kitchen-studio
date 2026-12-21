@@ -169,7 +169,7 @@ export class Store {
     this.projects = this.projects.filter((m) => m.id !== id);
     if (id === this.history.present.id) {
       const next = this.projects[0];
-      if (next) await this.openById(next.id); else await this.newBlank('Kitchen');
+      if (next) await this.openById(next.id); else await this.newBlank('مطبخ');
     }
     this.emit();
   }

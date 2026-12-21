@@ -143,6 +143,41 @@ function wallNumberSprite(wall: number): THREE.Sprite {
   return sp;
 }
 
+/**
+ * Which boxes a preset draws. Exported so a test can hold the rule: looking down into the room (from above or
+ * from the corner) must not draw the ceiling, because a roof slab over an open box reads as broken geometry
+ * and, in the corner preset, hid the whole kitchen behind a pale panel.
+ */
+/**
+ * In the corner preset the camera stands outside the room looking down in. The two walls between it and the
+ * kitchen are drawn at full height, and the near one filled the bottom of the frame as a pale slab that read as
+ * a floor lying outside the building (his worst note on 08). Cut away the walls the camera is behind, the way a
+ * dollhouse is cut: the same room, minus the panel you are looking through.
+ */
+export function isNearWall(centre: { x: number; y: number }, roomMid: { x: number; y: number }, cam: { x: number; z: number }): boolean {
+  const vx = centre.x - roomMid.x, vy = centre.y - roomMid.y;
+  return vx * (cam.x - roomMid.x) + vy * (cam.z - roomMid.y) > 0;
+}
+
+/** The cutaway test for this draw: true when a plan position belongs to a wall the camera is behind. */
+export function makeCutaway(
+  data: { bounds: { minX: number; maxX: number; minY: number; maxY: number } },
+  preset: ViewPreset,
+  cam: { x: number; z: number } | undefined,
+): (xMm: number, yMm: number) => boolean {
+  const mid = { x: mm((data.bounds.minX + data.bounds.maxX) / 2), y: planZ((data.bounds.minY + data.bounds.maxY) / 2) };
+  return (xMm, yMm) => preset === 'corner' && !!cam && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
+}
+
+export function drawsBox(
+  b: { kind: string },
+  o: { preset: ViewPreset; showCeiling: boolean; showWalls: boolean },
+): boolean {
+  if (b.kind === 'ceiling' && (!o.showCeiling || o.preset === 'top' || o.preset === 'corner')) return false;
+  if (b.kind === 'wall' && !o.showWalls) return false;
+  return true;
+}
+
 export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
@@ -394,6 +429,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         w.visible = false;
       }
     }
+    // Walls the camera is behind are cut away in the corner preset: see isNearWall.
+    const cutaway = makeCutaway(data, preset, camera.current?.position);
     // Sky behind every window: an opening that shows the clear colour reads as a grey panel, and that single
     // detail kills the illusion faster than any material. One flat sky card per opening, just outside the wall.
     {
@@ -403,19 +440,21 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         if (!live.has(id)) { s.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); sky.current.delete(id); }
       }
       for (const o of openings) {
+        const nearOpening = cutaway((o.min.x + o.max.x) / 2, (o.min.y + o.max.y) / 2);
         const w = mm(o.max.x - o.min.x), d = mm(o.max.y - o.min.y), h = mm(o.max.z - o.min.z);
         const thinX = w < d;
         const px = mm((o.min.x + o.max.x) / 2), pz = planZ((o.min.y + o.max.y) / 2), py = mm((o.min.z + o.max.z) / 2);
-        const cxRoom = mm((data.bounds.minX + data.bounds.maxX) / 2), czRoom = planZ((data.bounds.minY + data.bounds.maxY) / 2);
-        // step out of the room along the opening's thin axis, away from the room centre
-        const sign = thinX ? Math.sign(px - cxRoom) || 1 : Math.sign(pz - czRoom) || 1;
         const m = sky.current.get(o.id);
         const geo = new THREE.PlaneGeometry(1, 1);
         const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
+        mesh.visible = !nearOpening;
         mesh.scale.set(Math.max(w, d) + 0.6, h + 0.6, 1);
-        if (thinX) { mesh.position.set(px + sign * 0.45, py, pz); mesh.rotation.set(0, Math.PI / 2, 0); }
-        else { mesh.position.set(px, py, pz + sign * 0.45); mesh.rotation.set(0, 0, 0); }
+        // The pane belongs in the middle of the wall's thickness, not 450 mm outside it: proud of the wall it
+        // floated in front of the room as a pale rectangle (his "window proud of the wall" and, from the corner
+        // view, a slab lying outside the building).
+        if (thinX) { mesh.position.set(px, py, pz); mesh.rotation.set(0, Math.PI / 2, 0); }
+        else { mesh.position.set(px, py, pz); mesh.rotation.set(0, 0, 0); }
       }
     }
     const wanted = new Map<string, SceneBox>();
@@ -428,11 +467,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     };
     for (const b of data.boxes) {
       if (b.kind !== 'opening') continue;
+      if (cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
       const spanX = b.max.x - b.min.x;
       const spanY = b.max.y - b.min.y;
       const throughX = spanX <= spanY;
       const bar = 60;
-      const proud = 20;
+      const proud = 0;
       const inner = { ...b };
       const box = (id: string, kind: 'frame' | 'sill', x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void => {
         wanted.set(id, { id, kind, min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } });
@@ -461,8 +501,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     for (const b of data.boxes) {
       // The from-above preset is the one he will use to read a whole layout, and a roof slab over an open box
       // read as broken geometry. Looking down, the ceiling comes off whatever the toggle says.
-      if (b.kind === 'ceiling' && (!showCeiling || preset === 'top')) continue;
-      if (b.kind === 'wall' && !showWalls) continue;
+      if (!drawsBox(b, { preset, showCeiling, showWalls })) continue;
+      if (b.kind === 'wall' && cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
       wanted.set(b.id, b);
     }
     // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
@@ -513,6 +553,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         meshes.current.set(id, mesh);
       }
       const { position, size } = unitBoxMetres(b);
+      // The glass sits inside the reveal, not filling the wall: an opening drawn as a slab as thick as the
+      // wall read as a flat rectangle pasted on the outside, with nothing behind it.
+      if (b.kind === 'opening') {
+        const throughX = (b.max.x - b.min.x) <= (b.max.y - b.min.y);
+        if (throughX) size[0] = 0.03; else size[1] = 0.03;
+      }
       mesh.position.set(position[0], position[2], planZ(position[1]));
       mesh.scale.set(size[0], size[2], size[1]);
       const mat = mesh.material as THREE.MeshStandardMaterial;
@@ -635,7 +681,11 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       mesh.userData.unitId = poly.unitId ?? null;
       const material = mesh.material as THREE.MeshStandardMaterial;
-      material.color.setHex(colourHex(poly.colour ?? (poly.layer === 'wall' ? fin.wall : fin.base).colour));
+      // A floor polygon is not a cabinet: without this it took the base run's finish and the whole room came
+      // out brown when the floor stopped being a box.
+      material.color.setHex(poly.colour
+        ? colourHex(poly.colour)
+        : poly.layer === 'floor' ? COLOURS.floor! : colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour));
       material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.72 : 0.9);
       material.metalness = poly.metal ?? 0.02;
       if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
@@ -648,6 +698,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         material.metalness = 0;
       }
       material.emissive.setHex(0x000000);
+      // The floor is one surface, and the key light's shadow across it read as two levels with a cut edge.
+      // A floor does not cast or take a hard shadow in this view: flat is honest, a crease is not.
+      if (poly.kind === 'floor' || poly.layer === 'floor') mesh.receiveShadow = false;
     }
     // the marble slab, extruded from the same polygons the export uses
     for (const slab of worktopSlabs(project)) {

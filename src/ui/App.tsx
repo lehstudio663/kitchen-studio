@@ -347,8 +347,8 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
         {`${t.leftover} ${wall}: ${Math.round(wallLeftover(p, wall, 'floor'))} مم سفلي · ${Math.round(wallLeftover(p, wall, 'wall'))} مم علوي`}
       </div>
       <div className="grid2" style={{ marginBottom: 8 }}>
-        <button className="btn" data-testid="fill-floor" onClick={() => fill('floor')}>{t.fillWall}</button>
-        <button className="btn" data-testid="fill-wall" onClick={() => fill('wall')}>{t.fillUpper}</button>
+        <button className="btn" data-testid="fill-floor" disabled={Math.round(wallLeftover(p, wall, 'floor')) <= 0} onClick={() => fill('floor')}>{t.fillWall}</button>
+        <button className="btn" data-testid="fill-wall" disabled={Math.round(wallLeftover(p, wall, 'wall')) <= 0} onClick={() => fill('wall')}>{t.fillUpper}</button>
       </div>
       <div className="pal">
         {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}><ApplianceGlyph kind={c.key} />{lang === 'ar' ? c.ar : c.en}</button>)}

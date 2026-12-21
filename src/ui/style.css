@@ -28,7 +28,7 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .tabs button.on{color:#1f2933;font-weight:700;box-shadow:inset 0 3px 0 #c8963e}
 h3{margin:14px 0 8px;font-size:15px}
 h3:first-child{margin-top:2px}
-label.f{display:block;font-size:12px;color:#5b6572}
+label.f{display:block;font-size:12px;color:#5b6572;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
 label.f .hint{display:block;font-size:11px;color:#8a8f98;margin-top:3px;line-height:1.35}
 .opening-size{margin-top:8px;font-size:13px;color:#1f2933}
 .opening-size .warn{display:block;color:#b4552a;font-size:12px;margin-top:3px}
