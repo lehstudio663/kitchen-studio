@@ -1,3 +1,8 @@
+## Open after build 116
+
+- **Contact shading.** Every surface meets every other with no darkening, in the live view and the still alike. This
+  is the single biggest thing between the current picture and a photo, and it has been deferred twice.
+- The Android save path still needs a device run.
 ## Open after build 115
 
 - The render's camera: a still from the corner preset is an odd picture. A print camera (3/4 at 1.6 m, 35 mm,

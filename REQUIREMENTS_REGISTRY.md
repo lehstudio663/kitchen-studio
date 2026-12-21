@@ -11,6 +11,8 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-108 — from above must read as a plan.** IMPLEMENTED: walls cut to 1100 mm in that preset.
 - **REQ-109 — landscape.** IMPLEMENTED: a two-column shell for `orientation: landscape and max-height: 560px`;
   verified at 844x390 on his file. Every new screen is built responsive from now on.
+- **REQ-117 — the still must match the live view.** IMPLEMENTED (build 116): the render shoots from the eye preset.
+- **REQ-118 — the still gets its own shadow budget.** IMPLEMENTED (build 116): 2048 shadow map for the picture only.
 - **REQ-116 — a render button that saves a file.** IMPLEMENTED (build 115): 1600 px PNG, saved to the phone; browser
   path verified end to end on his file, Android path not yet exercised on a device.
 - **REQ-113 — the 3D tab opens outside the room.** IMPLEMENTED (build 114): default preset «زاوية».

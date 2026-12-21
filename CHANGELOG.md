@@ -2,6 +2,18 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 116 — 22 Dec 2026, 03:00
+
+- **The still is the picture, not a different scene** (REQ-117). It was taken from whatever view was on screen, and
+  from the corner preset that is a cut-open plan: the floor read as a pale slab inside a beige frame, which made the
+  preview look like it lied. The render now switches to «مستوى العين» first and shoots from there, so the saved
+  image is the room he was looking at.
+- **A still gets a better shadow map** (REQ-118): 2048 with a wider blur for the picture only, then put back, so the
+  live view keeps its 1024. The still is 2000 px across (2000x2503 on his file).
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; the saved PNG inspected: one floor, brown base run,
+  sink and tap, hood body, no floating slabs.
+- Open: contact shading is still missing (surfaces meet with no darkening) — next.
+
 ## build 115 — 22 Dec 2026, 02:00
 
 - **The render button** (REQ-116). «رندر صورة» in the 3D panel renders the scene he is looking at at 1600 px across
