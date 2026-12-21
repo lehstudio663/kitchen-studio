@@ -5,6 +5,8 @@ on:
     paths: ['*.zip', '.github/workflows/import.yml']
 permissions:
   contents: write
+  # the build is dispatched below, because a push made with GITHUB_TOKEN starts no workflow of its own
+  actions: write
 jobs:
   unpack:
     runs-on: ubuntu-latest
@@ -29,3 +31,10 @@ jobs:
             git commit -m "Import archive and remove leftover zips"
             git push
           fi
+      # A push made with GITHUB_TOKEN does not trigger another workflow, so the import commit never builds on
+      # its own and only the upload commit (which still holds the previous source) ever did. Dispatch it here,
+      # on the commit that now carries the imported source.
+      - name: Build the imported source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build.yml --repo "${{ github.repository }}" --ref main
