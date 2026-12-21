@@ -741,3 +741,11 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: CHECKED — RUNS BUT IS NOT VISIBLE. Not done.
 - Evidence: the pass is in the deployed bundle, and driving `kernelRadius` to 2.0 and `maxDistance` to 1.5 changes the frame slightly, so it executes; but the junction pixels and the mid-wall pixels differ by 2/255, which is not visible.
 - Next: either a contact shadow drawn as geometry under the wall units and along the wall junction, or a much stronger AO pass — the first is the one that will read at phone size.
+
+### REQ-117: every texture the app asks for is there
+- Wording/date: 21 Dec 2026, 22:00. Found by the review pass: six 404s on every load of the deployed app.
+- Status: TESTED AND VERIFIED.
+- Cause: `public/tex/marble_01` and `metal_plate_02` held `.png` maps while `ThreeView` requests `.jpg`, so the worktop and the appliance metal silently fell back to plain colour.
+- Fix: converted to JPG (quality 90) and removed the PNGs; the build now ships all five sets as JPG.
+- Verification: a full load of the deployed build with a response listener shows zero 4xx responses; the eye-height frame shows the worktop veining.
+- Limits: a missing texture still fails silently — nothing in the app or the tests fails when a map 404s. The load-time check should become a test.

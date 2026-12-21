@@ -198,6 +198,13 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 110 (21 Dec 2026)
+- Two CC0 sets were never loading (REQ-117): `marble_01` and `metal_plate_02` were stored as PNG while the
+  loader asks for JPG, so the worktop and the appliance metal were fetched, 404'd and drawn untextured — six
+  failed requests on every load of the deployed app. Converted to JPG at quality 90, the same three maps each,
+  and the PNGs removed. The deployed app now loads with no failed request, and the worktop carries its veining.
+- Verified against: 291 tests pass, `tsc` clean, a full load of the deployed app with zero 4xx responses.
+
 ## App build 109 (21 Dec 2026)
 - The set-out band (REQ-112, now done): every sink and hob on a wall is dimensioned from the same datum as the
   rest of the sheet — the left end of the wall — to its centre line, with the centre line drawn up the face of
