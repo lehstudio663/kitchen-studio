@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 01:29 (Africa/Cairo).
+Last updated: 22 Dec 2026, 02:00 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,21 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## A SHADING PASS YOU CANNOT SEE IN A FRAME IS NOT A FIX (build 124)
+
+SSAOPass and GTAOPass both render a blank white canvas on the software GL this work is checked on, with no console
+error, while RenderPass + OutputPass in the same composer renders the scene correctly. So the composer path is
+sound and the AO passes are what produce nothing there. Rather than ship shading that no frame can show, contact
+darkening is baked into the geometry: a 90 mm floor band outside each base unit, black with an alpha ramp, one mesh,
+depthWrite off. It costs 2 draw calls and 240 triangles, and the frame time difference is inside the noise.
+
+Rule: shading has to show in a frame at phone size, and a pass that needs a renderer feature the checking
+instrument lacks cannot be verified from here at all.
+
+Build 124 finished the job: the floor band plus a 90 mm band on the wall at the sides and above every unit that
+stands against a wall, on by default, `?ao=0` for the frame as it was. A flat band invites one failure - a
+separated grey line in the steep views - so it is checked in all six cameras, not one.
 
 ## A BRIGHT BAND IS A SURFACE, NOT ALWAYS A HOLE (build 123)
 
