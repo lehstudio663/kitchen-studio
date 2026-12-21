@@ -866,7 +866,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         // Far enough back that the whole wall fits the 64-degree horizontal field, and never past the room.
         const fitBack = (mm(f.length) / 2) / Math.tan((32 * Math.PI) / 180) * 1.12;
         const back = Math.max(1.2, Math.min(fitBack, depthToFar * 0.9));
-        look(mx - f.n.x * back, 1.55, mz - f.n.y * back, mx, 1.15, mz);
+        // f.n points INTO the room (the wall boxes are built from the boundary to boundary - n*t), so standing
+        // back means moving along +n. Moving along -n put the camera outside the room: that is why the wall view
+        // was a cropped, angled mess with the background showing through half the frame.
+        look(mx + f.n.x * back, 1.55, mz + f.n.y * back, mx, 1.15, mz);
       }
     }
     draw();

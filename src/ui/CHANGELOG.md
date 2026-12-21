@@ -1,0 +1,507 @@
+# CHANGELOG — رسام المطبخ (kitchen-cad)
+
+Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
+
+## build 117 — 22 Dec 2026, 04:00
+
+- **Real appliance bodies** (REQ-119). A washing machine now has a round door with a darker drum behind it (a
+  16-sided disc standing proud of the face), a dishwasher has a control strip and a handle, and a fridge is two
+  doors with two handles instead of one tall slab. The cooker's burners, oven door, oven window and knob strip and
+  the hood's canopy, lip and chimney were already there.
+- **«قبل حيطة N» stands on the floor** (REQ-120). The camera was placed half the room back from the wall it faces,
+  which put it inside the run on the opposite wall: the view was the inside of a cabinet. It now stands far enough
+  back for the whole wall to fit the lens, and never past the room.
+- Contact shading: three approaches tried and reverted tonight (VSM shadow map, a drawn strip and gradient, a second
+  shadow-casting light from the viewer's side — the last one either blew the exposure or cast its shadow behind the
+  cabinets). None showed in a frame, so none shipped. The remaining route is a real AO pass, measured for cost.
+- **The wall view faces the wall** (REQ-120, follow-up): the camera was moved along `-n`, which is OUTSIDE the
+  room — `n` points into it. That is why «قبل حيطة N» was a cropped, angled scene with the background showing
+  through half the frame. It now stands inside the room, square to the wall, with the wall filling the frame.
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; «قبل حيطة 3» inspected: square-on, the whole run,
+  the cooker's four burners, no background.
+
+## build 116 — 22 Dec 2026, 03:00
+
+- **The still is the picture, not a different scene** (REQ-117). It was taken from whatever view was on screen, and
+  from the corner preset that is a cut-open plan: the floor read as a pale slab inside a beige frame, which made the
+  preview look like it lied. The render now switches to «مستوى العين» first and shoots from there, so the saved
+  image is the room he was looking at.
+- **A still gets a better shadow map** (REQ-118): 2048 with a wider blur for the picture only, then put back, so the
+  live view keeps its 1024. The still is 2000 px across (2000x2503 on his file).
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; the saved PNG inspected: one floor, brown base run,
+  sink and tap, hood body, no floating slabs.
+- Open: contact shading is still missing (surfaces meet with no darkening) — next.
+
+## build 115 — 22 Dec 2026, 02:00
+
+- **The render button** (REQ-116). «رندر صورة» in the 3D panel renders the scene he is looking at at 1600 px across
+  and **saves it as a real file**: on the web a PNG download, in the Android build a file in Documents handed to
+  the share sheet, so he can open it, send it or print it. The camera and the renderer are put back exactly as they
+  were, so pressing render never leaves the live view resized.
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; in the browser at 390x844 on his own file the
+  button produced `render-2026-12-21-21-59-06.png`, 1600x2002, 615 KB, in 6.2 s on software GL (a phone GPU is
+  faster). The Android save path uses the Capacitor Filesystem + Share plugins the APK already ships; it has not
+  been exercised on a device yet, and that is the honest limit of tonight's proof.
+- Known: the still inherits whatever view is on screen, and the corner view is an odd picture to print. A proper
+  print camera (3/4 at 1.6 m, 35 mm) is the next hour.
+
+## build 114 — 22 Dec 2026, 01:00
+
+- **The 3D tab opens outside the room** (REQ-113). It opened on «مستوى العين» with the camera standing inside the
+  cabinets, which read as a broken model. The default is now «زاوية»: the whole room from outside, one tap from the
+  eye view.
+- **«ملاءمة» reframes the 3D** (REQ-114). The button only reframed the plan and did nothing in the 3D tab, where
+  the camera is what needs fitting.
+- **The wall numbers are out of the 3D** (REQ-115). They sat inside the room at eye height and covered the kitchen;
+  a wall badge is a plan annotation. The plan keeps them.
+- The default project and all four templates were re-checked with `checkProject`: 0 issues each (straight, L, U,
+  galley, and the sample). The 8 issues reported on the deployed app did not reproduce; what does reproduce on his
+  own file is 7 (two overlaps at the corner, three uppers crossing the window, one front split).
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; the default 3D frame inspected at 390x844.
+
+## build 113 — 22 Dec 2026, 00:40
+
+- **The base run now wears the finish he chose** (REQ-112). The polygon colour keyed the floor on
+  `layer === 'floor'`, which is also the name of the base run's layer, so every base front, plinth and appliance
+  face was painted the app's floor cream: the upper run showed its colour and the base run never did. The floor is
+  a kind, not a layer. Painting the unit boxes red proved the visible fronts are polygons, not boxes; the fix is
+  in `polygonColour`, with a test that pins all four cases.
+- Verified against: 296 unit tests, 0 fail (one new); `tsc --noEmit` clean; eye frame inspected: base run brown
+  (#8C7A55), wall run «أوف وايت».
+
+## build 112 — 22 Dec 2026, 00:20
+
+- **The 3D view was drawing every frame twice** (REQ-107). `draw()` rendered, then scheduled a second identical
+  render on the next animation frame. One render per update now. The SSAO pass is gone (it never showed in a frame
+  in build 108, and cost a second scene render plus a blur), the shadow map is 1024 instead of 2048 and is only
+  re-rendered when the room changes (`shadowMap.autoUpdate = false`), and the pixel ratio is capped at 1.5.
+  Measured on the same instrument before and after (Chrome + SwiftShader software GL, 390x844 DPR2, his own
+  4100x3600 file): eye 3.6 -> 5.6 fps, from above 0.3 -> 5.3 fps, corner 0.6 -> 27.7 fps.
+- **From above is a dollhouse** (REQ-108): every wall is cut to 1100 mm in that view, so the near wall no longer
+  fills half the frame and the run behind it is visible. This is the view he checks a layout in.
+- **Landscape** (REQ-109): a phone held sideways gets the same two-column shell with a 300 px tool column, a 40 px
+  header and a scrolling tab bar, so every screen built from here on is responsive by construction.
+- Verified against: 295 unit tests, 0 fail; `tsc --noEmit` clean; production build ok; landscape and both 3D views
+- **The build stamp is the run number, not the clock** (REQ-111). The workflow builds twice (one job for the APK,
+  one for Pages) and the stamp was the wall clock, so one commit could produce two different bundle filenames and
+  the live site could never be shown to be the same code as the APK. Both jobs now produce byte-identical bundles.
+  inspected at 844x390 and 390x844 on his own file.
+
+## build 111 — 21 Dec 2026, 23:55
+
+- The floor is the room's own polygon, not its bounding rectangle (REQ-101). Where the room is not a rectangle the
+  box ran out past the wall and, in the corner view, the pale slab lying outside the building was read as a floor
+  that does not fit. The floor now takes `p.room` and no longer receives a hard shadow, so the diagonal crease
+  across it is gone.
+- A floor is not a cabinet: the polygon took the base run's finish, so the moment the floor stopped being a box the
+  whole room came out brown. It reads `COLOURS.floor` now (REQ-101).
+- The window's sky pane sat 450 mm outside the wall and floated in front of the room as a pale rectangle; the frame
+  bars are flush with the wall face (`proud = 0`) and the pane sits in the middle of the wall's thickness (REQ-102).
+- The corner view cuts away the walls the camera is behind, the way a dollhouse is cut (REQ-103). Before this the
+  near wall filled the bottom of the frame at full height and read as a slab outside the room.
+- The hood has a body: canopy, lip and chimney, instead of a flat grey box (REQ-104).
+- «إعدادات الملاءة» was printed as «إعدادات الملا»; the first project was created as "Kitchen" inside an Arabic app
+  (now «مطبخ»); a long field label wrapped instead of being clipped; «املا الحيطة دي» is off when the wall has no
+  free space (REQ-105).
+- Verified against: 295 unit tests, 0 fail (4 new in `test/viewpreset.test.ts` for which presets draw the ceiling,
+  the walls and the cutaway); `tsc --noEmit` clean; production build ok.
+- Doc debt: builds 81–110 shipped without a changelog entry. Their commits in `git log` carry the detail.
+
+## build 69 — 20 Dec 2026, 16:15
+
+- The hood can be placed at height and its duct above it (REQ-057): an appliance is now placed against the two
+  heights it actually occupies, so a hood at 1500 clears a base run and a duct at 2100 clears the uppers. A
+  «دكت الشفاط» item was added (600x300x600 at 2100).
+- Each appliance in the palette carries a small drawing of itself (REQ-058): drum, fridge body, burners and oven
+  line, canopy, duct, basin and tap.
+- Verified against: 205 unit tests, 0 fail (two new for the hood and duct).
+
+## build 68 — 20 Dec 2026, 14:06
+
+- A corner that a unit on the next wall holds now reads as taken from both sides: the plan draws it as a light
+  hatched ghost on the wall that does not own the unit, with no dimensions and no second unit, so no total moves
+  (REQ-056). The name stays on the wall that owns it.
+- The wall-full refusal now says what holds the wall: how much is units, how much is the corner and which unit on
+  which wall holds it, the largest free gap left, and the unit he would free most space by removing, with
+  «هاتني عليها» selecting it.
+- Verified against: 203 unit tests, 0 fail, including his own export refused for the real reason; his plan
+  rendered and inspected.
+
+## build 67 — 20 Dec 2026, 14:00
+
+- The door is now in the same place in every view (REQ-054). Every elevation was drawn mirrored, as if seen from
+  outside the wall: along=0 was on the left. An elevation is what he sees standing in the room, so it is now
+  mirrored inside the svg with each text element flipped back, and words and numbers stay upright. Verified on his
+  own export: the door on wall 4 reads on the right in the elevation, matching the plan and the 3D.
+- The water, gas and electric marks are small dots now, 34 mm on the plan and 30 mm in the elevation, with the
+  number beside them (REQ-055).
+- His own export added as a second fixture: `test/fixtures/user-kitchen-2400x2100.kcad.json`.
+- Verified against: 201 unit tests, 0 fail; rendered elevations and plan from his export inspected.
+
+## build 66 — 20 Dec 2026, 13:50
+
+- The appliances he named, one at a time in the palette with real sizes: شفاط (600x500x600 at 1500), حوض
+  (600x600x900), تلاجة (700x700x1800), غسالة (600x600x850), بوتاجاز كامل بالفرن (600x600x850) (REQ-051). Each
+  draws its own plan symbol, and every size stays editable per unit. The fridge needs the wall layer clear.
+- The 3D is no longer cramped (REQ-052): the horizontal field of view is held at 70 degrees so a phone frames the
+  room like a tablet, the eye view stands 70 cm back from the corner, a wall the camera is outside of is dropped
+  so the room can be seen into, and the 3D tab gives the view 58% of the screen.
+- Refusals can be acted on (REQ-053): they name the unit in the way, where it starts, how much of the wall is
+  taken and by how many units, and offer «هاتني عليها» which selects that unit.
+- Verified against: 201 unit tests, 0 fail; the browser refusal test on a 3000 mm wall and a taken corner;
+  screenshots of the corner and eye 3D presets at 390x844; the earlier full passes re-run.
+
+## build 65 — 20 Dec 2026, 00:05
+
+- What occupies a wall is now one rule for the fill and for placement, measured on the units' footprints inside
+  the strip the wall's units would stand in (REQ-048). Filling every wall of a rect, L or U room now leaves a
+  plan with no overlap and no overrun: the perpendicular runs stop 600 mm (380 for uppers) short of each other
+  at a corner and a filler takes what is left, instead of both standing in the same corner square.
+- A hand-placed unit uses the same rule: where only the corner is free it is refused, not dropped at 0.
+- A tall unit needs the floor layer and the wall layer clear, since it stands to 2100 (REQ-049).
+- An island or a bar goes to the nearest clear spot to the middle of the room, and is refused when there is none
+  (REQ-050). It used to be dropped on the centre even when a base unit was already there.
+- Nothing about the checks changed: every issue removed here was the model or the placement being wrong.
+- Verified against: 196 unit tests (4 new, incl. every-wall fills on all three presets), 0 fail; the L-room walk
+  (`/downloads/e2e/lwalk.mjs`) 0 issues, down from 31 on build 63 and 27 on build 64; the four ready layouts
+  (straight, L, U, galley) and the sample kitchen 0 issues; his own kitchen still shows the 7 issues that are
+  his design and nothing else; two full phone passes (`/downloads/e2e/e2e.mjs`) 0 problems with all six exports;
+  the label check 12 labels, 0 overlaps at 1280×720 and 390×844.
+
+## build 64 — 19 Dec 2026, 23:46
+
+- A full wall refuses a new unit instead of placing it past the wall's end (REQ-047). `firstFreeSpot` returns
+  `null` when no interval on the wall fits, `newUnit` returns `null`, and the app says which wall is full and
+  what width he asked for: «الحيطة 1 مليانة، مفيش مكان لوحدة 600 مم. اختار حيطة تانية.» Nothing is created, so
+  no half-created unit and no `OUT_OF_WALL` in the checks list. A corner unit whose legs do not fit the two
+  walls it stands on is refused the same way. This is the root cause of the four `OUT_OF_WALL` errors on the
+  L room: after a wall was filled exactly, the old `firstFreeSpot` returned the wall end and every further
+  palette unit landed past it.
+- Unchanged on purpose: the upper and floor layers are still independent, the fill rules, the checks and the
+  existing projects are untouched. A project that already has units past a wall end keeps them and still shows
+  the error; nothing is moved or deleted for him.
+- Verified against: 189 unit tests (4 new), 0 fail; `node /downloads/e2e/fullwall.mjs` CLEAN at 390×844 and
+  1280×720; the phone end-to-end run (`/downloads/e2e/e2e.mjs`) 0 problems with all six exports and his own
+  kitchen imported and exported; the L-room label check (`/downloads/e2e/lroom.mjs`) 12 labels, 0 overlaps at
+  both viewports; the L-room walk (`/downloads/e2e/trace.mjs`) 0 OUT_OF_WALL, 27 issues, down from 31 on
+  build 63.
+
+## build 63 — 19 Dec 2026, 21:15
+
+Same code as build 62, rebuilt because the APK job of build 62 failed on a Maven Central download
+(`Could not resolve com.google.code.findbugs:jsr305:3.0.2`) — a network failure on the runner, not the code.
+Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from commit 6c96850.
+
+## build 62 — 19 Dec 2026, 21:05
+
+- L-room and U-room dimension labels no longer print on top of each other at an inner corner: every label on
+  the plan is now placed against the ones already there, in drawing millimetres, and steps out a row (or the
+  overall length steps further out) until it is clear (REQ-046).
+- `overhangsOutside` now normalises the room's winding before it decides which side is inward, so a room wound
+  the other way round, or a wall running toward −x, can no longer report an inside point as outside.
+- A vertex that is outside the room but beyond the end of every wall's strip is now reported against the wall
+  it is most clearly past, instead of being dropped silently (the L room's notch case).
+- Verified against: `npm test` — 185 tests, 185 pass, 0 fail; `tsc --noEmit` clean; live L-room measurement at
+  1280×720 and 390×844 in real CSS pixels — 12 labels, 0 overlaps at both; the full 390×844 end-to-end run on
+  the deployed bundle — 0 problems.
+
+## build 61 — 19 Dec 2026, 20:50
+
+- The per-wall drawing now reads each unit's own front list (`frontsOf`), the same list `scene.json` and the
+  GLB carry, instead of computing a layout of its own (REQ-030).
+- The default front layout now reproduces a real kitchen: a drawer band (top, or bottom where `drawerAt` says)
+  with the doors above or below it, instead of filling the whole height with drawers (REQ-006).
+- Elevation draws a handle line on drawers and a hinge tick on leaves where the model has them.
+- New unit type «فاصل» (spacer) in the palette: 20 mm wide by default, its own height and depth, no fronts,
+  no worktop; drawn in the plan with its width on a leader, in the elevation as a panel, counted by the
+  dimension chain, carried in `scene.json` and the GLB (REQ-043).
+- Point numbers no longer print over each other or over a door/window size: the plan steps them into the room,
+  the elevation steps them up, both measured against what is already on the drawing (REQ-044).
+- Added `MASTER_PROJECT_MEMORY.md`, `REQUIREMENTS_REGISTRY.md`, `CHANGELOG.md`, `PENDING_TASKS.md`.
+- An automatic appliance gap was built first and then removed: he does not want the app computing the gap, he
+  wants the spacer as a unit he places. None of the automatic version is in this build.
+- Verified against: `npm test` — 176 tests, 176 pass, 0 fail; `tsc --noEmit` clean; phone-sized end-to-end run
+  at 390×844 — 0 problems, 0 page errors, all six exports produced.
+
+## build 60 — 19 Dec 2026, 20:12
+
+- Water, gas and electric points: model (`ServicePoint`, `Project.points`), commands (`addPoint`,
+  `updatePoint`, `removePoint`), the room tab section with three add buttons and one card per point, plan
+  markers (م / غ / ك) with both end distances, elevation markers at their true height, `points` in
+  `scene.json`, one solid per point in the GLB. New points land clear of the ones already on the wall.
+- Verified against: `npm test` — 164 tests, 164 pass; phone-sized end-to-end run against the live site —
+  0 problems, three points placed, readouts "600 من أول · 3500 من آخر", `scene.json` points 3, GLB grew by
+  the three solids. Live bundle `index-pIsFnOAN.js`; APK 3,152,239 bytes carrying the same bundle.
+
+## build 59 — 19 Dec 2026, 20:12 (previous release in the same evening)
+
+- Openings show their distance from both ends of the wall at once: one editable number, the other derived
+  (`openingEnds`), in the opening form, in the plan (two dimension lines per opening, one band per opening,
+  each anchored at its own wall end) and in the elevation of that wall (above the ceiling, one row per
+  opening). Legend note added. Fixed two collisions found on a phone-sized screen: the wall badge sitting on
+  an opening number, and the elevation numbers overlapping each other and the legend.
+- Verified against: `npm test` — 156 tests, 156 pass; live end-to-end run — 0 problems; the live bundle
+  contained the new strings.
+
+## build 58 — 19 Dec 2026, 19:55
+
+- Worktop slab as a model field (`Project.worktop`, default 30 mm, 20 mm front overhang), read by the plan
+  (dashed slab outline), the elevation (band at the model thickness), the in-app 3D, `scene.json` and the GLB.
+  Room tab field «سمك الرخام (مم)». Bar handles derived per front from its hinge side and width, drawn in the
+  GLB. Old files without the field open with the default.
+- Verified against: `npm test` — 151 tests, 151 pass; exports inspected: his own kitchen produced 6 worktop
+  slabs and 20 handle nodes, `worktop` present in `scene.json` with thickness 30.
+
+## build 57 — 19 Dec 2026, 19:47
+
+- His fix list and five housekeeping items: fill rules (`minUnitWidth` 200, a front wider than 450 mm is never
+  one leaf, doorway zone blocked on the neighbouring wall), dimension-label collision fixes, Arabic numerals
+  inside project names, a build stamp with a hash of `src/`, two-tap delete, separator panels, `wallLeftover`.
+- Verified against: `npm test` — 123 tests, 123 pass; his own `.kcad.json` committed as the regression fixture.
+
+## Build 70 — 20 Dec 2026
+- Fixed: dimension numbers no longer have their own dimension line drawn through the digits. «1300» on the west wall and «20»/«2100» on the right chain were struck through because the text's baseline sat on the anchor while every collision check treated the anchor as the number's centre. The number is now centred on the anchor, sits 92 mm clear of its line (clear of the 45 degree end ticks too), and a stepped-out number's leader stops at its edge instead of running to its middle. Plan drawing only: no measurement, unit or export changes.
+- Added: a test that reads the dimension groups the drawing emits and fails if any line crosses a number (REQ-059).
+- Tests: 207 pass (was 205). tsc clean. Build ok.
+
+## Build 71 — 20 Dec 2026
+- Fixed (regression caught before sending): build 70 also centred the water/gas/electric point numbers on their anchors. The point numbers are back to their verified placement; only dimension numbers changed.
+- CORRECTION (20 Dec, same day): this entry originally claimed lroom was CLEAN again. It was not: lroom still showed «1000» and «4» touching by 0.7x5.0 px in the L room at 390x844. The claim was false when written and is corrected here; the real fix is build 72.
+- Tests: 207 pass. tsc clean. Build ok.
+
+## Build 72 — 20 Dec 2026
+- Fixed: the last overlap at 390x844 («1000» and «4» touching by 0.7x5.0 px in the L room). The placement model estimated a number's width at 0.62 em per character; the monospace face the drawings use advances 0.6 em, and the estimate was too tight to keep two numbers apart in real pixels. `labelBox` now estimates 0.66 em, so what the model calls clear is clear on screen. Placement only; no measurement changes.
+- Tests: 207 pass, tsc clean, build ok. lroom CLEAN at 1280x720 and 390x844 on a local build of this commit (0 overlaps, 12 labels each); re-run against the deployed bundle after the import.
+
+## Build 73 — 20 Dec 2026
+- Fixed (claim (c), proved on his own file): the wall report measured with nominal spans while placement and the fill refusal measure with footprints inside the strip, so wall 2 of his kitchen printed «used 1500, free 600» on a wall the app refused to put a unit on, because the neighbouring unit holds that 600 round the corner. The report now counts that corner (merged, so it is counted once) and prints the same numbers the fill uses. His kitchen now reads wall 1 2400/2400 full, wall 2 2100/2100 full, wall 3 800 free.
+- Changed: `STD` (his standards: base 900, wall 800 from 1440, depths 600/380) moved from the UI layer to `src/core/standards.ts` so the checks and the placement share one copy; the UI re-exports it, so nothing else changed.
+- Tests: 209 pass (2 new on his kitchen file). tsc clean. Build ok.
+
+## Build 74 — 20 Dec 2026
+- Fixed (claim (b), proved in the code): the auto-fill treated a door on a neighbouring wall as a fixed 400 mm bite. A door hard against the corner sweeps 900 mm, so a filled run could stand in the leaf's way; a door 800 mm along its wall sweeps nowhere near the corner, so the bite wasted 400 mm that was free. The fill now blocks the door's doorway zone plus the part of its real swing that lands in the strip.
+- Tests: 212 pass (3 new in `test/door-swing.test.ts`). tsc clean. Build ok.
+
+## Build 75 — 20 Dec 2026
+- Fixed (ChatGPT, panel round 1, both proved against the code before anything changed): a wall occupied only by a unit on the neighbouring wall got no report line at all, so a wall the fill refuses looked untouched; and two overlapping units on one wall had their lengths added twice in the wall's used total. The report now lists any wall a unit's footprint occupies and counts lengths as a union.
+- Tests: 214 pass (2 new). tsc clean. Build ok. His kitchen's numbers are unchanged (wall 1 2400/2400, wall 2 2100/2100, wall 3 800 free) and wall 4, which was missing from the report, now reads used 700, free 600.
+
+## Build 76 — 20 Dec 2026
+- Fixed (ChatGPT, panel round 1, on the drawing file): a chain number that found no clear row after five attempts was drawn anyway, on top of another number; and an opening's two end numbers were never registered against the other numbers, so they could land on a chain number. Both now claim their space, stepping further out until clear.
+- Tests: 216 pass (2 new: the opening-number case and the earlier dimension-group check). tsc clean. Build ok.
+
+## Build 77 — 20 Dec 2026
+- Fixed (DeepSeek, panel round 1, both proved before changing anything): centring a 900 mm sink in a 950 mm gap left a 25 mm filler at each end; the sink now fills the gap when the spare cannot take a real unit. And a door hanging past the wall end had its full width subtracted from the run while the fill blocked only the part inside the wall; the report now cuts only what is on the wall.
+- Disproved (same model, same round): its claim that a unit at exactly the door head should be flagged as blocking the door. Recorded in REQ-064 with the reason.
+- Tests: 218 pass (2 new). tsc clean. Build ok.
+
+## Build 78 — 20 Dec 2026
+- Fixed (ChatGPT, panel round 1, 3D view): the camera framing effect depended only on the room's bounds, so moving the kitchen inside an unchanged room left the camera looking at where it used to be; it now depends on a layout signature. And the mesh clean-up knew only about boxes, so every corner extrusion and marble slab was destroyed and rebuilt on every update, including a plain selection change; they are kept now.
+- Tests: 220 pass (2 new in test/three-keys.test.ts). tsc clean. Build ok. The effect cannot run without WebGL, so the tests pin the key and the keep-set; the view itself is covered by the browser harness.
+
+## Build 79 — 20 Dec 2026
+- Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
+- Tests: 221 pass (1 new). tsc clean. Build ok.
+
+## App build 110 (21 Dec 2026)
+- Two CC0 sets were never loading (REQ-117): `marble_01` and `metal_plate_02` were stored as PNG while the
+  loader asks for JPG, so the worktop and the appliance metal were fetched, 404'd and drawn untextured — six
+  failed requests on every load of the deployed app. Converted to JPG at quality 90, the same three maps each,
+  and the PNGs removed. The deployed app now loads with no failed request, and the worktop carries its veining.
+- Verified against: 291 tests pass, `tsc` clean, a full load of the deployed app with zero 4xx responses.
+
+## App build 109 (21 Dec 2026)
+- The set-out band (REQ-112, now done): every sink and hob on a wall is dimensioned from the same datum as the
+  rest of the sheet — the left end of the wall — to its centre line, with the centre line drawn up the face of
+  the unit as a chain-dotted line. The band has its own reserved space between the total dimension and the
+  legend, and the legend and the schedule move down by a row for each extra fitting rather than the numbers
+  being squeezed in. The fitting is named in words in the schedule with its centre and width, so the drawing
+  carries the dimension and the schedule carries the sentence.
+- His kitchen: wall 0 sets the sink out at 2050 from the start of the wall, wall 3 the cooker at 2130.
+- Verified against: 291 tests pass, `tsc` clean, the full-size renders of wall 0 and wall 3 inspected.
+
+## App build 108 (21 Dec 2026)
+- The key light is softened (REQ-114): the hard diagonal across the base run and the crease across the floor were
+  a single shadow-casting key at 1.2 with a 4-unit radius. The key is now 0.75 with a 9-unit radius, the sky
+  fill is up from 0.12 to 0.34, the opposite-wall bounce from 0.15 to 0.3, and the window light from 3.2 to 4.2.
+  The light that shapes an interior is the window, not a hard key from above.
+- A window now has a frame and a sill (REQ-115): 60 mm dark bars round every opening, 20 mm proud of the wall
+  each side, and a 120 mm sill pushed into the room on the side the room is on. A pale rectangle with a hard
+  shadow beside it was the one element that said model out loud.
+- SSAO was checked in the deployed build (REQ-116): the pass runs — driving its parameters to an extreme
+  changes the frame — but at phone size its darkening is not visible where a unit meets a wall. Recorded as
+  reaching the frame but not the eye, not as working.
+- Verified against: 291 tests pass, `tsc` clean, the eye-height frame before and after on the deployed app.
+
+## App build 107 (21 Dec 2026)
+- The from-above preset is steeper (REQ-113): 2.3 of the half-diagonal up and 0.55 back, instead of 1.8 and 0.8.
+  At the old angle the near runs were seen almost edge-on, their worktop tops read as a sliver, and the run
+  looked like bare brown boxes — read, fairly, as a worktop missing on two walls. The worktops were drawn all
+  along: nine slabs, wall 0 x3, wall 1 x3, wall 3 x1 and both corners.
+- Verified against: 291 tests pass, `tsc` clean, and the frame of his kitchen in the deployed app, before and
+  after, with the counter band measured on each of the three runs.
+
+## App build 106 (21 Dec 2026)
+- The from-above preset takes the ceiling off (REQ-109). With the ceiling on, the top view was a roof slab over
+  an open box and read as broken geometry; looking down, the ceiling now comes off whatever the toggle says.
+- Every elevation carries a title block (REQ-110): project name, wall with its length and height, revision («أ»
+  on the first issue, or the file's own), the worktop thickness and front overhang, and both finishes with the
+  name, the hex code and the face — the code a fitter orders by.
+- The sheet reads as a finished drawing (REQ-111): the title block no longer runs off the paper (the sheet is
+  wider by the block's own width), a wall unit is drawn as its finish under a light hatch so an off-white panel
+  is not empty paper, the hatched zones carry a key on the sheet, and every sheet is numbered «لوحة n من m».
+- Verified against: 291 tests pass, `tsc` clean, the elevation of his wall 0 rendered at full size.
+
+## App build 105 (21 Dec 2026)
+- The L corner unit draws its two leaves in the 3D (REQ-107), from `cornerFronts` — the same list the elevation
+  draws. Until now the corner was a blank carcass in the one view he designs in.
+- The worktop was checked and is clean (REQ-108): every slab is its unit's footprint plus the 20 mm front
+  overhang, and no slab corner lies more than that overhang beyond the nearest unit. The earlier "25 corners
+  outside" number came from a boundary-exclusive point test and is withdrawn.
+- Verified against: 290 tests pass, `tsc` clean, a frame of his kitchen from the corner preset, and a test that
+  the corner's two plates land on two different walls.
+
+## App build 104 (21 Dec 2026)
+- A sink unit records its fixed top strip (REQ-104). His sink unit is a 200 mm fixed section at the top round the pipe with two doors under it, and nothing in the model said where the strip went, so every output guessed. The unit now carries `sinkTop: { present, height }`, defaulting to his 200 mm, and one function (`sinkFronts`) builds the strip and the doors for every sink unit, dedicated or an older appliance named «حوض». His own file needed no rewrite: it stored the strip as a 200 mm drawer front at the top, which is read as the strip.
+- The 3D view draws the fronts (REQ-105). It drew carcasses and no doors at all: the strip would have been invisible there even once modelled. Every straight unit now gets its fronts as 20 mm plates on the face, from the same `frontsOf` list the elevation and the GLB read.
+- The GLB export no longer drops a sink's front: a sink that is not the dedicated base kept its bowl and lost its doors.
+- A lacquered panel is no longer drawn with the brushed-aluminium map (REQ-106). Every unit box carried the brushed map with anisotropy, so the brown base run answered the light like glass. The brushed map is now only on appliances.
+- Verified against: 289 tests pass, `tsc` clean, the elevation of his wall 0 (fixed strip at the top, two doors under it), and a 390 px frame of the production build.
+
+## App build 103 (21 Dec 2026)
+- Finishes cannot lie any more (REQ-102): `finishesOf` reconciles, so a preset name always carries the preset's colour. His own file stored base «بنّي» as #757575 and wall «أوف وايت» as #a6a6a6 — the name he chose and a grey — and now reads #8C7A55 and #FFFDF6. Nothing else in his design was touched.
+- The splashback exists (REQ-103): a band from the worktop top to the underside of the wall units on every wall that carries base units, in its own tile material, stopping at the hood where the hood is. His references all have that surface; without it the run read as boxes against plaster.
+- The default 3D view frames the kitchen (REQ-101): 64° horizontal, 0.45 of the room diagonal, eye 1.55 m, aimed at 1.20 m, so the run fills the frame and the floor is about a fifth of it.
+- Fillers and the hood duct take the unit's finish instead of brushed grey metal; they are stored under the appliance category and were drawn as appliances.
+- Poly Haven CC0 sets downloaded into `public/tex`; only the tile band uses one. The plaster and terrazzo sets read mottled and dark at this size and were left out rather than compensated for with the lights.
+- Verified against: 286 tests pass, `tsc` clean, and a frame of his own kitchen at 390 px from the production build.
+
+## App build 102 (21 Dec 2026)
+- The 3D opens as a room, not a model on a table (REQ-101). The default view is the eye-height preset and the ceiling is on by default, so the room closes instead of floating. Every window opening gets a sky card just outside the wall, because an opening showing the clear colour reads as a grey panel.
+- The viewport background is set above 1.0 in linear space so ACES lands it on the room's cream instead of the grey the tone mapper was making of a plain colour.
+- Materials, first pass: unit fronts are `MeshPhysicalMaterial` with a brushed map and anisotropy, and the worktop carries a stone grain.
+- Verified against: 285 tests pass, `tsc` clean, and a frame of his own kitchen at 390 px in the eye view from the production build.
+- Known still short of the reference: the brushed map is too fine to read at 390 px, the worktop grain is faint, and the walls have no texture. That is the next pass, not this one.
+
+## App build 101 (21 Dec 2026)
+- The 3D view is a room, not a sketch (REQ-100). Tone mapping: ACESFilmic at exposure 1.0, sRGB output. Environment: a PMREM of three's procedural room at 0.12, so every finish has something to reflect. Light: a rectangle area light sized to the largest window opening and aimed into the room, a key directional at 1.2 with a 2048² PCFSoft shadow map (bias -0.0006, normalBias 0.02, radius 4) whose orthographic camera is fitted to the room, a cool fill at 0.15 and a hemisphere floor at 0.12. Surfaces: per-finish roughness and metalness (fronts 0.44/0.03, worktop 0.22, appliance 0.28/0.65, walls 0.94, floor 0.82) and a 3 mm bevel on every box, so an edge takes a highlight. Ambient occlusion: SSAO at kernel radius 0.4.
+- The under-cabinet LED strips are left out of the viewport (REQ-100). At 30 mm tall in the shadow gap they read as bright rods running the length of every run once there was a key light and a real background; the GLB keeps them (REQ-098), because the export is the artifact and the viewport is a working view.
+- Verified against: 285 tests pass, `tsc` clean, and a frame of his own kitchen at 390 px from the deployed build.
+
+## App build 100 (21 Dec 2026)
+- A unit marked glass draws a glazed front (REQ-099). His file records 15 wall units with `doorType: "glass"`, but every one of them also carries `doors: 0, drawers: 1`; the front layout read the door count, saw zero leaves and one drawer, and drew a plain drawer front. `glassFrontParts` then found no glass face and returned nothing, so no frame, no pane and no light appeared on any of them — in the app, the elevations or the export. Before: 15 units marked glass, 0 drawing glass. After: 15 and 15.
+- The door-type control now sets the leaf too (REQ-099): choosing glass on a unit with no leaves sets `doors: 1, leaves: 1, drawers: 0`, so the same silent no-op cannot be created again from the screen.
+- A stored field that nothing reads is worse than a missing feature, because the screen tells him it is set. That is the third defect in two days in the gap between what the screen says and what the model does.
+- Verified against: 285 tests pass, `tsc` clean, and the count on his own file read directly: `doorType: glass` units 15, drawing glass geometry 0 before, 15 after.
+
+## App build 99 (21 Dec 2026)
+- A glazed unit now leaves the app as glass (REQ-098). The export wrote every part as one solid material, so the GLB carried the glass at alpha 1 with no transparency flag and the LED strips with no emission: a customer opening the file saw a pale solid box with a yellow stripe. Glass parts export transparent (opacity 0.28, no depth write) and the three LED cues carry their own light.
+- The GLB read-back is a permanent test (`test/glass-front.test.ts`): it builds the scene for a glazed unit and fails if a glass part comes out opaque, if the frame loses its colour, or if an LED loses its emission or its strength. Main's point: those three drift the same way, so the test holds all three.
+- Found by the check recorded in build 98 — export a glazed unit, read the exported file, look at it with its light on, before calling it done. It was the first defect tonight found by a check rather than by him.
+- Verified against: 284 tests pass, `tsc` clean, and a GLB exported from the deployed build read back by hand: the glass panes carry alpha 0.28 with BLEND, the LED carries its emissive factor, the frame keeps its dark colour.
+
+## App build 98 (21 Dec 2026)
+- Picking a unit no longer repaints it (REQ-096). The selected unit was drawn with a blue emissive tint, so a freshly placed cabinet came up blue and read as a broken material — his first question about the sink unit was why it was blue. Selection is now a blue box outline round the unit, and the unit keeps its own finish. A sink base has no single mesh of its own (it is drawn from its parts), so the outline is the union of every mesh carrying its unit id.
+- A glazed unit is glazed on its side too (REQ-097): the shell's two sides are glass with a dark post at each front corner, where the first shell was panelled on the sides and his reference shows glass.
+- A new check for glazed work, recorded in PENDING_TASKS and in the registry: a glazed unit is exported and looked at from outside with its light on before it is called done. Every defect he found in ten seconds tonight — the mirror 3D, the solid carcass sealing the shelves, the blue selection — was invisible to a check of the thing we had just changed.
+- Verified against: 283 tests pass, `tsc` clean, production build ok; a fresh design rendered with the tower and the sink unit placed, once with the unit selected and once without: the unit stays brown in both, the outline appears only when selected, and the tower's side is glass.
+
+## App build 97 (21 Dec 2026)
+- A glazed unit is drawn as an open bay, not as a solid box behind glass (REQ-095). With the carcass as a solid box the tower read as a brown ladder: the shelves and the light were inside the box and could not be seen. The carcass is now a shell — back, two sides, top and bottom in a pale bay colour — with the shelves and a light under each shelf inside it, so the unit reads as a lit display column.
+- Verified against: 282 tests pass, `tsc` clean, production build ok; a fresh design with the tower placed from the library rendered and looked at, with nothing selected so the unit's own finish shows.
+
+## App build 96 (21 Dec 2026)
+- The glazed front is verified in a rendered frame (REQ-092). The first attempt put the frame, the glass and the light inside the carcass depth, where the carcass hid all three; they now stand proud of the front plane, and a fresh design with a glazed upper shows the black frame around two glass leaves with the light inside the bay.
+- Shelves inside a glazed unit (REQ-093): 20 mm shelves every 400 up the carcass, set 20 clear of the front so the glass shuts in front of them, in the scene and the export.
+- The light outside the bay (REQ-093): every wall unit carries a strip under its front edge, so the worktop is lit from under the unit as well as the bay being lit from inside — «بالإضاءة اللي جواه، بالإضاءة اللي بره».
+- The glazed display tower is a unit he places (REQ-094): «برج عرض بزجاج» in the library, 400 wide, 600 deep, full height to just under the ceiling, glazed front with the dark frame and shelves up its height.
+- Verified against: 282 tests pass (4 new in `test/glass-front.test.ts`), `tsc` clean, production build ok. A fresh design with the tower and the sink unit placed from the library was rendered and looked at: the tower shows its dark frame, its glass and its shelves, and the sink base shows the standard bowl and tap.
+
+## App build 95 (21 Dec 2026)
+- The sink unit is one standard, taken from his reference images (REQ-091). The bowl was a fraction of the unit (72% x 58%), so a 900 unit and a 600 unit gave different sinks; it is now a fixed single rectangular bowl 520 x 400, set back 110 from the wall with 90 of worktop in front of it, centred on the unit, with the tap centred behind it. A narrower unit keeps a bowl that fits rather than one that overhangs, and no unit ever gets a bowl bigger than its own counter.
+- A glazed front now carries its dark frame, its glass and the light inside the bay (REQ-092), as real prisms in the scene and the export rather than a colour on a door. Frame 40 mm around each leaf, 26 mm proud of the carcass; the glass pane inside that band; a bright strip at the top of the opening. His reference shows black aluminium frames and the light coming from inside the bay, not only from a strip under the unit.
+- Verified against: 278 tests pass (6 new: `test/sink-standard.test.ts`, `test/glass-front.test.ts`), `tsc` clean, production build ok. The sink standard was placed in a fresh design in the app and looked at in the 3D: the bowl and the tap are there and read as the reference. The glass frame is built and tested but NOT yet confirmed in a rendered frame — see PENDING_TASKS.
+
+## Build 94 — the pipeline refuses to ship the previous commit (21 Dec 2026)
+- `npm run build` now runs `scripts/verify-build.ts`, which stops the build when a `.zip` is still in the checkout (REQ-090). The app ships by uploading `kitchen-cad.zip`; the import workflow unpacks it in a second commit and deletes the archive. A build triggered by the upload itself therefore runs on the tree that still holds the previous source — it goes green, the version bumps, and the APK carries the code from before the change. That shipped 1.0.112 and happened again tonight on 1.0.118 and 1.0.120.
+- The guard also writes `dist/build-stamp.json` with the bundle name and prints it in the build log, so the name the site serves can be compared with the one inside the APK.
+- Verified against: 272 tests pass (2 new in `test/build-guard.test.ts`), `tsc` clean, and the guard run by hand: with a `kitchen-cad.zip` in the tree the build stops with its message, and without it the build finishes and prints the bundle name.
+
+## App build 93 (21 Dec 2026)
+- The direction note moved to the top of every elevation sheet (REQ-087). It was drawn under the unit schedule, which on a 390 px phone falls below the fold, so the sheet still opened without it: it is now the first thing on the page, above the dimension chains.
+- Verified against: 270 tests pass, `tsc` clean, production build ok; the 390 px elevation sheet of wall 1 shows both note lines above the drawing, and the exported svg carries them as `data-kind="elevation-facing"`.
+
+## App build 92 (21 Dec 2026)
+- The 3D was a mirror image of the plan (REQ-089). Plan y was negated into world z, which is a reflection, so the room was built backwards: his cooker sat on the 3D's right while the plan draws it on wall 3, the tall run was swapped with it, and no camera could put wall 0 at the top and wall 1 on the right at the same time. The conversion is now `planZ` in `src/ui/ThreeView.tsx`, one function used by every box, extrusion, slab, tape point, label and camera preset; the plan's y is no longer negated.
+- The four wall numbers now read where the plan puts them: wall 0 top, wall 1 right, wall 2 bottom, wall 3 left, with the sink on wall 0 and the cooker on wall 3 exactly as the sheet draws them.
+- Verified against: 270 tests pass, `tsc` clean, production build ok; his own kitchen rendered in the 390 px top view next to the plan SVG and compared unit by unit (sink, cooker, tall run, door wall).
+
+## App build 91 (21 Dec 2026)
+- The views now agree on which side you are looking from (REQ-087). «من فوق» was shot from the wall-0 side, so the plan's top wall appeared at the bottom of the screen and a unit could not be followed from the plan into the 3D. The camera now sits on the wall-2 side looking at wall 0: wall 0 top, wall 2 bottom, wall 3 left, wall 1 right, exactly the plan's orientation. The elevations are untouched — they are inside views and were correct.
+- Every elevation sheet carries a direction note under the schedule (REQ-087): which wall it is, that you are looking at it from inside the room, that wall-start (0) is on your right and the end on your left, and that what the plan draws on a wall's right appears here on its left. Two lines, so the whole note fits inside the sheet.
+- The 3D carries the plan's wall numbers (REQ-087): four chips, one just inside each wall at its middle, so a unit can be followed from one view to another by its wall alone. The plan already numbered its walls and marked the start-0 end.
+- No handle geometry anywhere (REQ-088). His rule is no visible hardware on any unit; the export was emitting a bar for every bar-front (61 meshes in his kitchen). The bars are gone from the GLB and the fronts no longer claim one, so the aluminium fronts read as push-to-open. Checked first: every one of the 61 was a bar derived from a front's own hinge side, none was standing in for a door edge or a profile, so nothing else was lost with them.
+- Verification: 270 tests pass, `tsc` clean, production build ok. The scene-export test now requires zero `-handle` meshes and still requires the front panels.
+
+## App build 90 (21 Dec 2026)
+- «من فوق» is a dollhouse view, not a straight-down one (REQ-086). From directly overhead every front is edge-on, so the room read as grey blocks with no finish and no unit divisions; from about 66 degrees, over the room's own footprint, the worktops, the fronts, the sink bowl and the base/wall/tall difference are all visible.
+- Verification: 270 tests pass, `tsc` clean, production build ok. The 390 px frame shows the sink with its bowl and tap, the cooker with its burners and oven door, the worktops and the upper run in their own finishes.
+
+## App build 89 (21 Dec 2026)
+- The cooker face reads as an appliance instead of a dark artefact (REQ-084): an oven door with a window band and a knob strip, drawn on the face and proud of it, instead of a panel recessed behind the door line where it z-fought the cooker's own doors.
+- The «2 ⚠» badge on his own kitchen was noise and is gone (REQ-085). The front check compared a unit's drawers with the whole front height, so every ordinary drawer-under-doors unit was flagged: his «حوض» and his «دولاب منظفات» both were, with nothing wrong in either. A full drawer bank is still held to the front it has to fill, and every unit's fronts must now run from the top of its plinth to the top of the unit, which is the check that catches a real gap.
+- Verification: 270 tests pass, `tsc` clean, production build ok. His own file now raises 0 issues (it raised 2), and the 390 px 3D frame shows the oven door, its window band and the knob strip, with the badge reading a tick.
+
+## App build 88 (21 Dec 2026)
+- An older «حوض» now carries the same bowl, tap and real worktop opening as the dedicated «وحدة حوض» (REQ-082). His kitchen uses the older item, and `carriesWorktop` skipped it, so the counter had a bare 800 mm gap at the sink instead of a cut-out. The counter now runs over it with a 576 x 348 mm opening centred at 2050, the bowl and tap sit under it, and the unit keeps its own carcass so it cannot vanish from the 3D. The plan keeps its approved appliance symbol.
+- Appliances carry a body instead of being empty boxes (REQ-083): four burner discs and an oven front with a knob strip on the cooker, a control strip on the washer, a plinth grille on the fridge, a canopy under the hood, a window on a microwave. Every size is derived from the unit's own width, depth and height and stated in `src/core/applianceParts.ts`; no dimension is invented and no unit moves.
+- The appliance name table moved to `src/core/applianceNames.ts` so the plan symbol, the export and the sink bowl read one table.
+- Verification: 270 tests pass (4 new in `test/appliance-bodies.test.ts`: the older sink's slab and opening, its bowl and tap in the export, every appliance's parts inside its own unit, and no body on a plain cabinet). `tsc` clean, production build ok.
+
+## App build 87 (21 Dec 2026)
+- The dimension chain under an elevation closes on the wall length it is printed under (REQ-077). Corner units carry no `wall`/`along`, so a chain built from straight units alone left their legs out: wall 3 read 20+900+20+600+640+20 = 2200 against an overall 3600, with the 1000 corner leg and the 400 cleaner's tall unit missing. Every leg that lands on the wall is in the chain now, and a layer that tiles the wall without overlapping also gets its bare runs as dashed gap segments, so the numbers add up exactly. Wall 3 now reads 400+20+640+600+20+900+20+1000 = 3600.
+- A corner upper that stops below the second tier is marked open (REQ-078): the 500x500 notch above each corner is hatched and labelled «فراغ» with its size, and the schedule names it with its height. A wall with no notch is unchanged.
+- The reveals either side of a window are drawn as window clearance (REQ-079): the two 50 mm strips at 1400-1450 and 2650-2700 are hatched in the clearance colour, named «خلوص 50» above the window with a leader to each strip, and listed in the schedule. Only a strip that runs to the ceiling is marked, so an ordinary gap beside an opening is left alone.
+- A file the editor wrote can always be reopened (REQ-080). The drawer count and its height list are one edit now, and so are the door count and the leaf widths; the loader drops a stale list instead of refusing the file. His own 21 December kitchen, saved with three drawer heights for two drawers, opens instead of being rejected.
+- The colour he sees is the colour he named (REQ-081). A finish named after a palette colour wears that colour on load and on every edit, and picking a colour off the palette takes the palette's name; a palette name with a hand-picked colour becomes «لون مخصص». His file's «بنّي» #757575 and «أوف وايت» #a6a6a6 come back as brown and off-white, and the elevations with them.
+- Verification: 266 tests pass (11 new in `test/load-repair.test.ts` and `test/elevation-drawing.test.ts`, including the chain closing on every wall of his kitchen and of the sample, and nothing the drawing writes sitting on a cabinet face). `tsc` clean, production build ok. Production bundle at 390 px: his file imported, finishes brown/off-white, two 50 mm clearance bands on wall 0, the notch marked on walls 1 and 3, the chain printing 400 and 1000 on wall 3, no text measured on a face in CSS pixels, and the five-page sheet exported.
+
+## App build 86 (20 Dec 2026)
+- Added a dedicated sink base from the catalogue: a configurable 200 mm fixed front with two doors below, a basin, tap and illustrated water, and a proper opening in the worktop in the app and GLB. A project retains its old sink item until explicitly changed.
+- Added a configurable, colourable base plinth, default 80 mm, contained within existing unit height. A standard base remains at 900 mm underside / 930 mm top with a 30 mm worktop.
+- Moved unit names, separator notes and curved-end radius callouts into a separate schedule on elevations. Feature labels avoid unit faces. Plan labels, model geometry and door arrangement remain intact.
+- Verification: 255 tests pass, app build passes. Mobile web at 390 px: add a sink, edit fixed panel and plinth colour, reload and inspect the plan, elevation and 3D. Geometry test confirms the GLB worktop hole is unobstructed by a ray cast through the basin.
+
+## App build 85 (20 Dec 2026)
+- Plan: recognizable appliance symbols and cabinet front strips now paint above footprints, in the room's own frame. Legacy appliance names work without touching saved projects. Door strips show the same leaves and widths as the model; drawer and folded-corner faces have their own marks.
+- A fridge icon's small arc is schematic, not a clearance. Extra trade symbols for dishwashers, microwaves, freezers and water heaters work on existing named appliance units; no arbitrary sizes or new catalogue types were added.
+- Verification: 249 tests pass. The owner's file and the sample have exactly the same dimension groups and footprint coordinates as build 84 at print and phone scales. Both the owner's file and a ten-appliance test plan were visually checked at 390 px. The browser SVG export also carries the symbols.
+
+## App build 84 (20 Dec 2026)
+- Materials: named and outlined the custom colour picker and its name field. Base and upper finishes now have separate, labelled cards. Both cards checked at 390 px; preset persistence and the 242-test suite pass again.
+
+## App build 83 (20 Dec 2026)
+- Export now has a design takeoff and UTF-8 CSV: front sizes, separator dimensions, and nominal outside front perimeters only. The warning is part of the screen and CSV. No fabricated allowances, DXF, or wood-panel schedule.
+- Materials now has the project's brown and off-white presets plus custom name/colour for the base and upper runs. Saved projects and the existing room finish editor are unchanged.
+- Tests: 242 pass, type checking and production bundle build pass. The real project opened at 390 px: 27 takeoff rows, 50,644 mm nominal, browser download and the Capacitor file/share bridge simulation pass. Preset applies to one run and survives reload. APK install on a handset was not part of this check.
+
+## Render build — 20 Dec 2026 (render pipeline, not an app build)
+- Fixed: doors and drawer fronts were built *inside* the carcass. `build_units` placed a front prism at `depth-20..depth` while the carcass prism already runs the full `0..depth`, so every front was buried in the body with its outer face exactly coplanar with the carcass face — 28 of them in his kitchen. Fronts now sit proud, `depth..depth+20`. Whether that is what made them render black is being checked by the render itself; the geometry fault is real either way and is recorded in REQ-070.
+- Added: `front_diag` in the render metadata (`<name>_render.json`). For the first six fronts it records the material name, the base colour and roughness read back from the Principled node, the object's material slots, the polygon count, each polygon's material index, the polygon normals against the front direction, the front's depth range and how deep the carcass runs behind it. The answer to a render defect is now a fetched file, not a log viewer.
+- Fixed (same run): the worktop was mirror-gloss because `render/presets/kitchen.json` pinned `rough` 0.08 over the code default; 0.45 now, and the code default matches.
+- Tests: `render/test_geometry.py` 20 pass.
+
+## Build 82 — 20 Dec 2026
+- Fixed (owner, 20 Dec 18:11): every wall number the app shows is now the file's own number. The plan, the elevations, the wall pickers, the unit panel, the issue messages and the PDF sheet used to label walls 1..4 while the model, the export and his own file number them 0..3, so the wall the drawing called 3 was data wall 2 and the one it called 4 was the wall with his door. A design desk read «حيطة ٣» from the drawing as the wall the app would call 4 and put a run across the door. They are the same numbers everywhere now, 0 to 3.
+- Added: the plan marks the corner each wall's distances start from (a small 0 at the wall's start vertex), so a printed sheet cannot be read from the wrong end.
+- Tests: 234 pass (1 new). tsc clean. Build ok.
+
+## Build 81 — 20 Dec 2026
+- Added: runs that end in a curve. A straight unit takes a radius on either end (or both) — square is the default and stays 0, 100 and 150 are one tap, and any number is accepted up to half the unit's width. The end of the unit is cut by the arc, the worktop follows the same curve pushed out by its overhang, the doors and drawers stop where the curve begins, the plan draws the arc, the elevation shows the end receding with its radius, and the 3D and the GLB carry the rounded outline as a polygon.
+- The square case is pinned: `test/fixtures/square-baseline.json` records every unit outline, the wall report and the sorted worktop slabs of his own 2400x2100 export (20 units) and of the sample kitchen, taken from the code before this change, and `test/square-pin.test.ts` asserts they are still identical. Nothing in his file moved by a millimetre.
+- Tests: 233 pass (6 new in test/curve.test.ts, 2 in test/square-pin.test.ts). tsc clean. Build ok.
+
+## Build 80 — 20 Dec 2026
+- Added: two-tone cabinetry. The base run and the upper run each take their own finish — a colour, a name he chooses, and panel or glass fronts — and the elevations, the 3D and the exported GLB all read it from one place (`core/finish.ts`). The plan is deliberately unchanged: it is read for measurements. A project written before this opens looking exactly as it did, which the tests pin.
+- Replaced five hardcoded colour constants (elevation CSS, the 3D materials, the GLB materials) with that one reader.
+- Tests: 225 pass (4 new in test/finish.test.ts). tsc clean. Build ok.
