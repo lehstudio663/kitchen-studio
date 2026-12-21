@@ -46,7 +46,11 @@ test('every appliance in his kitchen carries a body, and every part stays inside
     const [z0, z1] = unitZ(u);
     const xs = fp.map((q) => q.x), ys = fp.map((q) => q.y);
     for (const part of applianceParts(p, u)) {
-      assert.ok(part.z0 >= z0 - 0.5 && part.z1 <= z1 + 5, `${u.name} ${part.cue}: height inside the unit`);
+      // A hob is the one part that is meant to leave the carcass: it sits on the worktop, not at the top of the
+      // 850 mm box, and his cooker's top is below the counter. Every other part stays inside its unit.
+      const onWorktop = part.cue.startsWith('hob-') || part.cue.startsWith('burner') || part.cue.startsWith('grate');
+      const topLimit = onWorktop ? 1000 : z1 + 5;
+      assert.ok(part.z0 >= z0 - 0.5 && part.z1 <= topLimit, `${u.name} ${part.cue}: height inside the unit`);
       assert.ok(part.z1 - part.z0 > 0, `${u.name} ${part.cue}: has a height`);
       for (const q of part.points) {
         assert.ok(q.x >= Math.min(...xs) - 30 && q.x <= Math.max(...xs) + 30, `${u.name} ${part.cue}: inside the width`);
