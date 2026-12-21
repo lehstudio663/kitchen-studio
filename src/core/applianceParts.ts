@@ -60,7 +60,15 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
   }
   if (kind === 'washer' && u.height >= 300) add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
   if (kind === 'fridge' && u.height >= 400) add('plinth-grille', box(0, d - 20, w, d), z0, z0 + 80, '#3a3a3a', 0.3);
-  if (kind === 'hood') add('canopy', box(0, 0, w, d), z0, z0 + 60, undefined, 0.25);
+  if (kind === 'hood') {
+    // A hood is a body, not a plate: a 60 mm canopy under the unit, a chimney up to the ceiling, and a lip
+    // at the front edge so the canopy catches light instead of reading as a grey box stuck between cabinets.
+    add('canopy', box(0, 0, w, d), z0, z0 + 60, undefined, 0.3);
+    add('canopy-lip', box(0, d - 40, w, d), z0, z0 + 25, '#9aa3a9', 0.35);
+    const chimW = Math.min(320, w * 0.5);
+    const chimD = Math.min(300, d * 0.5);
+    add('chimney', box((w - chimW) / 2, (d - chimD) / 2, (w + chimW) / 2, (d + chimD) / 2), z0 + 60, top, '#aeb6bc', 0.4);
+  }
   if (kind === 'microwave') add('window', box(w * 0.1, d - 15, w * 0.9, d), z0 + u.height * 0.25, top - u.height * 0.25, '#20242a', 0.1);
   return out;
 }
