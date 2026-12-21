@@ -12,8 +12,20 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-109 — landscape.** IMPLEMENTED: a two-column shell for `orientation: landscape and max-height: 560px`;
   verified at 844x390 on his file. Every new screen is built responsive from now on.
 - **REQ-119 — appliances shaped like appliances.** IMPLEMENTED (build 117): washer door and drum, dishwasher strip
-  and handle, fridge doors and handles, cooker burners/oven/knobs, hood body.
+  and handle, fridge doors and handles, cooker burners/oven/knobs, hood body. The cooker now draws four burners on
+  the worktop at 930 mm with grates, steel rings, oven door, handle and knobs (build 121).
 - **REQ-120 — the per-wall camera stands on the floor.** IMPLEMENTED (build 117).
+- **REQ-125 — the window must not blow out what stands beside it.** IMPLEMENTED (build 123, local): the window's
+  RectAreaLight stood in the opening and blasted the two cabinet end panels flanking it to white. It now stands
+  350 mm inside the room. Measured before/after in CHANGELOG build 123.
+- **REQ-123 — a window has a frame.** TESTED AND VERIFIED (build 122, local): the opening box had no depth through
+  the wall, so the bars were zero-thick and the glass covered them. Openings now carry the wall's thickness and
+  the bars stand 10 mm proud. New test in `test/scene3d.test.ts`.
+- **REQ-124 — a doorway is not a window.** IMPLEMENTED (build 122, local): no glass, no frame, no sill and no sky
+  card in a doorway; a sky card is hidden when the camera is outside its wall.
+- **REQ-122 — a wall is drawn where the plan puts it.** TESTED AND VERIFIED (build 121, local): the wall and
+  ceiling boxes were converted mm->m twice and collapsed onto z ~ 0; the white band above the uppers and the white
+  strip beside the cooker were that missing geometry. All six presets checked in frames at 720x1600.
 - **REQ-121 — contact shading.** NOT STARTED. Three approaches tried and reverted; needs an AO pass with measured cost.
 - **REQ-117 — the still must match the live view.** IMPLEMENTED (build 116): the render shoots from the eye preset.
 - **REQ-118 — the still gets its own shadow budget.** IMPLEMENTED (build 116): 2048 shadow map for the picture only.
