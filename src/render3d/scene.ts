@@ -57,6 +57,14 @@ const bboxOf = (pts: Vec[]): { minX: number; minY: number; maxX: number; maxY: n
  * and every position comes from unitFootprint / unitZ / wallFrames — the same functions the plan
  * and the checks use — so the two views cannot disagree.
  */
+/**
+ * Walls run 200 mm past the ceiling. Standing inside the room and looking up at a wall, the sight line grazes the
+ * wall's top edge and the ceiling's own edge at the same height, and the sliver between them opened onto the clear
+ * colour — the white band he saw above the wall units in the wall view. The extra height is behind the ceiling and
+ * never visible from inside; it just closes that slot.
+ */
+const WALL_OVER_CEILING = 200;
+
 export function buildScene(p: Project): Scene {
   const boxes: SceneBox[] = [];
   const polygons: ScenePolygon[] = [];
@@ -87,12 +95,12 @@ export function buildScene(p: Project): Scene {
     const pieces: Array<{ from: number; to: number; z0: number; z1: number }> = [];
     let x = 0;
     for (const c of cuts) {
-      if (c.a > x) pieces.push({ from: x, to: c.a, z0: 0, z1: p.ceilingHeight });
+      if (c.a > x) pieces.push({ from: x, to: c.a, z0: 0, z1: p.ceilingHeight + WALL_OVER_CEILING });
       if (c.sill > 0) pieces.push({ from: c.a, to: c.b, z0: 0, z1: c.sill });
-      if (c.head < p.ceilingHeight) pieces.push({ from: c.a, to: c.b, z0: c.head, z1: p.ceilingHeight });
+      if (c.head < p.ceilingHeight) pieces.push({ from: c.a, to: c.b, z0: c.head, z1: p.ceilingHeight + WALL_OVER_CEILING });
       x = Math.max(x, c.b);
     }
-    if (x < f.length) pieces.push({ from: x, to: f.length, z0: 0, z1: p.ceilingHeight });
+    if (x < f.length) pieces.push({ from: x, to: f.length, z0: 0, z1: p.ceilingHeight + WALL_OVER_CEILING });
     pieces.forEach((piece, i) => {
       const pts = [
         { x: f.a.x + f.u.x * piece.from, y: f.a.y + f.u.y * piece.from },
@@ -180,9 +188,15 @@ export function buildScene(p: Project): Scene {
   for (const o of p.openings) {
     const f = frames[o.wall];
     if (!f) continue;
+    // The opening is as thick as the wall it is cut in, not a line. Built from its two ends alone it had no
+    // depth at all, so the frame bars round it came out zero-thick and the glass, which is given 30 mm, sat in
+    // front of them: the window read as a bare pale sheet with no frame and no mullions.
+    const a0 = { x: f.a.x + f.u.x * o.along, y: f.a.y + f.u.y * o.along };
+    const a1 = { x: f.a.x + f.u.x * (o.along + o.width), y: f.a.y + f.u.y * (o.along + o.width) };
     const pts = [
-      { x: f.a.x + f.u.x * o.along, y: f.a.y + f.u.y * o.along },
-      { x: f.a.x + f.u.x * (o.along + o.width), y: f.a.y + f.u.y * (o.along + o.width) },
+      a0, a1,
+      { x: a1.x - f.n.x * t, y: a1.y - f.n.y * t },
+      { x: a0.x - f.n.x * t, y: a0.y - f.n.y * t },
     ];
     const b = bboxOf(pts);
     boxes.push({
