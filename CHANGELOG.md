@@ -1,3 +1,10 @@
+## Build 119 — 22 Dec 2026
+- Fixed, on his own phone size: every 3D preset framed the room at a fixed distance in metres, so how much of the frame the kitchen filled depended on the viewport's shape. Measured in Chrome at CSS 360x800 DPR2 (his Realme C65, 720x1600 buffer): the canvas is 360x462 CSS / 540x693 buffer, and the room was drawn about 300 px wide inside it, with white space above and below.
+- «من فوق» and «زاوية» now take their distance from the room's own size and the lens in use (bounding sphere against the smaller of the two fields), so the room fills the frame at any aspect. «مستوى العين» is deliberately not re-framed by distance: it stands inside the room, and pushing it back moved the camera through the wall and turned the interior into a dollhouse.
+- «قبل حيطة N» now fits the wall's length and height to the lens, but never further back than 90% of the room's depth: past that the camera left the room, the near wall was culled, and the frame filled with the back of a wall instead of the kitchen.
+- Verified in frames at 360x800 and 390x844: eye and wall-1/wall-3 views show the kitchen filling the canvas. Still open: contact shading, the wall face clipping to white, the dark window frames read as cabinet frames in the wall view.
+- Tests: unchanged suite. tsc clean. Build ok.
+
 ## Build 118 — 22 Dec 2026
 - Fixed: the front-N wall preset aimed the camera at counter height, so the top of the wall fell out of frame and the background showed above the uppers. It now stands square to the wall, centred on the wall's own middle height (`ceilingHeight / 2`), so the wall fills the width of the frame and the run is centred top to bottom.
 - Measured, not assumed: a 390x844 portrait frame holding a 3600 mm wall at a 64-degree horizontal field cannot also fill the frame vertically — the wall fills the width and the wall's own surface is the margin. What is still open in this view is listed in PENDING_TASKS (the wall face clipping to pure white, the dark-framed uppers, the gap band under the uppers, the adjacent wall receding at the right edge).
