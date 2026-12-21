@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 21 Dec 2026, 23:55 (Africa/Cairo).
+Last updated: 22 Dec 2026, 00:20 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,15 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## THE 3D VIEW'S COST (build 112)
+
+The view rendered twice per update, kept a 2048 shadow map re-rendered every frame, ran an SSAO pass that never
+showed, and ran at DPR 2. All four are fixed and measured (see CHANGELOG build 112). Anything added to the 3D view
+from here is measured with `/downloads/e2e/perf.mjs` before and after, on his own file, at 390x844.
+
+Landscape is part of the shell now (`@media (orientation: landscape) and (max-height: 560px)`), not a per-screen
+afterthought.
 
 ## PROJECT OVERVIEW
 

@@ -1,3 +1,10 @@
+## Open after build 112
+
+- The base run still does not draw the finish he chose: painting the unit boxes red proved the visible fronts come
+  from another path (the polygons), so the colour the model holds never reaches them. Fix in 113.
+- The floor colour is the app's own constant; there is no floor finish in the model. Catalogue in 113.
+- From above: the window is still a flat rectangle.
+- Render button (116) must save a file and be tested on his project at 390x844.
 ## Not fixed as of build 111 (found by five model reviews, 21 Dec night)
 
 Ranked by what it costs him. None of these is in build 111.

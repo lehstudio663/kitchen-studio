@@ -2,6 +2,21 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 112 — 22 Dec 2026, 00:20
+
+- **The 3D view was drawing every frame twice** (REQ-107). `draw()` rendered, then scheduled a second identical
+  render on the next animation frame. One render per update now. The SSAO pass is gone (it never showed in a frame
+  in build 108, and cost a second scene render plus a blur), the shadow map is 1024 instead of 2048 and is only
+  re-rendered when the room changes (`shadowMap.autoUpdate = false`), and the pixel ratio is capped at 1.5.
+  Measured on the same instrument before and after (Chrome + SwiftShader software GL, 390x844 DPR2, his own
+  4100x3600 file): eye 3.6 -> 5.6 fps, from above 0.3 -> 5.3 fps, corner 0.6 -> 27.7 fps.
+- **From above is a dollhouse** (REQ-108): every wall is cut to 1100 mm in that view, so the near wall no longer
+  fills half the frame and the run behind it is visible. This is the view he checks a layout in.
+- **Landscape** (REQ-109): a phone held sideways gets the same two-column shell with a 300 px tool column, a 40 px
+  header and a scrolling tab bar, so every screen built from here on is responsive by construction.
+- Verified against: 295 unit tests, 0 fail; `tsc --noEmit` clean; production build ok; landscape and both 3D views
+  inspected at 844x390 and 390x844 on his own file.
+
 ## build 111 — 21 Dec 2026, 23:55
 
 - The floor is the room's own polygon, not its bounding rectangle (REQ-101). Where the room is not a rectangle the
