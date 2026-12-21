@@ -316,3 +316,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 2. Then, in this order when he asks: the aluminium cutting list (his prompt), the room shell (REQ-045), the
    materials tab, the remaining Part B items.
 3. Keep the four documents updated in the same commit as every change.
+
+## Build 118 (22 Dec 2026)
+- The front-N wall preset now centres on `ceilingHeight / 2` instead of counter height. A portrait phone frame
+  cannot fill both dimensions of a 3600 mm wall: the wall fills the width, and the vertical margin is the wall itself.
+- Do not read a wall frame as "the wall is missing" — check whether the pale region is the wall face clipping to
+  white (finish «أوف وايت» at full key light) before touching geometry.
