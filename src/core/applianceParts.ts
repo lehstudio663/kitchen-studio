@@ -58,8 +58,43 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     }
     if (top - 40 > ovenTop) add('knob-strip', box(0, face, w, face + 5), ovenTop, top - 40, '#3a3a3a', 0.4);
   }
-  if (kind === 'washer' && u.height >= 300) add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
-  if (kind === 'fridge' && u.height >= 400) add('plinth-grille', box(0, d - 20, w, d), z0, z0 + 80, '#3a3a3a', 0.3);
+  if (kind === 'washer' && u.height >= 300) {
+    add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
+    // The round door is the thing that says "washing machine". It was left out because a prism cannot be round —
+    // but a 16-sided disc is round enough at this size, and the drum behind it is a darker disc inside it.
+    const rOuter = Math.min(w * 0.32, u.height * 0.3);
+    const cx = w / 2;
+    const cy = z0 + u.height * 0.45;
+    if (rOuter > 60) {
+      const ring = Array.from({ length: 16 }, (_, i) => {
+        const a = (i * Math.PI) / 8;
+        return [cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter] as const;
+      });
+      const toFace = (r: number, inset: number): Vec[] =>
+        Array.from({ length: 16 }, (_, i) => {
+          const a = (i * Math.PI) / 8;
+          return at(cx + Math.cos(a) * r, d + inset);
+        });
+      void ring;
+      // a ring standing proud of the face: outer disc, then a darker drum disc inside it
+      out.push({ id: `${u.id}-door-outer`, unitId: u.id, points: toFace(rOuter, 6), z0: cy - rOuter, z1: cy + rOuter, colour: '#dfe3e6', metal: 0.35, cue: 'washer-door' });
+      out.push({ id: `${u.id}-door-drum`, unitId: u.id, points: toFace(rOuter * 0.72, 9), z0: cy - rOuter * 0.72, z1: cy + rOuter * 0.72, colour: '#2b3138', metal: 0.15, cue: 'washer-drum' });
+    }
+  }
+  if (kind === 'dishwasher') {
+    add('control-strip', box(0, d - 25, w, d), top - 90, top - 45, '#e8e8e8', 0.1);
+    add('handle', box(w * 0.08, d + 4, w * 0.92, d + 16), top - 120, top - 100, '#b9c0c6', 0.5);
+  }
+  if (kind === 'fridge' && u.height >= 400) {
+    add('plinth-grille', box(0, d - 20, w, d), z0, z0 + 80, '#3a3a3a', 0.3);
+    // A fridge is two doors and two handles, not one tall slab: the freezer line sits at 30% of the height and
+    // the handles stand 30 mm proud of the face, which is what makes it read as a fridge at phone size.
+    const split = z0 + u.height * 0.3;
+    add('door-freezer', box(4, d + 2, w - 4, d + 6), z0 + 10, split - 6, '#d8d8d6', 0.25);
+    add('door-fridge', box(4, d + 2, w - 4, d + 6), split + 6, top - 10, '#d8d8d6', 0.25);
+    add('handle-freezer', box(w - 90, d + 6, w - 60, d + 30), split - 90, split - 20, '#9aa3a9', 0.6);
+    add('handle-fridge', box(w - 90, d + 6, w - 60, d + 30), split + 40, split + 260, '#9aa3a9', 0.6);
+  }
   if (kind === 'hood') {
     // A hood is a body, not a plate: a 60 mm canopy under the unit, a chimney up to the ceiling, and a lip
     // at the front edge so the canopy catches light instead of reading as a grey box stuck between cabinets.
