@@ -3,10 +3,6 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
@@ -189,7 +185,6 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
-  const composer = useRef<EffectComposer | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
   const brushed = useRef<THREE.Texture | null>(null);
   const stone = useRef<THREE.Texture | null>(null);
@@ -222,7 +217,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       setFailed(true);
       return;
     }
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // A phone at DPR 2 means 780x1688 with antialias, a 1024 shadow map and a full-screen post pass. 1.5 is
+    // the point where the edge still reads sharp on a phone and the fragment count drops by 44%.
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     r.setSize(el.clientWidth, el.clientHeight);
     // Film-like tone mapping with a fixed exposure: without it the bright cream walls blew out and the
     // shadows crushed to black, which is what made the view read as a flat sketch.
@@ -234,6 +231,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // post-processed view sits on a grey card instead of the room's own tone.
     r.setClearColor(0xffffff, 1);
     r.shadowMap.enabled = true;
+    // The shadow does not change when the camera moves, only when the room does: it is re-rendered on a
+    // geometry change (see the scene-contents effect), not on every frame.
+    r.shadowMap.autoUpdate = false;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(r.domElement);
     const s = new THREE.Scene();
@@ -267,7 +267,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const dir = new THREE.DirectionalLight(0xfff4e2, 0.75);
     dir.position.set(4, 8, 6);
     dir.castShadow = true;
-    dir.shadow.mapSize.set(2048, 2048);
+    // 2048 cost four times the fill of 1024 and, on a phone, was the single most expensive thing per frame.
+    dir.shadow.mapSize.set(1024, 1024);
     dir.shadow.bias = -0.0006;
     dir.shadow.normalBias = 0.02;
     dir.shadow.radius = 9;
@@ -292,15 +293,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // Ambient occlusion: corners, the recess under the plinth and where a unit meets a wall are darker than
     // the face beside them. Without it every surface reads as one flat value, which is what made the view a
     // sketch. SSAO on the working view only; the exported GLB carries the geometry, not the shading.
-    const comp = new EffectComposer(r);
-    comp.addPass(new RenderPass(s, cam));
-    const ssao = new SSAOPass(s, cam, el.clientWidth, el.clientHeight);
-    ssao.kernelRadius = 0.25;
-    ssao.minDistance = 0.001;
-    ssao.maxDistance = 0.35;
-    comp.addPass(ssao);
-    comp.addPass(new OutputPass());
-    composer.current = comp;
+    // Ambient occlusion was tuned twice and never showed in a frame (build 108), while costing a second full
+    // scene render plus a blur every frame. It is off; the shadow map and the window light carry the shading.
     // Poly Haven, CC0: real PBR sets rather than a procedural wash. A flat colour with a roughness number
     // never reads as a surface, whatever the exposure.
     const base = import.meta.env.BASE_URL || '/';
@@ -333,7 +327,6 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
       r.setSize(w, h);
-      composer.current?.setSize(w, h);
       cam.aspect = w / h;
       cam.fov = fovFor(cam.aspect);
       cam.updateProjectionMatrix();
@@ -379,14 +372,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
-    const comp = composer.current;
-    if (comp) comp.render();
-    else r.render(s, c);
-    requestAnimationFrame(() => {
-      if (renderer.current !== r || camera.current !== c) return;
-      if (comp) comp.render();
-      else r.render(s, c);
-    });
+    // One render per update. This used to render here AND schedule a second identical render on the next
+    // animation frame, which doubled every frame's cost for a picture that was already on screen.
+    r.render(s, c);
   };
 
   // scene contents: added, updated and disposed by id, never rebuilt wholesale
@@ -561,6 +549,15 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       mesh.position.set(position[0], position[2], planZ(position[1]));
       mesh.scale.set(size[0], size[2], size[1]);
+      // From above is the view he checks a layout in, and a wall at full height took half the picture: the near
+      // wall read as a slab lying on the floor and hid the run behind it. Cut every wall to 1100 mm in that view
+      // (a dollhouse), which is above the counter and below the wall units, so the whole plan stays readable.
+      if (b.kind === 'wall' && preset === 'top') {
+        const z0 = mm(b.min.z);
+        const h = Math.min(1100, b.max.z - b.min.z);
+        mesh.scale.y = mm(h);
+        mesh.position.y = z0 + mm(h) / 2;
+      }
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.color.setHex(colour);
       // A finish is a surface, not a colour: fronts are matt lacquer, a worktop is polished, an appliance is

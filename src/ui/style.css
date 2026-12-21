@@ -78,6 +78,25 @@ label.f input.txt{direction:inherit;text-align:start}
   .app{grid-template-columns:minmax(0,1fr) 380px}
 }
 
+/* ---- phone held sideways (844x390 and the like): the same two-column shell, tighter ----
+   The width rule above already fires at 844 wide, but it leaves a 340 px panel and a 46 px header on a 390 px
+   tall screen. Sideways the drawing gets the height, the tools sit in a narrower column, and the tab bar stays
+   reachable at the bottom of that column. */
+@media (orientation: landscape) and (max-height: 560px){
+  .app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:40px minmax(0,1fr) auto;height:auto;background:#e7e1d4}
+  header{grid-column:1/-1;grid-row:1;padding-block:2px}
+  header .hbtn,header .btn{height:34px;font-size:13px}
+  .stage{grid-column:1;grid-row:2/4;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
+  .panel{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;align-self:stretch;max-height:100%;border-bottom:1px solid #d8d2c4;padding:8px}
+  .tabs{grid-column:2;grid-row:3;overflow-x:auto;flex-wrap:nowrap}
+  .tabs button{font-size:12px;padding-inline:8px;white-space:nowrap}
+  .sheetbox{max-height:100dvh}
+  .elev-grid{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;padding:6px;background:#f3efe8;overflow:auto}
+  .elev-cell{display:flex;flex-direction:column;gap:2px;min-height:0;background:#fff;border:1px solid #ded8c9;border-radius:10px;padding:4px}
+  .elev-cell .elev{flex:1;min-height:0;margin:0;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center}
+  .elev-cell .elev svg{width:100%;height:100%;max-height:100%}
+}
+
 .takeoff-rows { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
 .takeoff-rows li { overflow-wrap: anywhere; }
 
