@@ -8,7 +8,7 @@ import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
 import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
-import { colourHex, finishesOf } from '../core/finish';
+import { colourHex, finishesOf, type Finishes } from '../core/finish';
 import { wallFrames } from '../core/room';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
@@ -163,6 +163,20 @@ export function makeCutaway(
 ): (xMm: number, yMm: number) => boolean {
   const mid = { x: mm((data.bounds.minX + data.bounds.maxX) / 2), y: planZ((data.bounds.minY + data.bounds.maxY) / 2) };
   return (xMm, yMm) => preset === 'corner' && !!cam && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
+}
+
+/**
+ * The colour a polygon is drawn in. This used to key the floor on `layer === 'floor'`, which is also the name of
+ * the base run's layer — so every base cabinet front, plinth and appliance face in his kitchen was painted the
+ * app's floor cream instead of the «بنّي» he chose. The floor is a kind, not a layer.
+ */
+export function polygonColour(
+  poly: { kind: string; layer?: 'floor' | 'wall'; colour?: string },
+  fin: Finishes,
+): number {
+  if (poly.colour) return colourHex(poly.colour);
+  if (poly.kind === 'floor') return COLOURS.floor!;
+  return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
 
 export function drawsBox(
@@ -678,11 +692,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       mesh.userData.unitId = poly.unitId ?? null;
       const material = mesh.material as THREE.MeshStandardMaterial;
-      // A floor polygon is not a cabinet: without this it took the base run's finish and the whole room came
-      // out brown when the floor stopped being a box.
-      material.color.setHex(poly.colour
-        ? colourHex(poly.colour)
-        : poly.layer === 'floor' ? COLOURS.floor! : colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour));
+      material.color.setHex(polygonColour(poly, fin));
       material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.72 : 0.9);
       material.metalness = poly.metal ?? 0.02;
       if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
