@@ -497,3 +497,17 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `nextFinish` and `reconcileFinishes` in `src/core/finish.ts`; `setFinish` applies the first, the loader applies the second. A palette name carries its palette colour, a palette colour carries its palette name, and a hand-picked colour under a palette name becomes «لون مخصص».
 - Verification: his file opens with #8C7A55 and #FFFDF6, the elevation fills carry those values, and no #757575 or #a6a6a6 is left in the drawing. `test/load-repair.test.ts` pins the three rules.
 - Limits: a finish whose name he types himself keeps whatever colour he picks; only the palette names are authoritative.
+
+### REQ-082: the older sink carries a bowl and a real worktop opening
+- Wording/date: 21 Dec 2026, 13:54 and 14:08. The scene export gave the sink no bowl and no cut-out, so the counter had an 800 mm hole where the sink is; the render desk modelled one by hand. Main: the sink bowl matters most, because a hole in his worktop is a fault in what the app shows him.
+- Status: TESTED AND VERIFIED (model, scene export, 3D).
+- Code: `isSinkUnit` in `src/core/baseDetails.ts` recognises the dedicated unit and the older appliance named «حوض» through `src/core/applianceNames.ts`; `carriesWorktop` in `src/core/worktop.ts` lets a sink carry a slab; `sinkParts` emits the bowl, rim, water and tap for both, and `scene.ts` keeps the carcass of an older sink instead of replacing it.
+- Verification: `test/appliance-bodies.test.ts` — his sink at 1650-2450 has one slab with one opening centred at 2050, inside the unit, and the export carries rim, basin, water and tap.
+- Limits: the bowl and the opening are a design representation, not a manufacturer's cutting template, and the plan keeps the approved appliance symbol.
+
+### REQ-083: appliances carry a body
+- Wording/date: 21 Dec 2026, 13:54 and 14:08. The fridge, cooker, hob, oven, hood, duct and washer exported as boxes with door fronts and nothing else, so every render was the desk modelling them again by hand.
+- Status: TESTED AND VERIFIED (model, scene export, 3D).
+- Code: `src/core/applianceParts.ts`, wired into `scene.ts` and `sceneExport.ts` as parts with cues `burner-*`, `oven-front`, `knob-strip`, `control-strip`, `plinth-grille`, `canopy`, `window`.
+- Verification: `test/appliance-bodies.test.ts` — the cooker's four burners, oven front and knob strip; the washer's control strip; the fridge's grille; the hood's canopy; every part inside its own unit's width, depth and height; and nothing on a plain cabinet.
+- Limits: all parts are prisms, so a round washer door is left out rather than faked as a square. Sizes are derived from each unit's own dimensions and named in the module.

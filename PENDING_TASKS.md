@@ -1,18 +1,14 @@
-## App — what the scene export still does not carry (21 Dec 13:54)
+## App — what the appliance bodies still do not carry (21 Dec 14:15)
 
-Reported by the render desk and confirmed in the code. Both are the app's, not the render's, and they are open
-for every frame after this one:
+Both items the render desk reported on 21 Dec are fixed in build 88: the older «حوض» now carries a bowl, a tap
+and a real opening in the counter (REQ-082), and every appliance carries a body derived from its own dimensions
+(REQ-083). What is left:
 
-- A sink exports no bowl and no worktop cut-out. The worktop slabs on his wall 0 are 0-1000, 1000-1650 and
-  2450-3100, which leaves an 800 mm opening exactly at the sink (1650-2450), and the unit itself is a cabinet
-  with doors and no basin. Build 86 gave the *dedicated* «وحدة حوض» a basin, tap and a real hole in the slab
-  (REQ-074); his kitchen uses the older «حوض» item, which has neither. The render desk modelled a bowl and tap by
-  hand for this frame.
-- No appliance carries a body: the fridge, cooker, hob, oven, hood, duct and washer export as boxes with door
-  fronts. Everything seen inside them in a render is the render desk's own modelling to his sizes.
-
-Not started, and not guessed: the shape of a bowl, the tap position and the body of each appliance are his to
-specify or to approve from a proposed set. Next build after his exam, and only if he asks for it.
+- A round washer door and a round oven window are vertical circles, and every part in the export is a prism (a
+  plan polygon with a height range), so they are left out rather than faked as squares. Adding them needs a
+  vertical disc primitive in the scene format, which is a format change and a version bump.
+- A hob set into a worktop, as opposed to a freestanding cooker, has no cut-out of its own yet; only a sink cuts
+  the counter. His kitchen has a freestanding cooker, so nothing is wrong in his file.
 
 ## App — the upper run's chain is not summed (21 Dec 13:54)
 

@@ -6,6 +6,7 @@ import { frontsOf } from '../core/fronts2';
 import { finishesOf, type Finishes } from '../core/finish';
 import { worktopOf, worktopSlabs, type Worktop } from '../core/worktop';
 import { plinthPart, sinkParts, type BasePart } from '../core/baseDetails';
+import { applianceParts } from '../core/applianceParts';
 import { pointAt, pointEnds, pointsOf } from '../core/points';
 
 /**
@@ -176,7 +177,7 @@ export function exportScene(p: Project): SceneExportDoc {
     };
   });
 
-  const baseDetails = p.units.flatMap(u => { const pl = plinthPart(p,u); return [...(pl ? [pl] : []), ...sinkParts(p,u,worktopOf(p).thickness, frontsOf(u))]; });
+  const baseDetails = p.units.flatMap(u => { const pl = plinthPart(p,u); return [...(pl ? [pl] : []), ...sinkParts(p,u,worktopOf(p).thickness, frontsOf(u)), ...applianceParts(p,u)]; });
   return {
     format: 'kcad-scene',
     formatVersion: 1,

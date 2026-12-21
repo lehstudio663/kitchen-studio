@@ -1,0 +1,62 @@
+import type { BasePart } from './baseDetails';
+import { applianceKindOf } from './applianceNames';
+import { frameToWorld, wallFrames } from './room';
+import type { Project, Unit } from './types';
+import { unitFootprint } from './units';
+import type { Vec } from './geometry';
+
+/**
+ * Bodies for the appliances, so a render is not a set of empty boxes. Every number here is derived from the
+ * unit's own width, depth and height; none of it is a manufacturer's dimension and none of it moves a unit:
+ *
+ * - burner: a disc on the top face, radius 11% of the smaller of width and depth, four of them at 27% and 73%
+ *   of each axis — his cooker is 900 x 600, so the discs are 66 mm across and the four sit inside the top.
+ * - oven front: a recess 40 mm in from each end and 30 mm deep into the front face, from 120 mm above the
+ *   unit's own floor to 110 mm below its top — the oven door the renderer was drawing by hand.
+ * - knob strip: a 70 mm band across the front at the top of a cooker, and a 90 mm band at the top of a washer.
+ * - fridge plinth grille: an 80 mm band across the front at the bottom of a fridge.
+ * - hood canopy: a 60 mm body under the hood unit, the hood's own width and depth.
+ *
+ * All of them are prisms: a plan polygon with a height range. A round washer door is not one, so it is left
+ * out rather than faked as a square.
+ */
+export function applianceParts(p: Project, u: Unit): BasePart[] {
+  const kind = applianceKindOf(u);
+  if (!kind || kind === 'generic' || u.panel || u.shape !== 'straight') return [];
+  if (!(u.width > 0 && u.depth > 0 && u.height > 0)) return [];
+  const wall = wallFrames(p.room)[u.wall];
+  if (!wall) return [];
+  const at = (x: number, y: number): Vec => frameToWorld(wall, u.along + x, y);
+  const box = (x0: number, y0: number, x1: number, y1: number): Vec[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  const disc = (cx: number, cy: number, r: number): Vec[] =>
+    Array.from({ length: 14 }, (_, i) => at(cx + Math.cos((i * Math.PI) / 7) * r, cy + Math.sin((i * Math.PI) / 7) * r));
+  const w = u.width;
+  const d = u.depth;
+  const z0 = u.elevation;
+  const top = u.elevation + u.height;
+  const out: BasePart[] = [];
+  const add = (cue: string, points: Vec[], a: number, b: number, colour?: string, metal?: number): void => {
+    if (b > a) out.push({ id: `${u.id}-${cue}`, unitId: u.id, points, z0: a, z1: b, colour, metal, cue });
+  };
+
+  if (kind === 'cooker') {
+    const r = Math.min(w, d) * 0.11;
+    for (const [i, fx] of [0.27, 0.73].entries()) {
+      for (const [j, fy] of [0.3, 0.7].entries()) add(`burner-${i}${j}`, disc(w * fx, d * fy, r), top, top + 4, '#2b2b2b', 0.35);
+    }
+    const ovenTop = top - 110;
+    const ovenBottom = z0 + 120;
+    if (ovenTop > ovenBottom) add('oven-front', box(40, d - 30, w - 40, d), ovenBottom, ovenTop, '#4a4a4a', 0.3);
+    if (top - 40 > ovenTop) add('knob-strip', box(0, d - 25, w, d), ovenTop, top - 40, '#3a3a3a', 0.4);
+  }
+  if (kind === 'washer' && u.height >= 300) add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
+  if (kind === 'fridge' && u.height >= 400) add('plinth-grille', box(0, d - 20, w, d), z0, z0 + 80, '#3a3a3a', 0.3);
+  if (kind === 'hood') add('canopy', box(0, 0, w, d), z0, z0 + 60, undefined, 0.25);
+  if (kind === 'microwave') add('window', box(w * 0.1, d - 15, w * 0.9, d), z0 + u.height * 0.25, top - u.height * 0.25, '#20242a', 0.1);
+  return out;
+}
+
+/** The carcass footprint of an appliance, used only so a part can be checked against its own unit. */
+export function applianceBody(p: Project, u: Unit): Vec[] {
+  return unitFootprint(p.room, u);
+}

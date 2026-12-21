@@ -2,36 +2,13 @@ import { cornerFronts } from '../core/fronts';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
 import { frameToWorld, type WallFrame } from '../core/room';
 import type { Front, Unit } from '../core/types';
+import { applianceKindOf, type ApplianceKind } from '../core/applianceNames';
 import type { Vec } from '../core/geometry';
 
-export type PlanAppliance = 'fridge' | 'washer' | 'cooker' | 'sink' | 'dishwasher' | 'hood' | 'heater' | 'microwave' | 'freezer' | 'duct' | 'generic';
+export type PlanAppliance = ApplianceKind | 'generic';
 
-const alias: Record<Exclude<PlanAppliance, 'generic'>, string[]> = {
-  fridge: ['تلاجه', 'ثلاجه', 'براد', 'fridge', 'refrigerator'],
-  washer: ['غساله', 'غساله ملابس', 'washing machine', 'washer'],
-  cooker: ['بوتاجاز', 'بوتجاز', 'موقد', 'بلاطه', 'cooker', 'hob', 'stove', 'range', 'cooktop'],
-  sink: ['حوض', 'وحده حوض', 'حوض مطبخ', 'sink', 'sink unit', 'sink base', 'kitchen sink'],
-  dishwasher: ['غساله اطباق', 'غساله صحون', 'dishwasher'],
-  hood: ['شفاط', 'هود', 'شفاط مطبخ', 'range hood', 'extractor', 'hood'],
-  heater: ['سخان', 'سخان مياه', 'سخان ميه', 'water heater', 'hot water tank'],
-  microwave: ['ميكروويف', 'مايكروويف', 'ميكرويف', 'microwave'],
-  freezer: ['فريزر', 'ديب فريزر', 'مجمد', 'ديب فريز', 'freezer', 'chest freezer'],
-  duct: ['ماسوره شفاط', 'دكت', 'duct', 'extractor duct'],
-};
-
-function plain(s: string): string {
-  return s.trim().toLowerCase().replace(/[\u064b-\u065f\u0670ـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ');
-}
-
-/** Legacy files predate applianceKind. Match whole names only, never e.g. “وحدة تلاجة” to a fridge. */
-export function planAppliance(u: Unit): PlanAppliance | null {
-  if (u.panel || u.shape === 'corner') return null;
-  if (u.applianceKind && Object.prototype.hasOwnProperty.call(alias, u.applianceKind)) return u.applianceKind;
-  const name = plain(u.name);
-  if (u.category !== 'appliance') return u.category === 'base' && alias.sink.includes(name) ? 'sink' : null;
-  for (const [kind, names] of Object.entries(alias)) if (names.includes(name)) return kind as PlanAppliance;
-  return 'generic';
-}
+/** The appliance table lives in core, so the plan, the export and the sink bowl cannot disagree. */
+export const planAppliance = applianceKindOf;
 
 export const escapeSvg = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 interface Plane { w: number; d: number; at: (x: number, y: number) => Vec }

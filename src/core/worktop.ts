@@ -2,7 +2,7 @@ import type { Vec } from './geometry';
 import { wallFrames } from './room';
 import type { Project, Unit } from './types';
 import { radiusOf, unitFootprint } from './units';
-import { sinkModel } from './baseDetails';
+import { isSinkUnit, sinkModel } from './baseDetails';
 
 /**
  * The marble on top of the base run: one field in the model, read by the plan, the elevations,
@@ -30,9 +30,14 @@ export function worktopOf(p: Project): Worktop {
   };
 }
 
-/** True for the units a worktop actually sits on: base units and base corner units, never wall or tall ones. */
+/**
+ * True for the units a worktop actually sits on: base units and base corner units, never wall or tall ones.
+ * A sink carries one too, whichever catalogue row it came from — an older «حوض» is an appliance, and leaving
+ * it out is what put an open 800 mm gap in his counter instead of a cut-out.
+ */
 export function carriesWorktop(u: Unit): boolean {
-  return !u.panel && u.category === 'base' && u.elevation < 1000;
+  if (u.panel || u.elevation >= 1000) return false;
+  return u.category === 'base' || isSinkUnit(u);
 }
 
 export interface WorktopSlab {

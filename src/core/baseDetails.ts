@@ -2,6 +2,7 @@ import { frameToWorld, wallFrames } from './room';
 import { offsetPolygon, type Vec } from './geometry';
 import type { Front, Project, StraightUnit, Unit } from './types';
 import { unitFootprint } from './units';
+import { applianceKindOf } from './applianceNames';
 
 export const PLINTH_HEIGHT = 80;
 export const SINK_FIXED_HEIGHT = 200;
@@ -9,6 +10,12 @@ export const SINK_COLOUR = '#B7C4CC';
 const PANEL_GAP = 2;
 export const hexColour = (c: string | undefined, fallback: string): string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
 export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> } => u.shape === 'straight' && u.category === 'base' && !u.panel && !!u.sinkUnit;
+/**
+ * A sink is either the dedicated «وحدة حوض» or an older appliance he named «حوض». Both get the same bowl,
+ * the same tap and the same opening in the worktop, because a hole in his counter is the app's fault and not
+ * a property of which catalogue row the unit came from.
+ */
+export const isSinkUnit = (u: Unit): boolean => hasSinkBase(u) || (!u.panel && u.shape !== 'corner' && applianceKindOf(u) === 'sink');
 export const canPlinth = (u: Unit): boolean => !u.panel && u.category === 'base' && u.elevation === 0 && u.height >= 80;
 export function plinthHeight(u: Unit): number {
   if (!canPlinth(u) || !u.plinth || !Number.isFinite(u.plinth.height)) return 0;
@@ -51,7 +58,7 @@ export function plinthPart(p: Project, u: Unit): BasePart | null {
 
 /** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */
 export function sinkModel(p: Project, u: Unit) {
-  if (!hasSinkBase(u) || u.width < 160 || u.depth < 160 || u.elevation >= 1000) return null;
+  if (!isSinkUnit(u) || u.shape !== 'straight' || u.width < 160 || u.depth < 160 || u.elevation >= 1000) return null;
   const wall = wallFrames(p.room)[u.wall];
   if (!wall) return null;
   const at = (x: number,y: number) => frameToWorld(wall,u.along+x,y);
@@ -66,12 +73,13 @@ export function sinkModel(p: Project, u: Unit) {
   const cavity = box(x0+inset,y0+inset,x1-inset,y1-inset);
   const tapR = Math.min(15, rim);
   const tapFoot = circle(w/2,d*.15,tapR);
-  return { shell,hole,cavity,tapFoot,at,w,d,x0,x1,y0,y1,rim,tapR,box,circle, colour:hexColour(u.sinkUnit.colour,SINK_COLOUR) };
+  return { shell,hole,cavity,tapFoot,at,w,d,x0,x1,y0,y1,rim,tapR,box,circle, colour:hexColour(hasSinkBase(u) ? u.sinkUnit.colour : undefined, SINK_COLOUR) };
 }
 
 export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Front[]): BasePart[] {
   const s = sinkModel(p,u);
-  if (!s || !hasSinkBase(u)) return [];
+  if (!s) return [];
+  const dedicated = hasSinkBase(u);
   const deck = u.elevation+u.height, top = deck+topThickness;
   const base = Math.max(u.elevation+plinthHeight(u)+24, deck - Math.min(150,Math.max(35,sinkBandHeight(u)*.76)));
   const out: BasePart[] = [];
@@ -79,8 +87,12 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
     if (z1 > z0) out.push({id:`${u.id}-${cue}`,unitId:u.id,points,z0,z1,colour,metal,holes,cue});
   };
   const body = unitFootprint(p.room,u);
-  add('sink-body-bottom', body,u.elevation+plinthHeight(u),base);
-  add('sink-body-ring', body,base,deck,undefined,undefined,[s.hole]);
+  // A dedicated sink base is hollow for the basin; an older sink unit keeps its own carcass, so only the
+  // basin, the rim, the water and the tap are added to it.
+  if (dedicated) {
+    add('sink-body-bottom', body,u.elevation+plinthHeight(u),base);
+    add('sink-body-ring', body,base,deck,undefined,undefined,[s.hole]);
+  }
   add('sink-basin-bottom',s.hole,base,base+4,s.colour,.72);
   add('sink-basin-side',s.hole,base+4,top+3,s.colour,.72,[s.cavity]);
   add('sink-rim',s.shell,top,top+6,s.colour,.75,[s.cavity]);
@@ -89,6 +101,6 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   add('sink-tap-spout',s.box(s.w/2-s.tapR*.7,s.d*.14,s.w/2+s.tapR*.7,s.d*.39),top+108,top+126,'#C4CDD4',.43);
   add('sink-tap-tip',s.circle(s.w/2,s.d*.385,s.tapR*.66),top+88,top+126,'#C4CDD4',.43);
   // Plates sit a few millimetres proud of the body so they cannot share the carcass face.
-  fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
+  if (dedicated) fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
   return out;
 }

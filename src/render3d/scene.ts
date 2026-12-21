@@ -3,7 +3,8 @@ import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
 import { wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { mm } from './units';
-import { plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
+import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
+import { applianceParts } from '../core/applianceParts';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
 
@@ -108,10 +109,14 @@ export function buildScene(p: Project): Scene {
     const z0 = bottom + plinthHeight(u);
     const plinth = plinthPart(p,u);
     if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
+    const appliances = applianceParts(p,u);
+    if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
     if (sink.length) {
       for (const part of sink) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
-      continue;
+      // A dedicated sink base is drawn by its own parts, hollow for the basin. An older «حوض» keeps its
+      // carcass and gains the bowl, the rim and the tap inside it, so the unit does not disappear.
+      if (hasSinkBase(u)) continue;
     }
     const pts = unitFootprint(p.room, u);
     const b = bboxOf(pts);

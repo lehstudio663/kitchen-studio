@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 21 Dec 2026, 14:02 (Africa/Cairo).
+Last updated: 21 Dec 2026, 14:15 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -224,6 +224,9 @@ Each entry stays open until a test proves it works, not until it is coded.
   in it), a corner upper that stops below the second tier is hatched and named «فراغ», the window reveal is
   drawn as clearance and named, a file the editor wrote always reopens (stale drawer/leaf lists are dropped),
   and a finish named after a palette colour wears that colour. REQ-077 to REQ-081.
+
+- 21 Dec, app build 88: the older «حوض» gets the bowl, the tap and a real opening in the counter (REQ-082), and
+  every appliance carries a body derived from its own dimensions (REQ-083).
 
 ## NEXT ACTIONS
 

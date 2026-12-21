@@ -80,14 +80,20 @@ test('app 3D and GLB have actual worktop cutout, hollow basin, water representat
   assert.equal(exportScene(p).worktop.slabs[0]?.holes?.length,1);
 });
 
-test('old sink symbol and bare bases are preserved until the user elects a plinth', () => {
+test('an older «حوض» keeps its own symbol and carcass, and still gets a bowl and a real cut-out', () => {
   const {p,u}=demo();
   const legacy={...u,sinkUnit:undefined,plinth:undefined};
   const old={...p,units:[legacy]};
+  // The plan keeps the approved appliance symbol; the bowl belongs to the elevation, the 3D and the export.
   assert.match(planSvg(old),/data-appliance="sink"/);
   assert.doesNotMatch(planSvg(old),/dedicated-sink|plinth-plan/);
-  assert.ok(!worktopSlabs(old)[0]?.holes);
-  assert.ok(!buildScene(old).polygons.some(g=>g.cue==='plinth'));
+  // Build 88: a hole in his counter is the app's fault, whichever catalogue row the sink came from.
+  assert.equal(worktopSlabs(old)[0]?.holes?.length,1,'the worktop is cut for the older sink too');
+  const scene=buildScene(old);
+  assert.ok(scene.polygons.some(g=>g.cue==='sink-rim'),'the rim is in the model');
+  assert.ok(scene.polygons.some(g=>g.cue==='sink-water'),'and the water under it');
+  assert.ok(scene.boxes.some(b=>b.unitId===legacy.id),'the carcass is still drawn, so the unit cannot vanish');
+  assert.ok(!scene.polygons.some(g=>g.cue==='plinth'));
 });
 
 test('base and upper names and curve notes go into the separate elevation schedule', () => {

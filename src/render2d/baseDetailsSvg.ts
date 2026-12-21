@@ -1,5 +1,5 @@
 import type { Project, Unit } from '../core/types';
-import { plinthPart, sinkModel } from '../core/baseDetails';
+import { hasSinkBase, plinthPart, sinkModel } from '../core/baseDetails';
 import { frameToWorld, wallFrames } from '../core/room';
 import { centroid, type Vec } from '../core/geometry';
 import { escapeSvg } from './unitSymbols';
@@ -7,6 +7,9 @@ import { escapeSvg } from './unitSymbols';
 const pts = (p: Vec[]) => p.map(q=>`${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
 const poly = (p: Vec[], fill: string, line: string, w: number, attrs = '') => `<polygon points="${pts(p)}" fill="${fill}" stroke="${line}" stroke-width="${w}" ${attrs}/>`;
 export function sinkPlan(p: Project,u: Unit): string {
+  // The plan keeps its approved appliance symbol for an older «حوض»: the bowl and the cut-out are the model's,
+  // drawn in the elevation, the 3D and the export, and the plan is read for measurements.
+  if (!hasSinkBase(u)) return '';
   const m = sinkModel(p,u);
   if (!m) return '';
   const q = m.at(m.w/2,(m.y0+m.y1)/2);
