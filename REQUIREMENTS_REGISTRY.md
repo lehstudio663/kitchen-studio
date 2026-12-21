@@ -11,6 +11,10 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-108 — from above must read as a plan.** IMPLEMENTED: walls cut to 1100 mm in that preset.
 - **REQ-109 — landscape.** IMPLEMENTED: a two-column shell for `orientation: landscape and max-height: 560px`;
   verified at 844x390 on his file. Every new screen is built responsive from now on.
+- **REQ-119 — appliances shaped like appliances.** IMPLEMENTED (build 117): washer door and drum, dishwasher strip
+  and handle, fridge doors and handles, cooker burners/oven/knobs, hood body.
+- **REQ-120 — the per-wall camera stands on the floor.** IMPLEMENTED (build 117).
+- **REQ-121 — contact shading.** NOT STARTED. Three approaches tried and reverted; needs an AO pass with measured cost.
 - **REQ-117 — the still must match the live view.** IMPLEMENTED (build 116): the render shoots from the eye preset.
 - **REQ-118 — the still gets its own shadow budget.** IMPLEMENTED (build 116): 2048 shadow map for the picture only.
 - **REQ-116 — a render button that saves a file.** IMPLEMENTED (build 115): 1600 px PNG, saved to the phone; browser

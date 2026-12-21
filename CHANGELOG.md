@@ -2,6 +2,20 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 117 — 22 Dec 2026, 04:00
+
+- **Real appliance bodies** (REQ-119). A washing machine now has a round door with a darker drum behind it (a
+  16-sided disc standing proud of the face), a dishwasher has a control strip and a handle, and a fridge is two
+  doors with two handles instead of one tall slab. The cooker's burners, oven door, oven window and knob strip and
+  the hood's canopy, lip and chimney were already there.
+- **«قبل حيطة N» stands on the floor** (REQ-120). The camera was placed half the room back from the wall it faces,
+  which put it inside the run on the opposite wall: the view was the inside of a cabinet. It now stands far enough
+  back for the whole wall to fit the lens, and never past the room.
+- Contact shading: three approaches tried and reverted tonight (VSM shadow map, a drawn strip and gradient, a second
+  shadow-casting light from the viewer's side — the last one either blew the exposure or cast its shadow behind the
+  cabinets). None showed in a frame, so none shipped. The remaining route is a real AO pass, measured for cost.
+- Verified against: 296 unit tests, 0 fail; `tsc --noEmit` clean; «قبل حيطة 3» and the corner view inspected.
+
 ## build 116 — 22 Dec 2026, 03:00
 
 - **The still is the picture, not a different scene** (REQ-117). It was taken from whatever view was on screen, and
