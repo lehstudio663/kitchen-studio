@@ -785,6 +785,20 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       o.phi = Math.acos(Math.max(-1, Math.min(1, dy / o.radius)));
       o.theta = Math.atan2(dz, dx);
     };
+    // Every preset used to be an absolute distance in metres, so how much of the frame the kitchen filled
+    // depended on the viewport's shape: the same room was framed on a 390x844 phone and lost in white space on a
+    // 360x800 one, which is what he saw on his own phone. The distance is now derived from the room's own size
+    // and the lens actually in use, so the room fills the frame at any aspect ratio.
+    const fovH = (64 * Math.PI) / 180;
+    const fovV = () => (((camera.current?.fov ?? 60) * Math.PI) / 180);
+    const fill = (radius: number, targetY: number, topY: number): number => {
+      // Distance at which a sphere holding the room sits inside both fields, with a small margin.
+      const rx = mm(b.maxX - b.minX) / 2, rz = mm(b.maxY - b.minY) / 2;
+      const rSphere = Math.hypot(rx, rz, Math.max(0.4, (topY - targetY) / 2));
+      const halfMin = Math.min(fovH, fovV()) / 2;
+      const need = rSphere / Math.sin(halfMin);
+      return Math.max(need * 1.02, radius * 0.55);
+    };
     const half = span / 2;
     // Where the kitchen actually is, so a preset always looks AT the units instead of guessing
     // which walls carry them. Falls back to the room centre when there are no units yet.
@@ -873,7 +887,18 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         // the background showing above it.
         const midH = mm(project.ceilingHeight) / 2;
         look(mx + f.n.x * back, midH, mz + f.n.y * back, mx, midH, mz);
+        // A wall view frames the wall, not the room: fit the wall's own length and height to the lens.
+        const needW = (mm(f.length) / 2) / Math.tan(fovH / 2);
+        const needH = (midH) / Math.tan(fovV() / 2);
+        // Never so far back that the camera leaves the room: from outside, the near wall is culled and the frame
+        // fills with the back of the wall instead of the kitchen.
+        o.radius = Math.min(Math.max(needW, needH) * 1.06, Math.max(1.2, depthToFar * 0.9));
       }
+    }
+    // Only the views that stand outside the room may be re-framed by distance: the eye preset stands inside it,
+    // and pushing it back moved the camera through the wall and turned the interior into a dollhouse.
+    if (preset === 'top' || preset === 'corner') {
+      o.radius = fill(o.radius, o.target.y, mm(project.ceilingHeight));
     }
     draw();
     (window as unknown as Record<string, unknown>).__three = {
