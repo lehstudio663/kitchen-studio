@@ -11,6 +11,8 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-108 — from above must read as a plan.** IMPLEMENTED: walls cut to 1100 mm in that preset.
 - **REQ-109 — landscape.** IMPLEMENTED: a two-column shell for `orientation: landscape and max-height: 560px`;
   verified at 844x390 on his file. Every new screen is built responsive from now on.
+- **REQ-112 — a unit draws the finish he chose.** TESTED AND VERIFIED (build 113): the base run was painted the
+  floor colour because the layer and the floor share the name; `polygonColour` now keys the floor on the kind.
 - **REQ-111 — one build per commit.** IMPLEMENTED: the stamp is `GITHUB_RUN_NUMBER`, so the APK and Pages bundles
   of a run are byte-identical and the verification is exact.
 - **REQ-110 — the render button.** NOT STARTED (scheduled: build 116, 04:00). Must produce a saved image file, per

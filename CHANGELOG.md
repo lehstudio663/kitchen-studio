@@ -2,6 +2,16 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 113 — 22 Dec 2026, 00:40
+
+- **The base run now wears the finish he chose** (REQ-112). The polygon colour keyed the floor on
+  `layer === 'floor'`, which is also the name of the base run's layer, so every base front, plinth and appliance
+  face was painted the app's floor cream: the upper run showed its colour and the base run never did. The floor is
+  a kind, not a layer. Painting the unit boxes red proved the visible fronts are polygons, not boxes; the fix is
+  in `polygonColour`, with a test that pins all four cases.
+- Verified against: 296 unit tests, 0 fail (one new); `tsc --noEmit` clean; eye frame inspected: base run brown
+  (#8C7A55), wall run «أوف وايت».
+
 ## build 112 — 22 Dec 2026, 00:20
 
 - **The 3D view was drawing every frame twice** (REQ-107). `draw()` rendered, then scheduled a second identical
