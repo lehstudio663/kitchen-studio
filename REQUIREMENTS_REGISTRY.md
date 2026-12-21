@@ -789,3 +789,8 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Fix: converted to JPG (quality 90) and removed the PNGs; the build now ships all five sets as JPG.
 - Verification: a full load of the deployed build with a response listener shows zero 4xx responses; the eye-height frame shows the worktop veining.
 - Limits: a missing texture still fails silently — nothing in the app or the tests fails when a map 404s. The load-time check should become a test.
+
+## Wall elevation view (front-N preset)
+- Must stand square to the named wall, centred on the wall's middle height, with the whole run in frame.
+- Status after build 118: camera fixed. Open: wall face clipping white, dark door frames on handleless uppers,
+  white band under the uppers, adjacent wall visible at the right edge.
