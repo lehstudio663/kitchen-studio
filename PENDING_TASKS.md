@@ -1,3 +1,13 @@
+## Open after build 119
+
+- **Contact shading.** Still open after three attempts, all reverted. Remaining route is an AO pass with its frame
+  cost measured before shipping.
+- **The canvas does not fill the phone.** At 360x800 the 3D canvas is 360x462 CSS (58% of the screen height) and its
+  buffer is 540x693 — a DPR cap of 1.5, not 2. Whether the canvas should take more height on a phone is a design
+  decision that belongs to him.
+- The wall preset still shows the of-white wall face clipping to white above the uppers, and the dark window frames
+  read as cabinet frames from inside.
+- The Android save path still needs a device run.
 ## Open after build 118
 
 - **The wall preset is not yet a clean elevation.** Standing square on wall 3 the frame still shows: the of-white wall
