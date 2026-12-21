@@ -146,3 +146,18 @@ test('an exported glazed unit is see-through and its LED lights itself', () => {
     assert.ok(m.emissiveIntensity >= 0.5, `${led.name} keeps its emission strength in the export`);
   }
 });
+
+test('every unit the design marks as glass draws a glazed front', () => {
+  // The defect this holds: 15 uppers stored `doorType: "glass"` with `doors: 0, drawers: 1`, so the front
+  // layout read them as drawers and glassFrontParts returned nothing. A stored field nothing reads is worse
+  // than a missing feature, because the screen says it is set.
+  const p = load();
+  const glass = p.units.filter((u) => u.doorType === 'glass');
+  assert.ok(glass.length > 0, 'the fixture records glazed units');
+  for (const u of glass) {
+    const parts = glassFrontParts(p, u);
+    assert.ok(parts.length > 0, `${u.id} (${u.name}) is marked glass and draws no glass`);
+    assert.ok(parts.some((x) => x.cue === 'glass-pane'), `${u.id} has a pane`);
+    assert.ok(parts.some((x) => x.cue === 'glass-frame'), `${u.id} has its black frame`);
+  }
+});

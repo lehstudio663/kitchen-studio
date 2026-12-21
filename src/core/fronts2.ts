@@ -38,10 +38,17 @@ export function defaultFronts(u: Unit): Front[] {
   const span = frontSpan(u);
   const height = Math.max(0, u.height - FRONT_GAP * 2);
   const out: Front[] = [];
-  const drawers = u.drawers ?? 0;
+  // A glass front is a door, whatever the door count says. His design records 15 uppers as
+  // `doorType: "glass"` with `doors: 0, drawers: 1`; read literally that is a drawer, and every one of those
+  // uppers was drawn as a plain panel with no frame and no light. The stored field is the intent, so a glass
+  // door type with no declared leaf gets one leaf (two where the width rule wants two) and no drawer.
+  const glassDoor = (u.doorType ?? u.leafTypes?.[0]) === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0;
+  const drawers = glassDoor ? 0 : (u.drawers ?? 0);
   // A front wider than 450 mm is never one leaf: it gets two (his rule).
   const byWidth = span > 450 ? 2 : 1;
-  const leaves = u.leaves ?? u.doors ?? (u.category === 'wall' || u.category === 'tall' ? Math.max(1, Math.round(span / 600)) : byWidth);
+  const leaves = glassDoor
+    ? byWidth
+    : (u.leaves ?? u.doors ?? (u.category === 'wall' || u.category === 'tall' ? Math.max(1, Math.round(span / 600)) : byWidth));
   const leafCount = span > 450 ? Math.max(2, leaves) : Math.max(1, leaves);
   const face = u.doorType ?? 'panel';
   // Drawers and doors on one unit: the drawers take one band (top, or the bottom where `drawerAt` says so)

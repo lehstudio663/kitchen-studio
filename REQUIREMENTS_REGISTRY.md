@@ -614,3 +614,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `glassMat` in `src/render3d/glb.ts` — glass parts export transparent, the LED cues (`glass-led`, `shelf-led`, `led-under`) export with emission.
 - Verification: `test/glass-front.test.ts` fails if a glass part is opaque, a frame loses its colour, or an LED loses its emission or strength; and a GLB exported from the live build reads back with alpha 0.28, BLEND and a non-zero emissive factor.
 - Limits: the exported glass has no refraction and no reflection map; a renderer will show it as tinted clear, not as the app's lit bay.
+
+### REQ-099: a unit marked glass is drawn with glass
+- Wording/date: 21 Dec 2026, 17:32. Main: a dropdown that writes a field nothing reads is a control that lies, and his design already says glass on 15 uppers.
+- Status: TESTED AND VERIFIED (his own file, 0 -> 15).
+- Code: `defaultFronts` in `src/core/fronts2.ts` treats a glass door type with no declared leaf as one leaf (two where the width rule wants two) and no drawer; `src/ui/App.tsx` sets `doors`/`leaves` when glass is chosen.
+- Verification: `test/glass-front.test.ts` asserts every fixture unit whose `doorType` is glass draws a pane and a frame; the count on the fixture goes from 0 to 15.
+- Limits: a unit that is genuinely a glass-fronted drawer (a drawer with a glass face) is not modelled; glass always means a door.

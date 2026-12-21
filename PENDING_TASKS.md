@@ -1,3 +1,10 @@
+## In progress: the 3D view (Main's order, above price)
+
+Branch `wip/render-quality`, not merged, not deployed: ACES tone mapping, PMREM room environment, a
+shadow-casting key with a shadow radius, a rectangle area light sized to the window opening, per-finish
+roughness/metalness, a 3 mm bevel on every box, SSAO, and the under-cabinet LED strips left out of the viewport
+(the GLB keeps them). Balance is close; SSAO has not been looked at since it went in.
+
 ## The check this build earned (21 Dec 17:14)
 
 Every defect he found in ten seconds tonight was invisible to a check of the thing we had just changed: the mirror

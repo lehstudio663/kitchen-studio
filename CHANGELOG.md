@@ -198,6 +198,12 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 100 (21 Dec 2026)
+- A unit marked glass draws a glazed front (REQ-099). His file records 15 wall units with `doorType: "glass"`, but every one of them also carries `doors: 0, drawers: 1`; the front layout read the door count, saw zero leaves and one drawer, and drew a plain drawer front. `glassFrontParts` then found no glass face and returned nothing, so no frame, no pane and no light appeared on any of them — in the app, the elevations or the export. Before: 15 units marked glass, 0 drawing glass. After: 15 and 15.
+- The door-type control now sets the leaf too (REQ-099): choosing glass on a unit with no leaves sets `doors: 1, leaves: 1, drawers: 0`, so the same silent no-op cannot be created again from the screen.
+- A stored field that nothing reads is worse than a missing feature, because the screen tells him it is set. That is the third defect in two days in the gap between what the screen says and what the model does.
+- Verified against: 285 tests pass, `tsc` clean, and the count on his own file read directly: `doorType: glass` units 15, drawing glass geometry 0 before, 15 after.
+
 ## App build 99 (21 Dec 2026)
 - A glazed unit now leaves the app as glass (REQ-098). The export wrote every part as one solid material, so the GLB carried the glass at alpha 1 with no transparency flag and the LED strips with no emission: a customer opening the file saw a pale solid box with a yellow stripe. Glass parts export transparent (opacity 0.28, no depth write) and the three LED cues carry their own light.
 - The GLB read-back is a permanent test (`test/glass-front.test.ts`): it builds the scene for a glazed unit and fails if a glass part comes out opaque, if the frame loses its colour, or if an LED loses its emission or its strength. Main's point: those three drift the same way, so the test holds all three.

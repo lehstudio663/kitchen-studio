@@ -260,6 +260,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 99: a glazed unit exports as glass with its LED lit (REQ-098), and the GLB read-back is a
   permanent test.
 
+- 21 Dec, app build 100: a unit marked glass draws glass, and the door-type control sets the leaf (REQ-099). His
+  own file went from 0 to 15 glazed uppers.
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

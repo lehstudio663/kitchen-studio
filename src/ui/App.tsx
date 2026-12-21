@@ -473,7 +473,11 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         {!sink ? (
           <>
             <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />
-            <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ doorType: v })} />
+            <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
+              // A door type the front layout cannot see is a control that lies: choosing glass also sets the
+              // leaf, so the unit cannot end up stored as glass and drawn as a drawer.
+              ? { doorType: v, doors: 1, leaves: 1, drawers: 0 }
+              : { doorType: v })} />
           </>
         ) : null}
         {u.shape === 'corner' && u.cornerKind === 'lFold' ? (
