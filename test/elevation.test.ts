@@ -22,10 +22,14 @@ test('leaves and drawers on the elevation come from frontLayout, so they match t
   assert.equal(countOf(north, 'leaf', 'sink'), 2, 'the sink has two leaves');
   const drawers = p.units.find((u) => u.id === 'b600') as StraightUnit;
   assert.equal(drawers.drawers, 3);
+  // A sink unit's front is the fixed strip at the top and its doors under it, never a drawer band: that is
+  // how he builds every sink unit (a 200 mm section round the pipe, two doors below). Changed on his word,
+  // 21 Dec, after he said the app had his own sink unit wrong.
+  assert.equal(countOf(north, 'sink-fixed-panel', 'sink'), 1, 'the fixed strip is drawn at the top of the sink');
   const withDrawers = { ...p, units: p.units.map((u) => (u.id === 'sink' ? { ...u, leaves: 3, drawers: 2, drawerAt: 'bottom' as const } : u)) };
   const after = elevationSvg(withDrawers, 0);
   assert.equal(countOf(after, 'leaf', 'sink'), 3, 'three leaves on the sink');
-  assert.equal(countOf(after, 'drawer', 'sink'), 2, 'two drawers on the sink');
+  assert.equal(countOf(after, 'drawer', 'sink'), 0, 'no drawer band on a sink unit');
   assert.equal(countOf(after, 'drawer', 'b600'), 3, 'three drawers on the drawer unit');
   assert.ok(sink.width === 900);
 });

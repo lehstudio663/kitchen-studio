@@ -1,4 +1,4 @@
-import { hasSinkBase, plinthColour, plinthHeight, sinkModel } from '../core/baseDetails';
+import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel } from '../core/baseDetails';
 import { fmtMm } from '../core/format';
 import { cornerFronts } from '../core/fronts';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
@@ -195,7 +195,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
         }
       } else if (s.kind === 'panel') {
-        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="${hasSinkBase(u) ? 'sink-fixed-panel' : 'frontpanel'}" data-id="${esc(u.id)}"`));
+        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="${isSinkUnit(u) ? 'sink-fixed-panel' : 'frontpanel'}" data-id="${esc(u.id)}"`));
       } else {
         out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
         const inset = Math.min(frame, s.width / 4, s.height / 4);

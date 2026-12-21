@@ -198,6 +198,13 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 104 (21 Dec 2026)
+- A sink unit records its fixed top strip (REQ-104). His sink unit is a 200 mm fixed section at the top round the pipe with two doors under it, and nothing in the model said where the strip went, so every output guessed. The unit now carries `sinkTop: { present, height }`, defaulting to his 200 mm, and one function (`sinkFronts`) builds the strip and the doors for every sink unit, dedicated or an older appliance named «حوض». His own file needed no rewrite: it stored the strip as a 200 mm drawer front at the top, which is read as the strip.
+- The 3D view draws the fronts (REQ-105). It drew carcasses and no doors at all: the strip would have been invisible there even once modelled. Every straight unit now gets its fronts as 20 mm plates on the face, from the same `frontsOf` list the elevation and the GLB read.
+- The GLB export no longer drops a sink's front: a sink that is not the dedicated base kept its bowl and lost its doors.
+- A lacquered panel is no longer drawn with the brushed-aluminium map (REQ-106). Every unit box carried the brushed map with anisotropy, so the brown base run answered the light like glass. The brushed map is now only on appliances.
+- Verified against: 289 tests pass, `tsc` clean, the elevation of his wall 0 (fixed strip at the top, two doors under it), and a 390 px frame of the production build.
+
 ## App build 103 (21 Dec 2026)
 - Finishes cannot lie any more (REQ-102): `finishesOf` reconciles, so a preset name always carries the preset's colour. His own file stored base «بنّي» as #757575 and wall «أوف وايت» as #a6a6a6 — the name he chose and a grey — and now reads #8C7A55 and #FFFDF6. Nothing else in his design was touched.
 - The splashback exists (REQ-103): a band from the worktop top to the underside of the wall units on every wall that carries base units, in its own tile material, stopping at the hood where the hood is. His references all have that surface; without it the run read as boxes against plaster.

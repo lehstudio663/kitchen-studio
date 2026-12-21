@@ -32,18 +32,45 @@ export function sinkBandHeight(u: Unit): number {
   const raw = Number.isFinite(u.sinkUnit.bandHeight) ? u.sinkUnit.bandHeight : SINK_FIXED_HEIGHT;
   return Math.max(0, Math.min(raw, u.height - plinthHeight(u) - 55));
 }
-export function sinkFronts(u: StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> }, left: number, span: number): Front[] {
-  const fixed = sinkBandHeight(u);
+/**
+ * The fixed strip at the top of a sink unit, mm; 0 means no strip. Read from the unit's own field first, then
+ * from the older records so nothing he already drew is lost: a dedicated sink base keeps its `bandHeight`, and
+ * his own «حوض» stored the strip as a 200 mm drawer front at the top of the unit. The default for a new sink
+ * unit is his standard 200 mm.
+ */
+export function sinkTopHeight(u: Unit): number {
+  if (!isSinkUnit(u)) return 0;
+  const s = u.sinkTop;
+  if (s && s.present === false) return 0;
+  const stored = s && Number.isFinite(s.height) ? s.height : undefined;
+  const legacyBand = !s && hasSinkBase(u) ? sinkBandHeight(u) : undefined;
+  const legacyDrawer = !s && (u.drawers ?? 0) > 0 && u.drawerHeights?.length ? u.drawerHeights[0] : undefined;
+  const raw = stored ?? legacyBand ?? legacyDrawer ?? SINK_FIXED_HEIGHT;
+  const room = u.height - plinthHeight(u) - PANEL_GAP * 2 - 100;
+  return Math.max(0, Math.min(raw, Math.max(0, room)));
+}
+
+/**
+ * The front of a sink unit: the fixed strip across the top, then his two doors under it. One function for every
+ * sink unit, whether it is the dedicated «وحدة حوض» or an older appliance named «حوض», so the elevation, the
+ * 3D view, the scene file and the GLB cannot disagree about where the strip sits.
+ */
+export function sinkFronts(u: Unit, left: number, span: number): Front[] {
+  const fixed = sinkTopHeight(u);
   const bottom = plinthHeight(u) + PANEL_GAP;
   const top = u.height - PANEL_GAP;
-  const doorH = top - fixed - PANEL_GAP - bottom;
-  if (span <= PANEL_GAP || fixed <= 0 || doorH <= 0) return [];
-  const half = (span - PANEL_GAP) / 2;
-  return [
-    { kind: 'panel', x: left, y: top - fixed, width: span, height: fixed, face: 'panel', handle: 'none' },
-    { kind: 'leaf', x: left, y: bottom, width: half, height: doorH, face: u.doorType ?? 'panel', hinge: 'left', handle: 'none' },
-    { kind: 'leaf', x: left + half + PANEL_GAP, y: bottom, width: half, height: doorH, face: u.doorType ?? 'panel', hinge: 'right', handle: 'none' },
-  ];
+  const doorH = top - fixed - (fixed > 0 ? PANEL_GAP : 0) - bottom;
+  if (span <= PANEL_GAP || doorH <= 0) return [];
+  const out: Front[] = [];
+  if (fixed > 0) out.push({ kind: 'panel', x: left, y: top - fixed, width: span, height: fixed, face: 'panel', handle: 'none' });
+  const n = Math.max(1, Math.round(u.leaves ?? u.doors ?? 2) || 2);
+  const each = (span - PANEL_GAP * (n - 1)) / n;
+  let x = left;
+  for (let i = 0; i < n; i++) {
+    out.push({ kind: 'leaf', x, y: bottom, width: each, height: doorH, face: u.leafTypes?.[i] ?? u.doorType ?? 'panel', hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none' });
+    x += each + PANEL_GAP;
+  }
+  return out;
 }
 
 export interface BasePart {

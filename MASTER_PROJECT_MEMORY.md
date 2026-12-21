@@ -272,6 +272,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 103: finishes reconcile to the name he chose (REQ-102), the splashback exists (REQ-103), and
   the default 3D view frames the run.
 
+- 21 Dec, app build 104: a sink unit records its fixed top strip and one function builds strip + doors for every
+  output (REQ-104); the 3D draws fronts at all (REQ-105); a panel is lacquer, not brushed metal (REQ-106).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

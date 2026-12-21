@@ -68,6 +68,12 @@ interface UnitBase {
   applianceKind?: ApplianceKind;
   /** Dedicated sink base. All values are optional on older projects; no automatic retrofit. */
   sinkUnit?: { bandHeight: number; colour: string };
+  /**
+   * The fixed strip across the top of a sink unit, above the doors: his sink unit is a 200 mm fixed section
+   * round the pipe with two doors under it, and he builds every sink unit that way. `present: false` is a sink
+   * with no strip. Omitted on an older file, the stored drawer band or the 200 mm standard is read instead.
+   */
+  sinkTop?: { present: boolean; height: number };
   /** Visible base strip contained inside the unit's existing total height. */
   plinth?: { height: number; colour: string };
   doors?: number;

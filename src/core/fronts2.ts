@@ -1,5 +1,5 @@
 import type { Front, Unit } from './types';
-import { hasSinkBase, plinthHeight, sinkFronts } from './baseDetails';
+import { hasSinkBase, isSinkUnit, plinthHeight, sinkFronts } from './baseDetails';
 
 /** Gap between fronts and at the edges, mm. Aluminium doors sit on a small reveal. */
 export const FRONT_GAP = 2;
@@ -121,7 +121,8 @@ export function defaultFronts(u: Unit): Front[] {
 
 /** The fronts the model should be read from: the explicit layout if there is one, otherwise the defaults. */
 export function frontsOf(u: Unit): Front[] {
-  if (hasSinkBase(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
+  // Every sink unit, dedicated or an older appliance named «حوض», reads the strip-and-two-doors front.
+  if (isSinkUnit(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
   const raw = u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
   const h = plinthHeight(u);
   if (!h) return raw;
@@ -145,10 +146,10 @@ export function frontProblems(u: Unit): FrontProblem[] {
   const top = u.height - FRONT_GAP;
   const totalW = fronts.reduce((sum, f) => sum + f.width, 0);
   // widths across the unit (only meaningful for a full-height bank; leaves and drawers are compared separately)
-  const leafRow = fronts.filter((f) => hasSinkBase(u) ? f.kind === 'leaf' : f.kind !== 'drawer');
+  const leafRow = fronts.filter((f) => isSinkUnit(u) ? f.kind === 'leaf' : f.kind !== 'drawer');
   if (leafRow.length) {
     const leafTotal = leafRow.reduce((sum, f) => sum + f.width, 0);
-    if (Math.abs(leafTotal - span + (hasSinkBase(u) ? FRONT_GAP : 0)) > FRONT_TOL) {
+    if (Math.abs(leafTotal - span + (isSinkUnit(u) ? FRONT_GAP : 0)) > FRONT_TOL) {
       out.push({ code: 'WIDTH', message: `leaves ${leafTotal.toFixed(1)} mm, opening ${span.toFixed(1)} mm`, value: leafTotal - span });
     }
   }

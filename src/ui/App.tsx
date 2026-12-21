@@ -26,7 +26,7 @@ import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
-import { canPlinth, hasSinkBase, hexColour, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight } from '../core/baseDetails';
+import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish } from '../model/commands';
 import { Store, type Tab } from './store';
@@ -442,6 +442,16 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
           </>
         )}
+      {isSinkUnit(u) && (
+        <fieldset className="card" data-testid="sink-top-controls" style={{ marginTop: 8 }}>
+          <legend>{t.sinkTopStrip}</legend>
+          <div className="grid2">
+            <Select label={t.sinkTopPresent} value={sinkTopHeight(u) > 0 ? 'yes' : 'no'} options={[['yes', t.yes], ['no', t.no]]} onChange={(v) => up({ sinkTop: { present: v === 'yes', height: sinkTopHeight(u) > 0 ? sinkTopHeight(u) : 200 } })} />
+            <NumField testId="sink-top-height" label={t.sinkTopHeight} value={sinkTopHeight(u)} min={0} onCommit={(n) => up({ sinkTop: { present: Math.round(n) > 0, height: Math.round(n) } })} />
+          </div>
+          <div className="muted">{t.sinkTopHint}</div>
+        </fieldset>
+      )}
       {u.shape === 'straight' && !u.panel && !sink && (
         <div data-testid="unit-radius" style={{ marginTop: 8 }}>
           {(['start', 'end'] as const).map((end) => {

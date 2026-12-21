@@ -448,13 +448,18 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         // A 3 mm bevel on every box: a highlight runs along a door edge instead of ending at nothing.
         const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry;
         // A cabinet front is a material, not a colour: brushed aluminium is metal with a direction in it.
-        const mat = b.kind === 'unit'
+        // Brushed aluminium is a metal, so only an appliance gets the brushed map. On a lacquered panel it
+        // read as a sheet of glass: he said not one base unit in his design is glass, and the brown run was
+        // answering the light like one. A panel is matt lacquer with no map at all.
+        const mat = isAppliance
           ? new THREE.MeshPhysicalMaterial({
               color: colour, roughness: 0.42, metalness: 0.25,
               map: brushed.current,
               anisotropy: 0.65,
             })
-          : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
+          : b.kind === 'unit'
+            ? new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.55, metalness: 0.02 })
+            : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.castShadow = b.kind === 'unit';
         mesh.receiveShadow = true;

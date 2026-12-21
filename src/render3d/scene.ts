@@ -1,6 +1,6 @@
 import type { Project, Unit } from '../core/types';
 import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
-import { wallFrames } from '../core/room';
+import { frameToWorld, wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { mm } from './units';
 import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
@@ -125,6 +125,23 @@ export function buildScene(p: Project): Scene {
     const pts = unitFootprint(p.room, u);
     const b = bboxOf(pts);
     const layer = layerOf(u);
+    // The fronts, as plates on the face that looks into the room: the 3D view drew carcasses and no doors,
+    // so a unit with a fixed strip at the top of it (every sink unit he builds) showed nothing there, and the
+    // run read as a row of plain boxes. A glass leaf is left to glassFrontParts, which draws its frame and pane.
+    if (u.shape === 'straight') {
+      const f = frames[u.wall];
+      if (f) {
+        const at = (x: number, y: number) => frameToWorld(f, u.along + x, y);
+        frontsOf(u).forEach((fr, i) => {
+          if (fr.face === 'glass') return;
+          polygons.push({
+            id: `${u.id}-front${i}`, kind: 'unit', layer,
+            points: [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)],
+            z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
+          });
+        });
+      }
+    }
     // a glazed unit is drawn by its shell, so the bay stays open; a solid box would hide the shelves and the light
     if (bay.length) continue;
     if (u.shape === 'straight' && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {

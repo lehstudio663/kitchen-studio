@@ -649,3 +649,24 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `src/ui/ThreeView.tsx` builds one band per wall, from the worktop top to the lowest wall unit above it, in a tile material.
 - Verification: the frame from the production build shows the band along the run and stopping at the hood.
 - Limits: it stops at the lowest wall unit on the wall, so a wall with mixed heights gets one band height; it is not yet drawn on the elevations as a hatched zone.
+
+### REQ-104: a sink unit says where its fixed strip goes
+- Wording/date: 21 Dec 2026, 18:07. Main, after his review: his sink unit is a fixed 20 cm section at the top round the pipe with two doors under it, and the file had no field for it.
+- Status: TESTED AND VERIFIED.
+- Code: `sinkTop?: { present, height }` on the unit; `sinkTopHeight` and `sinkFronts` in `src/core/baseDetails.ts`; `frontsOf` routes every sink unit through them; control in the unit editor («الشريط الثابت فوق الضرفتين»).
+- Verification: `test/sinktop.test.ts` on his kitchen — strip 200 mm at the top, two doors under it, the strip above both doors; the elevation draws `sink-fixed-panel` plus the doors; the scene file and the GLB carry the same three fronts. Frame of his wall 0 inspected.
+- Limits: the strip is one full-width panel, not split; a sink with the strip switched off has doors to the top.
+
+### REQ-105: the 3D view draws the doors
+- Wording/date: 21 Dec 2026, 18:07 (found while checking his sink: the strip could not show in a view that had no fronts).
+- Status: TESTED AND VERIFIED.
+- Code: `src/render3d/scene.ts` emits one plate per front on the face that looks into the room; glass leaves stay with `glassFrontParts`.
+- Verification: the frame of his kitchen at 390 px shows door reveals along the base run and the uppers.
+- Limits: corner units still get no front plates in the 3D; they are drawn as extruded carcasses only.
+
+### REQ-106: a panel is lacquer, not brushed metal
+- Wording/date: 21 Dec 2026, 18:07. His review: not one base unit is glass, yet the base run reads as glass. His file records both finishes as `face: "panel"`.
+- Status: TESTED AND VERIFIED.
+- Code: `src/ui/ThreeView.tsx` — the brushed map, anisotropy and metalness now only on an appliance; a panel is matt lacquer with no map.
+- Verification: the frame of his kitchen at 390 px: the base run reads as matt brown board, not glass.
+- Limits: the panel has no grain map at all; a wood-grain panel would need a CC0 set chosen the way the splashback tile set was.

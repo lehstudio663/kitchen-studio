@@ -4,6 +4,7 @@ import type { Vec } from '../core/geometry';
 import { frameToWorld, wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
 import { frontsOf } from '../core/fronts2';
+import { hasSinkBase } from '../core/baseDetails';
 import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts, GLASS_FRAME_COLOUR } from '../core/glassFront';
 import { worktopOf, worktopSlabs } from '../core/worktop';
 import { pointAt, pointsOf, pointKindOf } from '../core/points';
@@ -139,7 +140,10 @@ export function sceneGroup(p: Project): THREE.Group {
       const dark = bodyMat.clone();
       dark.color.multiplyScalar(.72);
       for (const part of sink) g.add(extrude(part.points,part.z0,part.z1,part.colour ? mat(colourHex(part.colour),.35,part.metal) : part.cue.startsWith('sink-body') ? dark : bodyMat,part.id,part.holes));
-      continue;
+      // A dedicated sink base is drawn by its own parts. An older appliance named «حوض» keeps its carcass and
+      // its front, so the exported model is not a bare bowl with no doors — the front list carries the fixed
+      // strip at the top and the two doors under it, the same list the elevation draws.
+      if (hasSinkBase(u)) continue;
     }
     if (u.shape === 'corner' || (u.shape === 'straight' && (radiusOf(u, 'start') > 0 || radiusOf(u, 'end') > 0))) {
       const parts = unitFootprintParts(p.room, u);
