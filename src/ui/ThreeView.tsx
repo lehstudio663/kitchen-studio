@@ -200,6 +200,11 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
+  // Where each sky card faces, and whether the corner preset already cut its wall away: a card is only ever
+  // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
+  // door stood in front of the room as a pale slab lying across the floor.
+  const skyOut = useRef(new Map<string, { x: number; y: number }>());
+  const skyNear = useRef(new Map<string, boolean>());
   const brushed = useRef<THREE.Texture | null>(null);
   const stone = useRef<THREE.Texture | null>(null);
   const skyTex = useRef<THREE.Texture | null>(null);
@@ -339,6 +344,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     skyTex.current = skyTexture();
     renderer.current = r;
     scene.current = s;
+    if (import.meta.env.DEV) {
+      const dbg = window as unknown as Record<string, unknown>;
+      dbg.__scene = s;
+      dbg.__cam = cam;
+      dbg.__THREE = THREE;
+    }
     camera.current = cam;
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth, h = el.clientHeight;
@@ -389,6 +400,14 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
+    // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
+    // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
+    for (const [id, m] of sky.current) {
+      const out = skyOut.current.get(id);
+      if (!out) continue;
+      const dot = (c.position.x - m.position.x) * out.x + (c.position.z - m.position.z) * out.y;
+      m.visible = !skyNear.current.get(id) && dot < 0;
+    }
     // One render per update. This used to render here AND schedule a second identical render on the next
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
     r.render(s, c);
@@ -427,6 +446,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         w.width = width; w.height = height;
         w.position.set(cx, mm((opening.min.z + opening.max.z) / 2), cz);
         const roomC = new THREE.Vector3(mm((data.bounds.minX + data.bounds.maxX) / 2), w.position.y, planZ((data.bounds.minY + data.bounds.maxY) / 2));
+        // The light stands 350 mm inside the room, not in the opening. Sitting in the opening it blasted the two
+        // cabinet end panels that flank the window into pure white — a bright stripe down the wall on either side
+        // of the frame, the loudest thing in the wall view. Behind the light's own plane, those faces take nothing
+        // from it, and the window still lights the room.
+        const inward = new THREE.Vector3(roomC.x - w.position.x, 0, roomC.z - w.position.z);
+        if (inward.lengthSq() > 1e-6) w.position.addScaledVector(inward.normalize(), 0.35);
         w.lookAt(roomC);
         w.intensity = 3.2 * Math.max(1, (1.4 / Math.max(width, height)) ** 0.5);
         w.visible = true;
@@ -436,6 +461,14 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     }
     // Walls the camera is behind are cut away in the corner preset: see isNearWall.
     const cutaway = makeCutaway(data, preset, camera.current?.position);
+    // A doorway is an opening to the next room, not a window. Every opening used to get glass, a dark frame and
+    // a sky card, so the door stood in the room as a pale blue slab lying across the floor and, from outside, as a
+    // sheet of sky where the wall had been cut away. A doorway draws as a hole: nothing in it.
+    const isDoorway = (b: { min: { z: number }; max: { z: number } }): boolean => b.min.z <= 5 && b.max.z >= 1900;
+    const roomMid = {
+      x: (data.bounds.minX + data.bounds.maxX) / 2,
+      y: (data.bounds.minY + data.bounds.maxY) / 2,
+    };
     // Sky behind every window: an opening that shows the clear colour reads as a grey panel, and that single
     // detail kills the illusion faster than any material. One flat sky card per opening, just outside the wall.
     {
@@ -445,6 +478,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         if (!live.has(id)) { s.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); sky.current.delete(id); }
       }
       for (const o of openings) {
+        if (isDoorway(o)) { const dead = sky.current.get(o.id); if (dead) { s.remove(dead); dead.geometry.dispose(); (dead.material as THREE.Material).dispose(); sky.current.delete(o.id); } continue; }
         const nearOpening = cutaway((o.min.x + o.max.x) / 2, (o.min.y + o.max.y) / 2);
         const w = mm(o.max.x - o.min.x), d = mm(o.max.y - o.min.y), h = mm(o.max.z - o.min.z);
         const thinX = w < d;
@@ -454,6 +488,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         mesh.visible = !nearOpening;
+        {
+          const cx0 = (o.min.x + o.max.x) / 2, cy0 = (o.min.y + o.max.y) / 2;
+          const vx = cx0 - roomMid.x, vy = cy0 - roomMid.y;
+          const len = Math.hypot(vx, vy) || 1;
+          skyOut.current.set(o.id, { x: vx / len, y: vy / len });
+          skyNear.current.set(o.id, nearOpening);
+        }
         mesh.scale.set(Math.max(w, d) + 0.6, h + 0.6, 1);
         // The pane belongs in the middle of the wall's thickness, not 450 mm outside it: proud of the wall it
         // floated in front of the room as a pale rectangle (his "window proud of the wall" and, from the corner
@@ -466,18 +507,17 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // A window that is only a pale rectangle reads as a model, not as a window. Every opening gets a frame
     // round it and a sill under it, sized off the opening itself: 60 mm bars, 20 mm proud of the wall each
     // side, and a 120 mm sill pushed into the room on the side the room is on.
-    const roomMid = {
-      x: (data.bounds.minX + data.bounds.maxX) / 2,
-      y: (data.bounds.minY + data.bounds.maxY) / 2,
-    };
     for (const b of data.boxes) {
       if (b.kind !== 'opening') continue;
+      if (isDoorway(b)) continue;
       if (cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
       const spanX = b.max.x - b.min.x;
       const spanY = b.max.y - b.min.y;
       const throughX = spanX <= spanY;
       const bar = 60;
-      const proud = 0;
+      // The bars stand 10 mm proud of each face of the wall: flush with the plaster they were hidden by the
+      // glass the moment it was given a thickness.
+      const proud = 10;
       const inner = { ...b };
       const box = (id: string, kind: 'frame' | 'sill', x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void => {
         wanted.set(id, { id, kind, min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } });
@@ -537,7 +577,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       let mesh = meshes.current.get(id);
       if (!mesh) {
         // A 3 mm bevel on every box: a highlight runs along a door edge instead of ending at nothing.
-        const geo = new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry;
+        // Walls, the floor and the ceiling take a plain box: a bevel is cut INTO the unit cube, so two wall
+        // pieces that meet at an opening each came up a few millimetres short and left a vertical sliver of the
+        // clear colour between them. That sliver was the bright white stripe down the wall beside the window.
+        const geo = (b.kind === 'wall' || b.kind === 'ceiling' || b.kind === 'floor')
+          ? new THREE.BoxGeometry(1, 1, 1)
+          : (new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry);
         // A cabinet front is a material, not a colour: brushed aluminium is metal with a direction in it.
         // Brushed aluminium is a metal, so only an appliance gets the brushed map. On a lacquered panel it
         // read as a sheet of glass: he said not one base unit in his design is glass, and the brown run was
@@ -550,8 +595,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
             })
           : b.kind === 'unit'
             ? new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.55, metalness: 0.02 })
-            : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05 });
+            // Walls, floor and ceiling are slabs that sit OUTSIDE the room boundary, so from inside the room their
+            // faces point away from the camera and were culled: the wall behind the units was invisible and the
+            // clear colour showed through it as a white band above the wall units. They are drawn double-sided.
+            : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
         mesh = new THREE.Mesh(geo, mat);
+        mesh.name = id;
         mesh.castShadow = b.kind === 'unit';
         mesh.receiveShadow = true;
         s.add(mesh);
@@ -561,10 +610,16 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       // The glass sits inside the reveal, not filling the wall: an opening drawn as a slab as thick as the
       // wall read as a flat rectangle pasted on the outside, with nothing behind it.
       if (b.kind === 'opening') {
+        if (isDoorway(b)) { mesh.visible = false; continue; }
+        mesh.visible = true;
         const throughX = (b.max.x - b.min.x) <= (b.max.y - b.min.y);
         if (throughX) size[0] = 0.03; else size[1] = 0.03;
       }
-      mesh.position.set(position[0], position[2], planZ(position[1]));
+      // unitBoxMetres already returns metres, and planZ() is mm -> metres: running its result through planZ a
+      // second time divided the plan coordinate by 1000 again, so every box — every wall, the ceiling — collapsed
+      // onto z ~ 0 and the wall faces the camera was looking at were simply not there. That is the white band
+      // above the wall units and the white strip beside the cooker: the clear colour through missing geometry.
+      mesh.position.set(position[0], position[2], position[1]);
       mesh.scale.set(size[0], size[2], size[1]);
       // From above is the view he checks a layout in, and a wall at full height took half the picture: the near
       // wall read as a slab lying on the floor and hid the run behind it. Cut every wall to 1100 mm in that view
@@ -594,7 +649,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
       mat.emissive.setHex(0x000000);
       if (b.kind === 'wall') {
-        const centre = new THREE.Vector3(position[0], 0, planZ(position[1]));
+        const centre = new THREE.Vector3(position[0], 0, position[1]);
         const roomCentre = new THREE.Vector3(
           mm((data.bounds.minX + data.bounds.maxX) / 2),
           0,
