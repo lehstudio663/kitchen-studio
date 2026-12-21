@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawsBox } from '../src/ui/ThreeView';
+import { drawsBox, polygonColour } from '../src/ui/ThreeView';
 import type { ViewPreset } from '../src/ui/ThreeView';
 
 const o = (preset: ViewPreset, showCeiling = true, showWalls = true) => ({ preset, showCeiling, showWalls });
@@ -24,4 +24,13 @@ test('the ceiling and wall toggles still win', () => {
 test('units are drawn in every preset', () => {
   assert.equal(drawsBox({ kind: 'unit' }, o('top')), true);
   assert.equal(drawsBox({ kind: 'unit' }, o('corner', false, false)), true);
+});
+
+test('a base cabinet front is drawn in the base finish, not the floor colour', () => {
+  const fin = { base: { name: 'بنّي', colour: '#8C7A55', face: 'panel' }, wall: { name: 'أوف وايت', colour: '#FFFDF6', face: 'panel' } } as never;
+  // the layer is called 'floor' for the base run: that name must not reach the floor's colour
+  assert.equal(polygonColour({ kind: 'unit', layer: 'floor' }, fin), 0x8c7a55);
+  assert.equal(polygonColour({ kind: 'unit', layer: 'wall' }, fin), 0xfffdf6);
+  assert.equal(polygonColour({ kind: 'floor', layer: 'floor' }, fin), 0xefe9dd);
+  assert.equal(polygonColour({ kind: 'unit', layer: 'floor', colour: '#123456' }, fin), 0x123456);
 });
