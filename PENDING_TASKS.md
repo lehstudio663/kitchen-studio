@@ -1,3 +1,22 @@
+## Not fixed as of build 111 (found by five model reviews, 21 Dec night)
+
+Ranked by what it costs him. None of these is in build 111.
+1. **The plan's dimension chain is not readable at 390 px.** Five models independently misread the same numbers
+   (1000 as 1060, 700 as 760, and the 20 mm filler as part of a neighbouring number) and concluded the chain does
+   not add up. The chain does add up exactly, so this is a legibility defect, not an arithmetic one: bigger chain
+   digits, and a leader for a 20 mm segment instead of a bare number.
+2. **The elevation sheets (09/10)** carry no continuous horizontal chain across the whole run, no vertical chain for
+   the counter, the base, the wall run and the opening, the head and base levels are not tied to a datum, and the
+   sink and the cooker have no centre line. The section is squeezed into a corner of the sheet and the opening above
+   the sink is a flat white rectangle with no frame or head.
+3. **Export (11):** two JSON buttons with no visible difference, and DXF is not available but does not read as
+   unavailable.
+4. **Clipped text:** the settings panel (12) is cut under the nav bar, the units catalogue (04) is cut at the bottom.
+5. **Materials (05):** the swatch and the label disagree, so a colour is picked on the wrong one.
+6. **Plan (01):** the wall number badges 0–3 float outside the room.
+7. The review pack was shot from source `e49a4b`; every screen has to be re-shot from the shipped build before a
+   review of it means anything.
+
 ## Next: the quote (Main's order)
 
 Started on branch `wip/price-quote`: `src/core/pricing.ts` with the price list he fills himself, a quote line per

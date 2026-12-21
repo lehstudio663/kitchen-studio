@@ -1,10 +1,21 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 21 Dec 2026, 14:27 (Africa/Cairo).
+Last updated: 21 Dec 2026, 23:55 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
+
+## THE 3D VIEW READS THE MODEL, NOT A BOX ROUND IT (build 111)
+
+Three defects tonight had one cause: a box standing in for a shape the model already knows.
+- The floor is the room polygon (`p.room`), never its bounding rectangle. A box over the bounds runs out past the
+  wall wherever the room is not a rectangle.
+- The corner preset cuts away the walls the camera is behind (`isNearWall` / `makeCutaway` in `ThreeView.tsx`).
+  A near wall at full height fills the bottom of the frame and reads as a slab lying outside the building.
+- A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
+  room; the frame bars are flush (`proud = 0`).
+- A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
 
 ## PROJECT OVERVIEW
 

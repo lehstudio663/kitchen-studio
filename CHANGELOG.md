@@ -2,6 +2,26 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## build 111 — 21 Dec 2026, 23:55
+
+- The floor is the room's own polygon, not its bounding rectangle (REQ-101). Where the room is not a rectangle the
+  box ran out past the wall and, in the corner view, the pale slab lying outside the building was read as a floor
+  that does not fit. The floor now takes `p.room` and no longer receives a hard shadow, so the diagonal crease
+  across it is gone.
+- A floor is not a cabinet: the polygon took the base run's finish, so the moment the floor stopped being a box the
+  whole room came out brown. It reads `COLOURS.floor` now (REQ-101).
+- The window's sky pane sat 450 mm outside the wall and floated in front of the room as a pale rectangle; the frame
+  bars are flush with the wall face (`proud = 0`) and the pane sits in the middle of the wall's thickness (REQ-102).
+- The corner view cuts away the walls the camera is behind, the way a dollhouse is cut (REQ-103). Before this the
+  near wall filled the bottom of the frame at full height and read as a slab outside the room.
+- The hood has a body: canopy, lip and chimney, instead of a flat grey box (REQ-104).
+- «إعدادات الملاءة» was printed as «إعدادات الملا»; the first project was created as "Kitchen" inside an Arabic app
+  (now «مطبخ»); a long field label wrapped instead of being clipped; «املا الحيطة دي» is off when the wall has no
+  free space (REQ-105).
+- Verified against: 295 unit tests, 0 fail (4 new in `test/viewpreset.test.ts` for which presets draw the ceiling,
+  the walls and the cutaway); `tsc --noEmit` clean; production build ok.
+- Doc debt: builds 81–110 shipped without a changelog entry. Their commits in `git log` carry the detail.
+
 ## build 69 — 20 Dec 2026, 16:15
 
 - The hood can be placed at height and its duct above it (REQ-057): an appliance is now placed against the two

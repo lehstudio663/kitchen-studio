@@ -3,6 +3,21 @@
 Every requirement he has given since the app was commissioned, with where it lives and how it is proven.
 Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED / BLOCKED / CANCELLED BY USER.
 
+
+## 21 Dec night — the 3D reading (build 111)
+
+- **REQ-101 — the floor is the room polygon, in its own colour.** IMPLEMENTED. `scene.ts` pushes the floor from
+  `p.room`; `ThreeView` colours a floor polygon with `COLOURS.floor` and gives it no hard shadow. Proof: the corner
+  and eye frames in build 111 read one floor, one tone, no crease, no slab outside the wall.
+- **REQ-102 — a window sits in the wall.** IMPLEMENTED. Frame bars `proud = 0`, sky pane at the middle of the wall's
+  thickness. Proof: frames 06/07/08 of build 111.
+- **REQ-103 — the corner view cuts the near walls away.** IMPLEMENTED, with `test/viewpreset.test.ts` pinning which
+  presets draw the ceiling, the walls and the cutaway.
+- **REQ-104 — the hood has a body.** IMPLEMENTED: canopy, lip and chimney in `applianceParts.ts`.
+- **REQ-105 — the app's own words.** IMPLEMENTED: «إعدادات الملاءة», «مطبخ» as the first project's name, a field
+  label that wraps, and «املا الحيطة دي» off when the wall is full.
+- **REQ-106 — the plan chain must be readable at phone size.** NOT STARTED (see `PENDING_TASKS.md`).
+
 "TESTED AND VERIFIED" means a test ran and its result is recorded here. "IMPLEMENTED" means the code exists
 but the proof is missing or weaker than a test. Nothing in this file is a guess: where the wording could not
 be evidenced it is in the last section, marked unverified, not mixed into the list.
