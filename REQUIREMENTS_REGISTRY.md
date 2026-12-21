@@ -684,3 +684,29 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Check: every slab corner tested against every unit footprint — 0 corners lie further than the 20 mm front overhang from the nearest unit. Sink unit: footprint 1650,0–2450,600, slab 1650,0–2450,620.
 - Instrument: containment test plus edge distance, both run on his own file; the first instrument (boundary-exclusive point test) was wrong and its "25 corners" figure is withdrawn.
 - Limits: this proves the model, not the render. If a frame still shows the counter crossing the corner, the cause is in the drawing or the render, not the slab.
+
+### REQ-109: the from-above view has no roof
+- Wording/date: 21 Dec 2026, 18:21. Main: the top preset reads as a glitch, a roof slab over an open box.
+- Status: TESTED AND VERIFIED.
+- Code: `src/ui/ThreeView.tsx` — the ceiling is skipped whenever the preset is `top`, and the preset is in the mesh effect's dependencies so the view rebuilds when it changes.
+- Verification: frame of his kitchen at 390 px from the top preset: no roof, the run and the room floor read.
+- Limits: the walls are still drawn full height; they are not cut as a section, so the view is a dollhouse, not a plan.
+
+### REQ-110: every elevation has a title block
+- Wording/date: 21 Dec 2026, 18:21. Main: the elevation is the sheet with his name on it and a workshop builds from it.
+- Status: TESTED AND VERIFIED (title block only; the rest of the workshop list is still open).
+- Code: `src/render2d/elevationSvg.ts` emits the block outside the mirrored drawing group; `Project.revision` is new and optional, defaulting to «أ».
+- Verification: `test/titleblock.test.ts` — the block is on the sheet, carries the project name, the revision (default and stored), the worktop thickness and both finish hex codes; the full-size render of wall 0 was inspected.
+- Limits: still missing from the workshop list — sink and hob positions as dimensions on the drawing (the sink is only in the schedule), a finish code legend, and the wall section detail.
+
+### REQ-111: the elevation reads as a finished drawing
+- Wording/date: 21 Dec 2026, 18:25. Main, after looking at it full size: the title block was clipped, the uppers read as empty outlines next to filled base units, and the dashed zones had no explanation.
+- Status: TESTED AND VERIFIED (three of the four points; the fourth is REQ-112).
+- Code: `src/render2d/elevationSvg.ts` — the sheet is widened by the block's own width, wall units fill with their finish under a light hatch (`hatchUpper`), a key line names the hatched and dashed zones, and the title block carries «لوحة n من m».
+- Verification: the full-size render of his wall 0 was inspected at 2x: nothing clipped, the uppers read as a deliberate hatch, the key sits under the legend.
+- Limits: the hatch is a neutral pattern, not the finish's own texture.
+
+### REQ-112: the sink and the hob are set out on the drawing
+- Wording/date: 21 Dec 2026, 18:25. Main: a fitter sets out from the drawing, not from a schedule line.
+- Status: OPEN — not started.
+- Needed: a dimension from the start of the wall to the sink centre line and to the hob centre line, drawn as its own chain on the elevation, plus the same for the window and door openings (already present).

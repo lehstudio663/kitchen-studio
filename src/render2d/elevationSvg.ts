@@ -130,7 +130,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:${fin.wall.colour};stroke:#B4552A;stroke-width:7;stroke-dasharray:45 25}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:url(#hatchUpper);stroke:#B4552A;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:url(#hatchUpper);stroke:#B4552A;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -453,9 +453,37 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(`<text x="0" y="${y(-880).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
   legend('wallu', 1250, 'علوي');
+  // What the hatched zones mean, on the sheet itself: a fitter should not have to ask what a dashed
+  // rectangle in the upper zone is.
+  out.push(text(1250, -930, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
   // Which way the reader is facing, on every sheet: the elevation is an inside view, so a run that sits on
   // the right of the plan comes to the left here. A drawing that needs the reader to work that out has
   // already failed him once.
+  // The title block: the part of the sheet a workshop keeps on file. Project, wall, revision, the worktop,
+  // and the finishes with the code a fitter orders by — none of it was on the page before, so a sheet that
+  // left the app could not be filed or reordered against. Emitted outside the mirrored drawing group, so it
+  // reads left to right in the sheet's own coordinates.
+  const titleLines: string[] = [];
+  {
+    const rev = p.revision && p.revision.trim() ? p.revision.trim() : 'أ';
+    const fin = finishesOf(p);
+    const wt = worktopOf(p);
+    const rows: Array<[string, string]> = [
+      ['المشروع', p.name || '—'],
+      ['الحيطة', `${wall} · طول ${fmtMm(L)} مم · ارتفاع ${fmtMm(H)} مم`],
+      ['مراجعة', rev],
+      ['لوحة', `${wall + 1} من ${p.room.length}`],
+      ['الرخام', `${fmtMm(wt.thickness)} مم · بروز ${fmtMm(wt.frontOverhang)} مم`],
+      ['الخامة — سفلي', `${fin.base.name} · ${fin.base.colour.toUpperCase()} · ${fin.base.face === 'glass' ? 'زجاج' : 'بانل'}`],
+      ['الخامة — علوي', `${fin.wall.name} · ${fin.wall.colour.toUpperCase()} · ${fin.wall.face === 'glass' ? 'زجاج' : 'بانل'}`],
+    ];
+    titleLines.push(`<g data-kind="title-block">`);
+    rows.forEach(([label, value], i) => {
+      const yb = H - 200 - i * 190;
+      titleLines.push(`<text x="${(L + 300).toFixed(1)}" y="${(H - yb).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr">${esc(`${label}: ${value}`)}</text>`);
+    });
+    titleLines.push('</g>');
+  }
   const facing: [string, string] = [
     `حيطة ${wall} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
     'اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها',
@@ -490,16 +518,20 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   });
 
   const height = vbBottom - noteTop;
+  // The title block sits to the right of the wall, so the sheet is wider than the elevation by its own width.
+  const sheetW = vb.w + 2700;
   const open = out.shift()!
     .replace(` ${vb.h}" width=`, ` ${height}" width=`)
     .replace(`height="${vb.h/4}"`, `height="${height/4}"`)
-    .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x} ${noteTop} `);
+    .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x} ${noteTop} `)
+    .replace(`viewBox="${vb.x} ${noteTop} ${vb.w} `, `viewBox="${vb.x} ${noteTop} ${sheetW} `)
+    .replace(`width="${vb.w/4}"`, `width="${sheetW/4}"`);
   const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {
     const x = /x="(-?[\d.]+)"/.exec(attrs)?.[1];
     if (x === undefined) return m;
     return `<text ${attrs} transform="translate(${(2 * Number(x)).toFixed(1)} 0) scale(-1 1)">`;
   });
-  return `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g></svg>`;
+  return `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${titleLines.join('')}</svg>`;
 }
 
 /** Elevations for every wall, in order. */

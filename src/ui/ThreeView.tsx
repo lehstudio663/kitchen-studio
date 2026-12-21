@@ -415,7 +415,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     }
     const wanted = new Map<string, SceneBox>();
     for (const b of data.boxes) {
-      if (b.kind === 'ceiling' && !showCeiling) continue;
+      // The from-above preset is the one he will use to read a whole layout, and a roof slab over an open box
+      // read as broken geometry. Looking down, the ceiling comes off whatever the toggle says.
+      if (b.kind === 'ceiling' && (!showCeiling || preset === 'top')) continue;
       if (b.kind === 'wall' && !showWalls) continue;
       wanted.set(b.id, b);
     }
@@ -654,7 +656,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     }
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, showCeiling, showWalls, selected, project]);
+  }, [data, showCeiling, showWalls, selected, project, preset]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {

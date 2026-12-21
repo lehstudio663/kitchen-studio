@@ -173,6 +173,8 @@ export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWi
 
 export interface Project {
   schemaVersion: number;
+  /** Drawing revision, shown in the title block of every sheet. Absent means the first issue, «أ». */
+  revision?: string;
   /** Base run and upper run finishes; absent means today's colours (see core/finish). */
   finishes?: import('./finish').Finishes;
   id: string;
