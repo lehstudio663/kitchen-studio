@@ -1,3 +1,11 @@
+## Open after build 120
+
+- **The cooker is not a cooker.** He asked for four burners, a grate, an oven and handles, in those words. It draws
+  two burners and nothing else.
+- **Contact shading.** Still open after three attempts, all reverted.
+- The wall face above the wall units still clips to white in the wall view; it is a lighting/finish problem, not a gap
+  in the geometry.
+- The Android save path still needs a device run.
 ## Open after build 119
 
 - **Contact shading.** Still open after three attempts, all reverted. Remaining route is an AO pass with its frame
