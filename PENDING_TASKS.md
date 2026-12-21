@@ -1,3 +1,9 @@
+## Open after build 124
+
+- **The splashback line.** Where the worktop meets the tiled splashback is still one flat value. Left out on
+  purpose: a band there reads as a separated grey line, which is worse than no band.
+- **The Android save path.** Filesystem + Share still needs a run on the handset.
+
 ## Open after build 123 (local build, NOT shipped)
 
 - **SHIP FIRST.** Build 123 is the build to ship: white band gone, window framed, doorway a hole, window light out
