@@ -799,3 +799,11 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - The kitchen must fill the 3D frame at 360x800 CSS / DPR 2 (his Realme C65), not only at 390x844.
 - Every preset must keep the camera inside the room; the wall presets must show the kitchen, never a bare wall.
 - Status after build 119: framing derived from the room and the lens. Verified in frames at 360x800 and 390x844.
+
+## Canvas size and sharpness on his phone
+- The 3D drawing takes all the height the controls do not need, and the buffer runs at DPR 2.
+- Status after build 120: done and measured at 360x800 DPR2. Folding the controls gives the drawing the whole screen.
+
+## Splashback band
+- The tiled band runs the full width of the wall, from the worktop to the underside of the wall units.
+- Status after build 120: done in the 3D view; the elevation sheet is unchanged.
