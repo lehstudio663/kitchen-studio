@@ -523,3 +523,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED (checks, 390 px).
 - Code: `frontProblems` in `src/core/fronts2.ts` — the drawer total is compared with the front only for a full drawer bank, and a stack check requires the fronts to run from the top of the plinth to the top of the unit.
 - Verification: his file now raises 0 issues; the badge reads a tick in the 390 px frame; the suite still pins the real cases.
+
+### REQ-086: «من فوق» reads like a plan in 3D
+- Wording/date: 21 Dec 2026, 14:24. His screenshots: the top view renders every unit as a flat grey block with no finish, no fronts and no distinction between base, wall and tall, while the corner view a few taps away shows the brown fronts properly.
+- Status: TESTED AND VERIFIED (390 px frame).
+- Code: the `top` preset in `src/ui/ThreeView.tsx` — eye at 1.8 x half the room diagonal above the centre and 0.8 x half toward the viewer, instead of 2.2 x half straight down.
+- Verification: the 390 px frame shows the worktops in their own finish, the sink bowl and tap, the cooker's burners and oven door, the upper run in cream and the base run in brown.
+- Limits: it is a camera change; the meshes and materials were already the corner view's.

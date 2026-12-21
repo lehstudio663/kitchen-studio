@@ -308,7 +308,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     const ul = Math.hypot(ux, uz);
     if (ul < 0.15) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; }
 
-    if (preset === 'top') look(cx, half * 2.2, cz + 0.01, cx, 0, cz);
+    // «من فوق» is a dollhouse view, not a straight-down one: from directly overhead the fronts are edge-on,
+    // so the room reads as grey blocks with no finishes and no unit divisions. From about 58 degrees the
+    // worktops, the fronts and the base/wall/tall distinction are all visible, which is what he looks for.
+    if (preset === 'top') look(cx, half * 1.8, cz + half * 0.8, cx, 0, cz);
     else if (preset === 'eye') {
       // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
       const corners: Array<{ x: number; z: number }> = [
