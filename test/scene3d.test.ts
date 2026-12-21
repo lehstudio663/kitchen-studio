@@ -98,3 +98,19 @@ test('building the scene twice gives the same object count, and undo leaves noth
   assert.deepEqual(back.boxes.map((x) => x.id).sort(), a.boxes.map((x) => x.id).sort());
   assert.equal(back.polygons.length, a.polygons.length);
 });
+
+test('an opening is as thick as the wall it is cut in, so its frame has depth', () => {
+  const p = load();
+  const scene = buildScene(p);
+  const openings = scene.boxes.filter((b) => b.kind === 'opening');
+  assert.ok(openings.length > 0, 'his kitchen has openings');
+  for (const o of openings) {
+    const dx = o.max.x - o.min.x;
+    const dy = o.max.y - o.min.y;
+    const through = Math.min(dx, dy);
+    // Built from its two ends alone the opening was a line: zero through the wall. The frame bars round it then
+    // came out zero-thick and the glass sat in front of them, so the window read as a bare sheet with no frame.
+    assert.ok(through > 0.5, `${o.id} has depth through the wall (${through.toFixed(1)} mm)`);
+    assert.ok(Math.abs(through - p.wallThickness) < 0.5, `${o.id} is the wall's own thickness`);
+  }
+});
