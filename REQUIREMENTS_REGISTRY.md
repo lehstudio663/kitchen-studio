@@ -593,3 +593,17 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `glassCarcassParts` in `src/core/glassFront.ts` — a five-part shell instead of the solid carcass box, in both the scene and the export; `shelfParts` adds a light under each shelf.
 - Verification: the rendered fresh design shows the tower with a pale open bay, the frame, the glass and the shelves, with the light at the top; `test/glass-front.test.ts` requires a light under every shelf.
 - Limits: the bay is lit by bright prisms, not by a light source, and the tower's sides are still solid where his reference shows a glazed side.
+
+### REQ-096: picking a unit does not repaint it
+- Wording/date: 21 Dec 2026, 17:12. Main: a man who thinks his app broke will not sit down to price a kitchen.
+- Status: TESTED AND VERIFIED (3D, fresh design, selected and unselected).
+- Code: `src/ui/ThreeView.tsx` — the emissive tint is gone; the selection is a `Box3Helper` round the union of the meshes carrying the selected unit's id.
+- Verification: a fresh design rendered twice, with the unit selected and not: the unit is brown in both frames and the blue box appears only while it is selected.
+- Limits: the box is axis-aligned, so a corner unit gets a box that is bigger than its own footprint.
+
+### REQ-097: a glazed unit is glazed on the side too
+- Wording/date: 21 Dec 2026, 17:12. Main: his reference shows a glazed side and the app showed a solid one.
+- Status: TESTED AND VERIFIED (3D).
+- Code: `glassCarcassParts` in `src/core/glassFront.ts` — both side panels are glass, with a dark post at each front corner.
+- Verification: `test/glass-front.test.ts` requires two glass sides and two posts; the rendered fresh design shows the tower's side in glass.
+- Limits: no props inside the bay; the app places units, not crockery, so the shelves read empty.

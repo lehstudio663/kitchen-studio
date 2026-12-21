@@ -254,6 +254,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 - 21 Dec, app build 97: a glazed unit is an open, lit bay rather than a solid box behind glass (REQ-095).
 
+- 21 Dec, app build 98: selection is an outline, not a repaint (REQ-096), and a glazed unit is glazed on its side
+  too (REQ-097).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

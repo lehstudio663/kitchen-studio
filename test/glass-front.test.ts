@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateProject } from '../src/model/project';
-import { glassFrontParts, shelfParts, underUnitLedParts, GLASS_FRAME_COLOUR, LED_COLOUR } from '../src/core/glassFront';
+import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts, GLASS_COLOUR, GLASS_FRAME_COLOUR, LED_COLOUR } from '../src/core/glassFront';
 import { newUnitOr } from '../src/ui/logic';
 import { buildScene } from '../src/render3d/scene';
 import type { Project, StraightUnit } from '../src/core/types';
@@ -100,4 +100,18 @@ test('the glazed display tower is a placeable unit with a glazed front and shelv
   assert.ok(glassFrontParts(p, u).length > 0, 'its front is glazed with a frame');
   assert.ok(shelfParts(p, u).length >= 3, 'it has shelves up its height');
   p.units.pop();
+});
+
+test('a glazed unit is glazed on its side too, with a dark post at each front corner', () => {
+  const p = load();
+  const u = glassUpper(p, 'glass');
+  p.units.push(u);
+  const shell = glassCarcassParts(p, u);
+  p.units.pop();
+  const sides = shell.filter((x) => x.cue === 'bay-glass');
+  assert.equal(sides.length, 2, 'both sides are glass');
+  for (const s of sides) assert.equal(s.colour, GLASS_COLOUR);
+  const posts = shell.filter((x) => x.cue === 'bay-post');
+  assert.equal(posts.length, 2, 'a post at each front corner');
+  for (const s of posts) assert.equal(s.colour, GLASS_FRAME_COLOUR);
 });

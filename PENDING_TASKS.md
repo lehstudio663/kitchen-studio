@@ -1,3 +1,17 @@
+## The check this build earned (21 Dec 17:14)
+
+Every defect he found in ten seconds tonight was invisible to a check of the thing we had just changed: the mirror
+3D, the solid carcass sealing the shelves, the blue selection repaint. From here a glazed unit is exported and looked
+at from outside with its light on before it is called done, and any change to how a unit is drawn is looked at with
+the unit selected and not selected.
+
+## Owed
+
+- Props inside the tower's bay: the app places units, not crockery. Left until he asks for the tower to look furnished
+  in the app rather than in the render.
+- Price and quote: the price list he fills himself, the line price per unit, the one-page quote on the existing PDF
+  writer. This is the next build.
+
 ## Owed (21 Dec 17:02)
 
 - The tower's sides and back are solid; his reference shows a glazed side too, and glass shelves.

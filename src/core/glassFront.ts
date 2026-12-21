@@ -113,11 +113,16 @@ export function glassCarcassParts(p: Project, u: Unit): BasePart[] {
   const t = 18;                    // panel thickness
   const z0 = u.elevation, z1 = u.elevation + u.height;
   const inner = '#F4F1E8';         // a pale bay, so what is on the shelves reads
+  // The sides are glass, as his reference shows: a display column is glazed on the side that faces the room,
+  // not panelled. A dark post at each front corner holds the glass.
+  const post = 30;
   return [
     { id: `${u.id}-bay-back`, unitId: u.id, points: rect(0, u.width, 0, t), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
-    { id: `${u.id}-bay-left`, unitId: u.id, points: rect(0, t, 0, u.depth - 30), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
-    { id: `${u.id}-bay-right`, unitId: u.id, points: rect(u.width - t, u.width, 0, u.depth - 30), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
+    { id: `${u.id}-bay-left`, unitId: u.id, points: rect(0, t, 0, u.depth - 30), z0, z1, colour: GLASS_COLOUR, metal: 0.1, cue: 'bay-glass' },
+    { id: `${u.id}-bay-right`, unitId: u.id, points: rect(u.width - t, u.width, 0, u.depth - 30), z0, z1, colour: GLASS_COLOUR, metal: 0.1, cue: 'bay-glass' },
     { id: `${u.id}-bay-top`, unitId: u.id, points: rect(0, u.width, 0, u.depth - 30), z0: z1 - t, z1, colour: inner, metal: 0.05, cue: 'bay' },
     { id: `${u.id}-bay-bottom`, unitId: u.id, points: rect(0, u.width, 0, u.depth - 30), z0, z1: z0 + t, colour: inner, metal: 0.05, cue: 'bay' },
+    { id: `${u.id}-bay-post-l`, unitId: u.id, points: rect(0, post, u.depth - 34, u.depth - 4), z0, z1, colour: GLASS_FRAME_COLOUR, metal: 0.4, cue: 'bay-post' },
+    { id: `${u.id}-bay-post-r`, unitId: u.id, points: rect(u.width - post, u.width, u.depth - 34, u.depth - 4), z0, z1, colour: GLASS_FRAME_COLOUR, metal: 0.4, cue: 'bay-post' },
   ];
 }

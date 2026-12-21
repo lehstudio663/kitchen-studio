@@ -198,6 +198,12 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 98 (21 Dec 2026)
+- Picking a unit no longer repaints it (REQ-096). The selected unit was drawn with a blue emissive tint, so a freshly placed cabinet came up blue and read as a broken material — his first question about the sink unit was why it was blue. Selection is now a blue box outline round the unit, and the unit keeps its own finish. A sink base has no single mesh of its own (it is drawn from its parts), so the outline is the union of every mesh carrying its unit id.
+- A glazed unit is glazed on its side too (REQ-097): the shell's two sides are glass with a dark post at each front corner, where the first shell was panelled on the sides and his reference shows glass.
+- A new check for glazed work, recorded in PENDING_TASKS and in the registry: a glazed unit is exported and looked at from outside with its light on before it is called done. Every defect he found in ten seconds tonight — the mirror 3D, the solid carcass sealing the shelves, the blue selection — was invisible to a check of the thing we had just changed.
+- Verified against: 283 tests pass, `tsc` clean, production build ok; a fresh design rendered with the tower and the sink unit placed, once with the unit selected and once without: the unit stays brown in both, the outline appears only when selected, and the tower's side is glass.
+
 ## App build 97 (21 Dec 2026)
 - A glazed unit is drawn as an open bay, not as a solid box behind glass (REQ-095). With the carcass as a solid box the tower read as a brown ladder: the shelves and the light were inside the box and could not be seen. The carcass is now a shell — back, two sides, top and bottom in a pale bay colour — with the shelves and a light under each shelf inside it, so the unit reads as a lit display column.
 - Verified against: 282 tests pass, `tsc` clean, production build ok; a fresh design with the tower placed from the library rendered and looked at, with nothing selected so the unit's own finish shows.

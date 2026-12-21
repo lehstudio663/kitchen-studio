@@ -82,6 +82,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
+  /** The box drawn round the selected unit: an outline, so picking a unit never changes what it is made of. */
+  const outline = useRef<THREE.LineSegments | null>(null);
   /** The four wall numbers, so a unit can be followed from the plan to the 3D by its wall alone. */
   const wallLabels = useRef(new Map<number, THREE.Sprite>());
   const [, force] = useState(0);
@@ -157,6 +159,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         sp.material.dispose();
       }
       wallLabels.current.clear();
+      if (outline.current) { outline.current.geometry.dispose(); (outline.current.material as THREE.Material).dispose(); outline.current = null; }
       r.dispose();
       if (r.domElement.parentElement === el) el.removeChild(r.domElement);
     };
@@ -228,7 +231,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const mat = mesh.material as THREE.MeshStandardMaterial;
       mat.color.setHex(colour);
       mesh.userData.unitId = b.unitId ?? null;
-      mat.emissive.setHex(b.unitId !== undefined && b.unitId === selected ? 0x3355aa : 0x000000);
+      // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
+      mat.emissive.setHex(0x000000);
       if (b.kind === 'wall') {
         const centre = new THREE.Vector3(position[0], 0, planZ(position[1]));
         const roomCentre = new THREE.Vector3(
@@ -290,7 +294,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const material = mesh.material as THREE.MeshStandardMaterial;
       material.color.setHex(colourHex(poly.colour ?? (poly.layer === 'wall' ? fin.wall : fin.base).colour));
       if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
-      material.emissive.setHex(poly.unitId === selected ? 0x3355aa : 0x000000);
+      material.emissive.setHex(0x000000);
     }
     // the marble slab, extruded from the same polygons the export uses
     for (const slab of worktopSlabs(project)) {
@@ -314,6 +318,31 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         mesh.userData.sig = sig;
         s.add(mesh);
         meshes.current.set(key, mesh);
+      }
+    }
+    // The selection outline: one box round everything the picked unit is made of. A sink base has no single mesh
+    // of its own — it is drawn from its parts — so the box is the union of every mesh that carries its unit id.
+    if (outline.current) {
+      s.remove(outline.current);
+      outline.current.geometry.dispose();
+      (outline.current.material as THREE.Material).dispose();
+      outline.current = null;
+    }
+    if (selected) {
+      const box3 = new THREE.Box3();
+      let any = false;
+      for (const mesh of meshes.current.values()) {
+        if (mesh.userData.unitId !== selected) continue;
+        box3.expandByObject(mesh);
+        any = true;
+      }
+      if (any) {
+        const helper = new THREE.Box3Helper(box3, new THREE.Color(0x2f6fd0));
+        const hm = helper.material as THREE.LineBasicMaterial;
+        hm.depthTest = false;
+        helper.renderOrder = 9;
+        s.add(helper);
+        outline.current = helper as unknown as THREE.LineSegments;
       }
     }
     draw();
