@@ -482,14 +482,18 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // An elevation is what he sees standing in the room looking at that wall, so along=0 is on his RIGHT.
   // The drawing is built in wall coordinates and mirrored inside the svg; each text element is flipped back
   // about its own anchor so the words and numbers stay upright and readable.
-  const noteY = vbBottom + 90;
-  vbBottom = noteY + 300;
+  // The note goes at the top of the sheet, above the dimension chains, so it is the first thing read and it
+  // cannot fall below the fold on a phone.
+  const noteTop = vb.y - 460;
   facing.forEach((line, i) => {
-    out.push(`<text x="${(L / 2).toFixed(1)}" y="${(noteY + i * 140).toFixed(1)}" font-size="${58 * fontScale}" fill="#24303a" text-anchor="middle" direction="rtl" data-kind="elevation-facing">${esc(line)}</text>`);
+    out.push(`<text x="${(L / 2).toFixed(1)}" y="${(noteTop + 150 + i * 150).toFixed(1)}" font-size="${58 * fontScale}" fill="#24303a" text-anchor="middle" direction="rtl" data-kind="elevation-facing">${esc(line)}</text>`);
   });
 
-  const height = vbBottom - vb.y;
-  const open = out.shift()!.replace(` ${vb.h}" width=`, ` ${height}" width=`).replace(`height="${vb.h/4}"`, `height="${height/4}"`);
+  const height = vbBottom - noteTop;
+  const open = out.shift()!
+    .replace(` ${vb.h}" width=`, ` ${height}" width=`)
+    .replace(`height="${vb.h/4}"`, `height="${height/4}"`)
+    .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x} ${noteTop} `);
   const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {
     const x = /x="(-?[\d.]+)"/.exec(attrs)?.[1];
     if (x === undefined) return m;

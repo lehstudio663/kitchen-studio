@@ -240,6 +240,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 92: the 3D was the plan's mirror image and is now the plan itself (REQ-089) — plan y is no
   longer negated, so the cooker sits on wall 3 and the tall run on wall 1 as the sheet draws them.
 
+- 21 Dec, app build 93: the direction note sits at the top of every elevation sheet (REQ-087), where a phone
+  shows it without scrolling.
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

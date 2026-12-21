@@ -198,6 +198,10 @@ Build 63's pages and apk jobs both succeeded. The PWA and the APK are built from
 - Fixed (Groq, panel round 2, proved before changing anything): the unit-vs-unit overlap test skipped any pair whose heights met by 1 mm or less, a magic number the rest of the engine does not use, so a real 0.8 mm intersection passed validation. It now uses the same 0.5 mm tolerance as everything else.
 - Tests: 221 pass (1 new). tsc clean. Build ok.
 
+## App build 93 (21 Dec 2026)
+- The direction note moved to the top of every elevation sheet (REQ-087). It was drawn under the unit schedule, which on a 390 px phone falls below the fold, so the sheet still opened without it: it is now the first thing on the page, above the dimension chains.
+- Verified against: 270 tests pass, `tsc` clean, production build ok; the 390 px elevation sheet of wall 1 shows both note lines above the drawing, and the exported svg carries them as `data-kind="elevation-facing"`.
+
 ## App build 92 (21 Dec 2026)
 - The 3D was a mirror image of the plan (REQ-089). Plan y was negated into world z, which is a reflection, so the room was built backwards: his cooker sat on the 3D's right while the plan draws it on wall 3, the tall run was swapped with it, and no camera could put wall 0 at the top and wall 1 on the right at the same time. The conversion is now `planZ` in `src/ui/ThreeView.tsx`, one function used by every box, extrusion, slab, tape point, label and camera preset; the plan's y is no longer negated.
 - The four wall numbers now read where the plan puts them: wall 0 top, wall 1 right, wall 2 bottom, wall 3 left, with the sink on wall 0 and the cooker on wall 3 exactly as the sheet draws them.

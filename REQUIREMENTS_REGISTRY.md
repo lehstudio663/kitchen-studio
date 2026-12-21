@@ -535,7 +535,7 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Wording/date: 21 Dec 2026, 14:34. His words: «the views do not agree with each other». The top view was shot from the wrong side, and no sheet said which wall it was or which way he was facing.
 - Status: TESTED AND VERIFIED (390 px top frame, rendered elevation).
 - Code: the `top` preset in `src/ui/ThreeView.tsx` (camera on the wall-2 side, looking at wall 0); `wallNumberSprite` and the label loop in the same file for the four wall numbers; the `facing` note in `src/render2d/elevationSvg.ts`, emitted as `<text data-kind="elevation-facing">` under the schedule.
-- Verification: the 390 px top frame puts wall 0 with the sink at the top and the door wall at the bottom; a rendered wall-1 sheet carries both note lines legibly under the schedule; the four numbers are drawn inside the room at each wall's middle.
+- Verification: the 390 px top frame puts wall 0 with the sink at the top and the door wall at the bottom; the 390 px wall-1 sheet carries both note lines at the top of the page, above the drawing, legible; the four numbers are drawn inside the room at each wall's middle.
 - Limits: the elevations themselves were not changed — they are inside views and were already right; only the note was added.
 
 ### REQ-088: no visible hardware on any unit

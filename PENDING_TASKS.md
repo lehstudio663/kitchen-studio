@@ -1,3 +1,8 @@
+## Views closed out (21 Dec 14:54)
+
+Builds 91-93: direction note on every elevation sheet (at the top), wall numbers on the plan and the 3D, no handle
+geometry, and the 3D un-mirrored so it is the plan itself (REQ-087, REQ-088, REQ-089).
+
 ## Views (21 Dec 14:45)
 
 Build 92 fixes the mirror: the 3D is now the plan, not its reflection (REQ-089), on top of build 91's direction
