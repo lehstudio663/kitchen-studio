@@ -44,10 +44,19 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     for (const [i, fx] of [0.27, 0.73].entries()) {
       for (const [j, fy] of [0.3, 0.7].entries()) add(`burner-${i}${j}`, disc(w * fx, d * fy, r), top, top + 4, '#2b2b2b', 0.35);
     }
+    // The oven door is drawn ON the face, proud of it: a recess behind the cooker's own door line read as a
+    // dark artefact on the one appliance he looks at first. The window band is a dark inset in that door and
+    // the knob strip sits above it, both derived from the unit's own width and height.
     const ovenTop = top - 110;
     const ovenBottom = z0 + 120;
-    if (ovenTop > ovenBottom) add('oven-front', box(40, d - 30, w - 40, d), ovenBottom, ovenTop, '#4a4a4a', 0.3);
-    if (top - 40 > ovenTop) add('knob-strip', box(0, d - 25, w, d), ovenTop, top - 40, '#3a3a3a', 0.4);
+    const face = d;
+    if (ovenTop > ovenBottom) {
+      add('oven-door', box(30, face, w - 30, face + 5), ovenBottom, ovenTop, '#C9CCCE', 0.45);
+      const winTop = ovenTop - 90;
+      const winBottom = ovenBottom + 90;
+      if (winTop > winBottom) add('oven-window', box(w * 0.14, face + 5, w * 0.86, face + 8), winBottom, winTop, '#20242a', 0.1);
+    }
+    if (top - 40 > ovenTop) add('knob-strip', box(0, face, w, face + 5), ovenTop, top - 40, '#3a3a3a', 0.4);
   }
   if (kind === 'washer' && u.height >= 300) add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
   if (kind === 'fridge' && u.height >= 400) add('plinth-grille', box(0, d - 20, w, d), z0, z0 + 80, '#3a3a3a', 0.3);

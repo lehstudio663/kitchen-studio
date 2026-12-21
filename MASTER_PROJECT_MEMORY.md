@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 21 Dec 2026, 14:15 (Africa/Cairo).
+Last updated: 21 Dec 2026, 14:21 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -227,6 +227,9 @@ Each entry stays open until a test proves it works, not until it is coded.
 
 - 21 Dec, app build 88: the older «حوض» gets the bowl, the tap and a real opening in the counter (REQ-082), and
   every appliance carries a body derived from its own dimensions (REQ-083).
+
+- 21 Dec, app build 89: the cooker face carries an oven door and a window band on the face (REQ-084), and the
+  false «fronts do not fit» warning on every drawer-under-doors unit is gone (REQ-085).
 
 ## NEXT ACTIONS
 

@@ -511,3 +511,15 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: `src/core/applianceParts.ts`, wired into `scene.ts` and `sceneExport.ts` as parts with cues `burner-*`, `oven-front`, `knob-strip`, `control-strip`, `plinth-grille`, `canopy`, `window`.
 - Verification: `test/appliance-bodies.test.ts` — the cooker's four burners, oven front and knob strip; the washer's control strip; the fridge's grille; the hood's canopy; every part inside its own unit's width, depth and height; and nothing on a plain cabinet.
 - Limits: all parts are prisms, so a round washer door is left out rather than faked as a square. Sizes are derived from each unit's own dimensions and named in the module.
+
+### REQ-084: the cooker face reads as an oven, not as an artefact
+- Wording/date: 21 Dec 2026, 14:19. In the 3D frame the cooker showed its burners and then a dark triangular shape across the door, which he would read as a bug.
+- Status: TESTED AND VERIFIED (model, 3D, 390 px frame).
+- Code: `src/core/applianceParts.ts` — `oven-door` drawn proud of the face (5 mm), an `oven-window` band 8 mm proud inside it, and the `knob-strip` above, all derived from the unit's own width and height.
+- Verification: `test/appliance-bodies.test.ts` requires oven-door, oven-window and knob-strip on his cooker and every part inside its unit; the 390 px frame shows the door and the window band on the face.
+
+### REQ-085: a warning that means nothing is not raised
+- Wording/date: 21 Dec 2026, 14:19. The badge read «2 ⚠» on his own kitchen; a warning that does not mean anything trains him to ignore the ones that do.
+- Status: TESTED AND VERIFIED (checks, 390 px).
+- Code: `frontProblems` in `src/core/fronts2.ts` — the drawer total is compared with the front only for a full drawer bank, and a stack check requires the fronts to run from the top of the plinth to the top of the unit.
+- Verification: his file now raises 0 issues; the badge reads a tick in the 390 px frame; the suite still pins the real cases.

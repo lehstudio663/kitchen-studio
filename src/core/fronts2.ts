@@ -146,8 +146,22 @@ export function frontProblems(u: Unit): FrontProblem[] {
     }
   }
   const drawerTotal = fronts.filter((f) => f.kind === 'drawer').reduce((sum, f) => sum + f.height, 0);
-  if (drawerTotal > 0 && Math.abs(drawerTotal - usable) > FRONT_TOL) {
+  const hasLeaves = fronts.some((f) => f.kind === 'leaf' || f.kind === 'panel');
+  // A full drawer bank has to fill the front on its own. A unit with doors above the drawers does not: the
+  // drawers take their band and the doors take the rest, so comparing the drawers with the whole front was a
+  // warning on every ordinary drawer-under-doors unit — his sink and his cleaner's tall unit among them.
+  if (drawerTotal > 0 && !hasLeaves && Math.abs(drawerTotal - usable) > FRONT_TOL) {
     out.push({ code: 'HEIGHT', message: `drawers ${drawerTotal.toFixed(1)} mm, height ${usable.toFixed(1)} mm`, value: drawerTotal - usable });
+  }
+  // Whatever the mix, the fronts together have to reach from the bottom gap to the top of the unit.
+  if (fronts.length) {
+    const low = Math.min(...fronts.map((f) => f.y));
+    const high = Math.max(...fronts.map((f) => f.y + f.height));
+    // The bottom of the front is the top of the plinth, not the floor.
+    const baseY = plinthHeight(u) + FRONT_GAP;
+    if (low > baseY + FRONT_TOL || high < top - FRONT_TOL) {
+      out.push({ code: 'HEIGHT', message: `fronts run ${low.toFixed(1)} to ${high.toFixed(1)} mm of a ${usable.toFixed(1)} mm front`, value: high - top });
+    }
   }
   for (let i = 0; i < fronts.length; i++) {
     const a = fronts[i]!;

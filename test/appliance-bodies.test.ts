@@ -33,7 +33,7 @@ test('the bowl, the tap and the water are in the exported scene under that openi
 test('every appliance in his kitchen carries a body, and every part stays inside its own unit', () => {
   const p = his();
   const expect: Array<[string, string[]]> = [
-    ['u_r47i1b1k', ['burner-00', 'burner-01', 'burner-10', 'burner-11', 'oven-front', 'knob-strip']],
+    ['u_r47i1b1k', ['burner-00', 'burner-01', 'burner-10', 'burner-11', 'oven-door', 'oven-window', 'knob-strip']],
     ['u_swtufwub', ['plinth-grille']],
     ['u_u3sepz76', ['control-strip']],
     ['u_fiaz7m7k', ['canopy']],
@@ -47,9 +47,11 @@ test('every appliance in his kitchen carries a body, and every part stays inside
     const xs = fp.map((q) => q.x), ys = fp.map((q) => q.y);
     for (const part of applianceParts(p, u)) {
       assert.ok(part.z0 >= z0 - 0.5 && part.z1 <= z1 + 5, `${u.name} ${part.cue}: height inside the unit`);
+      assert.ok(part.z1 - part.z0 > 0, `${u.name} ${part.cue}: has a height`);
       for (const q of part.points) {
         assert.ok(q.x >= Math.min(...xs) - 30 && q.x <= Math.max(...xs) + 30, `${u.name} ${part.cue}: inside the width`);
         assert.ok(q.y >= Math.min(...ys) - 30 && q.y <= Math.max(...ys) + 30, `${u.name} ${part.cue}: inside the depth`);
+        assert.ok(Math.hypot(q.x - part.points[0]!.x, q.y - part.points[0]!.y) < 4000, `${u.name} ${part.cue}: sane point`);
       }
     }
   }
