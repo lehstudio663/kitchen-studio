@@ -252,6 +252,8 @@ Each entry stays open until a test proves it works, not until it is coded.
 - 21 Dec, app build 96: glazed fronts verified with a dark frame, glass and light inside the bay (REQ-092), shelves
   and an under-unit light (REQ-093), and the glazed display tower as a placeable unit (REQ-094).
 
+- 21 Dec, app build 97: a glazed unit is an open, lit bay rather than a solid box behind glass (REQ-095).
+
 ## NEXT ACTIONS
 
 1. Panel round 3: the curve claims proved against the code, and the Claude retry owed after its reset.

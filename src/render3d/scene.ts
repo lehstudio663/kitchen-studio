@@ -7,7 +7,7 @@ import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDe
 import { applianceParts } from '../core/applianceParts';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
-import { glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
+import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening';
 
@@ -112,7 +112,9 @@ export function buildScene(p: Project): Scene {
     if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
     const appliances = applianceParts(p,u);
     if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
-    for (const part of [...glassFrontParts(p,u), ...shelfParts(p,u), ...underUnitLedParts(p,u)]) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
+    const glazed = [...glassFrontParts(p,u), ...shelfParts(p,u), ...underUnitLedParts(p,u)];
+    const bay = glassCarcassParts(p,u);
+    for (const part of [...glazed, ...bay]) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
     if (sink.length) {
       for (const part of sink) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
@@ -123,6 +125,8 @@ export function buildScene(p: Project): Scene {
     const pts = unitFootprint(p.room, u);
     const b = bboxOf(pts);
     const layer = layerOf(u);
+    // a glazed unit is drawn by its shell, so the bay stays open; a solid box would hide the shelves and the light
+    if (bay.length) continue;
     if (u.shape === 'straight' && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {
       boxes.push({
         id: u.id, kind: 'unit', unitId: u.id, layer,

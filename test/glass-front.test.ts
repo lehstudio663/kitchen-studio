@@ -60,9 +60,10 @@ test('a glazed unit carries shelves inside it, and the shelves sit behind the gl
   p.units.push(u);
   const shelves = shelfParts(p, u);
   p.units.pop();
-  assert.ok(shelves.length >= 1, 'an 800 tall glazed upper has a shelf');
-  for (const s of shelves) {
-    assert.equal(s.cue, 'shelf');
+  const boards = shelves.filter((s) => s.cue === 'shelf');
+  assert.ok(boards.length >= 1, 'an 800 tall glazed upper has a shelf');
+  assert.ok(shelves.some((s) => s.cue === 'shelf-led'), 'and a light under it');
+  for (const s of boards) {
     assert.ok(s.z0 > u.elevation && s.z1 < u.elevation + u.height, 'shelves stay inside the carcass');
   }
 });

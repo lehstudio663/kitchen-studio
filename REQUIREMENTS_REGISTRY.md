@@ -586,3 +586,10 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Code: the `tower` key in `src/ui/logic.ts` — 400 wide, 600 deep, full height to 40 under the ceiling, glazed front, placed against the whole height it occupies.
 - Verification: `test/glass-front.test.ts` places it on a free wall and requires a glazed front and at least three shelves; the rendered fresh design shows the tower with its dark frame, glass and shelves.
 - Limits: the frame is on the front only; the tower's sides and back are solid, where his reference shows glass on the side too.
+
+### REQ-095: a glazed unit is an open, lit bay
+- Wording/date: 21 Dec 2026, 17:06. Main, on the first tower frame: it reads as a brown ladder, where his reference reads as a lit display column.
+- Status: TESTED AND VERIFIED (3D, fresh design).
+- Code: `glassCarcassParts` in `src/core/glassFront.ts` — a five-part shell instead of the solid carcass box, in both the scene and the export; `shelfParts` adds a light under each shelf.
+- Verification: the rendered fresh design shows the tower with a pale open bay, the frame, the glass and the shelves, with the light at the top; `test/glass-front.test.ts` requires a light under every shelf.
+- Limits: the bay is lit by bright prisms, not by a light source, and the tower's sides are still solid where his reference shows a glazed side.

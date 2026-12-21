@@ -74,6 +74,12 @@ export function shelfParts(p: Project, u: Unit): BasePart[] {
       points: rect(20, u.width - 20, 20, u.depth - 60), z0: z, z1: z + thick,
       colour: '#E7E3D8', metal: 0.1, cue: 'shelf',
     });
+    // the light that lights the shelf below it, inside the bay
+    out.push({
+      id: `${u.id}-shelf-led-${Math.round(z)}`, unitId: u.id,
+      points: rect(30, u.width - 30, u.depth - 90, u.depth - 50), z0: z - 12, z1: z - 4,
+      colour: LED_COLOUR, metal: 0.05, cue: 'shelf-led',
+    });
   }
   return out;
 }
@@ -90,4 +96,28 @@ export function underUnitLedParts(p: Project, u: Unit): BasePart[] {
     points: [at(10, y0), at(u.width - 10, y0), at(u.width - 10, y1), at(10, y1)],
     z0: u.elevation - 16, z1: u.elevation - 8, colour: LED_COLOUR, metal: 0.05, cue: 'led-under',
   }];
+}
+
+/**
+ * A glazed unit's carcass as a shell rather than a solid box, so the bay is open and the light and the shelves can
+ * be seen. A solid carcass behind a glass door reads as a painted panel: it was the "brown ladder" he would see
+ * instead of a display column.
+ */
+export function glassCarcassParts(p: Project, u: Unit): BasePart[] {
+  if (u.shape !== 'straight' || u.panel) return [];
+  if (!frontsOf(u).some((f) => f.face === 'glass')) return [];
+  const wall = wallFrames(p.room)[u.wall];
+  if (!wall) return [];
+  const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
+  const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  const t = 18;                    // panel thickness
+  const z0 = u.elevation, z1 = u.elevation + u.height;
+  const inner = '#F4F1E8';         // a pale bay, so what is on the shelves reads
+  return [
+    { id: `${u.id}-bay-back`, unitId: u.id, points: rect(0, u.width, 0, t), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
+    { id: `${u.id}-bay-left`, unitId: u.id, points: rect(0, t, 0, u.depth - 30), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
+    { id: `${u.id}-bay-right`, unitId: u.id, points: rect(u.width - t, u.width, 0, u.depth - 30), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
+    { id: `${u.id}-bay-top`, unitId: u.id, points: rect(0, u.width, 0, u.depth - 30), z0: z1 - t, z1, colour: inner, metal: 0.05, cue: 'bay' },
+    { id: `${u.id}-bay-bottom`, unitId: u.id, points: rect(0, u.width, 0, u.depth - 30), z0, z1: z0 + t, colour: inner, metal: 0.05, cue: 'bay' },
+  ];
 }
