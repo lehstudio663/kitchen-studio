@@ -1,3 +1,12 @@
+## Open after build 118
+
+- **The wall preset is not yet a clean elevation.** Standing square on wall 3 the frame still shows: the of-white wall
+  face clipping to pure white above the uppers (a white void with cabinets on it), the uppers drawn with dark door
+  frames on a handleless kitchen, a white band between the uppers and the tiled backsplash, and the adjacent wall
+  receding at the right edge. Each is its own defect and none is fixed.
+- **Contact shading.** Still open after three attempts (VSM, a drawn strip, a second shadow-casting light), all
+  reverted. Remaining route is a real AO pass with its frame cost measured before shipping.
+- The Android save path still needs a device run.
 ## Open after build 116
 
 - **Contact shading.** Every surface meets every other with no darkening, in the live view and the still alike. This
