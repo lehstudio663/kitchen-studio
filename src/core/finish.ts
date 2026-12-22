@@ -15,15 +15,50 @@ export interface Finish {
   face: 'panel' | 'glass';
 }
 
+/** How a surface answers the light. One word per surface, so a render reads gloss instead of guessing. */
+export type Gloss = 'matt' | 'satin' | 'gloss';
+
+/** A surface with its own colour: the marble, the floor, the splashback, the carcass, the ceiling. */
+export interface Surface {
+  colour: string;
+  /** What the surface is, beyond its colour: plain stone, a tile with a joint, the wall itself. */
+  kind?: string;
+}
+
 export interface Finishes {
   base: Finish;
   wall: Finish;
+  /** The marble slab. `veined` is what makes it read as stone rather than as a painted board. */
+  worktop: { colour: string; kind: 'plain' | 'veined'; veinColour: string; veinDensity: number };
+  /** The floor. `tileMm` is the joint spacing, which is what a renderer draws to make it a floor. */
+  floor: { colour: string; kind: 'tile' | 'plain'; tileMm: number };
+  /** Behind the worktop: a colour, or `wall` for "same as the wall". */
+  backsplash: { colour: string; kind: 'wall' | 'plain' };
+  /** The inside and the edges of a cabinet: not the front, the box. */
+  carcass: { colour: string };
+  ceiling: { colour: string };
+  /** The appliance family the client picked; the kind of appliance still comes from each unit. */
+  appliance: { family: 'steel_dark' | 'steel_light' | 'black' | 'white' };
+  /** The aluminium the glass doors are framed in. */
+  glassFrame: { colour: string };
+  /** One gloss per surface: a matt lacquer front and a polished top are not the same answer. */
+  gloss: { fronts: Gloss; worktop: Gloss; floor: Gloss; wall: Gloss };
 }
 
 /** Today's colours exactly, so every project written before this feature opens looking identical. */
 export const DEFAULT_FINISHES: Finishes = {
   base: { name: 'بنّي', colour: '#8C7A55', face: 'panel' },
   wall: { name: 'أوف وايت', colour: '#FFFDF6', face: 'panel' },
+  // Everything below is today's drawing, written down: the renderer used to invent these, and every invention was
+  // a colour the client never chose.
+  worktop: { colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35 },
+  floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600 },
+  backsplash: { colour: '#EDEAE4', kind: 'plain' },
+  carcass: { colour: '#D9D4CB' },
+  ceiling: { colour: '#F5F3EE' },
+  appliance: { family: 'steel_light' },
+  glassFrame: { colour: '#3C4043' },
+  gloss: { fronts: 'matt', worktop: 'satin', floor: 'satin', wall: 'matt' },
 };
 
 /** The presets he starts from; a custom colour with its own name is always allowed on top. */
@@ -75,8 +110,26 @@ export function reconcileFinish(f: Partial<Finish> | undefined, fallback: Finish
   return cur;
 }
 
+/** A surface with a colour and its own extras, falling back to the default for anything a file leaves out. */
+function reconcileSurface<T extends Surface>(s: Partial<T> | undefined, fallback: T): T {
+  const out = { ...fallback, ...(s ?? {}) } as T;
+  if (typeof out.colour !== 'string' || !/^#?[0-9a-f]{6}$/i.test(out.colour.trim())) out.colour = fallback.colour;
+  return out;
+}
+
 export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
-  return { base: reconcileFinish(f?.base, DEFAULT_FINISHES.base), wall: reconcileFinish(f?.wall, DEFAULT_FINISHES.wall) };
+  return {
+    base: reconcileFinish(f?.base, DEFAULT_FINISHES.base),
+    wall: reconcileFinish(f?.wall, DEFAULT_FINISHES.wall),
+    worktop: reconcileSurface(f?.worktop, DEFAULT_FINISHES.worktop),
+    floor: reconcileSurface(f?.floor, DEFAULT_FINISHES.floor),
+    backsplash: reconcileSurface(f?.backsplash, DEFAULT_FINISHES.backsplash),
+    carcass: reconcileSurface(f?.carcass, DEFAULT_FINISHES.carcass),
+    ceiling: reconcileSurface(f?.ceiling, DEFAULT_FINISHES.ceiling),
+    appliance: { family: (f?.appliance?.family ?? DEFAULT_FINISHES.appliance.family) },
+    glassFrame: reconcileSurface(f?.glassFrame, DEFAULT_FINISHES.glassFrame),
+    gloss: { ...DEFAULT_FINISHES.gloss, ...(f?.gloss ?? {}) },
+  };
 }
 
 export function finishesOf(p: Project): Finishes {
