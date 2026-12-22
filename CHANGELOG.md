@@ -1,3 +1,16 @@
+## Build 151 — 22 Dec 2026, 23:32 (local build)
+- **An appliance is not drawn as a cupboard (D10).** The fridge was a tall unit named «تلاجة» drawn in the cabinet's
+  own wood colour with two door leaves, so a workshop could read it as a cupboard to build. `applianceKindOf` now
+  recognises a tall unit by its name too, and the elevation draws an appliance in a steel tone with one line where
+  its doors meet and its own name across the face: no leaf, no infill, no handle. The schedule line says it in words:
+  «تلاجة · جهاز — مش خزانة، مفيش أبواب». Explicit fronts on a unit still win, so an appliance set into a cabinet
+  keeps the doors the user gave it.
+- **A drawer front is a front, and a corner leg is a cabinet (D11).** Drawer fronts were filled white and read as
+  empty slots in the carcass; they now take the unit's own colour. A corner leg was a bare rectangle; it now carries
+  the same inset face and door split a straight unit has.
+- Checked wall 0 (washer, cooker, drawers) and wall 3 (the fridge, the unit above it, the corner upper) as whole
+  sheets at print size, plus a zoom on the fridge and the corner.
+- Tests: 314 pass (a new one pins the appliance drawing, the corner face and the drawer fill). tsc clean.
 ## Build 150 — 22 Dec 2026, 23:21 (local build)
 - **The key row is under the set-out dimension, not through it (D15, second pass).** The last set-out row's line
   crossed the tops of the labels: the row was at -1110 mm and the label baseline at -1255, which leaves the Arabic
