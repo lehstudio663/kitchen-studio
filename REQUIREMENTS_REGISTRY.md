@@ -26,11 +26,11 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-122 — a wall is drawn where the plan puts it.** TESTED AND VERIFIED (build 121, local): the wall and
   ceiling boxes were converted mm->m twice and collapsed onto z ~ 0; the white band above the uppers and the white
   strip beside the cooker were that missing geometry. All six presets checked in frames at 720x1600.
-- **REQ-129 — the 3D view says what is picked and how big it is.** IMPLEMENTED (build 127, local, not shipped): a
+- **REQ-129 — the 3D view says what is picked and how big it is.** SHIPPED (1.0.222, build 127): a
   card over the picked unit with its name and `w×d×h مم`, repeated in the panel; both the card and the selection box
   come from the model (`unitSizeMm`, `unitFootprint`), not from the union of the unit's meshes, which carried the
   worktop and plinth. Checked at 720x1600 on the sample kitchen: card reads at phone size, box hugs the cooker.
-- **REQ-128 — the sheet states and obeys its scale.** IMPLEMENTED (build 127, local, not shipped): the elevation
+- **REQ-128 — the sheet states and obeys its scale.** SHIPPED (1.0.222, build 127): the elevation
   picks the largest standard scale that fits A3, prints `المقياس: 1:<n>`, declares its width in millimetres at that
   scale, and the PDF page is sized to match, so a 100% print is true. Pinned by a test on the printed width against
   the printed scale.
