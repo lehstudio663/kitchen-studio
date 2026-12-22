@@ -138,3 +138,48 @@ test('an appliance is not drawn as a cupboard, and a drawer front is a front (D1
   assert.notEqual(fill.toLowerCase(), '#fff', 'not a white slot');
   assert.match(fill, /^#[0-9A-Fa-f]{6}$/, 'it takes the unit colour');
 });
+
+test('one wall number on the sheet, and it is the 0-based index he names walls by (D22)', () => {
+  const p = his();
+  const n = p.room.length;
+  for (let wall = 0; wall < n; wall++) {
+    const svg = elevationSvg(p, wall);
+    assert.ok(svg.includes(`حيطة ${wall} · بتبص عليها`), `wall ${wall}: the facing line says حيطة ${wall}`);
+    assert.ok(svg.includes(`الحيطة: ${wall} · طول`), `wall ${wall}: the info block agrees`);
+    assert.ok(!svg.includes(`حيطة ${wall + 1} · بتبص عليها`), `wall ${wall}: and no second number for the same wall`);
+    assert.ok(svg.includes(`لوحة: ${wall + 1} من ${n}`), 'the sheet count stays 1-based');
+  }
+});
+
+test('the key names the appliance tone exactly where the tone is drawn (D23)', () => {
+  // The swatch and the appliance carry the same class, so they cannot be two different colours: one .app rule
+  // fills both. What has to hold is that the swatch appears exactly on the walls where the tone is drawn.
+  const appRects = (svg: string): number => (svg.match(/class="app"/g) ?? []).length;
+  const swatches = (svg: string): number => (svg.match(/class="app" data-kind="legend"/g) ?? []).length;
+  const check = (p: ReturnType<typeof his>, tag: string): void => {
+    let withSwatch = 0;
+    let without = 0;
+    for (let wall = 0; wall < p.room.length; wall++) {
+      const svg = elevationSvg(p, wall);
+      const drawn = appRects(svg) - swatches(svg);
+      assert.equal(swatches(svg), drawn > 0 ? 1 : 0, `${tag} wall ${wall}: ${drawn} appliance(s) drawn, ${swatches(svg)} swatch(es) keyed`);
+      if (drawn > 0) {
+        assert.ok(svg.includes('>جهاز</text>'), `${tag} wall ${wall}: the swatch is labelled جهاز`);
+        withSwatch += 1;
+      } else without += 1;
+    }
+    assert.ok(withSwatch > 0 && without > 0, `${tag}: the check saw both cases (${withSwatch} with, ${without} without)`);
+  };
+  check(his(), 'his kitchen');
+  check(sampleKitchen(), 'the sample kitchen');
+});
+
+test('the project line keeps the dimensions in model order on every wall (D24)', () => {
+  const p = his();
+  // The line runs right to left, so a bare «4100×3600» would be laid out by the bidi algorithm and print reversed.
+  // An LRM either side of the × holds the pair in model order; this is what the sheet has to keep doing.
+  const ordered = p.name.replace(/×/g, '\u200E×\u200E');
+  for (const wall of [0, 1, 2, 3]) {
+    assert.ok(elevationSvg(p, wall).includes(`المشروع: ${ordered}`), `wall ${wall} prints the same order`);
+  }
+});
