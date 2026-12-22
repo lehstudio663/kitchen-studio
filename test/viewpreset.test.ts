@@ -7,6 +7,11 @@ const o = (preset: ViewPreset, showCeiling = true, showWalls = true) => ({ prese
 
 test('looking down into the room never draws the ceiling', () => {
   assert.equal(drawsBox({ kind: 'ceiling' }, o('top')), false);
+});
+
+test('the corner view leaves the ceiling out', () => {
+  // That camera looks down from above the room, so a drawn ceiling covers the whole picture - measured on the
+  // render, not guessed. Closing the room is a camera change, not a ceiling toggle.
   assert.equal(drawsBox({ kind: 'ceiling' }, o('corner')), false);
 });
 
