@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { wallFrames } from '../src/core/room';
 import { migrateProject } from '../src/model/project';
+import { applianceKindOf } from '../src/core/applianceNames';
+import type { StraightUnit } from '../src/core/types';
 import { sampleKitchen } from '../src/model/sample';
 import { elevationChain, elevationSvg } from '../src/render2d/elevationSvg';
 import { labelBox } from '../src/render2d/labelPlace';
@@ -107,4 +109,32 @@ test('the elevation key shows only what that wall has, and red means one thing (
   assert.ok(Number.isFinite(legendY), 'the key swatch is in the drawing');
   assert.ok(rows.length > 0, 'the wall has a set-out row');
   for (const r of rows) assert.ok(legendY - r >= 250, `the key sits ${legendY - r} below the set-out row ${r}`);
+});
+
+test('an appliance is not drawn as a cupboard, and a drawer front is a front (D10, D11)', () => {
+  const p = sampleKitchen();
+  // The fridge is a tall unit named «تلاجة»: it must read as an appliance, not as a cabinet with two doors.
+  const fridge = p.units.find((u): u is StraightUnit => u.shape === 'straight' && u.name === 'تلاجة')!;
+  const svg = elevationSvg(p, fridge.wall);
+  assert.ok(svg.includes('class="app"'), 'the appliance takes the steel tone');
+  assert.equal(countKind(svg, 'appliance-split'), 1, 'one line where its doors meet, no leaf');
+  assert.ok(svg.includes('تلاجة'), 'and its name is on its face');
+  assert.match(svg, /تلاجة · جهاز — مش خزانة، مفيش أبواب/, 'the schedule says it is not a cabinet');
+  // A corner leg is a cabinet: it carries a face and a door split.
+  assert.ok(svg.includes('data-kind="corner-front"'), 'the corner leg has a front');
+  assert.ok(svg.includes('data-kind="corner-split"'), 'and a door split');
+  // A drawer front is filled with the unit's own colour, not white: white read as an empty slot in the carcass.
+  const cabinet = p.units.find((u): u is StraightUnit => u.shape === 'straight' && u.category === 'base' && !applianceKindOf(u))!;
+  const withDrawers = {
+    ...p,
+    units: p.units.map((u) => (u.id === cabinet.id
+      ? { ...u, fronts: [{ kind: 'drawer' as const, x: 2, y: 2, width: (u as StraightUnit).width - 4, height: 240, handle: 'none' as const }] }
+      : u)),
+  };
+  const dw = elevationSvg(withDrawers, cabinet.wall);
+  const drawer = /<rect [^>]*data-kind="drawer"[^>]*fill="([^"]+)"/.exec(dw);
+  assert.ok(drawer, 'the drawer front is drawn');
+  const fill = drawer?.[1] ?? '';
+  assert.notEqual(fill.toLowerCase(), '#fff', 'not a white slot');
+  assert.match(fill, /^#[0-9A-Fa-f]{6}$/, 'it takes the unit colour');
 });
