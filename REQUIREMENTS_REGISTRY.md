@@ -1,3 +1,9 @@
+## REQ-142 — every control does something in the state it is shown, or is visibly unavailable
+Stated by the client's review, 23 Dec 2026 (D29): the ceiling switch was forced off in «زاوية» and «من فوق», so it
+did nothing in two of three presets. It now draws in every preset where it can apply, starts off in «زاوية» so the
+default frame is unchanged, and is disabled with a short reason in «من فوق», where a ceiling would cover the whole
+drawing. Pinned in `test/viewpreset.test.ts`.
+
 ## REQ-141 — a unit's row in the table can be found on the drawing
 Stated by the client, 22 Dec 2026 (D13): «الجدول مفيهوش أرقام وحدات تربطه بالرسم». Every unit carries a numbered tag
 in its top corner and its table row starts with the same number; the table is sorted by number and reads down the
