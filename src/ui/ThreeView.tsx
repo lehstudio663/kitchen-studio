@@ -12,6 +12,7 @@ import { colourHex, finishesOf, type Finishes } from '../core/finish';
 import { wallFrames } from '../core/room';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
+import { unitFootprint, unitSizeMm } from '../core/units';
 
 /**
  * Vertical field of view for a given frame shape, holding the HORIZONTAL field at 64 degrees.
@@ -47,6 +48,8 @@ interface Props {
   presetSignal: number;
   /** The tape's two points in plan mm, drawn on the floor so the same measurement shows in 3D. */
   measure: { a: { x: number; y: number }; b: { x: number; y: number } } | null;
+  /** The picked unit's size as it is drawn, so the panel says the same numbers the picture does. */
+  onSize?: (size: { w: number; d: number; h: number } | null) => void;
 }
 
 
@@ -211,7 +214,45 @@ const contactWanted = (): boolean => {
   }
 };
 
-export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure }: Props): ReactElement {
+/**
+ * The name and size of the picked unit, drawn on a card that always faces the camera.
+ *
+ * The selection outline alone said "something is picked" and nothing else: no name, no measurement, so a man
+ * standing at his phone had to go back to the plan to read the width of the box in front of him.
+ */
+function unitLabel(name: string, size: string): THREE.Sprite {
+  const w = 700, h = 260;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  if (g) {
+    g.fillStyle = 'rgba(17,25,33,0.9)';
+    const r = 34;
+    g.beginPath();
+    g.moveTo(r, 0); g.lineTo(w - r, 0); g.quadraticCurveTo(w, 0, w, r);
+    g.lineTo(w, h - r); g.quadraticCurveTo(w, h, w - r, h);
+    g.lineTo(r, h); g.quadraticCurveTo(0, h, 0, h - r);
+    g.lineTo(0, r); g.quadraticCurveTo(0, 0, r, 0);
+    g.closePath(); g.fill();
+    g.textAlign = 'center';
+    g.fillStyle = '#ffffff';
+    g.direction = 'rtl';
+    g.font = '600 58px Cairo, "Noto Naskh Arabic", sans-serif';
+    g.fillText(name, w / 2, 92, w - 60);
+    g.direction = 'ltr';
+    g.font = '700 72px "Roboto Mono", "DejaVu Sans Mono", monospace';
+    g.fillStyle = '#9fd0ff';
+    g.fillText(size, w / 2, 194, w - 60);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.renderOrder = 10;
+  sprite.scale.set(1.05, (1.05 * h) / w, 1);
+  return sprite;
+}
+
+export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure, onSize }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
   const scene = useRef<THREE.Scene | null>(null);
@@ -236,6 +277,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const pbr = useRef<{ metal?: THREE.Texture[]; stone?: THREE.Texture[]; wall?: THREE.Texture[]; floor?: THREE.Texture[]; tile?: THREE.Texture[] }>({});
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
+  /** The name and size card over the picked unit, drawn with the outline and removed with it. */
+  const label = useRef<THREE.Sprite | null>(null);
   /** The box drawn round the selected unit: an outline, so picking a unit never changes what it is made of. */
   const outline = useRef<THREE.LineSegments | null>(null);
   /** The four wall numbers, so a unit can be followed from the plan to the 3D by its wall alone. */
@@ -949,13 +992,35 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       (outline.current.material as THREE.Material).dispose();
       outline.current = null;
     }
+    if (label.current) {
+      s.remove(label.current);
+      const m = label.current.material as THREE.SpriteMaterial;
+      m.map?.dispose();
+      m.dispose();
+      label.current = null;
+    }
+    let sizeText: { w: number; d: number; h: number } | null = null;
     if (selected) {
       const box3 = new THREE.Box3();
       let any = false;
-      for (const mesh of meshes.current.values()) {
-        if (mesh.userData.unitId !== selected) continue;
-        box3.expandByObject(mesh);
+      // The box is the unit's own footprint and height, from the model. The union of its meshes was not the unit:
+      // it carried the worktop and the plinth, so the box round a 900x600x850 cooker measured 620x900x946 and the
+      // size card beside it disagreed with the box it sat on.
+      const unit = project.units.find((u) => u.id === selected);
+      const pts = unit ? unitFootprint(project.room, unit) : [];
+      if (unit && pts.length) {
+        for (const q of pts) {
+          box3.expandByPoint(new THREE.Vector3(mm(q.x), mm(unit.elevation), planZ(q.y)));
+          box3.expandByPoint(new THREE.Vector3(mm(q.x), mm(unit.elevation + unit.height), planZ(q.y)));
+        }
         any = true;
+      }
+      if (!any) {
+        for (const mesh of meshes.current.values()) {
+          if (mesh.userData.unitId !== selected) continue;
+          box3.expandByObject(mesh);
+          any = true;
+        }
       }
       if (any) {
         const helper = new THREE.Box3Helper(box3, new THREE.Color(0x2f6fd0));
@@ -964,8 +1029,18 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         helper.renderOrder = 9;
         s.add(helper);
         outline.current = helper as unknown as THREE.LineSegments;
+        // The numbers are the model's own, the same ones the plan and the sheet print. The outline follows what is
+        // drawn, which includes the worktop and the plinth, so reading the size off the box would overstate it.
+        const centre = box3.getCenter(new THREE.Vector3());
+        const size = unit ? unitSizeMm(unit) : null;
+        if (size) sizeText = { w: size.w, d: size.d, h: size.h };
+        const tag = unitLabel(unit?.name ?? '', size ? `${size.w}×${size.d}×${size.h} مم` : '');
+        tag.position.set(centre.x, box3.max.y + 0.22, centre.z);
+        s.add(tag);
+        label.current = tag;
       }
     }
+    onSize?.(sizeText);
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, showCeiling, showWalls, selected, project, preset]);
