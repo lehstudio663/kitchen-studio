@@ -24,14 +24,9 @@ GOLD = (140, 122, 85, 255)    # #8C7A55, the base colour
 S = 512  # the design grid; every number below is in these units
 
 
-def draw_icon(size: int = S) -> Image.Image:
-    """The icon at `size` pixels, drawn on the 512 grid and scaled at the end."""
-    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+def draw_artwork(img: Image.Image) -> None:
+    """The picture itself, on the 512 grid: the sheet, the L run and the dimension line. No shell."""
     d = ImageDraw.Draw(img)
-
-    # The shell: a rounded square, the shape Android and the browser both show.
-    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=96, fill=DARK)
-
     # The sheet.
     d.rounded_rectangle([76, 76, 436, 436], radius=40, fill=WHITE)
 
@@ -46,6 +41,46 @@ def draw_icon(size: int = S) -> Image.Image:
     for x in (128, 384):
         d.line([(x, 342), (x, 412)], fill=DARK, width=12)
 
+
+def draw_icon(size: int = S) -> Image.Image:
+    """The icon at `size` pixels, drawn on the 512 grid and scaled at the end: the artwork on its dark shell."""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rounded_rectangle([0, 0, S - 1, S - 1], radius=96, fill=DARK)
+    draw_artwork(img)
+    if size != S:
+        img = img.resize((size, size), Image.LANCZOS)
+    return img
+
+
+def draw_round(size: int = S) -> Image.Image:
+    """The legacy round icon: the same picture inside a circle, for launchers that ask for a round mask."""
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(img).ellipse([0, 0, S - 1, S - 1], fill=DARK)
+    draw_artwork(img)
+    # A circle has less room than a rounded square, so the sheet is pulled in to stay off the rim.
+    inner = img.crop((40, 40, S - 40, S - 40)).resize((S, S), Image.LANCZOS)
+    out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, S - 1, S - 1], fill=255)
+    out.paste(inner, (0, 0), mask)
+    if size != S:
+        out = out.resize((size, size), Image.LANCZOS)
+    return out
+
+
+def draw_foreground(size: int = S) -> Image.Image:
+    """The adaptive icon's foreground layer: the artwork inside the 66% safe zone, on transparency.
+
+    Android masks an adaptive icon and only the middle two thirds are guaranteed visible, so the shell is left to
+    the background layer and the picture is drawn small and centred. A full-bleed picture here comes out cropped.
+    """
+    art = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    draw_artwork(art)
+    art = art.crop((60, 60, S - 60, S - 60))  # the sheet plus a hair, no dead margin
+    zone = int(S * 0.66)
+    art = art.resize((zone, zone), Image.LANCZOS)
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    img.paste(art, ((S - zone) // 2, (S - zone) // 2), art)
     if size != S:
         img = img.resize((size, size), Image.LANCZOS)
     return img
@@ -56,6 +91,10 @@ def main() -> None:
     out = os.path.abspath(out)
     for name, size in (("icon-512.png", 512), ("icon-192.png", 192)):
         draw_icon(size).save(os.path.join(out, name))
+        print("wrote", os.path.join(out, name), size)
+    for name, size in (("icon-round-512.png", 512), ("icon-foreground-512.png", 512)):
+        fn = draw_round if "round" in name else draw_foreground
+        fn(size).save(os.path.join(out, name))
         print("wrote", os.path.join(out, name), size)
 
 
