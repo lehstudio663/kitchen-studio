@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 09:20 (Africa/Cairo).
+Last updated: 22 Dec 2026, 11:00 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,19 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## A SHEET WITHOUT A SCALE IS A PICTURE (build 127)
+
+The sheet declared its width in CSS pixels, which is a number with no meaning on paper: printed at 100% it came out
+near 1:15 and nothing on the page said so. A workshop measures from the sheet, so the scale has to be stated and
+true: pick the largest standard scale that fits A3, print it in the title block, declare the width in millimetres at
+that scale, and size the PDF page the same way. A scale that is only written and not obeyed is worse than none.
+
+## THE BOX WAS NOT THE UNIT (build 127)
+
+The selection outline was the union of every mesh carrying the unit's id, worktop and plinth included: a 900x600x850
+cooker measured 620x900x946. Sizes on the picture come from the model - `unitSizeMm` and `unitFootprint` - never from
+what happens to be drawn for it.
 
 ## A PICTURE IS NOT THE SCREEN (build 126)
 
