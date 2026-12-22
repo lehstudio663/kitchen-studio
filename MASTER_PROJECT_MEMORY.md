@@ -6,6 +6,31 @@ Last updated: 22 Dec 2026, 13:20 (Africa/Cairo). Build 130 is live as 1.0.244; b
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
 
+## THE ICON IS CODE (build 133)
+
+`scripts/icon.py` draws the launcher icon with Pillow: the dark shell, the off-white drawing sheet, the L-shaped run
+in the base colour, and a dimension line with two arrowheads and a tick at each end. The workflow runs it before the
+web build in both jobs, so `public/icon-512.png` - which the APK step copies in and resizes to every mipmap - and the
+site's icon both come from that one script. Never check in an icon nobody can edit.
+
+Judged at 48 px first, not at 512: three proposals were rendered at 48/72/96/192 and the sheet-and-L won because the
+sheet still reads as «رسم مطبخ» when it is tiny. A dimension arrow alone lost its edge, and a 3D block read as a
+cupboard.
+
+## THE WORK LIVES ON THE PHONE, SO THE PHONE CAN LOSE IT (build 132)
+
+Three things, all of them about the fact that the document lives in IndexedDB on the handset:
+
+- **A first-run card** (localStorage flag `kcad-notice-1`) says the work is saved on the device by itself and that
+  clearing the app data or uninstalling takes it with them. Dismissed once, never again.
+- **«نسخة احتياطية»** in the export tab writes the .kcad with `YYYY-MM-DD-HHMM` (local clock) in the name. In the
+  Android app it uses the same Filesystem + Share path as every other export, so it has the same open question on
+  a real handset.
+- **A version ring.** `src/ui/store.ts` writes a version on every save that changed the document, keeps the newest
+  five per project in the `versions` store (db `kcad` v2), and deletes the rest. The pure part - which rows are too
+  old - lives in `src/ui/store.ts` so it can be tested without a browser. The export tab lists them with «رجوع».
+  Measured on his project: five versions add 39 KB to a 1.18 MB store.
+
 ## A LEVEL IS READ OFF A DATUM, NOT ADDED UP (build 131)
 
 The sheet now carries a levels column: a datum line from floor to ceiling with a filled triangle at each level, the
