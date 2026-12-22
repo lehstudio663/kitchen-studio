@@ -1,3 +1,27 @@
+## Build 129 — 22 Dec 2026, 12:50 (local build, NOT shipped)
+- **The dimension chain prints one band per tier, and each band adds up to the wall.** A wall whose units stand
+  at 1500 and uppers at 2300 over the same stretch had both tiers printed in one row: every span appeared twice
+  (1100-1690 twice, 1690-2290 twice, 2290-2880 twice on wall 1), so the chain had no sum at all. Six independent
+  readers summed the same drawing to 3640, 3620 and 3700. Each tier is now its own row with its own caption
+  («قاعدة», «علوي 1500», «علوي 2300»), and each row tiles the wall exactly: 4100 on wall 0, 3600 on wall 1.
+- **Fillers and reveals leave the row.** A piece narrower than 150 mm (the 20 mm separator, a 50 mm window reveal)
+  drops to its own row in a smaller face with a leader, so a 20 cannot be read as a run.
+- **Numbers keep their distance.** 120 mm of clear space either side of every number, and a label that will not fit
+  steps out a row instead of touching its neighbour.
+- **The total says it is the total.** A double rule of its own, larger than any number in the chain, and the word
+  in front: «الإجمالي 4100 مم».
+- **The opening's row is a chain too.** The window's two distances from the wall ends printed as 1450 and 1450 with
+  the window left blank between them: a row that read as a chain adding up to 2900 on a 4100 wall. The opening's own
+  width now sits in the row (1450 + 1200 + 1450 = 4100) and the row is captioned «فتحة شباك».
+- **The test now checks every row on every wall.** Each row carries `data-row`, and the test adds up the numbers in
+  every row of every wall in both projects - the row in the frame was checked, the others were not, which is how the
+  opening row shipped unsummed.
+- **The note above the sheet sits above the bands.** With three tiers the bands reached into it and the Arabic
+  line printed through the top row's numbers.
+- Checked on the drawing itself at 2400 px wide: wall 0 and wall 1 both read band by band and add up.
+- Tests: 304 pass (four new: every band tiles the wall to both ends, no two numbers in a row are closer than
+  60 mm, and the total is marked and worded as a total). tsc clean. Build ok.
+
 ## Build 128 — 22 Dec 2026, 11:15 — SHIPPED as 1.0.231
 - **A glazed unit's ends are carcass, not glass.** `glassCarcassParts` drew the two ends of a glazed bay in
   `GLASS_COLOUR`, so the end of the upper run by the window read as a pane of glass standing off the wall - a
