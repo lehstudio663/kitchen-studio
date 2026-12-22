@@ -655,10 +655,12 @@ function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
 }
 
 /* ---------------- 3D ---------------- */
-function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
+function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }: {
   p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean };
   setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }) => void;
   selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
+  /** The picked unit's drawn size, w x d x h in mm, from the 3D view itself. */
+  selSize: { w: number; d: number; h: number } | null;
 }) {
   const [busy, setBusy] = useState('');
   const preset = (k: ViewPreset): void => setView({ ...view, preset: k, signal: view.signal + 1 });
@@ -699,7 +701,9 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
       >{busy || t.renderStill}</button>
       {tapeText && <div className="card" style={{ marginTop: 8 }} data-testid="three-measure">{t.measureChip} {tapeText}</div>}
       <div className="muted" style={{ marginTop: 8 }}>{t.threeDNote}</div>
-      <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit ? p.units.find((u) => u.id === selUnit)?.name ?? '' : ''}</div>
+      <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit
+        ? `${p.units.find((u) => u.id === selUnit)?.name ?? ''}${selSize ? ` · ${selSize.w}×${selSize.d}×${selSize.h} مم` : ''}`
+        : t.threeDNote.split('،')[0]}</div>
     </>
   );
 }
@@ -962,6 +966,8 @@ export function App({ store }: { store: Store }) {
   useStore(store);
   const [fitSignal, setFit] = useState(0);
   const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'corner', signal: 0, ceiling: true, walls: true });
+  /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
+  const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();
   const p = store.project;
   const lang = store.ui.lang;
@@ -982,7 +988,7 @@ export function App({ store }: { store: Store }) {
       </header>
       <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
         {store.ui.tab === '3d'
-          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} />
+          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
             : <PlanView store={store} project={p} fitSignal={fitSignal} />}
@@ -1012,7 +1018,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} />}
-        {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} />}
+        {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
         {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}
       </main>
       <nav className="tabs">
