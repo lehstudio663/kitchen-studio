@@ -1,3 +1,13 @@
+## Build 144 — 22 Dec 2026, 15:22 (local build)
+- **The plan fits its whole drawing on a phone (D8).** The view fitted the SVG's own viewBox, which is the room; the
+  dimension chains sit outside it, so on a 360x800 screen the top band was cut and the window's 1200 was not on
+  screen at all. The fit now measures the rendered drawing's real bounds (getBBox), which include the chains, and
+  falls back to the viewBox only if the drawing is not laid out yet. Checked on the sample kitchen at 360x800: 4100,
+  1400, 1200, 900, 600, 200 and the wall chains are all inside the canvas.
+- **The export button says what it gives.** «نزّل المشروع .kcad.json» read as a stray full stop; it is now
+  «نزّل ملف المشروع (.kcad.json)».
+- Tests: 306 pass. tsc clean.
+
 ## Build 143 — 22 Dec 2026, 15:18 (local build)
 - **The exported file carries every surface, so the renderer invents nothing.** The render pipeline built a palette
   from the two cabinet finishes and filled the rest with neutrals: the floor, the marble, the carcass, the ceiling,
