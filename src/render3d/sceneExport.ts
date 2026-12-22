@@ -62,6 +62,10 @@ export interface SceneExportOpening {
   rect: Vec[];
   hinge?: 'start' | 'end';
   swing?: 'in' | 'out';
+  /** Windows: the frame's own colour, how many bars divide the glass, and the glass tint. */
+  frameColour: string | null;
+  mullions: number;
+  glassTint: 'clear' | 'bronze' | 'grey' | null;
 }
 
 export interface SceneExportPoint {
@@ -149,7 +153,14 @@ export function exportScene(p: Project): SceneExportDoc {
           { x: f.a.x + f.u.x * o.along - f.n.x * p.wallThickness, y: f.a.y + f.u.y * o.along - f.n.y * p.wallThickness },
         ]
       : [];
-    return { id: o.id, kind: o.kind, wall: o.wall, along: o.along, width: o.width, sill: o.sill, head: o.head, rect, hinge: o.hinge, swing: o.swing };
+    return {
+      id: o.id, kind: o.kind, wall: o.wall, along: o.along, width: o.width, sill: o.sill, head: o.head, rect,
+      hinge: o.hinge, swing: o.swing,
+      // A window's own frame and glass, so a render does not paint every window the same default aluminium.
+      frameColour: o.frameColour ?? null,
+      mullions: o.mullions ?? 0,
+      glassTint: o.glassTint ?? null,
+    };
   });
 
   const units3d: SceneExportUnit[] = p.units.map((u) => {
