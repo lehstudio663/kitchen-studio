@@ -886,3 +886,12 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 ## Splashback band
 - The tiled band runs the full width of the wall, from the worktop to the underside of the wall units.
 - Status after build 120: done in the 3D view; the elevation sheet is unchanged.
+
+### REQ-118: one number convention in the Arabic screens
+- Wording/date: 22 Dec 2026, 14:57, from the review round (D9): the tab read «٣د» while its buttons read «3D», and
+  other Arabic-Indic digits sat next to Latin ones on the same screens.
+- Status: TESTED AND VERIFIED (build 147).
+- Rule: numbers in the Arabic UI are Latin digits - the tab is «3D», labels are «ضلع 1», «عمق 1», and unit names are
+  «ركنة 135 سفلي». The numeric input keeps converting Eastern digits on entry.
+- Verification: at 360x800 DPR 2, the sample kitchen's five tabs were scanned for U+0660..U+0669; none found, and the
+  tab bar reads «3D».
