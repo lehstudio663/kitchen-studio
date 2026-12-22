@@ -499,6 +499,15 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const sc = k.shadow.camera;
       sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach;
       sc.updateProjectionMatrix();
+      // The shadow map is only re-rendered on demand (autoUpdate is off to save the frame), so a rebuilt room
+      // kept the map from the scene before it. On the phone that showed as a dark floor that no light reached,
+      // while the still - which forces its own update - came out light. Ask for one here, after the camera fits.
+      // Shadow acne: a 1024 map over a whole room, sampled by a floor that lies almost along the light, shadows
+      // itself. On the phone the floor came out near black while the still (2048, its own update) came out light -
+      // that difference is acne, not exposure. A normal bias lifts the sample off the surface.
+      k.shadow.normalBias = 0.08;
+      const r = renderer.current;
+      if (r) r.shadowMap.needsUpdate = true;
     }
     // Put the window light on the largest opening, facing into the room.
     {
@@ -811,14 +820,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
                   side: THREE.DoubleSide, depthWrite: false,
                 })
               : new THREE.MeshStandardMaterial({
-                  // A wall drawn as flat colour is what made the whole view read as a sketch next to a floor that
-                  // has a surface. The relief maps were loaded all along and never reached the wall; the albedo map
-                  // is a dark, blotchy plaster that read as a dirty brown wall, so the colour stays the light
-                  // plaster tone and only the normal and roughness maps carry the surface.
+                  // Light plaster tone, flat. The relief maps darkened the live view on the phone (see the note
+                  // where the shell textures are assigned) so they are off until that is understood.
                   color: 0xEFEBE3, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide,
-                  map: null,
-                  roughnessMap: pbr.current.wall?.[1] ?? null,
-                  normalMap: pbr.current.wall?.[2] ?? null,
                 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = id;
@@ -984,20 +988,20 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       // read as a sketch whatever the lights did: a surface needs something in it. The PBR sets were loaded all
       // along and only ever reached the tile band. The texture is the surface, so the tint goes white on these
       // two; a finish colour multiplied over a plaster map reads as dirty paint, not as a wall.
-      const shell = poly.kind === 'floor' || poly.layer === 'floor' ? pbr.current.floor
-        : poly.kind === 'wall' || poly.kind === 'ceiling' ? pbr.current.wall : null;
-      if (shell) {
-        material.map = shell[0] ?? null;
-        material.roughnessMap = shell[1] ?? null;
-        material.normalMap = shell[2] ?? null;
-        material.color.setHex(0xffffff);
-        material.needsUpdate = true;
-      }
+      // Textures on the shell are OFF until the darkening is understood: with the floor and wall maps assigned, the
+      // live view on a phone went near black while the still of the same scene stayed light - with the shadow map
+      // both off and on, and with the floor receiving shadows or not. A surface that darkens only in the live path
+      // is not a surface the client can be shown. Flat colour is honest until that is solved.
+      const shell = null as null | [THREE.Texture, THREE.Texture, THREE.Texture];
       // The floor takes the shadow. Turning it off hid the key light's crease across the room, and with it every
       // contact shadow: units floated on a flat plane with nothing under them. The bias is what keeps the crease
       // from coming back as acne.
+      // Reverted from receiveShadow = true: on the phone the live view went nearly black while the still (which
+      // renders its shadow map at 2048 with its own update) stayed light, so the floor was shadowing itself at the
+      // live map's 1024. A contact shadow needs a shadow camera fitted to the room and a bias that survives 1024,
+      // which is its own job - see PENDING_TASKS.
       if (poly.kind === 'floor' || poly.layer === 'floor') {
-        mesh.receiveShadow = true;
+        mesh.receiveShadow = false;
       }
     }
     // the marble slab, extruded from the same polygons the export uses
@@ -1081,6 +1085,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
     }
     onSize?.(sizeText);
+    // The shadow map is not updated every frame (autoUpdate is off), so it has to be asked for once the room is
+    // built. Without this the live view kept a map from before the meshes existed: everything sat in shadow and the
+    // floor went near black, while the still - which forces its own update - came out light. That difference
+    // between the phone's picture and the saved picture is this line.
+    const rr = renderer.current;
+    if (rr) rr.shadowMap.needsUpdate = true;
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, showCeiling, showWalls, selected, project, preset]);
@@ -1283,7 +1293,28 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         }
         // toBlob, not toDataURL: toDataURL is synchronous and blocks the page for ~450 ms at this size, which
         // reads as a frozen app in his hand. toBlob hands the same pixels over asynchronously.
-        const blob = await new Promise<Blob | null>((res) => rr.domElement.toBlob((b) => res(b), 'image/png'));
+        // But toBlob answers null in an Android WebView more often than in a desktop browser, and null was being
+        // read as "rendering is not available on this device". It falls back to toDataURL, which is the path every
+        // WebView supports, and records which one answered so the failure can be named instead of guessed at.
+        const readback = async (): Promise<Blob | null> => {
+          const viaBlob = await new Promise<Blob | null>((res) => {
+            try { rr.domElement.toBlob((b) => res(b), 'image/png'); } catch { res(null); }
+          });
+          if (viaBlob && viaBlob.size > 0) { (window as unknown as Record<string, unknown>).__threeLastReadback = 'toBlob'; return viaBlob; }
+          try {
+            const url = rr.domElement.toDataURL('image/png');
+            if (url && url.length > 64) {
+              const bin = atob(url.slice(url.indexOf(',') + 1));
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              (window as unknown as Record<string, unknown>).__threeLastReadback = 'toDataURL';
+              return new Blob([bytes], { type: 'image/png' });
+            }
+          } catch { /* fall through to null */ }
+          (window as unknown as Record<string, unknown>).__threeLastReadback = 'none';
+          return null;
+        };
+        const blob = await readback();
         rr.setPixelRatio(prevRatio);
         rr.setSize(prev.x, prev.y, false);
         cc.aspect = prevAspect;
