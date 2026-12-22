@@ -1,3 +1,20 @@
+## REQ-141 — a unit's row in the table can be found on the drawing
+Stated by the client, 22 Dec 2026 (D13): «الجدول مفيهوش أرقام وحدات تربطه بالرسم». Every unit carries a numbered tag
+in its top corner and its table row starts with the same number; the table is sorted by number and reads down the
+right column first. The 20 mm separators are not numbered. Pinned in `test/elevation-drawing.test.ts` for every wall
+of both kitchens.
+
+## REQ-140 — the room's size is printed whatever the project is called
+Stated by the client's review, 22 Dec 2026 (D26): the sheet printed the project name literally, so a project called
+«Kitchen» left the workshop with no room size. The «الأوضة» row takes the two lengths from the room itself. Pinned in
+`test/titleblock.test.ts`.
+
+## REQ-139 — an empty field prints nothing, and glass is not an appliance
+Stated by the client's review, 22 Dec 2026 (D27, D28). A revision nobody wrote prints no revision row at all (the old
+default «أ» printed as a bare bar). Glass panels and the «زجاج» key swatch carry the diagonal glazing mark, so they
+cannot be read as the appliance's flat steel; the key row tightens its spacing above four entries so it stays inside
+the sheet.
+
 ## REQ-138 — one wall number on a sheet, and it is 0-based
 Stated by the client's review, 22 Dec 2026 (D23): «WALL NUMBER IS OFF BY ONE ON EVERY SHEET». The facing line at the
 top of the sheet printed `wall + 1` while the title block printed `wall`. Every place that names a wall on the sheet
