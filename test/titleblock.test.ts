@@ -11,10 +11,11 @@ test('every elevation carries a title block: project, wall, revision, worktop an
   const svg = elevationSvg(project, 0);
   assert.ok(svg.includes('data-kind="title-block"'), 'the block is on the sheet');
   assert.ok(svg.includes(project.name), 'the project name');
-  assert.ok(svg.includes('مراجعة'), 'a revision line');
-  assert.ok(svg.includes('أ'), 'the first issue is «أ» when the file has no revision');
+  // A revision nobody wrote prints nothing at all: the old default «أ» printed as a bare bar after the colon.
+  assert.ok(!svg.includes('مراجعة'), 'no revision line when the file has no revision');
+  assert.ok(svg.includes('الأوضة: 4100\u200E×\u200E3600 مم'), 'the room size comes from the room, not from the project name');
   assert.ok(svg.includes(`${worktopOf(project).thickness}`), 'the worktop thickness');
   assert.ok(svg.includes('#8C7A55'), 'the base finish by its code, reconciled to the name');
   assert.ok(svg.includes('#FFFDF6'), 'the upper finish by its code');
-  assert.ok(elevationSvg({ ...project, revision: 'ب' }, 1).includes('ب'), 'a revision in the file is printed');
+  assert.ok(elevationSvg({ ...project, revision: 'ب' }, 1).includes('مراجعة: ب'), 'a revision in the file is printed');
 });
