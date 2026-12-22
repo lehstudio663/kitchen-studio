@@ -5,6 +5,7 @@ import { frontsOf } from '../src/core/fronts2';
 import { setWallLength } from '../src/core/room';
 import { unitFootprint, unitZ } from '../src/core/units';
 import { createProject, migrateProject } from '../src/model/project';
+import { sampleKitchen } from '../src/model/sample';
 import { exportScene, sceneJson } from '../src/render3d/sceneExport';
 
 const load = () => migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-3000x2400.kcad.json', import.meta.url), 'utf8')));
@@ -133,4 +134,33 @@ test('the scene carries the cabinet finishes, so a render has his colours from t
   const doc = exportScene(p);
   assert.deepEqual(doc.finishes, finishesOf(p), 'the export and the model agree');
   assert.ok(doc.finishes.base.colour && doc.finishes.wall.colour, 'both runs have a colour');
+});
+
+test('the scene export carries how each unit is set up, so a renderer never has to guess', () => {
+  // The Blender script guessed "no door type" as glass for every upper, and the guess spread to the base run. These
+  // fields are the app's own answer, and they travel with the unit.
+  const p = sampleKitchen();
+  const target = p.units.find((x) => x.shape === 'straight' && x.category !== 'appliance')!;
+  const withLeaves = {
+    ...p,
+    units: p.units.map((u) => (u.id === target.id
+      ? { ...u, doorType: 'glass' as const, glass: true, leafTypes: ['glass', 'panel'] as Array<'glass' | 'panel'>, leafWidths: [300, 300], drawerAt: 'top' as const, drawerHeights: [200] }
+      : u)),
+  };
+  const doc = exportScene(withLeaves);
+  const u = doc.units3d.find((x) => x.id === target.id)!;
+  assert.equal(u.doorType, 'glass');
+  assert.equal(u.glass, true);
+  assert.deepEqual(u.leafTypes, ['glass', 'panel']);
+  assert.deepEqual(u.leafWidths, [300, 300]);
+  assert.equal(u.drawerAt, 'top');
+  assert.deepEqual(u.drawerHeights, [200]);
+  // A cabinet is null, not a guess: the renderer must not read "missing" as an appliance.
+  assert.equal(u.applianceKind, null);
+  // An appliance says which one it is.
+  const appliance = p.units.find((x) => x.category === 'appliance');
+  if (appliance) {
+    const found = doc.units3d.find((x) => x.id === appliance.id)!;
+    assert.equal(found.applianceKind, appliance.applianceKind ?? null);
+  }
 });
