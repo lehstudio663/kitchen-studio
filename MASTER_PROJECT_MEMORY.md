@@ -17,6 +17,11 @@ Every value is computed from the model: `worktopOf(p).thickness` for the slab, `
 unit's elevation when no unit carries a plinth) for the kick space, `u.elevation` and `u.elevation + u.height` for the
 upper rows, `o.sill` and `o.head` for openings. Never a typed number.
 
+**Every row is named by its own elevation.** «قمة العلوي» at both +2300 and +2800 read as a contradiction to a
+fitter, though both were true: there are two upper rows. Rows carry `قاع علوي <elevation>` and `قمة علوي <elevation>`,
+the same names the dimension chain uses. One name per row: no name prints on two numbers, no number carries two
+names. That is a test, not a convention.
+
 Two layout rules, both learned the hard way on paper:
 - **One printed line per level.** Nine levels in 2800 mm at print size do not fit with the value and its name on
   separate lines: they overprint. Value and name share a row, rows sit on a fixed pitch of `175 * fontScale`, and a
