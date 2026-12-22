@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 11:24 (Africa/Cairo). Builds 127 and 128 are live as 1.0.222 and 1.0.231.
+Last updated: 22 Dec 2026, 12:50 (Africa/Cairo). Builds 127 and 128 are live as 1.0.222 and 1.0.231.
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,13 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## A CHAIN WITH NO SUM IS NOT A CHAIN (build 129)
+
+The wall layer stood in two tiers over the same stretch and both were printed in one row, so every span appeared
+twice and the chain had no sum: six readers added the same drawing to 3640, 3620 and 3700. The numbers were right;
+the row was not a chain. One row per tier, each row tiling the wall to both ends, fillers under 150 mm on their own
+row in a smaller face, 120 mm of clear space between numbers, and the length printed as a total that says so.
 
 ## GLASS IS IN THE DOOR (build 128)
 
