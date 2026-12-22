@@ -397,7 +397,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       stone: load('marble_01', [1, 1]),
       tile: load('long_white_tiles', [3, 1]),
       wall: load('white_plaster_02', [3, 3]),
-      floor: load('terrazzo_tiles', [5, 5]),
+      floor: load('long_white_tiles', [6, 4]),
     };
     brushed.current = brushedTexture();
     stone.current = stoneTexture();
@@ -797,7 +797,16 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
             // Walls, floor and ceiling are slabs that sit OUTSIDE the room boundary, so from inside the room their
             // faces point away from the camera and were culled: the wall behind the units was invisible and the
             // clear colour showed through it as a white band above the wall units. They are drawn double-sided.
-            : new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
+            : new THREE.MeshStandardMaterial({
+                // A wall drawn as flat colour is what made the whole view read as a sketch next to a floor that
+                // has a surface. The relief maps were loaded all along and never reached the wall; the albedo map
+                // is a dark, blotchy plaster that read as a dirty brown wall, so the colour stays the light plaster
+                // tone and only the normal and roughness maps carry the surface.
+                color: 0xEFEBE3, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide,
+                map: null,
+                roughnessMap: pbr.current.wall?.[1] ?? null,
+                normalMap: pbr.current.wall?.[2] ?? null,
+              });
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = id;
         mesh.castShadow = b.kind === 'unit';
@@ -956,9 +965,25 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         material.metalness = 0;
       }
       material.emissive.setHex(0x000000);
-      // The floor is one surface, and the key light's shadow across it read as two levels with a cut edge.
-      // A floor does not cast or take a hard shadow in this view: flat is honest, a crease is not.
-      if (poly.kind === 'floor' || poly.layer === 'floor') mesh.receiveShadow = false;
+      // The floor and the shell were drawn as flat colour with a roughness number, which is what made the view
+      // read as a sketch whatever the lights did: a surface needs something in it. The PBR sets were loaded all
+      // along and only ever reached the tile band. The texture is the surface, so the tint goes white on these
+      // two; a finish colour multiplied over a plaster map reads as dirty paint, not as a wall.
+      const shell = poly.kind === 'floor' || poly.layer === 'floor' ? pbr.current.floor
+        : poly.kind === 'wall' || poly.kind === 'ceiling' ? pbr.current.wall : null;
+      if (shell) {
+        material.map = shell[0] ?? null;
+        material.roughnessMap = shell[1] ?? null;
+        material.normalMap = shell[2] ?? null;
+        material.color.setHex(0xffffff);
+        material.needsUpdate = true;
+      }
+      // The floor takes the shadow. Turning it off hid the key light's crease across the room, and with it every
+      // contact shadow: units floated on a flat plane with nothing under them. The bias is what keeps the crease
+      // from coming back as acne.
+      if (poly.kind === 'floor' || poly.layer === 'floor') {
+        mesh.receiveShadow = true;
+      }
     }
     // the marble slab, extruded from the same polygons the export uses
     for (const slab of worktopSlabs(project)) {
