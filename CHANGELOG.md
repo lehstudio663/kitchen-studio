@@ -1,3 +1,17 @@
+## Build 148 — 22 Dec 2026, 15:52 (local build)
+- **The version ring stops being a five-second ring.** It kept the last five SAVES, and a drag is dozens of saves, so
+  five seconds of work emptied it while the list still looked like protection. It is now two things: one row that
+  always holds the state just before the current one («آخر تعديل قبل الحالي»), and five snapshots spaced at least
+  three minutes apart. The gap is measured against the newest snapshot, so ten minutes of continuous editing still
+  gets a snapshot every three minutes; a big change (three or more units, a wall or the ceiling moving more than
+  200 mm, an opening added or removed) takes one at once. Measured at 360x800: five ceiling edits in 3.5 seconds
+  left one previous row and no new snapshot; the list shows time, size and unit count on every row.
+- **The list says what it is.** A line under the versions now states that these copies live on the phone and go with
+  the app, and that the real save is the backup above. The export tab says «الحفظ الحقيقي: ملف بره الموبايل» above
+  the buttons, so the backup does not read as one more export among eight.
+- The pure ring logic moved to `src/ui/versions.ts` (plan, gap, big-change thresholds), so it is tested without a
+  browser: 312 tests, 5 of them new.
+- Tests: 312 pass. tsc clean.
 ## Build 147 — 22 Dec 2026, 15:44 (local build)
 - **One number convention in the Arabic screens (D9).** The tab reads «3D» like the buttons under it, and the last
   Arabic-Indic digits in the UI are gone: «ضلع 1 / ضلع 2», «عمق 1 / عمق 2», «20 سم» in the sink hint, and the two
