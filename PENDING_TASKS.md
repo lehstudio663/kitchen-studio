@@ -1,3 +1,9 @@
+## Closed in build 148
+
+- **The version ring was a five-second ring.** Now one one-step-back row plus five snapshots at least three minutes
+  apart, an immediate snapshot on a big change, time/size/unit count on every row, and a line saying the copies die
+  with the app. The backup above them is labelled as the real save.
+
 ## Closed in build 147
 
 - **D9 (list أ, number convention).** The tab says «3D»; the last Arabic-Indic digits in the UI (unit labels, the sink
