@@ -1,3 +1,32 @@
+## Build 133 — 22 Dec 2026, 14:00 (local build)
+- **The app icon is drawn, not borrowed.** A drawing sheet with the L-shaped run on it and one dimension line under
+  the plan: the two things the app does, at a glance, at 48 as well as at 512. Colours are the app's own - the base
+  colour #8C7A55 and the off-white #FFFDF6 on the dark shell #1E262E.
+- **The icon is a script, not a binary nobody can edit.** `scripts/icon.py` draws it with Pillow at 512 and 192, and
+  the workflow runs it before the web build in both jobs, so the icon on the site and the icon inside the APK come
+  from the same code. Chosen after three proposals were rendered at the real launcher sizes (48/72/96/192) and read
+  at 48 first: the sheet and the L survive the small size, the arrow-only and the 3D-block versions did not.
+- Tests: 308 pass. tsc clean. Build ok.
+
+## Build 132 — 22 Dec 2026, 13:45 (shipped as 1.0.268)
+- **The work says where it lives, once.** On first launch a short Arabic card says the work is saved on the phone by
+  itself and that clearing the app data or uninstalling takes it with them, and points at the backup button. It is
+  dismissed once and never returns; the fact it carries stays true.
+- **«نسخة احتياطية» in the export tab.** One tap writes the .kcad with the date and the time in its name
+  («مطبخ جديد-نسخة-2026-12-22-1345.kcad.json»), so two backups never land on one name. In the Android app it goes
+  through the same Filesystem + Share path as every other export.
+- **The last five saves of the project are kept on the device.** Every save that changed something is a version,
+  kept beside the project in IndexedDB (`versions`, db `kcad` v2), newest five only, and the export tab lists them
+  with a «رجوع» button each: a project damaged by a bad drag or a wrong import can be rolled back one step without
+  a file. Nothing is exported automatically on save.
+- **Measured, not assumed:** five versions of this project add **39 KB** on a store already using 1.18 MB, and the
+  export tab prints what the app is using («المستخدم على الجهاز: 1.22 ميجا»). Five versions is not a storage problem.
+- **Checked in the browser at 360x800 DPR 2, not by reading the code:** the card appears on first run, dismisses,
+  and stays dismissed after a reload; the backup button produces the dated name; the ring holds exactly five rows;
+  and restoring the oldest of the five took a project from 7 openings back to 3.
+- Tests: 308 pass (two new: the ring keeps the newest five and drops the rest regardless of arrival order, and a
+  backup name carries the day and the time in local clock). tsc clean. Build ok.
+
 ## Build 131 — 22 Dec 2026, 13:20 (shipped as 1.0.251, re-shipped as 1.0.252 with the row names)
 - **A levels column on every elevation.** One datum line from the floor to the ceiling, a filled triangle at each
   level, the value in monospace and its name beside it: الأرضية (+0), البليتة, قاع سطح العمل and سطح العمل (the
