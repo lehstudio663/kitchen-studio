@@ -54,6 +54,15 @@ export interface ChainSegment {
   layer: Layer;
   /** A unit or separator, a corner leg that lands on this wall, or a run of bare wall that fills the chain. */
   kind: 'unit' | 'corner' | 'gap';
+  /**
+   * Which band of height the piece belongs to: 0 for the floor layer, otherwise the piece's own elevation.
+   *
+   * One row per band, because the wall layer in his kitchen stands in two tiers (units at 1500 and uppers at
+   * 2300 over the same stretch). Printed in one row, every span appeared twice and the numbers could not be
+   * added up: six readers summed the same chain to 3640, 3620 and 3700. Each band is its own chain and each
+   * one tiles the wall exactly.
+   */
+  tier: number;
 }
 
 /**
@@ -69,33 +78,40 @@ export function elevationChain(p: Project, wall: number): ChainSegment[] {
   if (!f) return [];
   const L = f.length;
   const n = frames.length;
-  const segs: ChainSegment[] = [];
+  const raw: ChainSegment[] = [];
+  const tierOf = (layer: Layer, elevation: number): number => (layer === 'floor' ? 0 : Math.round(elevation));
   for (const u of p.units) {
     if (u.shape !== 'straight' || u.wall !== wall || u.width < 1) continue;
-    segs.push({ x0: u.along, x1: u.along + u.width, layer: layerOf(u), kind: 'unit' });
+    raw.push({ x0: u.along, x1: u.along + u.width, layer: layerOf(u), kind: 'unit', tier: tierOf(layerOf(u), u.elevation) });
   }
   for (const c of p.units) {
     if (c.shape !== 'corner') continue;
     const prev = (c.vertex - 1 + n) % n;
-    if (c.vertex === wall) segs.push({ x0: 0, x1: c.legA, layer: layerOf(c), kind: 'corner' });
-    if (prev === wall) segs.push({ x0: L - c.legB, x1: L, layer: layerOf(c), kind: 'corner' });
+    const tier = tierOf(layerOf(c), c.elevation);
+    if (c.vertex === wall) raw.push({ x0: 0, x1: c.legA, layer: layerOf(c), kind: 'corner', tier });
+    if (prev === wall) raw.push({ x0: L - c.legB, x1: L, layer: layerOf(c), kind: 'corner', tier });
   }
-  for (const layer of ['floor', 'wall'] as const) {
-    const own = segs.filter((s) => s.layer === layer).sort((a, b) => a.x0 - b.x0);
-    if (!own.length) continue; // an empty wall keeps its overall length and nothing else
-    // Only a layer that tiles the wall without overlapping is one chain: the upper run in his kitchen stands
-    // in two tiers, so its widths are read per unit and are not summed into a length.
+  const out: ChainSegment[] = [];
+  const bands = [...new Set(raw.map((s) => `${s.layer}:${s.tier}`))];
+  for (const key of bands) {
+    const own = raw.filter((s) => `${s.layer}:${s.tier}` === key).sort((a, b) => a.x0 - b.x0);
+    if (!own.length) continue;
+    const layer = own[0]!.layer;
+    const tier = own[0]!.tier;
+    // A band that overlaps itself is two things stacked over one stretch and cannot be one chain: it keeps its
+    // pieces and gains no gap pieces, so nothing is invented.
     const overlaps = own.some((s, i) => i > 0 && s.x0 < own[i - 1]!.x1 - 0.5);
-    if (overlaps) continue;
+    if (overlaps) { out.push(...own); continue; }
     let at = 0;
     for (const s of own) {
       const x0 = Math.max(0, Math.min(s.x0, L));
-      if (x0 > at + 0.5) segs.push({ x0: at, x1: x0, layer, kind: 'gap' });
+      if (x0 > at + 0.5) out.push({ x0: at, x1: x0, layer, kind: 'gap', tier });
+      out.push({ ...s, x0, x1: Math.min(s.x1, L) });
       at = Math.max(at, Math.min(s.x1, L));
     }
-    if (L > at + 0.5) segs.push({ x0: at, x1: L, layer, kind: 'gap' });
+    if (L > at + 0.5) out.push({ x0: at, x1: L, layer, kind: 'gap', tier });
   }
-  return segs;
+  return out;
 }
 
 interface WallSpan { x0: number; x1: number; y0: number; y1: number; kind: 'unit' | 'corner' | 'opening' }
@@ -399,42 +415,71 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // Dimension strips: base widths below the floor, wall-unit widths above the ceiling, the wall length
   // under the base strip. Nothing is drawn over the drawing itself, so a window or a door never has a
   // number sitting across it.
+  let wallRows = 0;
+  let wallSlot = 0;
   if (showDimensions) {
     // Labels that do not fit their own segment step out to a second row with a leader, so two narrow
     // pieces side by side can never print on top of each other.
-    const placed: Array<{ x0: number; x1: number; row: number }> = [];
-    let wallRows = 0;
-    // The chain covers the whole wall in each layer: units, separators, the corner legs that land here, and
-    // the bare runs between them, so the numbers under the drawing add up to the length printed under them.
-    const chain = elevationChain(p, wall).sort((a, b) => (a.layer === b.layer ? a.x0 - b.x0 : a.layer === 'floor' ? -1 : 1));
-    for (const seg of chain) {
-      const width = seg.x1 - seg.x0;
-      if (width < 0.5) continue;
-      const wallLayer = seg.layer === 'wall';
-      const lineY = wallLayer ? H + 110 : -110;
-      const label = fmtMm(width);
-      const need = label.length * 60 * fontScale * 0.6 + 40;
-      const x0 = seg.x0;
-      const x1 = seg.x1;
-      const collides = (r: number): boolean => placed.some((q) => q.row === r && x0 < q.x1 && q.x0 < x1);
-      let row = 0;
-      if (need > width || collides(0)) {
-        row = 1;
-        const last = wallLayer ? 3 : 2;
-        while (collides(row) && row < last) row++;
+    // One row per band of height, and inside a band every number is its own piece of a chain that tiles the
+    // wall. The wall layer in his kitchen stands in two tiers over the same stretch, so a single row printed
+    // every span twice and six readers summed the same chain to 3640, 3620 and 3700: the row has to be a chain
+    // before a number in it can be read.
+    type Placed = { row: number; lx0: number; lx1: number };
+    const placed: Placed[] = [];
+    const CLEAR = 120;              // drawing mm kept free either side of a number
+    const SMALL_SEG = 150;          // narrower than this is a filler or a reveal, not a piece of furniture
+    const bands = [...new Set(elevationChain(p, wall).map((s) => `${s.layer}:${s.tier}`))].map((key) => {
+      const [layer, tier] = key.split(':');
+      return {
+        layer: layer as Layer,
+        tier: Number(tier),
+        segs: elevationChain(p, wall).filter((s) => `${s.layer}:${s.tier}` === key).sort((a, b) => a.x0 - b.x0),
+      };
+    }).sort((a, b) => (a.layer === b.layer ? a.tier - b.tier : a.layer === 'floor' ? -1 : 1));
+    wallRows = 0;
+    for (const band of bands) {
+      const wallLayer = band.layer === 'wall';
+      // Each band gets its own slot: two tiers printed in the same slot printed over each other, which is the
+      // fault this whole change is about.
+      const baseY = wallLayer ? H + 150 + wallSlot : -130;
+      const rowY = (r: number): number => baseY + (wallLayer ? 1 : -1) * r * 170;
+      // Which band this row belongs to, printed at its own end, so a reader knows what he is adding up.
+      out.push(`<text x="${(-260).toFixed(1)}" y="${y(rowY(0) + (wallLayer ? 20 : -60)).toFixed(1)}" font-size="${54 * fontScale}" fill="#5b6470" text-anchor="middle" direction="rtl" data-kind="chain-band">${esc(wallLayer ? `علوي ${fmtMm(band.tier)}` : 'قاعدة')}</text>`);
+      out.push(`<line x1="0" y1="${y(baseY).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(baseY).toFixed(1)}" stroke="#1565C0" stroke-width="5"/>`);
+      let maxRow = 0;
+      for (const seg of band.segs) {
+        const width = seg.x1 - seg.x0;
+        if (width < 0.5) continue;
+        const small = width < SMALL_SEG;
+        const size = small ? 52 : 66;
+        const label = fmtMm(width);
+        const cx = (seg.x0 + seg.x1) / 2;
+        const halfW = (label.length * size * fontScale * 0.6) / 2;
+        const collides = (r: number): boolean => placed.some((q) => q.row === r && cx - halfW - CLEAR < q.lx1 && q.lx0 - CLEAR < cx + halfW);
+        // A filler or a reveal never sits in the row with the furniture: it starts one row out, in a smaller
+        // face, so a 20 mm separator cannot be read as a 900 mm run.
+        let row = small ? 1 : 0;
+        while (collides(row) && row < 4) row++;
+        maxRow = Math.max(maxRow, row);
+        placed.push({ row, lx0: cx - halfW, lx1: cx + halfW });
+        const bare = seg.kind === 'gap';
+        const stroke = bare ? '#6b7280' : '#1565C0';
+        out.push(`<line x1="${seg.x0.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x0.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="${stroke}" stroke-width="4"/>`);
+        out.push(`<line x1="${seg.x1.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x1.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="${stroke}" stroke-width="4"/>`);
+        if (row > 0) out.push(`<line x1="${cx.toFixed(1)}" y1="${y(baseY).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${y(rowY(row)).toFixed(1)}" stroke="${stroke}" stroke-width="3"/>`);
+        out.push(`<text x="${cx.toFixed(1)}" y="${y(rowY(row) - (wallLayer ? 30 : 90)).toFixed(1)}" font-size="${size * fontScale}" class="${bare ? 'dim gap' : 'dim'}" data-row="${baseY.toFixed(0)}" data-layer="${band.layer}" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(label)}</text>`);
       }
-      placed.push({ x0, x1, row });
-      if (wallLayer) wallRows = Math.max(wallRows, row);
-      const textY = (wallLayer ? H + 210 : -200) + (wallLayer ? 1 : -1) * row * 150;
-      const bare = seg.kind === 'gap';
-      out.push(`<line x1="${x0}" y1="${y(lineY)}" x2="${x1}" y2="${y(lineY)}" stroke="${bare ? '#6b7280' : '#1565C0'}" stroke-width="4"${bare ? ' stroke-dasharray="40 24" data-kind="dim-gap"' : ''}/>`);
-      if (row > 0) out.push(`<line x1="${(x0 + x1) / 2}" y1="${y(lineY)}" x2="${(x0 + x1) / 2}" y2="${y(textY)}" stroke="${bare ? '#6b7280' : '#1565C0'}" stroke-width="3"/>`);
-      out.push(text((x0 + x1) / 2, textY, label, 60, bare ? 'dim gap' : 'dim'));
+      if (wallLayer) { wallRows = Math.max(wallRows, maxRow); wallSlot += (maxRow + 1) * 170 + 120; }
     }
-    out.push(`<line x1="0" y1="${y(-360)}" x2="${L}" y2="${y(-360)}" stroke="#1565C0" stroke-width="6"/>`);
-    out.push(text(L / 2, -440, `${fmtMm(L)}`, 75));
-    out.push(`<line x1="${L + 260}" y1="${y(0)}" x2="${L + 260}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
-    out.push(text(L + 380, H / 2, `${fmtMm(H)}`, 75));
+    // The total, and it says it is the total: a longer rule of its own, a size nothing else on the chain uses,
+    // and the word in front of the number, so it cannot be read as one more piece of the chain.
+    const deepest = placed.reduce((m, q) => Math.min(m, q.row), 0);
+    const totalY = Math.min(-430, -130 - deepest * 170 - 260);
+    out.push(`<line x1="0" y1="${y(totalY + 40).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(totalY + 40).toFixed(1)}" stroke="#1565C0" stroke-width="10"/>`);
+    out.push(`<line x1="0" y1="${y(totalY + 90).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(totalY + 90).toFixed(1)}" stroke="#1565C0" stroke-width="4"/>`);
+    out.push(`<text x="${(L / 2).toFixed(1)}" y="${y(totalY).toFixed(1)}" font-size="${96 * fontScale}" font-weight="700" fill="#0b3d91" text-anchor="middle" direction="rtl" data-kind="chain-total">${esc(`الإجمالي ${fmtMm(L)} مم`)}</text>`);
+    out.push(`<line x1="${L + 900}" y1="${y(0)}" x2="${L + 900}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
+    out.push(text(L + 1040, H / 2, `${fmtMm(H)}`, 75));
 
     // Every opening on this wall, measured from both ends of the wall at once: each number starts at its
     // own end corner, so the two can be told apart at a glance and neither has to be worked out by hand.
@@ -442,21 +487,32 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // Above the ceiling, clear of the unit strips below the floor and of the legend, so nothing overlaps;
       // one row per opening on the wall, so two openings close together cannot print over each other.
       for (const [oi, o] of wallOpens.entries()) {
-        const lineY = H + 560 + wallRows * 150 + oi * 260;
+        // Below every band of the chain, never among its numbers: an opening dimension that lands in a chain
+        // row is one more number in a sum it does not belong to.
+        const lineY = H + 150 + wallSlot + 240 + oi * 300;
         const ends = openingEnds(p.room, o);
         const tick = (x: number): string =>
           `<line x1="${x}" y1="${y(lineY - 45)}" x2="${x}" y2="${y(lineY + 45)}" stroke="#0f766e" stroke-width="5"/>`;
+        // The opening's row is a chain too: from the wall's start to the opening, the opening itself, then to
+        // the wall's end. Printed as two numbers with the opening left blank in the middle, the row read as a
+        // chain that added up to 2900 on a 4100 wall - which is exactly how it was reported.
+        const label = (x: number, v: string, cls: string): string =>
+          `<text x="${x.toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" class="${cls}" data-row="open-${lineY.toFixed(0)}" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(v)}</text>`;
+        out.push(`<text x="${(-260).toFixed(1)}" y="${y(lineY + 20).toFixed(1)}" font-size="${54 * fontScale}" fill="#5b6470" text-anchor="middle" direction="rtl" data-kind="chain-band">${esc(`فتحة ${o.kind === 'door' ? 'باب' : 'شباك'}`)}</text>`);
+        out.push(`<line x1="${o.along.toFixed(1)}" y1="${y(lineY).toFixed(1)}" x2="${(o.along + o.width).toFixed(1)}" y2="${y(lineY).toFixed(1)}" stroke="#0f766e" stroke-width="10"/>`);
         out.push(`<g data-kind="open-end" data-id="${esc(o.id)}">`);
         if (ends.fromStart >= 1) {
           out.push(`<line x1="0" y1="${y(lineY)}" x2="${o.along}" y2="${y(lineY)}" stroke="#0f766e" stroke-width="6"/>`);
           out.push(tick(0), tick(o.along));
-          out.push(`<text x="${(o.along / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromStart))}</text>`);
+          out.push(`<text x="${(o.along / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" data-row="open-${lineY.toFixed(0)}" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromStart))}</text>`);
         }
         if (ends.fromEnd >= 1) {
           out.push(`<line x1="${o.along + o.width}" y1="${y(lineY)}" x2="${L}" y2="${y(lineY)}" stroke="#0f766e" stroke-width="6"/>`);
           out.push(tick(o.along + o.width), tick(L));
-          out.push(`<text x="${((o.along + o.width + L) / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromEnd))}</text>`);
+          out.push(`<text x="${((o.along + o.width + L) / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" data-row="open-${lineY.toFixed(0)}" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(ends.fromEnd))}</text>`);
         }
+        // the opening's own width, in the row, so the three numbers add up to the wall
+        out.push(`<text x="${(o.along + o.width / 2).toFixed(1)}" y="${y(lineY - 90).toFixed(1)}" font-size="${60 * fontScale}" fill="#0f766e" text-anchor="middle" direction="ltr" data-row="open-${lineY.toFixed(0)}" data-kind="chain-opening" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(fmtMm(o.width))}</text>`);
         out.push('</g>');
       }
     }
@@ -555,7 +611,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // about its own anchor so the words and numbers stay upright and readable.
   // The note goes at the top of the sheet, above the dimension chains, so it is the first thing read and it
   // cannot fall below the fold on a phone.
-  const noteTop = vb.y - 460;
+  // Above every band of the chain: with three tiers the bands reach up past where the note used to sit, and the
+  // note printed through the numbers of the top band.
+  const noteTop = vb.y - 460 - wallSlot;
   facing.forEach((line, i) => {
     out.push(`<text x="${(L / 2).toFixed(1)}" y="${(noteTop + 150 + i * 150).toFixed(1)}" font-size="${58 * fontScale}" fill="#24303a" text-anchor="middle" direction="rtl" data-kind="elevation-facing">${esc(line)}</text>`);
   });
