@@ -1,3 +1,12 @@
+# THE LAUNCHER ICON IS FOUR FILES, NOT ONE (build 135)
+
+A Capacitor Android project uses an **adaptive** launcher icon. Writing the picture into `mipmap-*dpi/ic_launcher.png`
+alone leaves the launcher showing the template's artwork: on Android 8+ it reads
+`mipmap-anydpi-v26/ic_launcher.xml`, which points at a background colour and a foreground drawable. The foreground is
+a 108dp canvas where only the middle 66% is guaranteed visible, so a full-bleed picture is cropped. `scripts/android_icons.py`
+writes the XMLs, the background colour, the safe-zone foreground and the legacy square and round icons; the workflow
+calls it after `cap add android`. Verify an icon change by unzipping the APK, not by looking at the repo.
+
 # LEVELS COLUMN: THE ROW'S NUMBER IS THE ONLY BARE NUMBER (build 134)
 
 `elevationSvg.ts` groups the level names by the height each one belongs to (`byZ`), so a name always sits on its own
