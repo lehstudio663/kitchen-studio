@@ -1,4 +1,4 @@
-## Build 128 — 22 Dec 2026, 11:15 (local build, NOT shipped)
+## Build 128 — 22 Dec 2026, 11:15 — SHIPPED as 1.0.231
 - **A glazed unit's ends are carcass, not glass.** `glassCarcassParts` drew the two ends of a glazed bay in
   `GLASS_COLOUR`, so the end of the upper run by the window read as a pane of glass standing off the wall - a
   workshop reading the 3D would have ordered a glass end that is not going to be built. Both ends are now the same
@@ -9,6 +9,8 @@
   the block.
 - Checked at 720x1600 buffer / CSS 360x800 / DPR 2 in the eye view: the corner by the window is clean, no pane
   standing off the wall.
+- Shipped 22 Dec 11:20 as **1.0.231**: live bundle `index-4H5juTFa.js` == the bundle inside the APK, versionName
+  1.0.231, APK sha256 `2efbd97dc25f372be9c34b5a48c1e76259981436a224ac82c564e422bd4c47c0`.
 - Tests: 300 pass (the glazed-unit test now pins the ends as carcass colour and asserts no `bay-glass` part exists;
   the export test pins the ends as solid). tsc clean. Build ok.
 
