@@ -1,3 +1,17 @@
+## Build 137 — 22 Dec 2026, 14:35 (local build)
+- **The 3D view reads as surfaces, not as a sketch.** The PBR sets were loaded on every start and reached exactly one
+  mesh: the tile band. The floor, the walls and the ceiling were drawn as flat colour with a roughness number, which
+  is why the view looked unlit whatever the three lights did. The floor now carries its map, roughness map and normal
+  map; the walls carry the plaster relief with a light plaster colour (the plaster albedo map is dark and blotchy and
+  read as a dirty brown wall, so the tone comes from the colour and the surface from the maps).
+- **The floor takes the shadow.** It was pinned to `receiveShadow = false` to hide the key light's crease across the
+  room, and that also removed every contact shadow: units floated on a plane with nothing under them.
+- **The floor is light, not brown.** The bundled `terrazzo_tiles` set is a dark brown terrazzo; his floor is light and
+  glossy, so the floor reads the light tile set at a floor repeat. Whether the client wants terrazzo or light tile is
+  his call, not the build's.
+- Tests: 303 pass. tsc clean. Build ok. The still from the render button on the sample kitchen is the evidence, not a
+  screenshot of the canvas.
+
 ## Build 136 — 22 Dec 2026, 14:30 (local build)
 - **The 3D tab's own defects, from the client's phone.** The four wall views were a chips row that ran off the right
   edge, so «قبل حيطة 4» printed clipped; they are a 2×2 grid of buttons and every label is whole. The note under the
