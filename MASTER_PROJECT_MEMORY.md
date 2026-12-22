@@ -19,8 +19,9 @@ upper rows, `o.sill` and `o.head` for openings. Never a typed number.
 
 **Every row is named by its own elevation.** «قمة العلوي» at both +2300 and +2800 read as a contradiction to a
 fitter, though both were true: there are two upper rows. Rows carry `قاع علوي <elevation>` and `قمة علوي <elevation>`,
-the same names the dimension chain uses. One name per row: no name prints on two numbers, no number carries two
-names. That is a test, not a convention.
+the same names the dimension chain uses. **One row per number:** two things standing on the same level share that
+level's row (+2300 = «قمة علوي 1500 · قمة علوي 1850 · قاع علوي 2300 · فراغ 500×500»), because the column is read
+top to bottom without stopping. That is a test, not a convention.
 
 Two layout rules, both learned the hard way on paper:
 - **One printed line per level.** Nine levels in 2800 mm at print size do not fit with the value and its name on
