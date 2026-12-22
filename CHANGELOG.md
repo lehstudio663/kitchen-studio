@@ -23,8 +23,10 @@
   at both +1500 and +2300: physically true (there are two upper rows) but the label said neither which row nor
   which height. Each row now carries its own elevation - «قاع علوي 1500» at +1500, «قمة علوي 1500» at +2300,
   «قاع علوي 2300» at +2300, «قمة علوي 2300» at +2800 - the same names the dimension chain uses.
-- **One name per row.** «قمة العلوي · السقف» mixed two things on one number; the ceiling has its own row.
-  The rule, now a test: no name prints on two numbers, and no number carries two names.
+- **One row per number.** Two things standing on the same level share that level's row: +2300 reads
+  «قمة علوي 1500 · قمة علوي 1850 · قاع علوي 2300 · فراغ 500×500» and +2800 reads «قمة علوي 2300 · السقف».
+  The column is read top to bottom without stopping, and a level split over two rows is what makes a reader stop.
+  The rule, now a test: every level prints in exactly one row.
 - Tests: 305 pass (one new: the column carries the worktop's top and underside, the plinth, the opening's sill and
   head, and the bottom and top of every upper row, all read from the model). tsc clean. Build ok.
 
