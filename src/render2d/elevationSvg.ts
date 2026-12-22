@@ -348,10 +348,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       const same = beside.filter((s) => Math.abs(s.x0 - right.x0) < 0.5);
       bands.push({ x0: rightEdge, w: right.x0 - rightEdge, y0: Math.min(o.sill, ...same.map((s) => s.y0)), y1: Math.max(o.head, ...same.map((s) => s.y1)) });
     }
-    // Only a strip that runs up to the ceiling: that is the reveal a fitter sees between the upper run and the
-    // window, and it is the one that reads as a mistake when it is left as bare wall. A narrow gap at the
-    // opening's own level is the opening's business and is already in the chain.
-    const marked = bands.filter((b) => b.y1 >= H - 1);
+    // Every reveal within the threshold is marked, at the opening's own height, not only one that runs to the
+    // ceiling: the ceiling-only rule meant a kitchen whose uppers stop at 2240 under a 2700 ceiling could never
+    // show a clearance at all, so the sheet keyed a symbol that was nowhere on the drawing.
+    const marked = bands;
     if (!marked.length) continue;
     for (const b of marked) noteOut.push(rect(b.x0, b.y0, b.w, b.y1 - b.y0, 'clear', `data-kind="window-clearance" data-id="${esc(o.id)}"`));
     // The words sit on the bare wall above the opening with a leader to each strip: a 50 mm strip cannot hold
@@ -553,15 +553,20 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // The same two-category key the plan carries, so a page read on its own still says which is which.
   // The key sits in its own band under the set-out row, with each label centred under its own swatch: the three
   // labels used to be pushed to a fixed offset and the last one landed on the dimension chain above it.
+  // The key drops below the last set-out row by a clear margin: the row's line used to pass through the tops of
+  // the labels, and the table below has to move down with it or the key lands on the table instead.
+  const KEY_DROP = 300;
   const legend = (cls: string, x: number, label: string): void => {
-    out.push(rect(x, -1120 - setoutShift, 220, 180, cls, 'data-kind="legend"'));
-    out.push(text(x + 700, -1025 - setoutShift, label, 56, 'name'));
+    out.push(rect(x, -1120 - setoutShift - KEY_DROP, 220, 180, cls, 'data-kind="legend"'));
+    out.push(text(x + 700, -1025 - setoutShift - KEY_DROP, label, 56, 'name'));
   };
   // Only what this wall actually shows is keyed: a wall with no window does not carry a clearance swatch, which is
   // what made the key read as if the red hatch were somewhere on a blank wall. The items are laid out in a row, so
   // dropping one closes the gap instead of leaving a hole.
   const keyItems: Array<[string, string]> = [['unit', 'سفلي'], ['wallu', 'علوي']];
-  if (p.openings.some((o) => o.wall === wall && o.kind === 'window')) keyItems.push(['clear', 'خلوص الشباك']);
+  // The clearance is keyed only when a clearance strip is actually on this wall: keying a symbol that is nowhere
+  // on the drawing is worse than not keying it at all.
+  if (noteOut.some((r) => r.includes('data-kind="window-clearance"'))) keyItems.push(['clear', 'خلوص الشباك']);
   if (noteOut.some((r) => r.includes('data-kind="corner-void"'))) keyItems.push(['void', 'فراغ ركنة']);
   keyItems.forEach(([cls, label], i) => legend(cls, i * 1550, label));
   if (pointsOf(p).some((q) => q.wall === wall)) {
@@ -724,7 +729,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
     const colW = Math.max(1200,L/cols);
     const rowH = 118;
-    const start = H+1500+setoutShift;
+    const start = H+1500+setoutShift+300;
     const rows = Math.ceil(schedule.length/cols);
     // The sheet has to end below the table, not on its last row: printed at A3 the last row was sliced by the edge.
     vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 520);
