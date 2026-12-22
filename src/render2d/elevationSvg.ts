@@ -618,16 +618,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // captions three names long and unreadable on paper; a row each keeps every caption to one short phrase.
     // The same height often carries two names (a row's top is the next row's bottom). Two short names share a
     // row; anything longer gets a row each, because a three-name caption is not read on paper.
-    // One name per row, never two names on one number: the column is what the fitter builds from, and a row
-    // reading «قمة العلوي · السقف» makes him ask which of the two he is looking at.
-    const seen = new Set<string>();
-    const marksList: Array<{ z: number; label: string }> = [];
-    for (const m of marks) {
-      const key = `${m.z}|${m.label}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      marksList.push(m);
-    }
+    // One row per number. Two things standing on the same level share that level's row - «قمة علوي 1500 ·
+    // قاع علوي 2300» - because the fitter reads a level, gets one line, and moves on. The column must read top to
+    // bottom without stopping; splitting a level over two rows is what made him stop.
+    const byZ = new Map<number, string[]>();
+    for (const m of marks) byZ.set(m.z, [...new Set([...(byZ.get(m.z) ?? []), m.label])]);
+    const marksList: Array<{ z: number; label: string }> = [...byZ.entries()].map(([z, labels]) => ({ z, label: labels.join(' · ') }));
     const marksSorted = marksList.sort((a, b) => a.z - b.z);
     // In drawing coordinates x > L is the sheet's left side (the drawing is mirrored), which is the side the title
     // block does not use. Drawn at -pad the column landed on top of the title block.
