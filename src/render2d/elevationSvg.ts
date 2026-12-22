@@ -171,7 +171,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.app{fill:#DCE3E6;stroke:#35444c;stroke-width:9}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -198,7 +198,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       schedule.push(`${u.name} · ${position} · سمك ${fmtMm(u.width)} مم`);
       continue;
     }
-    out.push(rect(u.along, u.elevation, u.width, u.height, layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    // An appliance is not a cabinet. Drawn in the cabinet's own wood colour it read as a tall cupboard, and the
+    // workshop would build doors for a fridge. It takes a steel tone and its own name on the face.
+    const kind = applianceKindOf(u);
+    // Explicit fronts on the unit win: an appliance set into a cabinet still shows the doors the user gave it.
+    const isAppliance = kind !== null && kind !== 'sink' && !u.fronts;
+    const faceFill = layerOf(u) === 'wall' ? '#EDE7DA' : fin.base.colour;
+    out.push(rect(u.along, u.elevation, u.width, u.height, isAppliance ? 'app' : layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
     const plinth = plinthHeight(u);
     if (plinth) out.push(rect(u.along, u.elevation, u.width, plinth, '', `data-kind="plinth" data-id="${esc(u.id)}" fill="${plinthColour(u)}" stroke="#27241f" stroke-width="8"`));
     const basin = sinkModel(p,u);
@@ -226,11 +232,19 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // The fronts come from the unit's own data (frontsOf), the same list scene.json and the GLB carry, so
     // the wall the fitter builds from and the render cannot disagree about a door or a drawer.
     const fronts = frontsOf(u);
-    for (const s of fronts) {
+    if (isAppliance) {
+      // One thin line where the appliance's doors meet, and its name across the face. No leaf, no infill, no
+      // handle: nothing a workshop could read as a cabinet door.
+      const mid = u.along + u.width / 2;
+      out.push(`<line x1="${mid.toFixed(1)}" y1="${y(u.elevation + 40).toFixed(1)}" x2="${mid.toFixed(1)}" y2="${y(u.elevation + u.height - 40).toFixed(1)}" stroke="#35444c" stroke-width="6" data-kind="appliance-split" data-id="${esc(u.id)}"/>`);
+      out.push(note(u.along + u.width / 2, u.elevation + u.height / 2, u.name || 'جهاز', 44, '#24303a'));
+    }
+    for (const s of (isAppliance ? [] : fronts)) {
       const x = u.along + s.x;
       const yb = u.elevation + s.y;
       if (s.kind === 'drawer') {
-        out.push(rect(x, yb, s.width, s.height, 'drawer', `data-kind="drawer" data-id="${esc(u.id)}"`));
+        // A drawer front is a front: white made it read as an empty slot in the carcass.
+        out.push(rect(x, yb, s.width, s.height, '', `data-kind="drawer" data-id="${esc(u.id)}" fill="${faceFill}" stroke="#222" stroke-width="6"`));
         if (s.handle !== 'none') {
           const hw = Math.min(s.width - 60, 160);
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
@@ -249,7 +263,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       }
     }
     const radii = [rStart ? `بداية R${rStart}` : '', rEnd ? `نهاية R${rEnd}` : ''].filter(Boolean).join('، ');
-    schedule.push(`${u.name} · ${position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}`);
+    schedule.push(`${u.name} · ${isAppliance ? 'جهاز — مش خزانة، مفيش أبواب' : position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}`);
   }
   out.push(...curveOut);
 
@@ -262,6 +276,17 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (prev === wall) { recordFace(L-c.legB,c.elevation,c.legB,c.height); schedule.push(`${c.name} · آخر الحيطة · عرض ${fmtMm(c.legB)} مم`); }
     if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    // A corner leg is a cabinet, and drawn as a bare rectangle it read as a filled panel or a void. The face and
+    // its door split say what it is: the same inset a straight unit's leaf carries.
+    const cornerFace = (x0: number, w: number): void => {
+      if (w < 120 || c.height < 120) return;
+      const inset = Math.min(frame, w / 4, c.height / 4);
+      out.push(rect(x0 + inset, c.elevation + inset, w - inset * 2, c.height - inset * 2, 'leaf', `data-kind="corner-front" data-id="${esc(c.id)}"`));
+      const mid = x0 + w / 2;
+      out.push(`<line x1="${mid.toFixed(1)}" y1="${y(c.elevation + inset).toFixed(1)}" x2="${mid.toFixed(1)}" y2="${y(c.elevation + c.height - inset).toFixed(1)}" stroke="#222" stroke-width="6" data-kind="corner-split" data-id="${esc(c.id)}"/>`);
+    };
+    if (c.vertex === wall) cornerFace(0, c.legA);
+    if (prev === wall) cornerFace(L - c.legB, c.legB);
     if (carriesWorktop(c)) {
       if (c.vertex === wall) out.push(rect(0, c.elevation + c.height, c.legA, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
       if (prev === wall) out.push(rect(L - c.legB, c.elevation + c.height, c.legB, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
