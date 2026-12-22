@@ -26,6 +26,8 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-122 — a wall is drawn where the plan puts it.** TESTED AND VERIFIED (build 121, local): the wall and
   ceiling boxes were converted mm->m twice and collapsed onto z ~ 0; the white band above the uppers and the white
   strip beside the cooker were that missing geometry. All six presets checked in frames at 720x1600.
+- **REQ-126 — the worktop meets the tiles.** IMPLEMENTED (build 125, local, not shipped): a 25 mm band on the
+  tile face at 0.28 opacity, fading up from the worktop. Checked in six cameras at 720x1600, steep views first.
 - **REQ-121 — contact shading.** TESTED AND VERIFIED (build 124): a 90 mm alpha-ramped band on the floor outside
   each base unit and on the wall at the sides and above every unit against a wall, on by default, `?ao=0` for the
   frame as it was. Checked in all six cameras at 720x1600; cost 2 draw calls and 636 triangles. Screen-space AO was
