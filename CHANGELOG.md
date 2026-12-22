@@ -1,3 +1,21 @@
+## Build 135 — 22 Dec 2026, 14:20 (local build)
+- **The launcher icon is written where the launcher actually reads it.** Capacitor's Android template ships an
+  adaptive icon: on Android 8+ the launcher reads `mipmap-anydpi-v26/ic_launcher.xml` (background + foreground
+  layers), and the plain `mipmap-*dpi/ic_launcher.png` files are only the pre-8 fallback. The old step wrote the
+  picture into those PNGs alone, so the icon was inside the APK and still not on the home screen. New
+  `scripts/android_icons.py` writes all of it: the two adaptive XMLs, `values/ic_launcher_background.xml` in the app's
+  own dark, the foreground at 108dp with the artwork inside the 66% safe zone (a full-bleed foreground comes out
+  cropped), and the legacy square and round icons at 48/72/96/144/192.
+- **The five versions tell each other apart.** The list printed to the minute, so five saves in one minute all read
+  the same; it now prints to the second and adds what is in the version (units and size in KB).
+- **The sheet says who it is for and when it was printed.** Two new title-block rows: «العميل» (a new optional field
+  on the project, editable from the projects sheet) and «التاريخ», so two sheets for two clients are not identical
+  and a workshop can see a stale print.
+- **The header numbers the wall the way the title block does.** It said «حيطة 0» for the first wall; the title block
+  already said «1 من 4». Both now say the same number.
+- Tests: 303 pass (a new test pins the client and the date rows, including the dash for a project with no client).
+  tsc clean. Build ok.
+
 ## Build 134 — 22 Dec 2026, 14:05 (local build)
 - **The levels column: a name never carries a bare number that is not the row's level.** The column already bound
   every name to the height it belongs to, so the row +2300 lists the rows that end there - but it printed them as
