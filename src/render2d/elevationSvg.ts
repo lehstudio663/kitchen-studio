@@ -603,11 +603,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const tiers = [...new Set(p.units.filter((u) => u.shape === 'straight' && u.wall === wall && layerOf(u) === 'wall')
       .map((u) => (u as StraightUnit).elevation))].sort((a, b) => a - b);
     // An upper row prints its bottom and its top: 2300 alone says where it starts, not how tall it is.
+    // A row is named by its own elevation, the same name the dimension chain uses: «قاع علوي 1500» and
+    // «قمة علوي 2300» are two different rows, and «قمة العلوي» alone says neither which row nor which height.
     for (const t of tiers) {
-      marks.push({ z: t, label: 'قاع العلوي' });
+      marks.push({ z: t, label: `قاع علوي ${fmtMm(t)}` });
       const tops = p.units.filter((u) => u.shape === 'straight' && u.wall === wall && layerOf(u) === 'wall' && (u as StraightUnit).elevation === t)
         .map((u) => u.elevation + u.height);
-      if (tops.length) marks.push({ z: Math.max(...tops), label: 'قمة العلوي' });
+      if (tops.length) marks.push({ z: Math.max(...tops), label: `قمة علوي ${fmtMm(t)}` });
     }
     for (const v of voidMarks) marks.push(v);
     marks.push({ z: H, label: 'السقف' });
@@ -616,13 +618,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // captions three names long and unreadable on paper; a row each keeps every caption to one short phrase.
     // The same height often carries two names (a row's top is the next row's bottom). Two short names share a
     // row; anything longer gets a row each, because a three-name caption is not read on paper.
-    const byZ = new Map<number, string[]>();
-    for (const m of marks) byZ.set(m.z, [...new Set([...(byZ.get(m.z) ?? []), m.label])]);
+    // One name per row, never two names on one number: the column is what the fitter builds from, and a row
+    // reading «قمة العلوي · السقف» makes him ask which of the two he is looking at.
+    const seen = new Set<string>();
     const marksList: Array<{ z: number; label: string }> = [];
-    for (const [z, labels] of byZ) {
-      if (labels.length === 1) marksList.push({ z, label: labels[0]! });
-      else if (labels.length === 2 && labels.join(' · ').length <= 22) marksList.push({ z, label: labels.join(' · ') });
-      else for (const l of labels) marksList.push({ z, label: l });
+    for (const m of marks) {
+      const key = `${m.z}|${m.label}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      marksList.push(m);
     }
     const marksSorted = marksList.sort((a, b) => a.z - b.z);
     // In drawing coordinates x > L is the sheet's left side (the drawing is mirrored), which is the side the title
