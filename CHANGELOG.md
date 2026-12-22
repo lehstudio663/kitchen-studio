@@ -1,3 +1,16 @@
+## Build 150 — 22 Dec 2026, 23:21 (local build)
+- **The key row is under the set-out dimension, not through it (D15, second pass).** The last set-out row's line
+  crossed the tops of the labels: the row was at -1110 mm and the label baseline at -1255, which leaves the Arabic
+  ascenders under the line. The key now drops 300 mm below the last set-out row and the take-off table moves down
+  with it, so the two never meet. Verified by eye on all four walls at print size.
+- **The clearance is keyed only when it is drawn, and it is drawn whenever a reveal exists.** The strip used to be
+  marked only when it ran up to the ceiling, so a kitchen whose uppers stop at 2240 under a 2700 ceiling could never
+  show one, and the key promised a symbol that was nowhere on the sheet. The marking now follows the opening's own
+  height. His kitchen has no reveal at all (the uppers butt against both window edges), so wall 0 shows no red and
+  keys none; a 100 mm reveal was made on the same kitchen to prove the symbol, the «خلوص 100» label and the key
+  swatch all appear.
+- Checked wall 0, 1, 2 and 3 as whole sheets, scaled, four edges visible.
+- Tests: 313 pass (the D15 test now pins both states and the key's distance from the set-out row). tsc clean.
 ## Build 149 — 22 Dec 2026, 20:14 (local build)
 - **Red on the elevation means one thing again (D15).** The uppers were drawn with the clearance's own red outline
   (`stroke:#B4552A` over a diagonal hatch), so on a wall with no window the upper run still carried the colour the
