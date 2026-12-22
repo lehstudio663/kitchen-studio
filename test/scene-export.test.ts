@@ -164,3 +164,21 @@ test('the scene export carries how each unit is set up, so a renderer never has 
     assert.equal(found.applianceKind, appliance.applianceKind ?? null);
   }
 });
+
+test('the scene export carries every surface the renderer needs, so nothing is invented', () => {
+  // The renderer used to build a palette from the two cabinet finishes and fill the rest with neutrals: the floor,
+  // the marble, the carcass, the ceiling and the appliance family were all guesses. They travel in the file now.
+  const doc = exportScene(sampleKitchen());
+  const f = doc.finishes;
+  for (const [name, surf] of Object.entries({ worktop: f.worktop, floor: f.floor, backsplash: f.backsplash, carcass: f.carcass, ceiling: f.ceiling, glassFrame: f.glassFrame })) {
+    assert.match((surf as { colour: string }).colour, /^#[0-9A-Fa-f]{6}$/, `${name} has a real hex colour`);
+  }
+  assert.ok(['plain', 'veined'].includes(f.worktop.kind), 'the marble says whether it is veined');
+  assert.ok(f.worktop.veinDensity >= 0 && f.worktop.veinDensity <= 1, 'and how dense the veins are');
+  assert.ok(['tile', 'plain'].includes(f.floor.kind), 'the floor says whether it is tiled');
+  assert.ok(f.floor.tileMm > 0, 'and the joint spacing');
+  assert.ok(['steel_dark', 'steel_light', 'black', 'white'].includes(f.appliance.family), 'the appliance family is one of the four');
+  for (const k of ['fronts', 'worktop', 'floor', 'wall'] as const) {
+    assert.ok(['matt', 'satin', 'gloss'].includes(f.gloss[k]), `gloss.${k} is one of the three`);
+  }
+});
