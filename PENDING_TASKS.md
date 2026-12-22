@@ -1,3 +1,10 @@
+## Closed in build 152
+
+- **D23 (wall number).** One number per sheet and it is 0-based: the facing line, the title block and the app's own
+  messages now agree. The page count stays 1-based.
+- **D24 (the appliance swatch).** The key carries «جهاز» in the appliance's own fill, and only on walls that draw one.
+- **D25 (the project line).** «مطبخ 4100×3600» keeps model order on all four walls (LRM either side of the ×).
+
 ## Closed in build 151
 
 - **D10 / D11 (the sheet).** The fridge is an appliance (steel, named, no doors, and the schedule says so), drawer
