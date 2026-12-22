@@ -51,7 +51,26 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     const r = box.current?.getBoundingClientRect();
     if (!r || !r.width) return;
     setPx(r.width);
-    setVb(fit(viewBoxOf(planSvg(store.history.present, { fontScale: 2.4 })), r.width / r.height));
+    const aspect = r.width / r.height;
+    const fromViewBox = (): void => {
+      setVb(fit(viewBoxOf(planSvg(store.history.present, { fontScale: 2.4 })), aspect));
+    };
+    // The SVG's own viewBox is the room, not the drawing: the dimension chains sit outside it, and on a phone the
+    // top band was cut off - the window's 1200 was not on screen at all. The drawn content's real bounds include
+    // those lines, so the fit is measured off the rendered drawing instead. One frame later, because the fit has to
+    // happen after the svg is in the DOM to be measured.
+    const raf = requestAnimationFrame(() => {
+      const el = baseRef.current?.querySelector('svg') as SVGSVGElement | null;
+      try {
+        const b = el?.getBBox();
+        if (b && b.width > 0 && b.height > 0) {
+          setVb(fit({ x: b.x, y: b.y, w: b.width, h: b.height }, aspect));
+          return;
+        }
+      } catch { /* not laid out yet: fall back to the viewBox */ }
+      fromViewBox();
+    });
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
 
