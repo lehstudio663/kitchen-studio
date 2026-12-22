@@ -30,6 +30,9 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
   card over the picked unit with its name and `w×d×h مم`, repeated in the panel; both the card and the selection box
   come from the model (`unitSizeMm`, `unitFootprint`), not from the union of the unit's meshes, which carried the
   worktop and plinth. Checked at 720x1600 on the sample kitchen: card reads at phone size, box hugs the cooker.
+- **REQ-132 — the total stands alone.** IMPLEMENTED (build 130, local, not shipped): «الإجمالي … مم» on its own
+  row with a double rule and a clear band either side; the legend, notes and schedule moved down to make room.
+  Checked on the full sheet scaled to A3 at 100 dpi, which is the size it is read at.
 - **REQ-131 — the dimension chain is readable without guessing.** IMPLEMENTED (build 129, local, not shipped):
   one row per tier (the wall layer stood in two tiers and every span printed twice), fillers under 150 mm on their
   own row in a smaller face, 120 mm clear between numbers, and the wall length printed as «الإجمالي … مم» on a
