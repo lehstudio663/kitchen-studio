@@ -11,7 +11,7 @@ import {
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
 import { fmtMm } from '../core/format';
-import { backupFileName, type VersionRow } from './store';
+import { backupFileName, isPrev, type VersionRow } from './store';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -815,14 +815,23 @@ function VersionsList({ store, t }: { store: Store; t: Strings }) {
     <div style={{ marginTop: 10 }} data-testid="versions">
       <div className="muted">{t.versionsTitle}</div>
       {rows.length === 0 && <div className="muted" data-testid="versions-empty">{t.versionsEmpty}</div>}
-      {rows.map((r) => (
+      {rows.filter(isPrev).map((r) => (
+        <div key={r.key} className="row" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+          <span className="muted" data-testid="version-prev" style={{ flex: 1 }}>
+            <b>{t.versionsPrev}</b> · <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{when(r.ts)}</span> · {contents(r.json)}
+          </span>
+          <button className="btn sm" data-testid="restore-prev" onClick={() => { void store.restoreVersion(r.key).then(load); }}>{t.restore}</button>
+        </div>
+      ))}
+      {rows.filter((r) => !isPrev(r)).map((r) => (
         <div key={r.key} className="row" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
           <span className="muted" data-testid={`version-${r.ts}`} style={{ flex: 1 }}>
-            {when(r.ts)} · {contents(r.json)}
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{when(r.ts)}</span> · {contents(r.json)}
           </span>
           <button className="btn sm" data-testid={`restore-${r.ts}`} onClick={() => { void store.restoreVersion(r.key).then(load); }}>{t.restore}</button>
         </div>
       ))}
+      <div className="muted" style={{ marginTop: 8 }} data-testid="versions-note">{t.versionsNote}</div>
       {used !== null && <div className="muted" style={{ marginTop: 8 }} data-testid="storage-line">{t.storageLine.replace('{mb}', (used / 1048576).toFixed(2))}</div>}
     </div>
   );
@@ -859,6 +868,7 @@ function ExportTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
   return (
     <>
       <h3>{t.export}</h3>
+      <div className="muted" data-testid="backup-real" style={{ marginBottom: 6 }}><b>{t.backupReal}</b></div>
       <div className="grid2">
         <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
         <button className="btn pri tall" data-testid="backup-kcad" onClick={() => download(backupFileName(p.name), serializeProject(p), 'application/json')}>{t.backup}</button>
