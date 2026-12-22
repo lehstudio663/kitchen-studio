@@ -691,9 +691,12 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
           // The still is the view he is standing in: he picks the corner, the button pictures it. It used to
           // force «مستوى العين» first, which threw away the angle he had chosen.
           setBusy(t.rendering);
-          void saveStill(2000, 1500).then((r) => {
+          // 2000x1500 first; a phone that cannot allocate that canvas gets a second, smaller try before the app
+          // tells him rendering does not work. Null from the first size is memory, not a missing feature.
+          void saveStill(2000, 1500).then((r) => (r === 'fail' ? saveStill(1200, 900) : r)).then((r) => {
             if (r === 'saved') setBusy(t.renderSaved);
             else if (r === 'shared') setBusy(t.renderShareOnly);
+            else if (r === 'nosave') setBusy(t.renderNoSave);
             else setBusy(t.renderFail);
             // The label clears itself so the button can be pressed again: a stuck «مش شغال» reads as broken.
             window.setTimeout(() => setBusy(''), r === 'saved' ? 2500 : 4500);
@@ -716,7 +719,7 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
  * build it is written to Documents and handed to the share sheet, so he can open it, send it, or print it. The
  * picture is rendered by the same scene he is looking at, at print width rather than screen width.
  */
-async function saveStill(width: number, height: number): Promise<'saved' | 'shared' | 'fail'> {
+async function saveStill(width: number, height: number): Promise<'saved' | 'shared' | 'nosave' | 'fail'> {
   const api = (window as unknown as { __three?: { still?: (w: number, h: number) => Promise<Blob | null> } }).__three;
   const blob = (await api?.still?.(width, height)) ?? null;
   if (!blob) return 'fail';
@@ -733,18 +736,37 @@ async function saveStill(width: number, height: number): Promise<'saved' | 'shar
     // The blob goes to the file as a blob. Handing Filesystem a base64 string writes it as text, which is a
     // PNG file full of base64 and will not open: this path had never run on a phone.
     let uri = '';
+    // Two shapes, because the plugin's contract differs by version and by platform: some builds take the Blob,
+    // and the Android native side wants the same bytes as a base64 string. The first that answers with a uri
+    // wins. Handing it a Blob it cannot read threw, the catch left uri empty, and the share sheet was then asked
+    // to send nothing - which is the "rendering does not work on your phone" the user saw after the loading state.
+    const base64 = async (b: Blob): Promise<string> => {
+      const bytes = new Uint8Array(await b.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(bin);
+    };
     try {
-      const res = await fs.writeFile({ path: name, data: blob, directory: 'DOCUMENTS', recursive: true });
+      const res = await fs.writeFile({ path: name, data: blob as unknown as string, directory: 'DOCUMENTS', recursive: true });
       uri = res.uri;
     } catch {
-      uri = '';
+      try {
+        const res = await fs.writeFile({ path: name, data: await base64(blob), directory: 'DOCUMENTS', recursive: true });
+        uri = res.uri;
+      } catch {
+        uri = '';
+      }
     }
     // The share sheet opens either way: if the write failed, sending it from here is the way he still gets it.
     try {
-      await share.share(uri ? { title: name, files: [uri] } : { title: name });
+      await share.share(uri ? { title: name, files: [uri], url: uri } : { title: name });
       return uri ? 'saved' : 'shared';
     } catch {
-      return uri ? 'saved' : 'fail';
+      // The picture was made and still could not leave the app: that is a save problem, not a render problem,
+      // and telling the user "rendering does not work" sent him looking at the wrong thing.
+      return uri ? 'saved' : 'nosave';
     }
   }
   // Browser: a plain download, named the same way.
