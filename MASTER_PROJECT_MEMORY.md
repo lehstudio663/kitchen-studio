@@ -502,3 +502,12 @@ Each entry stays open until a test proves it works, not until it is coded.
 - The 3D canvas takes the whole screen except the controls, and the controls fold away with `panel-toggle`. Pixel
   ratio cap is 2. Measured at 360x800 DPR2: 360x473 open, 360x697 folded, buffer 720x946 / 720x1394.
 - The splashback band spans the full wall width by design; it is not limited to the base-unit run.
+
+## Build 147 (22 Dec 2026)
+- One number convention. The Arabic UI writes numbers in Latin digits, like the millimetres and the tape already did:
+  the 3D tab says «3D» (as its buttons always did), and «ضلع 1», «عمق 1», «20 سم», «ركنة 135 سفلي» are no longer
+  Arabic-Indic. Keep it that way in new strings; a mixed screen was reported as a defect (D9).
+- The numeric input is the exception and stays: `widgets.tsx` converts an Eastern-digit entry to a Latin one, because
+  an Arabic keyboard types Eastern digits. Never remove that normaliser to make the display rule look consistent.
+- A screenshot showing «٣د» on the tab came from 1.0.286; the tab string has read «3D» since the materials tab went
+  in. Check the live string before treating a screenshot of an old build as a current defect.
