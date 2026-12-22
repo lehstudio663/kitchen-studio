@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 02:45 (Africa/Cairo).
+Last updated: 22 Dec 2026, 09:20 (Africa/Cairo).
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,22 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## A PICTURE IS NOT THE SCREEN (build 126)
+
+Four faults in the still button, all from treating the picture as the live view with a bigger number.
+- **The encode is the freeze.** `toDataURL` is synchronous: 447 ms of a blocked page at 2000 px, which reads as a
+  broken app in his hand. `toBlob` hands the same pixels over in 164 ms without blocking.
+- **A string is not a file.** Capacitor `Filesystem.writeFile` given a base64 string writes it as UTF-8 text: a
+  .png that is really base64 and will not open. Give it the blob. This path had never run on a device.
+- **The fit belongs to the frame you are making, not the one you are looking at.** The dollhouse presets are fitted
+  to the phone's tall frame, so the same camera distance at 4:3 cut the floor off; `fill` reads the lens actually in
+  use, so the still sets its own lens first, re-fits, and puts the camera back. For a standing view the rule is the
+  opposite one: the vertical field is what he already approved, so the still keeps it and takes the extra as width.
+  Fitting the height by maths instead (2.6 degrees wider) changed nothing, and stepping the camera back to fit it
+  put the camera behind a tall unit - the frame was a cabinet side.
+- **The button must not choose the angle.** Forcing «مستوى العين» threw away the camera he had walked to. One
+  press, one picture, the angle on screen.
 
 ## A SHADING PASS YOU CANNOT SEE IN A FRAME IS NOT A FIX (build 124)
 
