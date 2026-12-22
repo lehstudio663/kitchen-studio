@@ -1,3 +1,18 @@
+## Build 143 — 22 Dec 2026, 15:18 (local build)
+- **The exported file carries every surface, so the renderer invents nothing.** The render pipeline built a palette
+  from the two cabinet finishes and filled the rest with neutrals: the floor, the marble, the carcass, the ceiling,
+  the splashback, the aluminium and the appliance family were all guesses. `finishes` now holds all of them, with
+  today's drawing written down as the defaults so an old project opens unchanged:
+  `worktop {colour, kind: plain|veined, veinColour, veinDensity}`, `floor {colour, kind: tile|plain, tileMm}`,
+  `backsplash {colour, kind: wall|plain}`, `carcass`, `ceiling`, `glassFrame`, `appliance {family}` and
+  `gloss {fronts, worktop, floor, wall}` (matt/satin/gloss per surface).
+- **A window carries its own frame and glass.** `openings[]` in the export now has `frameColour`, `mullions` and
+  `glassTint`, so every window is not the same default aluminium.
+- Every field is reconciled on load: a file that leaves one out gets the default, and a colour that is not a hex
+  falls back instead of painting something nobody chose.
+- Tests: 306 pass (a new test pins every surface to a real hex, the marble's veining, the floor's joint, the
+  appliance family and all four gloss values). tsc clean.
+
 ## Build 142 — 22 Dec 2026, 15:00 (local build)
 - **Each appliance reads as itself.** One steel colour for every appliance made a tall brown cabinet look like the
   fridge. Now a fridge and a hood are brushed steel, a washer is white enamel and a hob is black glass, each with its
