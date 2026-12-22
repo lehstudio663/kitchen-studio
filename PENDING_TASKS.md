@@ -1,3 +1,13 @@
+## Closed in build 153
+
+- **D13 (unit numbers).** Each unit has a numbered tag on the drawing and the same number starts its row in the
+  table, sorted and read down the right column first. Separators stay unnumbered.
+- **D26 (room size).** A new «الأوضة» row takes the two lengths from the room, so the sheet carries the room size
+  whatever the project is called.
+- **D27 (empty revision).** No revision set, no revision row: the invented default «أ» printed as a bare bar.
+- **D28 (glass vs appliance).** Glass panels and the key's glass swatch carry the diagonal glazing mark, and the
+  key row tightens its spacing above four entries so a five-entry row stays inside the sheet.
+
 ## Closed in build 152
 
 - **D23 (wall number).** One number per sheet and it is 0-based: the facing line, the title block and the app's own
