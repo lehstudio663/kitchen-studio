@@ -1,3 +1,13 @@
+## Build 125 — 22 Dec 2026, 02:45 (local build, NOT shipped)
+- **Added: the splashback line.** Where the worktop butts into the tiles the junction was one flat value. A 25 mm
+  band now sits on the tile face, 0.28 opacity, fading upward from the worktop. Deliberately thin and faint: a band
+  there that reads as a separate grey line is worse than none.
+- Checked at 720x1600 buffer / CSS 360x800 / DPR 2 in all six cameras, with the steep ones - corner and from above -
+  looked at first because that is where a flat band floats. No separated line and no creep in any of them.
+- Cost: one more mesh, one more draw call.
+- Not shipped: 1.0.198 (build 124) is what is live. This waits for his word.
+- Tests: 297 pass. tsc clean. Build ok.
+
 ## Build 124 — 22 Dec 2026, 02:00
 - **Contact shading, baked into the geometry and on by default.** Two bands, both black with an alpha ramp and
   drawn 2 mm off the surface with depthWrite off: a 90 mm band of floor outside each base unit's footprint, and a
