@@ -908,3 +908,12 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
   sample kitchen's row reads «12 وحدة · 2 كيلوبايت».
 - Limit: these rows are IndexedDB in the app's storage and die with the app. The backup file is the only protection
   off the phone, which is why the export tab now says so above the buttons.
+
+### REQ-120: the elevation key is honest about the drawing
+- Wording/date: 22 Dec 2026, 14:57, from the review round (D15): «الليجند بيقول الأحمر = خلوص الشباك، والوحدات
+  العلوية متظللة بنفس التظليل، وكمان على حيطة 1 اللي مفيهاش شباك».
+- Status: TESTED AND VERIFIED (build 149).
+- Rule: red on the sheet is the window clearance and nothing else; the key lists only the symbols that wall shows;
+  the key row must not touch a dimension chain or the take-off table.
+- Verification: wall 0 of the sample keys «سفلي · علوي · خلوص الشباك», wall 1 keys «سفلي · علوي» with no clearance
+  strip; both rendered at print size and read. Test `the elevation key shows only what that wall has` pins it.
