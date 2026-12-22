@@ -24,6 +24,24 @@ export interface ElevOptions {
   showDimensions?: boolean;
   /** Frame width drawn inside each door leaf, mm. Implied, not a modelled part. */
   frame?: number;
+  /** Override the printed scale. Left out, the sheet picks the largest standard scale that fits A3. */
+  scale?: number;
+}
+
+/**
+ * The scales a workshop sheet is printed at, largest first.
+ *
+ * A sheet that does not state its scale is a picture, not a drawing: printed at any size, every measurement on
+ * it is wrong and nothing on the page says so. The sheet declares its own width in millimetres at this scale,
+ * so a 100% print measures what it claims.
+ */
+export const SHEET_SCALES = [10, 15, 20, 25, 30, 40, 50, 75, 100] as const;
+/** A3 landscape, less a printer's margin: the largest a sheet may be and still print on one page. */
+export const SHEET_BOX_MM = { w: 400, h: 277 };
+
+/** The largest standard scale at which a sheet of this size still fits an A3 page. */
+export function pickScale(wMm: number, hMm: number): number {
+  return SHEET_SCALES.find((s) => wMm / s <= SHEET_BOX_MM.w && hMm / s <= SHEET_BOX_MM.h) ?? 100;
 }
 
 /** A gap narrower than this beside a window is a reveal, not free wall. */
@@ -487,6 +505,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // left the app could not be filed or reordered against. Emitted outside the mirrored drawing group, so it
   // reads left to right in the sheet's own coordinates.
   const titleLines: string[] = [];
+  let titleRows = 0;
   {
     const rev = p.revision && p.revision.trim() ? p.revision.trim() : 'أ';
     const fin = finishesOf(p);
@@ -500,6 +519,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       ['الخامة — سفلي', `${fin.base.name} · ${fin.base.colour.toUpperCase()} · ${fin.base.face === 'glass' ? 'زجاج' : 'بانل'}`],
       ['الخامة — علوي', `${fin.wall.name} · ${fin.wall.colour.toUpperCase()} · ${fin.wall.face === 'glass' ? 'زجاج' : 'بانل'}`],
     ];
+    titleRows = rows.length;
     titleLines.push(`<g data-kind="title-block">`);
     rows.forEach(([label, value], i) => {
       const yb = H - 200 - i * 190;
@@ -543,12 +563,19 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const height = vbBottom - noteTop;
   // The title block sits to the right of the wall, so the sheet is wider than the elevation by its own width.
   const sheetW = vb.w + 2700;
+  // What this sheet is printed at. Chosen from the standard ladder so the whole thing fits an A3 page.
+  const scale = opt.scale ?? pickScale(sheetW, height);
+  if (titleRows) {
+    titleLines.push(
+      `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(`المقياس: 1:${scale}`)}</text>`,
+    );
+  }
   const open = out.shift()!
     .replace(` ${vb.h}" width=`, ` ${height}" width=`)
-    .replace(`height="${vb.h/4}"`, `height="${height/4}"`)
+    .replace(`height="${vb.h/4}"`, `height="${(height / scale).toFixed(1)}mm"`)
     .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x} ${noteTop} `)
     .replace(`viewBox="${vb.x} ${noteTop} ${vb.w} `, `viewBox="${vb.x} ${noteTop} ${sheetW} `)
-    .replace(`width="${vb.w/4}"`, `width="${sheetW/4}"`);
+    .replace(`width="${vb.w/4}"`, `width="${(sheetW / scale).toFixed(1)}mm" data-scale="${scale}"`);
   const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {
     const x = /x="(-?[\d.]+)"/.exec(attrs)?.[1];
     if (x === undefined) return m;
