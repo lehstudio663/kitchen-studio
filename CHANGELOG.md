@@ -1,3 +1,11 @@
+## Build 140 — 22 Dec 2026, 14:50 (local build)
+- **The scene export carries how each unit is set up, so a renderer never guesses.** The Blender script read a
+  missing door type as glass for every upper and the guess spread to the base run. `units3d[]` now carries
+  `doorType`, `glass`, `leafTypes`, `leafWidths`, `drawerAt`, `drawerHeights` and `applianceKind`, every one of them
+  straight from the app's own unit - null when the app leaves it at its default, so "missing" can never be read as a
+  choice. `fronts` was already there and stays the authority for the leaf-by-leaf layout.
+- Tests: 305 pass (a new test pins all seven fields and checks a cabinet reports no appliance). tsc clean.
+
 ## Build 139 — 22 Dec 2026, 14:48 (local build)
 - **The render button on a real phone.** The user pressed it and got the loading state, then «الرندر مش شغال على
   الجهاز ده». The picture was made; it could not leave the app. Three fixes: the canvas readback falls back to
