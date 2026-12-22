@@ -7,18 +7,23 @@ export interface PdfImagePage {
   jpeg: Uint8Array;
   width: number;
   height: number;
+  /** Page size in points, for a sheet that must print at its stated scale. Left out, the page is A4 landscape. */
+  pageW?: number;
+  pageH?: number;
 }
 
 const PAGE_W = 842; // A4 landscape, points
 const PAGE_H = 595;
 const MARGIN = 22;
+/** A4 landscape, the default page, in millimetres: what a sheet prints on when it does not state a scale. */
+export const MM_PER_POINT = 25.4 / 72;
 
 const ascii = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 /** Place a width x height image inside the page box, keeping its aspect ratio, centred. */
-function fit(w: number, h: number): { x: number; y: number; w: number; h: number } {
-  const boxW = PAGE_W - MARGIN * 2;
-  const boxH = PAGE_H - MARGIN * 2;
+function fit(w: number, h: number, pw = PAGE_W, ph = PAGE_H): { x: number; y: number; w: number; h: number } {
+  const boxW = pw - MARGIN * 2;
+  const boxH = ph - MARGIN * 2;
   const k = Math.min(boxW / w, boxH / h);
   const fw = w * k;
   const fh = h * k;
@@ -48,10 +53,11 @@ export function buildPdf(pages: PdfImagePage[], title = 'Kitchen sheet'): Uint8A
 
   pages.forEach((p, i) => {
     const pageNo = 3 + i * 3;
-    const box = fit(p.width, p.height);
+    const pw = p.pageW ?? PAGE_W, ph = p.pageH ?? PAGE_H;
+    const box = fit(p.width, p.height, pw, ph);
     const content = `q ${box.w.toFixed(2)} 0 0 ${box.h.toFixed(2)} ${box.x.toFixed(2)} ${box.y.toFixed(2)} cm /Im0 Do Q`;
     obj(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] ` +
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] ` +
         `/Resources << /XObject << /Im0 ${pageNo + 2} 0 R >> /ProcSet [/PDF /ImageC] >> ` +
         `/Contents ${pageNo + 1} 0 R >>`,
       `${pageNo} 0 obj`,
