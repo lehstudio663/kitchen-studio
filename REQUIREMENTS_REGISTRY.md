@@ -895,3 +895,16 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
   «ركنة 135 سفلي». The numeric input keeps converting Eastern digits on entry.
 - Verification: at 360x800 DPR 2, the sample kitchen's five tabs were scanned for U+0660..U+0669; none found, and the
   tab bar reads «3D».
+
+### REQ-119: the version ring covers work, not seconds
+- Wording/date: 22 Dec 2026, 15:47, from the client's review round (D1 family): five versions all stamped inside
+  five seconds and all showing «0 وحدة · 1 كيلوبايت».
+- Status: TESTED AND VERIFIED (build 148).
+- Rule: one one-step-back row that is overwritten on every save, plus five snapshots at least three minutes apart,
+  measured against the newest snapshot, with an immediate snapshot on a big change (>=3 units, an opening, a wall or
+  ceiling move over 200 mm). Every row shows its time, its size and its unit count.
+- Verification: 312 tests pass (5 new, covering the burst, the ten-minute drag, the big change and the ring size);
+  at 360x800 DPR 2, five ceiling edits in 3.5 seconds produced exactly one previous row and no snapshot, and the
+  sample kitchen's row reads «12 وحدة · 2 كيلوبايت».
+- Limit: these rows are IndexedDB in the app's storage and die with the app. The backup file is the only protection
+  off the phone, which is why the export tab now says so above the buttons.
