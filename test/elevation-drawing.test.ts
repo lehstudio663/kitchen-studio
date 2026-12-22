@@ -67,11 +67,14 @@ test('nothing the elevation writes sits on a cabinet face', () => {
       const rect = /<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" class="(unit|corner|wallu|corneru)"/g;
       let m: RegExpExecArray | null;
       while ((m = rect.exec(drawing))) faces.push({ x0: +m[1]!, y0: +m[2]!, x1: +m[1]! + +m[3]!, y1: +m[2]! + +m[4]! });
-      const text = /<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*>([^<]*)<\/text>/g;
+      const text = /<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"([^>]*)>([^<]*)<\/text>/g;
       const bad: string[] = [];
       while ((m = text.exec(drawing))) {
-        const box = labelBox(+m[1]!, +m[2]!, m[4]!, +m[3]!);
-        if (faces.some((f2) => box.x0 < f2.x1 && f2.x0 < box.x1 && box.y0 < f2.y1 && f2.y0 < box.y1)) bad.push(`${m[4]} on wall ${f.index}`);
+        // The unit number is the one thing allowed on a face: it is a reference mark in a filled circle that names
+        // nothing and measures nothing, and it exists so a row of the table can be found on the drawing (D13).
+        if ((m[4] ?? '').includes('unit-number')) continue;
+        const box = labelBox(+m[1]!, +m[2]!, m[5]!, +m[3]!);
+        if (faces.some((f2) => box.x0 < f2.x1 && f2.x0 < box.x1 && box.y0 < f2.y1 && f2.y0 < box.y1)) bad.push(`${m[5]} on wall ${f.index}`);
       }
       assert.deepEqual(bad, [], `text printed on a face: ${bad.join(', ')}`);
     }
@@ -181,5 +184,20 @@ test('the project line keeps the dimensions in model order on every wall (D24)',
   const ordered = p.name.replace(/×/g, '\u200E×\u200E');
   for (const wall of [0, 1, 2, 3]) {
     assert.ok(elevationSvg(p, wall).includes(`المشروع: ${ordered}`), `wall ${wall} prints the same order`);
+  }
+});
+
+test('every unit carries a number, and its row in the table starts with it (D13)', () => {
+  for (const p of [his(), sampleKitchen()]) {
+    for (const f of wallFrames(p.room)) {
+      const svg = elevationSvg(p, f.index);
+      const units = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === f.index && !u.panel);
+      const circles = svg.match(/data-kind="unit-number" data-id="[^"]+"\/>/g) ?? [];
+      assert.equal(circles.length, units.length, `${p.name} wall ${f.index}: one tag per unit`);
+      const nums = [...svg.matchAll(/data-kind="unit-number" data-id="[^"]+"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
+      // The tags are emitted in the drawing's own order, so the set is what has to be 1..n, each number once.
+      assert.deepEqual([...nums].sort((a, b) => a - b), units.map((_, i) => i + 1), `${p.name} wall ${f.index}: numbered 1..n along the wall`);
+      for (const n of nums) assert.ok(svg.includes(`${n}) `), `${p.name} wall ${f.index}: the table row starts with ${n}`);
+    }
   }
 });
