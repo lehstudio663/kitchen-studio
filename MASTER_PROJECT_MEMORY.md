@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 11:15 (Africa/Cairo). Build 127 is live as 1.0.222; build 128 is local.
+Last updated: 22 Dec 2026, 11:24 (Africa/Cairo). Builds 127 and 128 are live as 1.0.222 and 1.0.231.
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
