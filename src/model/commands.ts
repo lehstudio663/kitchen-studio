@@ -1,4 +1,4 @@
-import { finishesOf, nextFinish } from '../core/finish';
+import { finishesOf, nextFinish, type Finishes } from '../core/finish';
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
 import type { Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
@@ -87,6 +87,15 @@ export const setFinish =
     const cur = finishesOf(p);
     return { ...p, finishes: { ...cur, [layer]: nextFinish(cur[layer], patch) } };
   };
+
+/**
+ * One surface at a time: the marble, the floor, the splashback, the carcass, the ceiling, the aluminium, the
+ * appliance family or one of the four gloss values. Every patch is merged over what the project already has, so a
+ * change to the marble never drops the floor.
+ */
+export const setFinishes =
+  (patch: Partial<Finishes>) =>
+  (p: Project): Project => ({ ...p, finishes: { ...finishesOf(p), ...patch } });
 
 export const setSettings =
   (patch: Partial<Project['settings'] & object>) =>
