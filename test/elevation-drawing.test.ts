@@ -194,18 +194,17 @@ test('the levels column carries the worktop, the opening sill and head, and ever
   assert.ok(w0.some((r) => r.z === plinth && r.labels.includes('البليتة')), `the plinth top at ${plinth}`);
 });
 
-test('a level name prints on one number only, and no number carries two names', () => {
-  // The column is what the fitter builds from. «قمة العلوي» at both +2300 and +2800, and «قمة العلوي · السقف» on
-  // one row, made the column unreadable: the name has to say which row it belongs to, and a row says one thing.
+test('every level prints in exactly one row', () => {
+  // The column is read top to bottom without stopping. Two things on the same level share that level's row; one
+  // level spread over two rows is what makes a reader stop and ask which line he is looking at.
   for (const wall of [0, 1, 3]) {
     const rows = levelRows(elevationSvg(his(), wall));
-    const at = new Map<string, number>();
-    for (const r of rows) {
-      assert.equal(r.labels.length, 1, `wall ${wall}: one name per row, got «${r.labels.join(' · ')}»`);
-      for (const l of r.labels) {
-        if (at.has(l)) assert.equal(at.get(l), r.z, `wall ${wall}: «${l}» printed at +${at.get(l)} and +${r.z}`);
-        at.set(l, r.z);
-      }
-    }
+    const zs = rows.map((r) => r.z);
+    assert.deepEqual(zs, [...new Set(zs)], `wall ${wall}: a level printed on more than one row`);
+    for (const r of rows) assert.ok(r.labels.length >= 1 && r.labels.every((l) => l.length > 0), `wall ${wall}: +${r.z} has a name`);
   }
+  const w1 = levelRows(elevationSvg(his(), 1));
+  const row = (z: number) => w1.find((r) => r.z === z)?.labels ?? [];
+  assert.deepEqual(row(2300), ['قمة علوي 1500', 'قمة علوي 1850', 'قاع علوي 2300', 'فراغ 500×500'], 'the 2300 level says everything standing on it');
+  assert.deepEqual(row(2800), ['قمة علوي 2300', 'السقف'], 'and the ceiling row carries the row that reaches it');
 });
