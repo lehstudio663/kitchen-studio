@@ -19,11 +19,35 @@ The sheet's bottom margin under the take-off table is 520, not 135: at A3 the ol
 by the page edge. Any change to the table's row count or height has to be re-checked by rendering the sheet at its
 printed size and looking at the bottom edge.
 
+# A SHEET NAMES A WALL ONCE, AND THE NUMBER IS 0-BASED (build 152)
+
+The elevation carries the wall number in three places: the facing line at the top, the title block's «الحيطة» row, and
+the page count «لوحة: N من M». The facing line used to print `wall + 1` while the title block printed `wall`, so every
+sheet named the same wall with two numbers. **The wall number is the 0-based index everywhere**, because that is how
+he names walls (wall 0 is the window wall) and the app's own messages («الحيطة 0 مليانة») already printed it. The page
+count stays 1-based: it counts pages, not walls. Any new place that names a wall follows the same rule.
+
+# EVERY TONE ON THE DRAWING IS NAMED IN THE KEY (build 152)
+
+The appliance tone had no swatch, so a colour on the sheet meant nothing to the workshop. The key now carries
+«جهاز», and the swatch and the appliance are filled by the same `.app` class, so they cannot be two colours. Both
+sides of that decision come from one predicate, `drawsAsAppliance(u)`: a unit is an appliance when `applianceKindOf`
+names it, the name is not «حوض», and the unit carries no explicit fronts. Keying it on a wall that draws none is the
+failure to avoid, so the key condition is the drawing condition, not a parallel copy of it.
+
+# A DIMENSION PAIR ON AN ARABIC LINE NEEDS ITS OWN DIRECTION (build 152)
+
+«مطبخ 4100×3600» printed «3600×4100» on walls 1 and 3 while printing correctly on 0 and 2. The text element runs
+right to left, so the bidi algorithm treated the two numbers either side of × as a separate run and placed it by its
+own rules. An LRM (U+200E) on each side of the × holds the pair in model order. What did not work: a U+2066 isolate
+around the value, and `direction="ltr"` with `unicode-bidi="isolate"` on a `tspan`. **Verify a bidi fix on the
+rendered sheet, never on the SVG source**: the source was already in model order, which is why three attempts looked
+right in the file and wrong on the page.
+
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 13:20 (Africa/Cairo). Build 130 is live as 1.0.244; build 131 adds the levels column.
-
+Last updated: 22 Dec 2026, 23:45 (Africa/Cairo). Build 152 adds the 0-based wall number, the appliance swatch in the key and the LRM in the project line.
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
 
