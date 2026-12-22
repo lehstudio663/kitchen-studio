@@ -26,6 +26,13 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-122 — a wall is drawn where the plan puts it.** TESTED AND VERIFIED (build 121, local): the wall and
   ceiling boxes were converted mm->m twice and collapsed onto z ~ 0; the white band above the uppers and the white
   strip beside the cooker were that missing geometry. All six presets checked in frames at 720x1600.
+- **REQ-127 — a still per angle, for a client.** IMPLEMENTED (build 126, local, not shipped): the render button
+  pictures the camera on screen (it no longer forces «مستوى العين») at 2000x1500 landscape, 4:3, encoded with
+  toBlob, with a label while it works and a plain message for saved, shared-only and failed. A standing view keeps
+  the phone's vertical field and takes the extra width, so floor and ceiling both stay in the picture; the dollhouse
+  views re-fit to the sheet. Checked at 720x1600 in the eye and corner cameras: the live view is unchanged after the
+  still and the file is a real 2000x1500 PNG.
+  Save path on Android (Documents + share sheet) is written but NOT yet tested on a device.
 - **REQ-126 — the worktop meets the tiles.** IMPLEMENTED (build 125, local, not shipped): a 25 mm band on the
   tile face at 0.28 opacity, fading up from the worktop. Checked in six cameras at 720x1600, steep views first.
 - **REQ-121 — contact shading.** TESTED AND VERIFIED (build 124): a 90 mm alpha-ramped band on the floor outside
