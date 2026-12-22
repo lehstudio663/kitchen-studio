@@ -1,4 +1,14 @@
-## Open after build 135
+## Open after build 138
+
+- **The corner camera sits above the ceiling line.** The ceiling is drawn in the eye and front views and hidden in
+  the corner view because that camera looks down from above the room. Closing the room means moving the corner camera
+  inside it, then drawing the ceiling there too.
+- **The sky behind a window renders white.** The card is built and positioned; what reaches the glass is the clear
+  colour, so the card is either not visible in this view or its texture is not bound.
+- **The doorway is a blown-out white hole.** A doorway draws as nothing (deliberately - it is a hole, not a window),
+  which against the clear colour reads as a burnt rectangle. It needs a frame and something dim behind it.
+- **Unit fronts have no seams.** Uppers and the tall unit render as plain boxes: no door lines, no 2-3 mm gaps, no
+  handles, so they read as blocks rather than units.
 
 - **The home-screen icon shot.** The icon is now written at every density and in the adaptive form, and the APK can
   be checked for it; the photo of the phone's home screen needs the handset.
