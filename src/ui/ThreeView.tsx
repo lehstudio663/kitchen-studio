@@ -784,8 +784,17 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const owner = b.unitId !== undefined ? project.units.find((u) => u.id === b.unitId) : undefined;
       const isAppliance = owner?.category === 'appliance' && owner.panel !== true
         && !!owner.applianceKind && owner.applianceKind !== 'duct' && owner.applianceKind !== 'sink';
+      // Each appliance reads as itself, not as the run it stands in: a fridge is steel, a hob is black glass, a
+      // washer is white enamel. One steel colour for all of them made a brown tall unit look like a cabinet.
+      const APPLIANCE_LOOK: Record<string, { colour: number; roughness: number; metalness: number }> = {
+        fridge: { colour: 0xc8ced4, roughness: 0.22, metalness: 0.85 },
+        hood: { colour: 0xc8ced4, roughness: 0.25, metalness: 0.8 },
+        washer: { colour: 0xf2f2f0, roughness: 0.35, metalness: 0.1 },
+        cooker: { colour: 0x1b1b1d, roughness: 0.12, metalness: 0.2 },
+      };
+      const look = owner?.applianceKind ? APPLIANCE_LOOK[owner.applianceKind] : undefined;
       const colour = b.kind === 'unit'
-        ? (isAppliance ? APPLIANCE : colourHex((isWallUnit ? fin.wall : fin.base).colour))
+        ? (isAppliance ? (look?.colour ?? APPLIANCE) : colourHex((isWallUnit ? fin.wall : fin.base).colour))
         : (COLOURS[b.kind] ?? 0xcccccc);
       let mesh = meshes.current.get(id);
       if (!mesh) {
@@ -860,7 +869,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       // A finish is a surface, not a colour: fronts are matt lacquer, a worktop is polished, an appliance is
       // brushed metal. Without this every face answered the light the same way.
       if (b.kind === 'opening') { /* glass keeps its own numbers */ }
-      else if (isAppliance) { mat.roughness = 0.28; mat.metalness = 0.65; }
+      else if (isAppliance) { mat.roughness = look?.roughness ?? 0.28; mat.metalness = look?.metalness ?? 0.65; }
       else if (b.kind === 'unit') { mat.roughness = 0.44; mat.metalness = 0.03; }
       else if (b.kind === 'wall' || b.kind === 'ceiling') {
         mat.roughness = 0.94; mat.metalness = 0;
