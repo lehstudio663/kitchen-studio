@@ -1,3 +1,10 @@
+## Build 141 — 22 Dec 2026, 14:58 (local build)
+- **The release build is unblocked: the adaptive icon step is pulled.** Run 316 built the site and failed the APK job
+  at `Build release` (gradle/aapt2). The only change in that job since the last good APK was
+  `scripts/android_icons.py`, so it is out of the workflow and the plain mipmap PNG step that shipped through build
+  136 is back. The script stays in the repo with its reason; it goes back once the resource error is read.
+- Tests: 305 pass. tsc clean.
+
 ## Build 140 — 22 Dec 2026, 14:50 (local build)
 - **The scene export carries how each unit is set up, so a renderer never guesses.** The Blender script read a
   missing door type as glass for every upper and the guess spread to the base run. `units3d[]` now carries
