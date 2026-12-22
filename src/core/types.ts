@@ -21,6 +21,12 @@ export interface Opening {
   hinge?: 'start' | 'end';
   /** Doors only. */
   swing?: 'in' | 'out';
+  /** The window's own aluminium frame, when it is not the app's default. A render reads this, not a guess. */
+  frameColour?: string;
+  /** Window bars: how many uprights divide the glass. 0 or absent means one pane. */
+  mullions?: number;
+  /** Window glass tint, so a render can make it clear, bronze or grey. */
+  glassTint?: 'clear' | 'bronze' | 'grey';
 }
 
 /** Water, gas or electric supply point on a wall: the site measurement he takes on paper. */
