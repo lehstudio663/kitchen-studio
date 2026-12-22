@@ -77,19 +77,34 @@ test('nothing the elevation writes sits on a cabinet face', () => {
 });
 
 test('the elevation key shows only what that wall has, and red means one thing (D15)', () => {
+  const legendOf = (svg: string, cls: string): number => (svg.match(new RegExp(`class="${cls}" data-kind="legend"`, 'g')) ?? []).length;
   const p = sampleKitchen();
   const w0 = elevationSvg(p, 0);
   const w1 = elevationSvg(p, 1);
-  const legendOf = (svg: string, cls: string): number => {
-    const m = svg.match(new RegExp(`class="${cls}" data-kind="legend"`, 'g'));
-    return m ? m.length : 0;
-  };
-  // Wall 0 has the window: its clearance is keyed there, once.
-  assert.equal(legendOf(w0, 'clear'), 1, 'the window wall keys its clearance');
-  // Wall 1 has a door and no window: nothing red is drawn and nothing red is keyed.
-  assert.equal(legendOf(w1, 'clear'), 0, 'a wall with no window carries no clearance swatch');
-  assert.ok(!w1.includes('data-kind="window-clearance"'), 'and no clearance strip');
-  // The uppers no longer carry the clearance's red: that is what made the legend ambiguous.
+  // His kitchen has no reveal beside the window: the uppers butt against both edges, so nothing red is drawn and
+  // the key must not promise a symbol that is not on the sheet.
+  assert.equal(countKind(w0, 'window-clearance'), 0, 'no reveal on this kitchen');
+  assert.equal(legendOf(w0, 'clear'), 0, 'so the key does not carry the clearance');
+  assert.equal(legendOf(w1, 'clear'), 0, 'and a wall with no window never does');
+  assert.equal(countKind(w1, 'window-clearance'), 0);
+  // The uppers no longer carry the clearance's red: that is what made the key ambiguous.
   assert.ok(w0.includes('.wallu{fill:#EDE7DA;stroke:#1f2933'), 'the uppers are a tint, not a red hatch');
   assert.ok(!w0.includes('.wallu{fill:url(#hatchUpper);stroke:#B4552A'), 'the old red outline is gone');
+
+  // A real reveal: move the upper that starts at the window's edge 100 mm away from it.
+  const q = sampleKitchen();
+  for (const u of q.units) {
+    if (u.shape === 'straight' && u.wall === 0 && u.along === 2900 && u.elevation > 1000) u.along = 3000;
+  }
+  const q0 = elevationSvg(q, 0);
+  assert.equal(countKind(q0, 'window-clearance'), 1, 'the strip is drawn');
+  assert.equal(legendOf(q0, 'clear'), 1, 'and the key now carries it');
+  assert.match(q0, /خلوص 100/, 'and it is named');
+
+  // The key row must sit clear of the set-out dimension above it, not through its labels.
+  const legendY = Number(/<rect x="[\d.]+" y="(-?[\d.]+)" width="220.0" height="180.0" class="unit"/.exec(q0)?.[1]);
+  const rows = [...q0.matchAll(/<line x1="0" y1="(-?[\d.]+)" x2="[\d.]+" y2="[\d.]+" stroke="#7c3aed"/g)].map((m) => Number(m[1]));
+  assert.ok(Number.isFinite(legendY), 'the key swatch is in the drawing');
+  assert.ok(rows.length > 0, 'the wall has a set-out row');
+  for (const r of rows) assert.ok(legendY - r >= 250, `the key sits ${legendY - r} below the set-out row ${r}`);
 });
