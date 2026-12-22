@@ -1,3 +1,19 @@
+## Build 134 — 22 Dec 2026, 14:05 (local build)
+- **The levels column: a name never carries a bare number that is not the row's level.** The column already bound
+  every name to the height it belongs to, so the row +2300 lists the rows that end there - but it printed them as
+  «قمة عليوي 1500» and «قمة عليوي 1850», and a fitter reading +2300 takes 1500 for his level. Every name that carries
+  a height now prints it in brackets: «قمة عليوي (1500)». The only bare number in a row is the row's own level.
+  Chosen over dropping the numbers (option أ as first stated), because two upper rows that end on the same level
+  would then print the same name twice and say which is which to nobody.
+- **The sheet ends below the take-off table, not on its last row.** The table's bottom sat 210 drawing units inside
+  the viewBox, and at A3 the last row still came out sliced at the edge; the margin under the table is now 520.
+- **The levels column is set in the chain's type size** (66, was 58) so it reads at A3 without leaning in.
+- **The backup notice no longer promises protection it cannot keep.** The button already hands the file to the
+  Android share sheet (Filesystem cache + Share), so the copy can live in Drive, Files or WhatsApp; the notice now
+  says that, and says the versions kept inside the app are deleted with it.
+- Tests: 302 pass (the level-label tests now pin the bracketed form; the sheet-width test compares the printed width
+  with the viewBox width and allows 2.5 mm, the rounding of a tenth of a millimetre at 1:40). tsc clean. Build ok.
+
 ## Build 133 — 22 Dec 2026, 14:00 (local build)
 - **The app icon is drawn, not borrowed.** A drawing sheet with the L-shaped run on it and one dimension line under
   the plan: the two things the app does, at a glance, at 48 as well as at 512. Colours are the app's own - the base
