@@ -30,7 +30,18 @@ export function applianceKindOf(u: Unit): ApplianceKind | 'generic' | null {
   if (u.panel || u.shape === 'corner') return null;
   if (u.applianceKind && Object.prototype.hasOwnProperty.call(APPLIANCE_ALIAS, u.applianceKind)) return u.applianceKind as ApplianceKind;
   const name = plainName(u.name);
-  if (u.category !== 'appliance') return u.category === 'base' && APPLIANCE_ALIAS.sink.includes(name) ? 'sink' : null;
+  // A tall unit is the space a fridge or a freezer stands in, and it is named that way in his own files
+  // («تلاجة» on a tall unit). It has to be recognised as an appliance there too, or the elevation draws it as a
+  // cupboard with doors and the workshop builds them.
+  if (u.category !== 'appliance') {
+    if (u.category === 'base' && APPLIANCE_ALIAS.sink.includes(name)) return 'sink';
+    if (u.category === 'tall') {
+      for (const [kind, names] of Object.entries(APPLIANCE_ALIAS)) {
+        if (names.includes(name) && ['fridge', 'freezer', 'oven', 'microwave'].includes(kind)) return kind as ApplianceKind;
+      }
+    }
+    return null;
+  }
   for (const [kind, names] of Object.entries(APPLIANCE_ALIAS)) if (names.includes(name)) return kind as ApplianceKind;
   return 'generic';
 }
