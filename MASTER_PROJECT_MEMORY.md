@@ -1,7 +1,7 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 11:07 (Africa/Cairo). Build 127 is live as 1.0.222.
+Last updated: 22 Dec 2026, 11:15 (Africa/Cairo). Build 127 is live as 1.0.222; build 128 is local.
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
@@ -16,6 +16,13 @@ Three defects tonight had one cause: a box standing in for a shape the model alr
 - A window pane sits in the middle of the wall's thickness. At 450 mm outside the wall it floated in front of the
   room; the frame bars are flush (`proud = 0`).
 - A floor polygon is not a cabinet: it takes `COLOURS.floor`, not the base run's finish.
+
+## GLASS IS IN THE DOOR (build 128)
+
+A glazed bay drew its two ends in the glass colour. At the finish of a run beside a window that read as a pane
+floating off the wall, and the 3D is what a workshop looks at: a glass end that will never be built. Aluminium
+kitchens put glass in the door to see what is inside; the ends are the same board as the back. `bay-side`, not
+`bay-glass`, and the export agrees.
 
 ## A SHEET WITHOUT A SCALE IS A PICTURE (build 127)
 
