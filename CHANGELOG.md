@@ -1,3 +1,21 @@
+## Build 152 — 22 Dec 2026, 23:45 (local build)
+- **One wall number on the sheet, and it is the 0-based index (D23).** The facing line at the top printed `wall + 1`
+  while the title block printed `wall`, so every sheet named its wall twice with two different numbers. The facing
+  line now prints the same 0-based index the title block does: «حيطة 0» is the window wall, which is how he names
+  walls, and the app's own messages («الحيطة 0 مليانة») already used that number. The page count «لوحة: 1 من 4» stays
+  1-based, because it counts pages, not walls.
+- **The appliance tone is named in the key (D24).** Appliances draw in a steel tone and nothing on the sheet said
+  what the colour meant. The key carries a third swatch, «جهاز», filled by the same `.app` rule that fills the
+  appliance, so the two cannot drift apart. It appears only on walls that actually draw an appliance: his kitchen
+  keys it on walls 1 and 3, not on 0 and 2. The drawing and the key now share one predicate (`drawsAsAppliance`).
+- **The project line keeps the model order of the dimension pair (D25).** «مطبخ 4100×3600» printed «3600×4100» on
+  walls 1 and 3: the line runs right to left, so the bidi algorithm read the numbers either side of × as a run in
+  its own direction. An LRM either side of the × holds the pair in model order on every wall. Two earlier attempts
+  (a U+2066 isolate, then `direction`/`unicode-bidi` on a `tspan`) did not fix it; only the rendered sheet proved it.
+- Checked all four walls of the sample kitchen and all four of his own kitchen as whole sheets at print size, plus a
+  zoom on the key row.
+- Tests: 317 pass (three new ones pin the 0-based number against the title block, the swatch against the appliances
+  actually drawn on every wall of both kitchens, and the LRM in the project line). tsc clean.
 ## Build 151 — 22 Dec 2026, 23:32 (local build)
 - **An appliance is not drawn as a cupboard (D10).** The fridge was a tall unit named «تلاجة» drawn in the cabinet's
   own wood colour with two door leaves, so a workshop could read it as a cupboard to build. `applianceKindOf` now
