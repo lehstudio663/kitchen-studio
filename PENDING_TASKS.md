@@ -322,6 +322,7 @@ What is not built, what is blocked, and on what. Newest state at the top; ids ma
 - [x] Claim (b) PROVED and fixed in build 74 (REQ-061): the fill's fixed 400 mm door bite replaced by the doorway zone plus the real swing polygon clipped into the strip, with three tests.
 - [x] Claim (c) PROVED on his own file and fixed in build 73 (REQ-060): wall 2 printed free 600 while the fill refused there. The report now counts the corner, with two tests on his kitchen file.
 - [x] Corner spacing at 390 px: «1000» and «4» touched by 0.7x5.0 px. Fixed in build 72 by widening the placement model's character estimate to 0.66 em (labelBox).
+- [ ] **The still's save path on Android is written but untested.** Build 126 hands the blob to `Filesystem.writeFile` (DOCUMENTS) and then opens the share sheet; neither has run on a phone. The owner's device test decides it, and until then the button must not be called working on Android. If the write fails, the label says so and the share sheet still opens.
 - [ ] Gemini and ChatGPT review of the measurements and the 3D, same brief as Claude's, patches as plain-text diffs.
 - [ ] Claude again for findings and diffs as plain text once its free limit resets (never upgrade it on the owner's behalf).
 - [ ] Point numbers (water/gas/electric): the drawing still puts the anchor on the text baseline while `labelBox` models a centred box, so the two disagree — the same fault as REQ-059 but harmless so far because nothing draws a line through them. Fix it with a test that reads the emitted point group, not with a guess at the width.
