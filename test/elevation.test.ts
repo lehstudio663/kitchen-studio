@@ -110,3 +110,15 @@ test('the scale is the largest standard one that still fits an A3 page', () => {
   const bigger = [10, 15, 20, 25, 30, 40, 50, 75].filter((s) => s < scale).pop();
   if (bigger) assert.ok(Number(vb[3]) / bigger > 400 || Number(vb[4]) / bigger > 277, `could have used 1:${bigger}`);
 });
+
+test('the title block says which client the sheet is for, and when it was printed', () => {
+  // Two sheets of the same kitchen for two clients look identical without the client line, and a workshop holding
+  // yesterday's print cannot tell it is stale without the date.
+  const p = { ...sampleKitchen(), client: 'مطعم النخيل' };
+  const svg = elevationSvg(p, 0, { date: new Date(2026, 11, 22) });
+  assert.ok(svg.includes('العميل: مطعم النخيل'), 'the client is printed with its label');
+  assert.ok(svg.includes('التاريخ: 2026-12-22'), 'the print date is printed, zero-padded');
+  const bare = elevationSvg(sampleKitchen(), 0, { date: new Date(2026, 0, 5) });
+  assert.ok(bare.includes('العميل: —'), 'a project with no client prints a dash, not a blank line');
+  assert.ok(bare.includes('التاريخ: 2026-01-05'), 'the date is zero-padded');
+});
