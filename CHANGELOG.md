@@ -1,4 +1,4 @@
-## Build 131 — 22 Dec 2026, 13:20 (local build)
+## Build 131 — 22 Dec 2026, 13:20 (shipped as 1.0.251, re-shipped as 1.0.252 with the row names)
 - **A levels column on every elevation.** One datum line from the floor to the ceiling, a filled triangle at each
   level, the value in monospace and its name beside it: الأرضية (+0), البليتة, قاع سطح العمل and سطح العمل (the
   slab's underside and its top), قاع العلوي and قمة العلوي for every upper row, قاع الشباك and عتب الشباك, the
@@ -19,6 +19,12 @@
   sliver it belongs to.
 - **The wall height dimension moved out of the column.** At L+1040 it printed through the level captions; it now
   sits between the wall and the column.
+- **Every level is named by the row it belongs to.** «قمة العلوي» printed at both +2300 and +2800 and «قاع العلوي»
+  at both +1500 and +2300: physically true (there are two upper rows) but the label said neither which row nor
+  which height. Each row now carries its own elevation - «قاع علوي 1500» at +1500, «قمة علوي 1500» at +2300,
+  «قاع علوي 2300» at +2300, «قمة علوي 2300» at +2800 - the same names the dimension chain uses.
+- **One name per row.** «قمة العلوي · السقف» mixed two things on one number; the ceiling has its own row.
+  The rule, now a test: no name prints on two numbers, and no number carries two names.
 - Tests: 305 pass (one new: the column carries the worktop's top and underside, the plinth, the opening's sill and
   head, and the bottom and top of every upper row, all read from the model). tsc clean. Build ok.
 
