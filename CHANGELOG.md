@@ -1,3 +1,19 @@
+## Build 139 — 22 Dec 2026, 14:48 (local build)
+- **The render button on a real phone.** The user pressed it and got the loading state, then «الرندر مش شغال على
+  الجهاز ده». The picture was made; it could not leave the app. Three fixes: the canvas readback falls back to
+  `toDataURL` when `toBlob` answers null (an Android WebView does that more often than a desktop browser); a failed
+  2000x1500 still is retried at 1200x900 before giving up; and the Capacitor write is tried with the Blob and then
+  with the same bytes as base64, because the native side wants the string. A picture that was made but not saved now
+  says so («الصورة اتولدت بس مقدرتش أحفظها أو أبعتها») instead of blaming rendering.
+- **The window is glass.** Openings were built with the wall material: an opaque pale slab, with the frame bars, the
+  sill and the sky card behind it all invisible. Glass has its own material now - transparent, near-smooth, untinted.
+- **The floor's gloss is a surface.** Roughness up so the highlight breaks up instead of pooling in one blob.
+- **Textures on the floor and walls are OFF again, with the reason.** With the floor and wall maps assigned, the live
+  view on the phone went near black while the still of the same scene stayed light - tested with the shadow map on
+  and off and with the floor receiving shadows or not. A surface that darkens only in the live path cannot be shown
+  to a client; flat colour until the cause is found. This is the one open defect of the batch.
+- Tests: 304 pass. tsc clean. Build ok. None of the device-path changes has run on a handset yet.
+
 ## Build 138 — 22 Dec 2026, 14:39 (local build)
 - **The window is glass.** Openings were built with the wall material, so a window was an opaque pale slab - the
   client's "solid blue rectangle" - with the frame bars, the sill and the sky card behind it all invisible. Glass now
