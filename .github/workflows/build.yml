@@ -74,10 +74,17 @@ jobs:
           VC=${{ github.run_number }}
           sed -i "s/versionCode [0-9][0-9]*/versionCode $VC/; s/versionName \"1[0-9.]*\"/versionName \"1.0.$VC\"/" android/app/build.gradle
           grep -nE 'versionCode|versionName' android/app/build.gradle
-          # The launcher reads the adaptive icon on Android 8+, not the plain mipmap PNGs: write every layer.
+          # The adaptive icon (scripts/android_icons.py) broke the release build in aapt2 and was pulled: the plain
+          # mipmap PNGs are what shipped and worked through build 136. It goes back once the resource error is read.
           pip install pillow
-          python3 ../scripts/android_icons.py android/app/src/main/res
-          ls -la android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/mipmap-xxxhdpi
+          python3 - <<'PY'
+          from PIL import Image
+          import glob
+          src=Image.open('icon-512.png').convert('RGBA')
+          for f in glob.glob('android/app/src/main/res/mipmap-*/ic_launcher*.png'):
+              w=Image.open(f).size[0]
+              src.resize((w,w)).save(f)
+          PY
       - name: Build release
         run: |
           cd cap/android
