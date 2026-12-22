@@ -14,6 +14,19 @@ import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
 
 /**
+ * Vertical field of view for a given frame shape, holding the HORIZONTAL field at 64 degrees.
+ *
+ * A phone held upright is narrow: a fixed vertical field of view leaves only ~28 degrees across, which is what
+ * made the inside view feel cramped. Holding the horizontal field instead keeps the room reading the same on a
+ * phone, on a tablet, and in a 4:3 still made for a sheet or a client.
+ */
+const fovFor = (aspect: number): number => {
+  const h = (64 * Math.PI) / 180;
+  const v = 2 * Math.atan(Math.tan(h / 2) / Math.max(aspect, 0.2));
+  return Math.min(95, Math.max(45, (v * 180) / Math.PI));
+};
+
+/**
  * Plan millimetres to world metres, without mirroring the plan.
  *
  * The plan is drawn with y down (wall 0 at the top of the sheet), so a unit at plan (x, y) must land at
@@ -282,14 +295,6 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     s.environmentIntensity = 0.12;
     pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
-    // A phone held upright is narrow: a fixed vertical field of view leaves only ~28 degrees across, which is
-    // what made the inside view feel cramped. Hold the HORIZONTAL field at 70 degrees instead, so the room
-    // reads the same on a phone as on a tablet.
-    const fovFor = (aspect: number): number => {
-      const h = (64 * Math.PI) / 180;
-      const v = 2 * Math.atan(Math.tan(h / 2) / Math.max(aspect, 0.2));
-      return Math.min(95, Math.max(45, (v * 180) / Math.PI));
-    };
     cam.fov = fovFor(cam.aspect);
     cam.updateProjectionMatrix();
     // Light: a soft sky fill, one shadow-casting key from the window side, and a cool bounce from the
@@ -1119,13 +1124,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
        * as they were, so pressing render never leaves the live view resized. This is the picture the app saves:
        * the same scene he is looking at, at print resolution rather than phone resolution.
        */
-      still: (width: number): string | null => {
+      still: async (width: number, height: number): Promise<Blob | null> => {
         const rr = renderer.current, ss = scene.current, cc = camera.current;
         if (!rr || !ss || !cc) return null;
         const prevRatio = rr.getPixelRatio();
         const prev = rr.getSize(new THREE.Vector2());
         const prevAspect = cc.aspect;
-        const height = Math.max(1, Math.round((width * prev.y) / Math.max(prev.x, 1)));
+        const prevFov = cc.fov;
         // A still can afford the shadow map the live view cannot: 2048 with a wider blur, for the picture only.
         const key = shadowKey.current;
         const prevMap = key?.shadow.mapSize.x ?? 0;
@@ -1136,15 +1141,38 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
           key.shadow.radius = 6;
           rr.shadowMap.needsUpdate = true;
         }
+        const o = orbit.current;
+        const prevRadius = o.radius;
+        const prevTargetY = o.target.y;
         rr.setPixelRatio(1);
         rr.setSize(width, height, false);
         cc.aspect = width / height;
+        // A 4:3 sheet is wider than the phone frame: holding the horizontal field shows the same run across,
+        // with less headroom, instead of cropping the room's ends off.
+        cc.fov = fovFor(cc.aspect);
         cc.updateProjectionMatrix();
-        rr.render(ss, cc);
-        const url = rr.domElement.toDataURL('image/png');
+        // A dollhouse view is fitted to the phone's tall frame, so at 4:3 the same distance cut the floor off
+        // the bottom. The fit is redone against the still's own lens, which is what `fill` reads.
+        if (preset === 'top' || preset === 'corner') {
+          o.radius = fill(o.radius, o.target.y, mm(project.ceilingHeight));
+          draw();
+        } else {
+          // A standing view holds the wall's width across the frame, so at 4:3 it loses height instead: the
+          // uppers and the window head were cropped off the top of a picture meant for a client, and stepping the
+          // camera back put it behind a tall unit. The still keeps the vertical field he already has on the phone
+          // and takes the extra width, so the picture holds exactly what he sees, floor and ceiling included,
+          // with more of the run either side instead of less headroom.
+          cc.fov = prevFov;
+          cc.updateProjectionMatrix();
+          draw();
+        }
+        // toBlob, not toDataURL: toDataURL is synchronous and blocks the page for ~450 ms at this size, which
+        // reads as a frozen app in his hand. toBlob hands the same pixels over asynchronously.
+        const blob = await new Promise<Blob | null>((res) => rr.domElement.toBlob((b) => res(b), 'image/png'));
         rr.setPixelRatio(prevRatio);
         rr.setSize(prev.x, prev.y, false);
         cc.aspect = prevAspect;
+        cc.fov = prevFov;
         cc.updateProjectionMatrix();
         if (key && prevMap) {
           key.shadow.map?.dispose();
@@ -1153,8 +1181,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
           key.shadow.radius = 9;
           rr.shadowMap.needsUpdate = true;
         }
-        rr.render(ss, cc);
-        return url;
+        o.radius = prevRadius;
+        o.target.y = prevTargetY;
+        draw();
+        return blob;
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
