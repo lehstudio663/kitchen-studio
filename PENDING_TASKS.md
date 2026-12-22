@@ -1,4 +1,9 @@
-## Open after build 133
+## Open after build 134
+
+- **D7, the 1450 drawn twice on each side of the window.** Not fixed: the chain that tiles the wall prints 1450 on
+  each side, and which of the two is the duplicate has to be read off the chain builder before anything is removed.
+- **The five version rows still print the same minute and no size.** Next.
+- **The home-screen icon shot.** No Android device or emulator on the build box; needs the handset.
 
 - **The Android save path.** Filesystem + Share still needs a run on the handset.
 - **DXF export.** Waiting on his two decisions: which elements go out (units, worktop, door openings) and which
