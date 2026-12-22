@@ -1,3 +1,29 @@
+## Build 126 — 22 Dec 2026, 09:20 (local build, NOT shipped)
+- **The render button now pictures the angle he is standing in, at 4:3.** It used to force «مستوى العين» first and
+  shoot a phone-shaped frame (2000x2628). He asked for a picture to send a client or drop in a presentation, one per
+  angle: the button now renders whatever camera is on screen, at 2000x1500 landscape, and does not touch the preset.
+- **toBlob, not toDataURL.** Encoding the PNG synchronously blocked the page for 447 ms at this size; it is now
+  handed over asynchronously. The button carries a «بيرندر…» label while it works and says what happened after:
+  saved, shared-only, or failed - a failure no longer looks like a success.
+- **The standing views keep their height.** A standing view holds the wall's width across the frame, so at 4:3 it
+  lost height instead and the uppers and the window head were cropped off the top - the first still sent back. The
+  still now keeps the vertical field he has on the phone and takes the extra as width: the picture holds exactly
+  what he sees, floor to ceiling, with more of the run either side. Two other fits were tried on the way and thrown
+  away: widening the lens only as far as the room's height needed changed the frame by 2.6 degrees and fixed
+  nothing, and stepping the camera back put it behind a tall unit and filled the frame with a cabinet side.
+- **The dollhouse views are re-fitted for the sheet.** «زاوية» and «من فوق» are fitted to the phone's tall frame; at
+  4:3 the same distance cut the floor off the bottom of the corner view. The fit is redone against the still's own
+  lens, so the whole room lands inside the frame, and the camera is put back afterwards.
+- **The Android save path was writing base64 as text.** `Filesystem.writeFile` was handed the base64 string, which
+  produces a .png full of base64 that will not open. It is handed the blob now. The share sheet opens whether or
+  not the write worked, so a failed write still lets him send the picture.
+- Measured (Chrome + SwiftShader software GL, CSS 360x800, DPR 2 - a software rasteriser, so these are an upper
+  bound, not his phone's numbers): 2000x1500 = 7.4 s, 1.51 MB PNG; the same 2000-wide still in the phone's shape was
+  11.3 s and 1.94 MB. The encode alone is 164 ms asynchronously against 447 ms blocking.
+- Checked at 720x1600 buffer / CSS 360x800 / DPR 2: the live view is unchanged after a still in both the eye and
+  the corner camera (no leftover 4:3 stretch, no moved camera), and the downloaded file is a real 2000x1500 PNG.
+- Tests: 297 pass. tsc clean. Build ok.
+
 ## Build 125 — 22 Dec 2026, 02:45 (local build, NOT shipped)
 - **Added: the splashback line.** Where the worktop butts into the tiles the junction was one flat value. A 25 mm
   band now sits on the tile face, 0.28 opacity, fading upward from the worktop. Deliberately thin and faint: a band
