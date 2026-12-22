@@ -30,6 +30,9 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
   card over the picked unit with its name and `w×d×h مم`, repeated in the panel; both the card and the selection box
   come from the model (`unitSizeMm`, `unitFootprint`), not from the union of the unit's meshes, which carried the
   worktop and plinth. Checked at 720x1600 on the sample kitchen: card reads at phone size, box hugs the cooker.
+- **REQ-130 — a glazed unit is glass in the door, carcass at the ends.** IMPLEMENTED (build 128, local, not
+  shipped): `bay-left`/`bay-right` are `#F4F1E8` (cue `bay-side`), the export no longer makes them transparent, and
+  the glazed-unit tests pin both. Checked at 720x1600 in the eye view: no pane standing off the wall at the corner.
 - **REQ-128 — the sheet states and obeys its scale.** SHIPPED (1.0.222, build 127): the elevation
   picks the largest standard scale that fits A3, prints `المقياس: 1:<n>`, declares its width in millimetres at that
   scale, and the PDF page is sized to match, so a 100% print is true. Pinned by a test on the printed width against
