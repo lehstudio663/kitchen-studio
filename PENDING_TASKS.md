@@ -1,4 +1,23 @@
-## Open after build 138
+## Closed in build 147
+
+- **D9 (list أ, number convention).** The tab says «3D»; the last Arabic-Indic digits in the UI (unit labels, the sink
+  hint, the 135 corner names) are Latin now. Scanned all five tabs at 360x800: no Eastern digit left. The input
+  normaliser stays on purpose.
+
+## Open after build 139
+
+- **The shell textures darken the live view only.** Floor and wall PBR maps made the live canvas near black while
+  the still of the same scene stayed light, with shadows on and off. Until that is explained the shell is flat
+  colour. Next: compare the live and still render paths for material state (the still resizes the renderer and forces
+  its own shadow map - one of those two changes is the difference).
+- **The render button on a handset.** The readback/write path now has fallbacks, but none of it has run on Android.
+  Needs the user's phone and the console log.
+- **Device materials the user asked for**: fridge brushed steel, sink bowl with blue water and a chrome tap, hob
+  black glass with iron grids, hood steel, washer white or steel, marble with visible veining, wall tile with a
+  visible grid. Appliances never take the unit colour.
+- **The mobile plan canvas is cut at the top** (D8): the two dimension rows above the wall lose their middle segment,
+  so the window's 1200 is not visible on a phone at all. The camera/viewBox has to be fitted to the drawing's full
+  height including the dimension lines.
 
 - **The corner camera sits above the ceiling line.** The ceiling is drawn in the eye and front views and hidden in
   the corner view because that camera looks down from above the room. Closing the room means moving the corner camera
