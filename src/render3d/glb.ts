@@ -35,7 +35,7 @@ const mat = (hex: number, rough = 0.85, metal = 0.05): THREE.MeshStandardMateria
  */
 const glassMat = (hex: number, rough: number, metal: number, cue?: string): THREE.MeshStandardMaterial => {
   const m = mat(hex, rough, metal);
-  if (cue === 'glass-pane' || cue === 'bay-glass') {
+  if (cue === 'glass-pane') {
     m.transparent = true;
     m.opacity = 0.28;
     m.depthWrite = false;
