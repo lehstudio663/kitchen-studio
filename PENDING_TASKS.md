@@ -1,3 +1,8 @@
+## Closed in build 149
+
+- **D15 (list أ, the key).** Red is the clearance only (the uppers lost the red outline), the key lists only what the
+  wall draws, and the row sits in its own band clear of the dimensions and the table.
+
 ## Closed in build 148
 
 - **The version ring was a five-second ring.** Now one one-step-back row plus five snapshots at least three minutes
