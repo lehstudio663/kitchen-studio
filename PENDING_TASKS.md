@@ -1,4 +1,10 @@
-## Open after build 134
+## Open after build 135
+
+- **The home-screen icon shot.** The icon is now written at every density and in the adaptive form, and the APK can
+  be checked for it; the photo of the phone's home screen needs the handset.
+- **D7 on screen.** The exported plan SVG prints 1450 once per side of the window; the plan drawn on screen shows
+  two bands each carrying 1450. The duplicate is in the screen's second band, not in `planSvg`, and it needs its own
+  look before anything is removed.
 
 - **D7, the 1450 drawn twice on each side of the window.** Not fixed: the chain that tiles the wall prints 1450 on
   each side, and which of the two is the duplicate has to be read off the chain builder before anything is removed.
