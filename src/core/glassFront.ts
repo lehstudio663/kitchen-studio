@@ -118,8 +118,11 @@ export function glassCarcassParts(p: Project, u: Unit): BasePart[] {
   const post = 30;
   return [
     { id: `${u.id}-bay-back`, unitId: u.id, points: rect(0, u.width, 0, t), z0, z1, colour: inner, metal: 0.05, cue: 'bay' },
-    { id: `${u.id}-bay-left`, unitId: u.id, points: rect(0, t, 0, u.depth - 30), z0, z1, colour: GLASS_COLOUR, metal: 0.1, cue: 'bay-glass' },
-    { id: `${u.id}-bay-right`, unitId: u.id, points: rect(u.width - t, u.width, 0, u.depth - 30), z0, z1, colour: GLASS_COLOUR, metal: 0.1, cue: 'bay-glass' },
+    // The ends are the carcass, not glass. A real aluminium kitchen puts glass in the door so you can see what is
+    // inside, never in the side: a glass end at the finish of a run read as a pane floating off the wall, and a
+    // workshop reading the 3D would order a glass end that is not going to be built.
+    { id: `${u.id}-bay-left`, unitId: u.id, points: rect(0, t, 0, u.depth - 30), z0, z1, colour: inner, metal: 0.05, cue: 'bay-side' },
+    { id: `${u.id}-bay-right`, unitId: u.id, points: rect(u.width - t, u.width, 0, u.depth - 30), z0, z1, colour: inner, metal: 0.05, cue: 'bay-side' },
     { id: `${u.id}-bay-top`, unitId: u.id, points: rect(0, u.width, 0, u.depth - 30), z0: z1 - t, z1, colour: inner, metal: 0.05, cue: 'bay' },
     { id: `${u.id}-bay-bottom`, unitId: u.id, points: rect(0, u.width, 0, u.depth - 30), z0, z1: z0 + t, colour: inner, metal: 0.05, cue: 'bay' },
     { id: `${u.id}-bay-post-l`, unitId: u.id, points: rect(0, post, u.depth - 34, u.depth - 4), z0, z1, colour: GLASS_FRAME_COLOUR, metal: 0.4, cue: 'bay-post' },
