@@ -919,3 +919,13 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
   only; a 100 mm reveal made on the same kitchen draws the strip, the «خلوص 100» label and the key swatch. All four
   walls rendered at print size and read. Test `the elevation key shows only what that wall has` pins both states and
   the key row's distance from the set-out dimension.
+
+### REQ-121: an appliance never draws as a cabinet, and every front reads as a front
+- Wording/date: 22 Dec 2026, 14:57, from the review round (D10, D11): the fridge was «وحدة بني طويلة ببابين» the
+  workshop could build, and the units above it, the corner and the drawers were «أبيض فاضي» read as openings.
+- Status: TESTED AND VERIFIED (build 151).
+- Rule: an appliance draws in its own material with its name and no leaves; explicit fronts win. Drawer fronts carry
+  the unit's colour, never white. A corner leg carries a face and a door split.
+- Verification: wall 0 and wall 3 of the sample rendered at print size; the fridge reads steel with «تلاجة» on it,
+  the corner upper reads as two doors, the drawer stack reads as fronts. Test `an appliance is not drawn as a
+  cupboard` pins all three.
