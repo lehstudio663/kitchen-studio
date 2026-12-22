@@ -26,10 +26,10 @@ import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
-import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
+import { DEFAULT_FINISHES, finishesOf, type Finishes } from '../core/finish';
 import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
-import { addPoint, removePoint, updatePoint, setFinish } from '../model/commands';
+import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
 import { NumField, Select } from './widgets';
@@ -965,6 +965,96 @@ function MaterialsTab({ store, p, t }: { store: Store; p: Project; t: Strings })
         );
       })}
       <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
+
+      {/* Every other surface the drawing has. Without these the app exported the defaults and the client could
+          not give a kitchen its own stone, floor or aluminium - the file was complete, the kitchen was not his. */}
+      <section className="card" data-testid="materials-surfaces">
+        <h4>{t.surfaces}</h4>
+        {([
+          ['worktop', t.surfWorktop],
+          ['floor', t.surfFloor],
+          ['backsplash', t.surfBacksplash],
+          ['carcass', t.surfCarcass],
+          ['ceiling', t.surfCeiling],
+          ['glassFrame', t.surfAluminium],
+        ] as const).map(([key, label]) => {
+          const surf = fin[key];
+          return (
+            <div key={key} style={{ marginTop: 10 }} data-testid={`surface-${key}`}>
+              <div className="muted">{label}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <span style={{ width: 26, height: 26, borderRadius: 6, background: surf.colour, border: '1px solid #cfc7b8' }} />
+                <label className="btn finish-picker" style={{ flex: 1 }}>
+                  <span>{t.colourLabel}</span>
+                  <input type="color" data-testid={`surface-colour-${key}`} value={surf.colour}
+                    onChange={(e) => store.apply(setFinishes({ [key]: { ...surf, colour: e.target.value } } as Partial<Finishes>))} />
+                </label>
+              </div>
+              {key === 'worktop' && (
+                <>
+                  <div className="grid2" style={{ marginTop: 6 }}>
+                    <button className={'btn sm' + (fin.worktop.kind === 'veined' ? ' pri' : '')} data-testid="worktop-veined"
+                      onClick={() => store.apply(setFinishes({ worktop: { ...fin.worktop, kind: 'veined' } }))}>{t.veined}</button>
+                    <button className={'btn sm' + (fin.worktop.kind === 'plain' ? ' pri' : '')} data-testid="worktop-plain"
+                      onClick={() => store.apply(setFinishes({ worktop: { ...fin.worktop, kind: 'plain' } }))}>{t.plainStone}</button>
+                  </div>
+                  {fin.worktop.kind === 'veined' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                      <span className="muted">{t.veinedColour}</span>
+                      <input type="color" data-testid="worktop-vein-colour" value={fin.worktop.veinColour}
+                        onChange={(e) => store.apply(setFinishes({ worktop: { ...fin.worktop, veinColour: e.target.value } }))} />
+                      <span className="muted">{t.veinDensity}</span>
+                      <input className="inp" style={{ width: 70 }} type="number" min={0} max={1} step={0.05}
+                        data-testid="worktop-vein-density" value={fin.worktop.veinDensity}
+                        onChange={(e) => store.apply(setFinishes({ worktop: { ...fin.worktop, veinDensity: Number(e.target.value) } }))} />
+                    </div>
+                  )}
+                </>
+              )}
+              {key === 'floor' && (
+                <div className="grid2" style={{ marginTop: 6 }}>
+                  <button className={'btn sm' + (fin.floor.kind === 'tile' ? ' pri' : '')} data-testid="floor-tile"
+                    onClick={() => store.apply(setFinishes({ floor: { ...fin.floor, kind: 'tile' } }))}>{t.tileFloor}</button>
+                  <button className={'btn sm' + (fin.floor.kind === 'plain' ? ' pri' : '')} data-testid="floor-plain"
+                    onClick={() => store.apply(setFinishes({ floor: { ...fin.floor, kind: 'plain' } }))}>{t.plainFloor}</button>
+                  <label className="finish-custom-name">
+                    <span>{t.tileMm}</span>
+                    <input className="inp" type="number" min={100} step={50} data-testid="floor-tile-mm" value={fin.floor.tileMm}
+                      onChange={(e) => store.apply(setFinishes({ floor: { ...fin.floor, tileMm: Number(e.target.value) } }))} />
+                  </label>
+                </div>
+              )}
+              {key === 'backsplash' && (
+                <button className={'btn sm' + (fin.backsplash.kind === 'wall' ? ' pri' : '')} style={{ marginTop: 6 }} data-testid="backsplash-wall"
+                  onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, kind: fin.backsplash.kind === 'wall' ? 'plain' : 'wall' } }))}>{t.sameAsWall}</button>
+              )}
+            </div>
+          );
+        })}
+
+        <div style={{ marginTop: 12 }} data-testid="surface-appliance">
+          <div className="muted">{t.surfAppliance}</div>
+          <div className="grid2" style={{ marginTop: 4 }}>
+            {([['steel_light', t.appSteelLight], ['steel_dark', t.appSteelDark], ['black', t.appBlack], ['white', t.appWhite]] as const).map(([fam, label]) => (
+              <button key={fam} className={'btn sm' + (fin.appliance.family === fam ? ' pri' : '')} data-testid={`appliance-${fam}`}
+                onClick={() => store.apply(setFinishes({ appliance: { family: fam } }))}>{label}</button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ marginTop: 12 }} data-testid="surface-gloss">
+          <div className="muted">{t.surfGloss}</div>
+          {(['fronts', 'worktop', 'floor', 'wall'] as const).map((k) => (
+            <div key={k} style={{ display: 'flex', gap: 6, marginTop: 4, alignItems: 'center' }}>
+              <span className="muted" style={{ width: 70 }}>{k === 'fronts' ? t.baseRun : k === 'worktop' ? t.surfWorktop : k === 'floor' ? t.surfFloor : t.walls}</span>
+              {(['matt', 'satin', 'gloss'] as const).map((g) => (
+                <button key={g} className={'btn sm' + (fin.gloss[k] === g ? ' pri' : '')} data-testid={`gloss-${k}-${g}`}
+                  onClick={() => store.apply(setFinishes({ gloss: { ...fin.gloss, [k]: g } }))}>{g === 'matt' ? t.glossMatt : g === 'satin' ? t.glossSatin : t.glossGloss}</button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
     </>
   );
 }
