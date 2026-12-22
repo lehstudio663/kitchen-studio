@@ -1,3 +1,9 @@
+## REQ-131 — levels column (build 131)
+Every elevation prints a datum column: the floor, the plinth top, the worktop's underside and top, the bottom and
+top of each upper row, the opening's sill and head, the corner void, and the ceiling. Values come from the model.
+Test: `test/elevation-drawing.test.ts` (the column carries the worktop, the opening sill and head, and every upper
+tier on that wall) plus the sheet-edge check. Status: built, tested, shipped in 1.0.245.
+
 # REQUIREMENTS REGISTRY — رسام المطبخ (kitchen-cad)
 
 Every requirement he has given since the app was commissioned, with where it lives and how it is proven.
