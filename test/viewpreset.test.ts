@@ -9,10 +9,12 @@ test('looking down into the room never draws the ceiling', () => {
   assert.equal(drawsBox({ kind: 'ceiling' }, o('top')), false);
 });
 
-test('the corner view leaves the ceiling out', () => {
-  // That camera looks down from above the room, so a drawn ceiling covers the whole picture - measured on the
-  // render, not guessed. Closing the room is a camera change, not a ceiling toggle.
-  assert.equal(drawsBox({ kind: 'ceiling' }, o('corner')), false);
+test('the ceiling switch means the same thing in every preset', () => {
+  // It used to be forced off in the corner view, so the switch did nothing in the default preset. The switch is the
+  // user's, not the preset's: on means on, everywhere. «من فوق» is the one exception, where a slab over the room
+  // covers the whole picture.
+  assert.equal(drawsBox({ kind: 'ceiling' }, o('corner')), true);
+  assert.equal(drawsBox({ kind: 'ceiling' }, o('top')), false);
 });
 
 test('the eye and elevation views draw the ceiling when the toggle is on', () => {
