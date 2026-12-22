@@ -1,10 +1,33 @@
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 13:00 (Africa/Cairo). Builds 127 and 128 are live as 1.0.222 and 1.0.231.
+Last updated: 22 Dec 2026, 13:20 (Africa/Cairo). Build 130 is live as 1.0.244; build 131 adds the levels column.
 
 This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
+
+## A LEVEL IS READ OFF A DATUM, NOT ADDED UP (build 131)
+
+The sheet now carries a levels column: a datum line from floor to ceiling with a filled triangle at each level, the
+value in monospace and its name beside it. It carries الأرضية (0), البليتة, قاع سطح العمل and سطح العمل (the slab's
+underside and its top - a slab has two faces and one number is half a number), قاع العلوي and قمة العلوي for each
+upper row, قاع الشباك and عتب الشباك, the corner void, and السقف.
+
+Every value is computed from the model: `worktopOf(p).thickness` for the slab, `plinthHeight(u)` (or the lowest base
+unit's elevation when no unit carries a plinth) for the kick space, `u.elevation` and `u.elevation + u.height` for the
+upper rows, `o.sill` and `o.head` for openings. Never a typed number.
+
+Two layout rules, both learned the hard way on paper:
+- **One printed line per level.** Nine levels in 2800 mm at print size do not fit with the value and its name on
+  separate lines: they overprint. Value and name share a row, rows sit on a fixed pitch of `175 * fontScale`, and a
+  level whose true height is closer than the pitch gets its own row with a leader back to its triangle.
+- **The sheet grows so nothing is cut.** The viewBox's left edge is widened to fit the longest caption
+  (`extraLeft`). A caption cut at the sheet edge is a level that does not exist on the printed page. Verified by
+  measuring every text and line box against the viewBox on all four walls (`tools/e2e` dev29 style check).
+
+The column stands at `L + 1250`, in the pad on the sheet's left (x > L is the left side; the drawing is mirrored).
+The wall-height dimension sits at `L + 1040`, between the wall and the column: at its old place it printed through
+the captions.
 
 ## THE 3D VIEW READS THE MODEL, NOT A BOX ROUND IT (build 111)
 
