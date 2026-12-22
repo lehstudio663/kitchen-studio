@@ -98,6 +98,20 @@ export interface SceneExportUnit {
   size: { width: number; depth: number; height: number };
   /** Door leaves, drawers and fixed panels in unit-local mm (x from the left edge, y from the bottom). */
   fronts: Front[];
+  /**
+   * How the unit is set up, exactly as the app holds it. Without these a renderer guesses: the Blender script read
+   * "no door type" as glass for every upper, and the guess spread to the base run. Every field is nullable because
+   * the model leaves them out when they are at their default.
+   */
+  doorType: 'panel' | 'glass' | null;
+  glass: boolean;
+  /** Face per leaf, left to right, when the leaves differ. */
+  leafTypes: Array<'panel' | 'glass'> | null;
+  leafWidths: number[] | null;
+  drawerAt: 'top' | 'bottom' | null;
+  drawerHeights: number[] | null;
+  /** Which appliance this unit is (sink, hob, oven, hood, fridge, dishwasher), or null for a cabinet. */
+  applianceKind: string | null;
 }
 
 const deg = (r: number): number => Math.round((r * 180) / Math.PI * 1000) / 1000;
@@ -153,6 +167,13 @@ export function exportScene(p: Project): SceneExportDoc {
       z1,
       size: { width: u.shape === 'corner' ? e.width : u.width, depth: u.shape === 'corner' ? e.depth : u.depth, height: u.height },
       fronts: frontsOf(u),
+      doorType: u.doorType ?? null,
+      glass: u.glass ?? false,
+      leafTypes: u.leafTypes ?? null,
+      leafWidths: u.leafWidths ?? null,
+      drawerAt: u.drawerAt ?? null,
+      drawerHeights: u.drawerHeights ?? null,
+      applianceKind: u.applianceKind ?? null,
     };
     if (u.shape === 'straight') {
       const f = frames[u.wall]!;
