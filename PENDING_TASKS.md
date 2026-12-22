@@ -1,3 +1,8 @@
+## Closed in build 154
+
+- **D29 (the ceiling switch).** It draws in every preset where it can apply, it is visibly disabled with a reason in
+  «من فوق», and it starts off in «زاوية» so the default frame is unchanged.
+
 ## Closed in build 153
 
 - **D13 (unit numbers).** Each unit has a numbered tag on the drawing and the same number starts its row in the
