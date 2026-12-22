@@ -1,4 +1,4 @@
-## Build 127 — 22 Dec 2026, 11:00 (local build, NOT shipped)
+## Build 127 — 22 Dec 2026, 11:00 — SHIPPED as 1.0.222
 - **The elevation sheet states its scale, and prints at it.** It used to declare a width in CSS pixels, so a printed
   sheet was 1:15.1 or whatever the printer did with it, and nothing on the page said which. The sheet now picks the
   largest standard scale that fits an A3 page (1:10 … 1:100), prints `المقياس: 1:<n>` in the title block, declares
@@ -13,6 +13,9 @@
   the same numbers the plan and the sheet print.
 - Checked at 720x1600 buffer / CSS 360x800 / DPR 2: the card reads at phone size over the picked unit, the box hugs
   the cooker, and the sheet shows `المقياس: 1:30`.
+- Shipped 22 Dec 11:05 as **1.0.222**: live bundle `index-5JpGnrhb.js` == the bundle inside the APK, versionName
+  1.0.222, APK sha256 `b09cc66ea543fa77571a2a44a00e804eda95a09c5a323af6aaf018eff5b91020`. Checked on the live site at
+  360x800: the panel reads «بوتاجاز · 900×600×850 مم» and the sheet carries `المقياس: 1:30` at 313.3 x 233.2 mm.
 - Tests: 300 pass (two new: the sheet's printed width agrees with its printed scale and the scale is the largest that
   fits A3; a unit reports its own size, not the union of what it is drawn from). tsc clean. Build ok.
 
