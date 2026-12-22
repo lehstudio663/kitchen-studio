@@ -471,13 +471,6 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       }
       if (wallLayer) { wallRows = Math.max(wallRows, maxRow); wallSlot += (maxRow + 1) * 170 + 120; }
     }
-    // The total, and it says it is the total: a longer rule of its own, a size nothing else on the chain uses,
-    // and the word in front of the number, so it cannot be read as one more piece of the chain.
-    const deepest = placed.reduce((m, q) => Math.min(m, q.row), 0);
-    const totalY = Math.min(-430, -130 - deepest * 170 - 260);
-    out.push(`<line x1="0" y1="${y(totalY + 40).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(totalY + 40).toFixed(1)}" stroke="#1565C0" stroke-width="10"/>`);
-    out.push(`<line x1="0" y1="${y(totalY + 90).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(totalY + 90).toFixed(1)}" stroke="#1565C0" stroke-width="4"/>`);
-    out.push(`<text x="${(L / 2).toFixed(1)}" y="${y(totalY).toFixed(1)}" font-size="${96 * fontScale}" font-weight="700" fill="#0b3d91" text-anchor="middle" direction="rtl" data-kind="chain-total">${esc(`الإجمالي ${fmtMm(L)} مم`)}</text>`);
     out.push(`<line x1="${L + 900}" y1="${y(0)}" x2="${L + 900}" y2="${y(H)}" stroke="#1565C0" stroke-width="6"/>`);
     out.push(text(L + 1040, H / 2, `${fmtMm(H)}`, 75));
 
@@ -527,7 +520,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const setoutShift = Math.max(0, fittings.length - 1) * 230;
   fittings.forEach((u, i) => {
     const centre = u.along + u.width / 2;
-    const rowY = -540 - i * 230;
+    const rowY = -880 - i * 230;
     const tick = (x: number): string => `<line x1="${x.toFixed(1)}" y1="${y(rowY - 45).toFixed(1)}" x2="${x.toFixed(1)}" y2="${y(rowY + 45).toFixed(1)}" stroke="#7c3aed" stroke-width="5"/>`;
     out.push(`<g data-kind="setout" data-id="${esc(u.id)}">`);
     // the centre line up the face of the fitting, so the set-out reads as a line and not as a lone number
@@ -542,17 +535,27 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
 
   // The same two-category key the plan carries, so a page read on its own still says which is which.
   const legend = (cls: string, x: number, label: string): void => {
-    out.push(rect(x, -720 - setoutShift, 220, 180, cls, 'data-kind="legend"'));
-    out.push(text(x + 220 + 330, -635 - setoutShift, label, 95, 'name'));
+    out.push(rect(x, -1060 - setoutShift, 220, 180, cls, 'data-kind="legend"'));
+    out.push(text(x + 220 + 330, -975 - setoutShift, label, 95, 'name'));
   };
   legend('unit', 0, 'سفلي');
   if (pointsOf(p).some((q) => q.wall === wall)) {
-    out.push(`<text x="0" y="${y(-840 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
+    out.push(`<text x="0" y="${y(-1180 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
   legend('wallu', 1250, 'علوي');
   // What the hatched zones mean, on the sheet itself: a fitter should not have to ask what a dashed
   // rectangle in the upper zone is.
-  out.push(text(L / 2, -960 - setoutShift, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
+  out.push(text(L / 2, -1300 - setoutShift, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
+
+  // The total, at the very bottom of the sheet with nothing on its row: a total printed against the row above it
+  // reads as one more number in that row, which is the fault this whole change is about. Double rule above it, a
+  // clear band around it, and the word in front so it cannot be taken for a piece of the chain.
+  {
+    const totalY = -560;
+    out.push(`<line x1="0" y1="${y(totalY - 90).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(totalY - 90).toFixed(1)}" stroke="#1565C0" stroke-width="10"/>`);
+    out.push(`<line x1="0" y1="${y(totalY - 130).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(totalY - 130).toFixed(1)}" stroke="#1565C0" stroke-width="4"/>`);
+    out.push(`<text x="${(L / 2).toFixed(1)}" y="${y(totalY).toFixed(1)}" font-size="${96 * fontScale}" font-weight="700" fill="#0b3d91" text-anchor="middle" direction="rtl" data-kind="chain-total">${esc(`الإجمالي ${fmtMm(L)} مم`)}</text>`);
+  }
   // Which way the reader is facing, on every sheet: the elevation is an inside view, so a run that sits on
   // the right of the plan comes to the left here. A drawing that needs the reader to work that out has
   // already failed him once.
@@ -592,7 +595,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
     const colW = Math.max(1200,L/cols);
     const rowH = 118;
-    const start = H+1120+setoutShift;
+    const start = H+1500+setoutShift;
     const rows = Math.ceil(schedule.length/cols);
     vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 135);
     const width = Math.max(L,cols*colW);
