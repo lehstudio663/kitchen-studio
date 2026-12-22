@@ -1,3 +1,15 @@
+# LEVELS COLUMN: THE ROW'S NUMBER IS THE ONLY BARE NUMBER (build 134)
+
+`elevationSvg.ts` groups the level names by the height each one belongs to (`byZ`), so a name always sits on its own
+row. The failure the client saw was in the printing, not the binding: a name like «قمة عليوي 1500» on the +2300 row
+put a second, different number on the line. Names now print their height in brackets - `قمة علوي (1500)` - and the
+tests pin the exact 2300 and 2800 rows. Do not go back to bare numbers, and do not drop the numbers either: two
+upper rows ending on the same level would then print one indistinguishable name.
+
+The sheet's bottom margin under the take-off table is 520, not 135: at A3 the old margin let the last row be sliced
+by the page edge. Any change to the table's row count or height has to be re-checked by rendering the sheet at its
+printed size and looking at the bottom edge.
+
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
