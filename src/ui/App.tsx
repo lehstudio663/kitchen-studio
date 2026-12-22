@@ -673,9 +673,9 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
         <button className="btn" data-testid="view-top" onClick={() => preset('top')}>{t.viewTop}</button>
         <button className="btn" data-testid="view-eye" onClick={() => preset('eye')}>{t.viewEye}</button>
       </div>
-      <div className="chips" style={{ marginTop: 8 }}>
+      <div className="grid2" style={{ marginTop: 8 }}>
         {[0, 1, 2, 3].map((w) => (
-          <button key={w} className="chip" data-testid={`view-front-${w}`} onClick={() => preset(('front' + w) as ViewPreset)}>{t.viewFront} {w + 1}</button>
+          <button key={w} className="btn" data-testid={`view-front-${w}`} onClick={() => preset(('front' + w) as ViewPreset)}>{t.viewFront} {w + 1}</button>
         ))}
       </div>
       <div className="grid2" style={{ marginTop: 8 }}>
@@ -704,7 +704,7 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
       <div className="muted" style={{ marginTop: 8 }}>{t.threeDNote}</div>
       <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit
         ? `${p.units.find((u) => u.id === selUnit)?.name ?? ''}${selSize ? ` · ${selSize.w}×${selSize.d}×${selSize.h} مم` : ''}`
-        : t.threeDNote.split('،')[0]}</div>
+        : t.threeNoPick}</div>
     </>
   );
 }
@@ -1080,7 +1080,7 @@ export function App({ store }: { store: Store }) {
           >{panelClosed ? '☰' : '⌄'}</button>
         )}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
-          {issues.length ? `⚠ ${issues.length}` : '✓'}
+          {issues.length ? `⚠ ${issues.length} ${t.issues}` : `✓ ${t.issuesOk}`}
         </button>
       </section>
       <main className="panel">
