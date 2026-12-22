@@ -13,7 +13,7 @@ import {
   wallFrames,
 } from '../src/core/room';
 import type { CornerUnit, Opening } from '../src/core/types';
-import { cornerProblem, isSymmetric135, unitFootprint, unitSpans } from '../src/core/units';
+import { cornerProblem, isSymmetric135, unitFootprint, unitSizeMm, unitSpans } from '../src/core/units';
 
 const room = rectRoom(4100, 3600);
 
@@ -107,10 +107,20 @@ test('door swing is a quarter disc into the room', () => {
 
 import { planSvg as planSvgFs } from '../src/render2d/planSvg';
 import { sampleKitchen as sampleFs } from '../src/model/sample';
+import { sampleKitchen } from '../src/model/sample';
 test('planSvg fontScale enlarges text only (screen legibility), default output unchanged in size', () => {
   const a = planSvgFs(sampleFs());
   const b = planSvgFs(sampleFs(), { fontScale: 2 });
   assert.ok(a.includes('font-size="70"'));
   assert.ok(b.includes('font-size="140"'));
   assert.equal(/viewBox="([^"]+)"/.exec(a)?.[1], /viewBox="([^"]+)"/.exec(b)?.[1]);
+});
+
+test('a unit reports its own size, not the union of everything it is drawn from', () => {
+  const p = sampleKitchen();
+  const base = p.units.find((u) => u.shape === 'straight' && u.width >= 500)!;
+  if (base.shape !== 'straight') throw new Error('unreachable');
+  assert.deepEqual(unitSizeMm(base), { w: base.width, d: base.depth, h: base.height });
+  const corner = p.units.find((u) => u.shape === 'corner');
+  if (corner && corner.shape === 'corner') assert.deepEqual(unitSizeMm(corner), { w: corner.legA, d: corner.legB, h: corner.height });
 });
