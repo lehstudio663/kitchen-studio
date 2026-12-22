@@ -179,11 +179,11 @@ test('the levels column carries the worktop, the opening sill and head, and ever
   assert.ok(at(2500).includes('عتب الشباك'), 'the window head');
   const tiers = [...new Set(p.units.filter((u) => u.shape === 'straight' && u.wall === 1 && layerOf(u) === 'wall').map((u) => u.elevation))];
   const w1 = levelRows(elevationSvg(p, 1));
-  for (const t of tiers) assert.ok(w1.some((r) => r.z === t && r.labels.includes('قاع العلوي')), `wall 1 prints the ${t} mm tier`);
+  for (const t of tiers) assert.ok(w1.some((r) => r.z === t && r.labels.includes(`قاع علوي ${t}`)), `wall 1 prints the ${t} mm tier`);
   // An upper row carries its bottom and its top: 2300 alone does not say how tall the row is.
   for (const t of tiers) {
     const top = Math.max(...p.units.filter((u) => u.shape === 'straight' && u.wall === 1 && layerOf(u) === 'wall' && u.elevation === t).map((u) => u.elevation + u.height));
-    assert.ok(w1.some((r) => r.z === top && r.labels.includes('قمة العلوي')), `wall 1 prints the top of the ${t} mm row at ${top}`);
+    assert.ok(w1.some((r) => r.z === top && r.labels.includes(`قمة علوي ${t}`)), `wall 1 prints the top of the ${t} mm row at ${top}`);
   }
   // The worktop's underside and the plinth's top, which are the levels a base is actually set out from.
   assert.ok(w0.some((r) => r.z === carcass && r.labels.includes('قاع سطح العمل')), 'the underside of the worktop');
@@ -192,4 +192,20 @@ test('the levels column carries the worktop, the opening sill and head, and ever
     || Math.min(...p.units.filter((u) => u.shape === 'straight' && u.wall === 0 && layerOf(u) === 'floor' && u.elevation > 0).map((u) => u.elevation));
   assert.ok(plinth > 0, 'this kitchen has a plinth');
   assert.ok(w0.some((r) => r.z === plinth && r.labels.includes('البليتة')), `the plinth top at ${plinth}`);
+});
+
+test('a level name prints on one number only, and no number carries two names', () => {
+  // The column is what the fitter builds from. «قمة العلوي» at both +2300 and +2800, and «قمة العلوي · السقف» on
+  // one row, made the column unreadable: the name has to say which row it belongs to, and a row says one thing.
+  for (const wall of [0, 1, 3]) {
+    const rows = levelRows(elevationSvg(his(), wall));
+    const at = new Map<string, number>();
+    for (const r of rows) {
+      assert.equal(r.labels.length, 1, `wall ${wall}: one name per row, got «${r.labels.join(' · ')}»`);
+      for (const l of r.labels) {
+        if (at.has(l)) assert.equal(at.get(l), r.z, `wall ${wall}: «${l}» printed at +${at.get(l)} and +${r.z}`);
+        at.set(l, r.z);
+      }
+    }
+  }
 });
