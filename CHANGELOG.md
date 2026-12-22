@@ -1,3 +1,27 @@
+## Build 131 — 22 Dec 2026, 13:20 (local build)
+- **A levels column on every elevation.** One datum line from the floor to the ceiling, a filled triangle at each
+  level, the value in monospace and its name beside it: الأرضية (+0), البليتة, قاع سطح العمل and سطح العمل (the
+  slab's underside and its top), قاع العلوي and قمة العلوي for every upper row, قاع الشباك and عتب الشباك, the
+  corner void, and السقف. Every value is read from the model: the worktop's own thickness, the plinth under the
+  lowest base, the elevations and heights the upper units actually have. Nothing is typed in.
+- **Why:** HQ's order - a level a fitter can set out from without adding anything up. He reads a height off a datum;
+  the chain gives the width of a piece, the level gives where it stands.
+- **One printed line per level.** Nine levels in 2800 mm cannot each have a number and a caption on separate lines:
+  they printed over each other. The value and the name share a row, rows sit on a fixed pitch, and a level whose
+  true height is closer than the pitch gets its own row with a leader back to its triangle.
+- **A level is never cut at the sheet edge.** The sheet now grows on the left to fit the longest caption, so no
+  caption, number or datum line runs off the page. Checked by measuring every text and line's box against the
+  viewBox on all four walls: 0 outside on each.
+- **The corner void is a level, not small type in the drawing.** «فراغ 500×500» moved out of the drawing body to
+  the levels column at its own height (+2300).
+- **The 20 mm sliver is a full-size number with an arrow.** It was in a smaller face; the blind read on paper
+  called it «فوق الشرطة بالعافية». Now the same face as every other number, on its own row, with an arrow to the
+  sliver it belongs to.
+- **The wall height dimension moved out of the column.** At L+1040 it printed through the level captions; it now
+  sits between the wall and the column.
+- Tests: 305 pass (one new: the column carries the worktop's top and underside, the plinth, the opening's sill and
+  head, and the bottom and top of every upper row, all read from the model). tsc clean. Build ok.
+
 ## Build 130 — 22 Dec 2026, 13:00 (local build, NOT shipped)
 - **The total has a row of its own.** It was printed against the base row, so «الإجمالي 4100 مم» sat on the same
   line as a unit width and the legend - the same fault as two numbers in one row, one level up. It now sits alone
