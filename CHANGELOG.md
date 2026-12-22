@@ -1,3 +1,15 @@
+## Build 154 — 23 Dec 2026, 00:05 (local build)
+- **The ceiling switch means something in every preset (D29).** It was forced off in «زاوية» and «من فوق», so in two
+  of the three presets the control did nothing at all. It now draws whenever it is on, in every preset, and the one
+  place it cannot apply is «من فوق» — that camera looks straight down, so a ceiling is a slab over the whole drawing.
+  There the button is visibly disabled and says why, instead of looking live and being ignored.
+- **What he sees today does not change.** The switch starts off in «زاوية», which is the view the app opens in, so the
+  default corner frame is pixel-for-pixel what it was; switched on there, the ceiling draws (the slab across the top
+  of the frame is his call, not ours).
+- **The near-wall cutaway is untouched.** Which walls the corner camera looks through is a question for him, and
+  nothing was changed while that answer is outstanding.
+- Checked at 360×800 CSS, DPR 2 (720×1600 buffer) on his own project: corner default, corner with the switch on, and
+  «من فوق» with the disabled control and its reason. tsc clean, 318 tests pass.
 ## Build 153 — 22 Dec 2026, 23:56 (local build)
 - **Every unit carries a number, and its row in the table starts with it (D13).** The table was a list of names:
   a workshop could read «قاعدة · عرض 900 مم» and have no way to find that unit on the drawing. Each unit now has a
