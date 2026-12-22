@@ -1,3 +1,16 @@
+## Build 136 — 22 Dec 2026, 14:30 (local build)
+- **The 3D tab's own defects, from the client's phone.** The four wall views were a chips row that ran off the right
+  edge, so «قبل حيطة 4» printed clipped; they are a 2×2 grid of buttons and every label is whole. The note under the
+  render button printed twice (the second line repeated the note's first sentence when nothing was selected); it now
+  says «دوس على أي وحدة في العرض تحددها». The tab is called «3D» everywhere - it was «٣د» while the export button
+  said «3D». The issues button was a bare «✓»; it now reads «✓ تمام» or «⚠ n مشاكل».
+- **The sample project's name is Arabic.** It was «Kitchen» and printed that way in the sheet's title block, in an
+  Arabic app.
+- Not fixed in this build, and named so it is not mistaken for done: the canvas leaves a large empty band under it,
+  and the floor and walls render flat in an empty room (the PBR sets do load - 15 files - and the still renders a
+  41 KB PNG, so the next step is the floor mesh's material, not the lights).
+- Tests: 303 pass. tsc clean. Build ok.
+
 ## Build 135 — 22 Dec 2026, 14:20 (local build)
 - **The launcher icon is written where the launcher actually reads it.** Capacitor's Android template ships an
   adaptive icon: on Android 8+ the launcher reads `mipmap-anydpi-v26/ic_launcher.xml` (background + foreground
