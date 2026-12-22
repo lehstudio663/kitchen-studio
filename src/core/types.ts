@@ -175,6 +175,8 @@ export interface Project {
   schemaVersion: number;
   /** Drawing revision, shown in the title block of every sheet. Absent means the first issue, «أ». */
   revision?: string;
+  /** Who the kitchen is for. Printed in the title block: two sheets for two clients look identical without it. */
+  client?: string;
   /** Base run and upper run finishes; absent means today's colours (see core/finish). */
   finishes?: import('./finish').Finishes;
   id: string;
