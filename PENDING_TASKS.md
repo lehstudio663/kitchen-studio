@@ -1,3 +1,10 @@
+## Open after build 131
+
+- **The Android save path.** Filesystem + Share still needs a run on the handset.
+- **HQ's remaining levels** (after 1, 2, 4 which are in): suspended ceiling, cooker-hood bottom, tile top. Named,
+  not started; none of them blocks the workshop.
+- **DXF export**, **a client sheet with the 3D picture**, **the screen-04 contradiction**: named, not started.
+
 ## Open after build 125 (local, not shipped)
 
 - **The splashback line is built and waiting.** It is in the tree, checked in six cameras, and not shipped: 1.0.198
