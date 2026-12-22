@@ -134,6 +134,11 @@ export const renameProject =
   (name: string) =>
   (p: Project): Project => ({ ...p, name });
 
+/** The client the sheet is drawn for. Printed on the sheet, so a workshop knows which kitchen it is holding. */
+export const setClient =
+  (client: string) =>
+  (p: Project): Project => ({ ...p, client: client.trim() });
+
 /* --- Added in phase 2 (UI shell). Each is covered by test/commands.test.ts. --- */
 
 /** Replace the room outline (preset or edited). Units and openings are wall-relative, so they are cleared. */
