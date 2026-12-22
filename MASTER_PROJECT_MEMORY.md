@@ -1,3 +1,15 @@
+# A CONTROL THAT CANNOT APPLY MUST LOOK UNAVAILABLE (build 154)
+
+The 3D ceiling switch was forced off in «زاوية» and «من فوق», so in two of the three presets it did nothing. The rule
+now, for the whole app: every control either does something in the state it is shown, or is visibly disabled with a
+short reason. The ceiling draws in every preset where it can apply; «من فوق» is the one exclusion (that camera looks
+straight down, so a ceiling covers the whole drawing) and its button is disabled with the reason under it. It starts
+off in «زاوية» so the default frame stays exactly as he knows it: switching it on there is his choice, and the slab
+it produces is why it was hidden before.
+
+The corner cutaway (`makeCutaway`/`isNearWall`: the two walls nearest the camera are dropped, dollhouse-style) is
+deliberate and **must not change** until he says whether «زاوية» should stay open or close with a cut line.
+
 # THE LAUNCHER ICON IS FOUR FILES, NOT ONE (build 135)
 
 A Capacitor Android project uses an **adaptive** launcher icon. Writing the picture into `mipmap-*dpi/ic_launcher.png`
@@ -74,7 +86,9 @@ wall 3 stays inside the sheet.
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 23:56 (Africa/Cairo). Build 153 adds unit numbers tied to the table, the room-size row, the empty revision rule and the glass mark.This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
+Last updated: 23 Dec 2026, 00:05 (Africa/Cairo). Build 154 makes the ceiling switch honest in every preset.
+
+This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
 
 ## THE ICON IS CODE (build 133)
