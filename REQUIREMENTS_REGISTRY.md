@@ -1,3 +1,14 @@
+## REQ-135 — the launcher icon is the drawn one, on every launcher path
+Stated by the client, 22 Dec 2026: the icon must be installed, not just committed. The build writes the adaptive
+icon (XML + background colour + safe-zone foreground) and the legacy square and round icons, so the launcher reads
+our picture on Android 8+ and below it.
+
+## REQ-135b — the five versions are distinguishable
+Each version row prints its own time to the second and its size and unit count. Stated 22 Dec 2026.
+
+## REQ-135c — the sheet carries the client and the print date
+The title block prints «العميل» and «التاريخ». Stated 22 Dec 2026 (D22).
+
 ## REQ-134 — a level name never shows a bare height that is not the row's level
 Stated by the client's review, 22 Dec 2026. The levels column keeps one row per level; every name that carries a
 height prints it in brackets, so the row's own level is the only bare number on the line. Tested in
