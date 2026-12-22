@@ -26,6 +26,8 @@ export interface ElevOptions {
   frame?: number;
   /** Override the printed scale. Left out, the sheet picks the largest standard scale that fits A3. */
   scale?: number;
+  /** The date printed in the title block. Left out, today; a test passes a fixed date. */
+  date?: Date;
 }
 
 /**
@@ -686,8 +688,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const rev = p.revision && p.revision.trim() ? p.revision.trim() : 'أ';
     const fin = finishesOf(p);
     const wt = worktopOf(p);
+    // Two sheets of the same kitchen for two clients are indistinguishable without these two lines, and a
+    // workshop holding yesterday's print has no way to know it is stale.
+    const today = opt.date ?? new Date();
+    const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const rows: Array<[string, string]> = [
       ['المشروع', p.name || '—'],
+      ['العميل', p.client && p.client.trim() ? p.client.trim() : '—'],
+      ['التاريخ', stamp],
       ['الحيطة', `${wall} · طول ${fmtMm(L)} مم · ارتفاع ${fmtMm(H)} مم`],
       ['مراجعة', rev],
       ['لوحة', `${wall + 1} من ${p.room.length}`],
@@ -704,7 +712,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     titleLines.push('</g>');
   }
   const facing: [string, string] = [
-    `حيطة ${wall} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
+    `لوحة ${wall + 1} · حيطة ${wall + 1} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
     'اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها',
   ];
   let vbBottom = H + pad;
