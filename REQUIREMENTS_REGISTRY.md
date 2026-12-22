@@ -26,7 +26,10 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
 - **REQ-122 — a wall is drawn where the plan puts it.** TESTED AND VERIFIED (build 121, local): the wall and
   ceiling boxes were converted mm->m twice and collapsed onto z ~ 0; the white band above the uppers and the white
   strip beside the cooker were that missing geometry. All six presets checked in frames at 720x1600.
-- **REQ-121 — contact shading.** NOT STARTED. Three approaches tried and reverted; needs an AO pass with measured cost.
+- **REQ-121 — contact shading.** TESTED AND VERIFIED (build 124): a 90 mm alpha-ramped band on the floor outside
+  each base unit and on the wall at the sides and above every unit against a wall, on by default, `?ao=0` for the
+  frame as it was. Checked in all six cameras at 720x1600; cost 2 draw calls and 636 triangles. Screen-space AO was
+  tried first and thrown away: SSAOPass and GTAOPass both render blank on the software GL used to check frames.
 - **REQ-117 — the still must match the live view.** IMPLEMENTED (build 116): the render shoots from the eye preset.
 - **REQ-118 — the still gets its own shadow budget.** IMPLEMENTED (build 116): 2048 shadow map for the picture only.
 - **REQ-116 — a render button that saves a file.** IMPLEMENTED (build 115): 1600 px PNG, saved to the phone; browser
