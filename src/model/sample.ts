@@ -19,11 +19,11 @@ export function sampleKitchen(): Project {
   });
 
   const cornerBase: CornerUnit = {
-    shape: 'corner', id: 'c-base', name: 'ركنة ١٣٥ سفلي', category: 'base', vertex: 0,
+    shape: 'corner', id: 'c-base', name: 'ركنة 135 سفلي', category: 'base', vertex: 0,
     legA: 900, legB: 900, depthA: 600, depthB: 600, height: 850, elevation: 0,
   };
   const cornerUpper: CornerUnit = {
-    shape: 'corner', id: 'c-upper', name: 'ركنة ١٣٥ علوي', category: 'wall', vertex: 0,
+    shape: 'corner', id: 'c-upper', name: 'ركنة 135 علوي', category: 'wall', vertex: 0,
     legA: 600, legB: 600, depthA: 350, depthB: 350, height: 800, elevation: 1440,
   };
 
