@@ -1,3 +1,8 @@
+## Closed in build 151
+
+- **D10 / D11 (the sheet).** The fridge is an appliance (steel, named, no doors, and the schedule says so), drawer
+  fronts take the unit colour instead of white, and a corner leg draws its face and door split.
+
 ## Closed in build 149
 
 - **D15 (list أ, the key).** Red is the clearance only (the uppers lost the red outline), the key lists only what the
