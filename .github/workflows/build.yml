@@ -25,6 +25,10 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: npm test
+      # The launcher icon is drawn by a script, so the picture shipped in the APK and the one on the site come from
+      # the same code and can be regenerated at any size.
+      - run: pip install pillow
+      - run: python3 scripts/icon.py
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -52,6 +56,8 @@ jobs:
       - name: Web build
         run: |
           npm ci
+          pip install pillow
+          python3 scripts/icon.py
           npm run build
       - name: Capacitor project
         run: |
