@@ -214,6 +214,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
   // door stood in front of the room as a pale slab lying across the floor.
   const contact = useRef<THREE.Mesh | null>(null);
+  const splashLine = useRef<THREE.Mesh | null>(null);
   const skyOut = useRef(new Map<string, { x: number; y: number }>());
   const skyNear = useRef(new Map<string, boolean>());
   const brushed = useRef<THREE.Texture | null>(null);
@@ -656,6 +657,42 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
           mesh.renderOrder = 3;
           s.add(mesh);
           contact.current = mesh;
+        }
+        // The splashback line: the worktop butts into the tiles and that junction was one flat value. A 25 mm
+        // band on the tile face, faint and fading upward. Deliberately thin: a band here that reads as a separate
+        // grey line is worse than none, so it is kept low and checked in the steep views.
+        {
+          const spPos: number[] = [];
+          const spUv: number[] = [];
+          const worktopTop = 900 + worktopOf(project).thickness;
+          for (const f of wallFrames(project.room)) {
+            if (!meshes.current.get(`splash-${f.index}`)) continue;
+            const a0 = frameToWorld(f, 0, 15);
+            const a1 = frameToWorld(f, f.length, 15);
+            const y0 = mm(worktopTop);
+            const y1 = mm(worktopTop + 25);
+            spPos.push(
+              mm(a0.x), y0, planZ(a0.y), mm(a1.x), y0, planZ(a1.y), mm(a1.x), y1, planZ(a1.y),
+              mm(a0.x), y0, planZ(a0.y), mm(a1.x), y1, planZ(a1.y), mm(a0.x), y1, planZ(a0.y),
+            );
+            spUv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+          }
+          if (!splashLine.current) {
+            const mat = new THREE.MeshBasicMaterial({
+              map: (contact.current.material as THREE.MeshBasicMaterial).map,
+              transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide,
+            });
+            const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+            m.renderOrder = 4;
+            s.add(m);
+            splashLine.current = m;
+          }
+          const g3 = new THREE.BufferGeometry();
+          g3.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+          g3.setAttribute('uv', new THREE.Float32BufferAttribute(spUv, 2));
+          splashLine.current.geometry.dispose();
+          splashLine.current.geometry = g3;
+          splashLine.current.visible = spPos.length > 0;
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
