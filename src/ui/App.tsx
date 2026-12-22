@@ -5,7 +5,7 @@ import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { formatFrontProblem, formatIssue } from '../i18n/messages';
 import {
-  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setSettings, setWorktopThickness,
+  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
   rotateUnit, setCeilingHeight, updateOpening, updateUnit,
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
@@ -772,10 +772,22 @@ function VersionsList({ store, t }: { store: Store; t: Strings }) {
     setUsed(await store.storageBytes());
   };
   useEffect(() => { void load(); }, [store, store.version]);
+  // To the second, not the minute: five saves inside one minute all read the same otherwise, and the whole point
+  // of the list is telling one save from another.
   const when = (ts: number): string => {
     const d = new Date(ts);
     const pad = (n: number): string => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  // What is in that version, so he can pick the one he wants without opening each: how many units and how big.
+  const contents = (json: string): string => {
+    let units = 0;
+    try {
+      const parsed = JSON.parse(json) as { units?: unknown[] };
+      units = Array.isArray(parsed.units) ? parsed.units.length : 0;
+    } catch { units = 0; }
+    const kb = Math.max(1, Math.round(json.length / 1024));
+    return `${units} وحدة · ${kb} كيلوبايت`;
   };
   return (
     <div style={{ marginTop: 10 }} data-testid="versions">
@@ -783,7 +795,9 @@ function VersionsList({ store, t }: { store: Store; t: Strings }) {
       {rows.length === 0 && <div className="muted" data-testid="versions-empty">{t.versionsEmpty}</div>}
       {rows.map((r) => (
         <div key={r.key} className="row" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
-          <span className="muted" data-testid={`version-${r.ts}`} style={{ flex: 1 }}>{when(r.ts)}</span>
+          <span className="muted" data-testid={`version-${r.ts}`} style={{ flex: 1 }}>
+            {when(r.ts)} · {contents(r.json)}
+          </span>
           <button className="btn sm" data-testid={`restore-${r.ts}`} onClick={() => { void store.restoreVersion(r.key).then(load); }}>{t.restore}</button>
         </div>
       ))}
@@ -950,6 +964,7 @@ function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
           <div className="grid3">
             <button className="btn sm pri" onClick={() => void store.openById(m.id)}>{t.open}</button>
             <button className="btn sm" disabled={m.id !== cur} onClick={() => { const n = prompt(t.rename, store.history.present.name); if (n) store.apply(renameProject(n)); }}>{t.rename}</button>
+            <button className="btn sm" data-testid="client-btn" disabled={m.id !== cur} onClick={() => { const c = prompt(t.client, store.history.present.client ?? ''); if (c !== null) store.apply(setClient(c)); }}>{t.client}</button>
             <button className="btn sm red" onClick={() => { if (!confirmTap('del-prj-' + m.id)) return; void store.remove(m.id); }}>{armedKey === 'del-prj-' + m.id ? t.confirmDelete : t.delete}</button>
           </div>
         </div>
