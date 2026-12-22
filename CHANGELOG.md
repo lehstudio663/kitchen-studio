@@ -1,4 +1,22 @@
-## Build 126 — 22 Dec 2026, 09:20 (local build, NOT shipped)
+## Build 127 — 22 Dec 2026, 11:00 (local build, NOT shipped)
+- **The elevation sheet states its scale, and prints at it.** It used to declare a width in CSS pixels, so a printed
+  sheet was 1:15.1 or whatever the printer did with it, and nothing on the page said which. The sheet now picks the
+  largest standard scale that fits an A3 page (1:10 … 1:100), prints `المقياس: 1:<n>` in the title block, declares
+  its own width in millimetres at that scale, and the PDF page is sized to match - so a 100% print measures what the
+  drawing claims. The sample kitchen's north wall comes out at 1:30 on 313.3 x 233.2 mm.
+- **A picked unit says what it is and how big.** The blue box had no name and no size on the picture, and the panel
+  under it showed only the name. A card now sits over the box with the unit's name and `w×d×h مم`, and the panel
+  line repeats it.
+- **The box was not the unit.** The outline was the union of every mesh carrying the unit's id, which includes the
+  worktop and the plinth: round a 900x600x850 cooker it measured 620x900x946, and a size read off it would have been
+  wrong in every axis. Both the box and the numbers now come from the model - the unit's own footprint and height,
+  the same numbers the plan and the sheet print.
+- Checked at 720x1600 buffer / CSS 360x800 / DPR 2: the card reads at phone size over the picked unit, the box hugs
+  the cooker, and the sheet shows `المقياس: 1:30`.
+- Tests: 300 pass (two new: the sheet's printed width agrees with its printed scale and the scale is the largest that
+  fits A3; a unit reports its own size, not the union of what it is drawn from). tsc clean. Build ok.
+
+## Build 126 — 22 Dec 2026, 09:20 — SHIPPED as 1.0.210
 - **The render button now pictures the angle he is standing in, at 4:3.** It used to force «مستوى العين» first and
   shoot a phone-shaped frame (2000x2628). He asked for a picture to send a client or drop in a presentation, one per
   angle: the button now renders whatever camera is on screen, at 2000x1500 landscape, and does not touch the preset.
@@ -22,6 +40,10 @@
   11.3 s and 1.94 MB. The encode alone is 164 ms asynchronously against 447 ms blocking.
 - Checked at 720x1600 buffer / CSS 360x800 / DPR 2: the live view is unchanged after a still in both the eye and
   the corner camera (no leftover 4:3 stretch, no moved camera), and the downloaded file is a real 2000x1500 PNG.
+- Shipped 22 Dec 09:31 as **1.0.210**: live bundle `index-CQ8vILa3.js` == the bundle inside the APK, versionName
+  1.0.210, APK sha256 `bac5eb573f0ab253e4ae4a857c152f8755e97a67177bbdc98176bb185171c5bc`, 11.46 MB. The first still
+  sent back had the uppers and the window head cropped at 4:3; the fix above (keep the phone's vertical field) is
+  what shipped, checked in a frame the live site rendered itself.
 - Tests: 297 pass. tsc clean. Build ok.
 
 ## Build 125 — 22 Dec 2026, 02:45 (local build, NOT shipped)
