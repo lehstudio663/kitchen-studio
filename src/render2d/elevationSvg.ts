@@ -171,7 +171,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:url(#hatchUpper);stroke:#B4552A;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:url(#hatchUpper);stroke:#B4552A;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -551,18 +551,22 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   });
 
   // The same two-category key the plan carries, so a page read on its own still says which is which.
+  // The key sits in its own band under the set-out row, with each label centred under its own swatch: the three
+  // labels used to be pushed to a fixed offset and the last one landed on the dimension chain above it.
   const legend = (cls: string, x: number, label: string): void => {
-    out.push(rect(x, -1060 - setoutShift, 220, 180, cls, 'data-kind="legend"'));
-    out.push(text(x + 220 + 330, -975 - setoutShift, label, 95, 'name'));
+    out.push(rect(x, -1120 - setoutShift, 220, 180, cls, 'data-kind="legend"'));
+    out.push(text(x + 700, -1025 - setoutShift, label, 56, 'name'));
   };
-  legend('unit', 0, 'سفلي');
+  // Only what this wall actually shows is keyed: a wall with no window does not carry a clearance swatch, which is
+  // what made the key read as if the red hatch were somewhere on a blank wall. The items are laid out in a row, so
+  // dropping one closes the gap instead of leaving a hole.
+  const keyItems: Array<[string, string]> = [['unit', 'سفلي'], ['wallu', 'علوي']];
+  if (p.openings.some((o) => o.wall === wall && o.kind === 'window')) keyItems.push(['clear', 'خلوص الشباك']);
+  if (noteOut.some((r) => r.includes('data-kind="corner-void"'))) keyItems.push(['void', 'فراغ ركنة']);
+  keyItems.forEach(([cls, label], i) => legend(cls, i * 1550, label));
   if (pointsOf(p).some((q) => q.wall === wall)) {
-    out.push(`<text x="0" y="${y(-1180 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
+    out.push(`<text x="0" y="${y(-1750 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
-  legend('wallu', 1250, 'علوي');
-  // What the hatched zones mean, on the sheet itself: a fitter should not have to ask what a dashed
-  // rectangle in the upper zone is.
-  out.push(text(L / 2, -1300 - setoutShift, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
 
   // Levels: one column of datums, so anything on the sheet can be set out vertically without adding anything up
   // in his head. A workshop reads a height off a datum, not out of a chain: the chain gives the width of a piece,
