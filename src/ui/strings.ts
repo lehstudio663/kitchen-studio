@@ -3,7 +3,7 @@ import type { Lang } from '../i18n/messages';
 const S = {
   ar: {
     room: 'الأوضة', units: 'الوحدات', elev: 'الواجهات', materials: 'الخامات', export: 'التصدير',
-    threeDNote: 'العرض 3D شغال في الوقت الحقيقي، مش راي-تريسينج. اسحب بصباع تلف، وبصباعين تعمل زوم. دوس على أي وحدة تحددها.', viewCorner: 'زاوية', viewTop: 'من فوق', viewEye: 'مستوى العين', viewFront: 'قبل حيطة', ceilingOn: 'السقف', wallsOn: 'الحيطان', threeD: '3D', threeNoPick: 'دوس على أي وحدة في العرض تحددها.', renderStill: 'رندر صورة', rendering: 'بيرندر…', renderSaved: 'الصورة اتحفظت في المستندات', renderShareOnly: 'مقدرتش أحفظها في المستندات، بس المشاركة اتفتحت، ابعتها من هناك', renderNoSave: 'الصورة اتولدت بس مقدرتش أحفظها أو أبعتها. جرّب تاني، ولو فضلت كده قولّي.', renderFail: 'الرندر مش شغال على الجهاز ده',
+    threeDNote: 'العرض 3D شغال في الوقت الحقيقي، مش راي-تريسينج. اسحب بصباع تلف، وبصباعين تعمل زوم. دوس على أي وحدة تحددها.', viewCorner: 'زاوية', viewTop: 'من فوق', viewEye: 'مستوى العين', viewFront: 'قبل حيطة', ceilingOn: 'السقف', ceilingTopOff: 'مقفول في وضع «من فوق»: الكاميرا بتبص على البلاط من فوق، فالسقف بيغطي الرسم كله.', wallsOn: 'الحيطان', threeD: '3D', threeNoPick: 'دوس على أي وحدة في العرض تحددها.', renderStill: 'رندر صورة', rendering: 'بيرندر…', renderSaved: 'الصورة اتحفظت في المستندات', renderShareOnly: 'مقدرتش أحفظها في المستندات، بس المشاركة اتفتحت، ابعتها من هناك', renderNoSave: 'الصورة اتولدت بس مقدرتش أحفظها أو أبعتها. جرّب تاني، ولو فضلت كده قولّي.', renderFail: 'الرندر مش شغال على الجهاز ده',
     width: 'العرض', length: 'الطول', apply: 'طبّق', rect: 'مستطيل', lShape: 'حرف L', uShape: 'حرف U',
     notchW: 'عرض القطع', notchD: 'عمق القطع', ceiling: 'ارتفاع السقف',
     resetWarn: 'تغيير شكل الأوضة هيمسح الوحدات والأبواب. كمّل؟',
@@ -34,7 +34,7 @@ const S = {
   },
   en: {
     room: 'Room', units: 'Units', elev: 'Elevations', materials: 'Materials', threeD: '3D', threeNoPick: 'Tap any unit in the view to select it.', renderStill: 'Render a still', rendering: 'Rendering…', renderSaved: 'Image saved to Documents', renderShareOnly: 'Could not save to Documents, but the share sheet is open - send it from there', renderNoSave: 'The picture was made but could not be saved or shared. Try again.', renderFail: 'Rendering is not available on this device', export: 'Export',
-    threeDNote: 'The 3D view runs in real time, not ray-traced. Drag to orbit, pinch to zoom, tap a unit to select it.', viewCorner: 'Corner', viewTop: 'Top', viewEye: 'Eye level', viewFront: 'Front of wall', ceilingOn: 'Ceiling', wallsOn: 'Walls',
+    threeDNote: 'The 3D view runs in real time, not ray-traced. Drag to orbit, pinch to zoom, tap a unit to select it.', viewCorner: 'Corner', viewTop: 'Top', viewEye: 'Eye level', viewFront: 'Front of wall', ceilingOn: 'Ceiling', ceilingTopOff: 'Off in Top: the camera looks straight down, so a ceiling would cover the whole drawing.', wallsOn: 'Walls',
     width: 'Width', length: 'Length', apply: 'Apply', rect: 'Rectangle', lShape: 'L shape', uShape: 'U shape',
     notchW: 'Cut width', notchD: 'Cut depth', ceiling: 'Ceiling height',
     resetWarn: 'Changing the room shape clears units and openings. Continue?',
