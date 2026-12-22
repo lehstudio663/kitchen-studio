@@ -1,3 +1,19 @@
+## Open after build 133
+
+- **The Android save path.** Filesystem + Share still needs a run on the handset.
+- **DXF export.** Waiting on his two decisions: which elements go out (units, worktop, door openings) and which
+  layers and names. The structure that needs no decision - coordinates and dimensions as separate layers - can start.
+- **HQ's remaining levels**: suspended ceiling, cooker-hood bottom, tile top.
+- **A client sheet with the 3D picture**, **the screen-04 contradiction**: named, not started.
+
+## Open after build 132
+
+- **The Android save path.** Filesystem + Share still needs a run on the handset: every export (including the new
+  backup button) goes through it.
+- **HQ's remaining levels**: suspended ceiling, cooker-hood bottom, tile top. Named, not started; none blocks the
+  workshop.
+- **DXF export**, **a client sheet with the 3D picture**, **the screen-04 contradiction**: named, not started.
+
 ## Open after build 131
 
 - **The Android save path.** Filesystem + Share still needs a run on the handset.
