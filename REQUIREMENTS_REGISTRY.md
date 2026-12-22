@@ -1,3 +1,21 @@
+## REQ-138 — one wall number on a sheet, and it is 0-based
+Stated by the client's review, 22 Dec 2026 (D23): «WALL NUMBER IS OFF BY ONE ON EVERY SHEET». The facing line at the
+top of the sheet printed `wall + 1` while the title block printed `wall`. Every place that names a wall on the sheet
+now prints the 0-based index, because that is how he refers to walls (wall 0 is the window wall) and the app's own
+refusal messages already used it. The page count «لوحة: N من M» stays 1-based. Pinned in
+`test/elevation-drawing.test.ts` for every wall of his kitchen.
+
+## REQ-137 — every tone on the drawing is named in the key
+Stated by the client's review, 22 Dec 2026 (D24): the appliances drew in a steel tone with nothing on the sheet
+saying what it meant. The key carries a «جهاز» swatch filled by the same `.app` class as the appliance itself, and
+it is keyed only when an appliance is drawn on that wall. The drawing and the key share one predicate so they cannot
+disagree. Pinned on every wall of both the sample and his kitchen.
+
+## REQ-136 — a pair of dimensions prints in model order
+Stated by the client's review, 22 Dec 2026 (D25): the project line printed «مطبخ 4100×3600» on walls 0 and 2 and
+«مطبخ 3600×4100» on walls 1 and 3. The line is Arabic and runs right to left, so a pair around × has to be held in
+its own direction with an LRM on each side. Pinned for all four walls.
+
 ## REQ-135 — the launcher icon is the drawn one, on every launcher path
 Stated by the client, 22 Dec 2026: the icon must be installed, not just committed. The build writes the adaptive
 icon (XML + background colour + safe-zone foreground) and the legacy square and round icons, so the launcher reads
