@@ -1,7 +1,8 @@
 ## Closed in build 149
 
 - **D15 (list أ, the key).** Red is the clearance only (the uppers lost the red outline), the key lists only what the
-  wall draws, and the row sits in its own band clear of the dimensions and the table.
+  wall draws, and the row sits 300 mm below the last set-out row with the table moved down under it. Second pass in
+  build 150 after the client saw the set-out line crossing the labels.
 
 ## Closed in build 148
 
