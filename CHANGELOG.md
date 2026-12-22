@@ -1,3 +1,25 @@
+## Build 153 — 22 Dec 2026, 23:56 (local build)
+- **Every unit carries a number, and its row in the table starts with it (D13).** The table was a list of names:
+  a workshop could read «قاعدة · عرض 900 مم» and have no way to find that unit on the drawing. Each unit now has a
+  filled tag with its number in its top corner, and its row reads «3) قاعدة · …». The count runs along the wall,
+  base run first, then the uppers, and skips the 20 mm separators, which are spacers rather than items to build.
+  The table is sorted by that number and fills a column top to bottom before moving to the next, so it reads 1, 2,
+  3 … instead of 3, separator, 1, 10, 8.
+- **The room's size is on the sheet, from the room and not from the project name (D26).** The title block printed
+  «المشروع: Kitchen» because that is what the project is called, and the two room dimensions only appeared when the
+  name happened to contain them. A new «الأوضة» row takes the two lengths from the room itself, so the size survives
+  any rename. A non-rectangular room keeps its size per wall, where it is already printed.
+- **An empty revision prints nothing (D27).** The block filled a revision nobody wrote with «أ», which printed as a
+  bare bar after the colon on every sheet. The row is now left out until a revision is actually set.
+- **Glass is not an appliance (D28).** Glass panels were a pale blue outline over a pale blue fill, close enough to
+  the appliance's steel that a workshop could not tell them apart at a glance. Each glass panel now carries the
+  diagonal mark of glazing, the key carries a «زجاج» swatch with the same mark, and the swatch is keyed only on a
+  wall that draws glass. The key row also tightens its spacing above four entries, so the five-entry row on his
+  wall 3 (سفلي · علوي · زجاج · جهاز · فراغ ركنة) stays inside the sheet.
+- Checked all four walls of his kitchen and all four of the sample as whole sheets at print size, plus a zoom on the
+  take-off table and on the key row.
+- Tests: 318 pass (a new one pins the numbering per wall against the units actually drawn, and the title-block test
+  now pins the room row and the absent revision). tsc clean.
 ## Build 152 — 22 Dec 2026, 23:45 (local build)
 - **One wall number on the sheet, and it is the 0-based index (D23).** The facing line at the top printed `wall + 1`
   while the title block printed `wall`, so every sheet named its wall twice with two different numbers. The facing
