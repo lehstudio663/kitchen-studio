@@ -685,13 +685,16 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
         data-testid="render-still"
         disabled={busy !== ''}
         onClick={() => {
+          // The still is the view he is standing in: he picks the corner, the button pictures it. It used to
+          // force «مستوى العين» first, which threw away the angle he had chosen.
           setBusy(t.rendering);
-          // The still is taken from «مستوى العين»: a corner view cut open is a plan, not a picture. The view
-          // switches first, then the render runs on the next frames, so the saved file is the print view.
-          setView({ ...view, preset: 'eye', signal: view.signal + 1 });
-          setTimeout(() => {
-            void saveStill(2000).then((r) => setBusy(r === 'saved' ? '' : t.renderFail));
-          }, 600);
+          void saveStill(2000, 1500).then((r) => {
+            if (r === 'saved') setBusy(t.renderSaved);
+            else if (r === 'shared') setBusy(t.renderShareOnly);
+            else setBusy(t.renderFail);
+            // The label clears itself so the button can be pressed again: a stuck «مش شغال» reads as broken.
+            window.setTimeout(() => setBusy(''), r === 'saved' ? 2500 : 4500);
+          });
         }}
       >{busy || t.renderStill}</button>
       {tapeText && <div className="card" style={{ marginTop: 8 }} data-testid="three-measure">{t.measureChip} {tapeText}</div>}
@@ -708,31 +711,46 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText }: {
  * build it is written to Documents and handed to the share sheet, so he can open it, send it, or print it. The
  * picture is rendered by the same scene he is looking at, at print width rather than screen width.
  */
-async function saveStill(width: number): Promise<'saved' | 'fail'> {
-  const api = (window as unknown as { __three?: { still?: (w: number) => string | null } }).__three;
-  const url = api?.still?.(width) ?? null;
-  if (!url) return 'fail';
-  const base64 = url.slice(url.indexOf(',') + 1);
+async function saveStill(width: number, height: number): Promise<'saved' | 'shared' | 'fail'> {
+  const api = (window as unknown as { __three?: { still?: (w: number, h: number) => Promise<Blob | null> } }).__three;
+  const blob = (await api?.still?.(width, height)) ?? null;
+  if (!blob) return 'fail';
   const name = `render-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
   const cap = (window as unknown as {
-    Capacitor?: { Plugins?: { Filesystem?: { writeFile: (o: Record<string, unknown>) => Promise<{ uri: string }> }; Share?: { share: (o: Record<string, unknown>) => Promise<unknown> } } };
+    Capacitor?: { Plugins?: {
+      Filesystem?: { writeFile: (o: Record<string, unknown>) => Promise<{ uri: string }> };
+      Share?: { share: (o: Record<string, unknown>) => Promise<unknown> };
+    } };
   }).Capacitor;
   const fs = cap?.Plugins?.Filesystem;
-  if (fs && cap?.Plugins?.Share) {
+  const share = cap?.Plugins?.Share;
+  if (fs && share) {
+    // The blob goes to the file as a blob. Handing Filesystem a base64 string writes it as text, which is a
+    // PNG file full of base64 and will not open: this path had never run on a phone.
+    let uri = '';
     try {
-      const res = await fs.writeFile({ path: name, data: base64, directory: 'DOCUMENTS', recursive: true });
-      await cap.Plugins.Share.share({ title: name, url: res.uri });
-      return 'saved';
+      const res = await fs.writeFile({ path: name, data: blob, directory: 'DOCUMENTS', recursive: true });
+      uri = res.uri;
     } catch {
-      return 'fail';
+      uri = '';
+    }
+    // The share sheet opens either way: if the write failed, sending it from here is the way he still gets it.
+    try {
+      await share.share(uri ? { title: name, files: [uri] } : { title: name });
+      return uri ? 'saved' : 'shared';
+    } catch {
+      return uri ? 'saved' : 'fail';
     }
   }
+  // Browser: a plain download, named the same way.
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
   return 'saved';
 }
 
