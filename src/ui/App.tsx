@@ -679,9 +679,16 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
         ))}
       </div>
       <div className="grid2" style={{ marginTop: 8 }}>
-        <button className={'btn' + (view.ceiling ? ' pri' : '')} data-testid="toggle-ceiling" onClick={() => setView({ ...view, ceiling: !view.ceiling })}>{t.ceilingOn}</button>
+        <button
+          className={'btn' + (view.ceiling ? ' pri' : '')}
+          data-testid="toggle-ceiling"
+          disabled={view.preset === 'top'}
+          aria-disabled={view.preset === 'top'}
+          onClick={() => setView({ ...view, ceiling: !view.ceiling })}
+        >{t.ceilingOn}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
+      {view.preset === 'top' ? <p className="note" data-testid="ceiling-top-off">{t.ceilingTopOff}</p> : null}
       <button
         className="btn pri"
         style={{ marginTop: 8, width: '100%' }}
@@ -1158,7 +1165,10 @@ export function App({ store }: { store: Store }) {
   const [panelClosed, setPanelClosed] = useState(false);
   useStore(store);
   const [fitSignal, setFit] = useState(0);
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'corner', signal: 0, ceiling: true, walls: true });
+  // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
+  // the top of the frame, and what he sees must not change without his word. The switch works in every preset; it
+  // is only unavailable in «من فوق», where the button says so.
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'corner', signal: 0, ceiling: false, walls: true });
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();
