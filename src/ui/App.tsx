@@ -11,6 +11,7 @@ import {
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
 import { fmtMm } from '../core/format';
+import { backupFileName, type VersionRow } from './store';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -759,7 +760,39 @@ async function saveStill(width: number, height: number): Promise<'saved' | 'shar
 }
 
 /* ---------------- Export / placeholders ---------------- */
-function ExportTab({ p, t }: { p: Project; t: Strings }) {
+/**
+ * The last few saves of the open project, and a way back to one of them. A project that has been damaged - a bad
+ * drag, a wrong import - can be rolled back one step without a file on the phone.
+ */
+function VersionsList({ store, t }: { store: Store; t: Strings }) {
+  const [rows, setRows] = useState<VersionRow[]>([]);
+  const [used, setUsed] = useState<number | null>(null);
+  const load = async (): Promise<void> => {
+    setRows(await store.versions());
+    setUsed(await store.storageBytes());
+  };
+  useEffect(() => { void load(); }, [store, store.version]);
+  const when = (ts: number): string => {
+    const d = new Date(ts);
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  return (
+    <div style={{ marginTop: 10 }} data-testid="versions">
+      <div className="muted">{t.versionsTitle}</div>
+      {rows.length === 0 && <div className="muted" data-testid="versions-empty">{t.versionsEmpty}</div>}
+      {rows.map((r) => (
+        <div key={r.key} className="row" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+          <span className="muted" data-testid={`version-${r.ts}`} style={{ flex: 1 }}>{when(r.ts)}</span>
+          <button className="btn sm" data-testid={`restore-${r.ts}`} onClick={() => { void store.restoreVersion(r.key).then(load); }}>{t.restore}</button>
+        </div>
+      ))}
+      {used !== null && <div className="muted" style={{ marginTop: 8 }} data-testid="storage-line">{t.storageLine.replace('{mb}', (used / 1048576).toFixed(2))}</div>}
+    </div>
+  );
+}
+
+function ExportTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
   const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
   const exportSheet = async (): Promise<void> => {
     setBusy('pdf');
@@ -792,6 +825,7 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
       <h3>{t.export}</h3>
       <div className="grid2">
         <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
+        <button className="btn pri tall" data-testid="backup-kcad" onClick={() => download(backupFileName(p.name), serializeProject(p), 'application/json')}>{t.backup}</button>
         <button className="btn tall" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p, { legend: true }), 'image/svg+xml')}>{t.exportSvg}</button>
       </div>
       <div className="grid2" style={{ marginTop: 8 }}>
@@ -803,6 +837,7 @@ function ExportTab({ p, t }: { p: Project; t: Strings }) {
         <button className="btn tall" data-testid="export-glb" onClick={() => void exportSceneGlb()}>{t.exportGlb}</button>
       </div>
       <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
+      <VersionsList store={store} t={t} />
       <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
       <DesignTakeoffView p={p} t={t} />
     </>
@@ -959,6 +994,27 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
   );
 }
 
+/**
+ * The one-time notice on first launch. It says where the work lives and how it can be lost - clearing the app data
+ * takes it - and points at the backup button. Dismissed once, then never again; the fact it carries stays true.
+ */
+function FirstRunNotice({ t }: { t: Strings }) {
+  const KEY = 'kcad-notice-1';
+  const [open, setOpen] = useState(() => {
+    try { return !localStorage.getItem(KEY); } catch { return true; }
+  });
+  if (!open) return null;
+  return (
+    <div className="sheetbg" data-testid="first-run-notice">
+      <div className="sheetbox">
+        <h3>{t.noticeTitle}</h3>
+        <p>{t.noticeBody}</p>
+        <button className="btn pri" data-testid="notice-ok" onClick={() => { try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } setOpen(false); }}>{t.noticeOk}</button>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- app ---------------- */
 export function App({ store }: { store: Store }) {
   // The camera controls fold away so the 3D drawing can take the whole screen.
@@ -1019,11 +1075,12 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
-        {store.ui.tab === 'export' && <ExportTab p={p} t={t} />}
+        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} />}
       </main>
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}
       </nav>
+      <FirstRunNotice t={t} />
       {store.ui.sheet === 'projects' && <ProjectsSheet store={store} t={t} />}
       {store.ui.sheet === 'issues' && <IssuesSheet store={store} p={p} t={t} />}
     </div>
