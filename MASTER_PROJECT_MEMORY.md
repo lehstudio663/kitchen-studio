@@ -547,3 +547,12 @@ Each entry stays open until a test proves it works, not until it is coded.
   below the ceiling.
 - The key lists what the wall draws: clearance only when a `window-clearance` rect exists, void only when a
   `corner-void` rect exists. Never key a symbol the sheet does not carry.
+
+## Build 151 (22 Dec 2026)
+- `applianceKindOf` now matches a tall unit by name as well as an appliance-category unit: his own file has the
+  fridge as `category: 'tall'`, `name: 'تلاجة'`, and the old rule returned null, so every drawing treated it as a
+  cupboard. The same function feeds the plan symbol, the scene and the GLB, so the fridge is steel everywhere now.
+- On the elevation an appliance draws as `.app` (steel `#DCE3E6`, stroke `#35444c`) with `appliance-split` and its
+  name on the face, and no fronts. `!u.fronts` is the guard: a unit the user gave explicit fronts keeps them.
+- Drawer fronts take `faceFill` (base colour, or `#EDE7DA` on a wall unit) instead of white. Corner legs get
+  `corner-front` + `corner-split`; without them a corner read as a filled panel or a void.
