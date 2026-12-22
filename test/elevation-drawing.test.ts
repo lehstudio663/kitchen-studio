@@ -75,3 +75,21 @@ test('nothing the elevation writes sits on a cabinet face', () => {
     }
   }
 });
+
+test('the elevation key shows only what that wall has, and red means one thing (D15)', () => {
+  const p = sampleKitchen();
+  const w0 = elevationSvg(p, 0);
+  const w1 = elevationSvg(p, 1);
+  const legendOf = (svg: string, cls: string): number => {
+    const m = svg.match(new RegExp(`class="${cls}" data-kind="legend"`, 'g'));
+    return m ? m.length : 0;
+  };
+  // Wall 0 has the window: its clearance is keyed there, once.
+  assert.equal(legendOf(w0, 'clear'), 1, 'the window wall keys its clearance');
+  // Wall 1 has a door and no window: nothing red is drawn and nothing red is keyed.
+  assert.equal(legendOf(w1, 'clear'), 0, 'a wall with no window carries no clearance swatch');
+  assert.ok(!w1.includes('data-kind="window-clearance"'), 'and no clearance strip');
+  // The uppers no longer carry the clearance's red: that is what made the legend ambiguous.
+  assert.ok(w0.includes('.wallu{fill:#EDE7DA;stroke:#1f2933'), 'the uppers are a tint, not a red hatch');
+  assert.ok(!w0.includes('.wallu{fill:url(#hatchUpper);stroke:#B4552A'), 'the old red outline is gone');
+});
