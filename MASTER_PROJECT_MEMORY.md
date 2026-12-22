@@ -536,3 +536,14 @@ Each entry stays open until a test proves it works, not until it is coded.
 - Legend geometry: swatch 220x180 at y -1120, label centred at x+700 at y -1025, pitch 1550. Anything moved here has
   to be re-rendered at print size and looked at: the previous fixed offsets put the labels through the set-out
   dimension and into the take-off table.
+
+## Build 150 (22 Dec 2026)
+- Key row geometry: `KEY_DROP = 300`. The swatch band is at mm `-1120 - setoutShift - KEY_DROP` and the take-off
+  table's `start` moved by the same 300. Moving one without the other puts the key on the table. The labels are tall
+  (font 56 at fontScale 2.2); a 145 mm gap to the set-out line still let the ascenders touch it, which is why the
+  drop is 300 and the test asserts at least 250.
+- The clearance strip is drawn for every reveal within `revealMax`, at the opening's own height. The old rule
+  required the strip to reach the ceiling, which silently disabled the feature on any kitchen whose uppers stop
+  below the ceiling.
+- The key lists what the wall draws: clearance only when a `window-clearance` rect exists, void only when a
+  `corner-void` rect exists. Never key a symbol the sheet does not carry.
