@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { wallFrames } from '../src/core/room';
 import { migrateProject } from '../src/model/project';
+import { layerOf } from '../src/core/units';
+import { worktopOf } from '../src/core/worktop';
+import { plinthHeight } from '../src/core/baseDetails';
 import { sampleKitchen } from '../src/model/sample';
 import { elevationChain, elevationSvg } from '../src/render2d/elevationSvg';
 import { labelBox } from '../src/render2d/labelPlace';
@@ -36,8 +39,8 @@ test('a corner upper that stops below the second tier is marked open, with its o
   for (const wall of [1, 3]) {
     const svg = elevationSvg(p, wall);
     assert.equal(countKind(svg, 'corner-void'), 1, `wall ${wall} marks the notch`);
-    assert.ok(svg.includes('>فراغ</text>'), 'it says plainly that the corner is open');
-    assert.ok(svg.includes('500×500'), 'and gives the size');
+    assert.ok(!svg.includes('>فراغ</text>'), 'the notch is not named in small type inside the drawing');
+    assert.ok(levelRows(svg).some((r) => r.z === 2300 && r.labels.includes('فراغ 500×500')), 'it is a level line at +2300 instead');
     assert.ok(svg.includes('فراغ أعلى الركنة 500×500 مم من منسوب 2300 مم'), 'the schedule carries it too');
   }
   assert.equal(countKind(elevationSvg(p, 0), 'corner-void'), 0, 'a wall with no notch marks none');
@@ -145,4 +148,48 @@ test('every dimension row on every sheet adds up to the wall, not just the row i
       }
     }
   }
+});
+
+// The levels column prints every height on one datum: the value, then its name(s), in one <g data-kind="levels">.
+function levelRows(svg: string): Array<{ z: number; labels: string[] }> {
+  const g = svg.slice(svg.indexOf('<g data-kind="levels">'), svg.indexOf('</g>', svg.indexOf('<g data-kind="levels">')));
+  const rows = [...g.matchAll(/<text x="[\d.]+" y="[\d.]+"[^>]*>(\+\d+)<\/text>\s*<text[^>]*>([^<]*)<\/text>/g)];
+  return rows.map((m) => ({ z: Number(m[1]), labels: m[2]!.split(' · ') }));
+}
+
+test('the levels column carries the worktop, the opening sill and head, and every upper tier on that wall', () => {
+  const p = his();
+  for (const wall of [0, 1, 3]) {
+    const rows = levelRows(elevationSvg(p, wall));
+    const zs = rows.map((r) => r.z);
+    assert.ok(zs.length >= 4, `wall ${wall} prints its levels: ${zs.join(', ')}`);
+    assert.deepEqual(zs, [...zs].sort((a, b) => a - b), 'printed in height order');
+    assert.equal(zs[0], 0, 'from the floor');
+    assert.equal(zs[zs.length - 1], p.ceilingHeight, 'to the ceiling');
+  }
+  const w0 = levelRows(elevationSvg(p, 0));
+  const at = (z: number) => w0.find((r) => r.z === z)?.labels ?? [];
+  // The worktop level is the top of the worktop, not the top of the tallest carcass: the two differ by its thickness.
+  const carcass = Math.max(...p.units.filter((u) => u.shape === 'straight' && u.wall === 0 && layerOf(u) === 'floor').map((u) => u.elevation + u.height));
+  const worktopRow = w0.find((r) => r.labels.includes('سطح العمل'));
+  assert.ok(worktopRow, 'the worktop level is printed');
+  assert.equal(worktopRow.z, carcass + worktopOf(p).thickness, 'the top of the worktop, not the top of the carcass');
+  assert.ok(worktopRow.z > carcass, 'so it sits above the carcass it covers');
+  assert.ok(at(1500).includes('قاع الشباك'), 'the window sill');
+  assert.ok(at(2500).includes('عتب الشباك'), 'the window head');
+  const tiers = [...new Set(p.units.filter((u) => u.shape === 'straight' && u.wall === 1 && layerOf(u) === 'wall').map((u) => u.elevation))];
+  const w1 = levelRows(elevationSvg(p, 1));
+  for (const t of tiers) assert.ok(w1.some((r) => r.z === t && r.labels.includes('قاع العلوي')), `wall 1 prints the ${t} mm tier`);
+  // An upper row carries its bottom and its top: 2300 alone does not say how tall the row is.
+  for (const t of tiers) {
+    const top = Math.max(...p.units.filter((u) => u.shape === 'straight' && u.wall === 1 && layerOf(u) === 'wall' && u.elevation === t).map((u) => u.elevation + u.height));
+    assert.ok(w1.some((r) => r.z === top && r.labels.includes('قمة العلوي')), `wall 1 prints the top of the ${t} mm row at ${top}`);
+  }
+  // The worktop's underside and the plinth's top, which are the levels a base is actually set out from.
+  assert.ok(w0.some((r) => r.z === carcass && r.labels.includes('قاع سطح العمل')), 'the underside of the worktop');
+  // No unit in his project carries its own plinth, so the kick space is the gap under the lowest base unit.
+  const plinth = Math.max(0, ...p.units.filter((u) => u.shape === 'straight' && u.wall === 0).map((u) => plinthHeight(u)))
+    || Math.min(...p.units.filter((u) => u.shape === 'straight' && u.wall === 0 && layerOf(u) === 'floor' && u.elevation > 0).map((u) => u.elevation));
+  assert.ok(plinth > 0, 'this kitchen has a plinth');
+  assert.ok(w0.some((r) => r.z === plinth && r.labels.includes('البليتة')), `the plinth top at ${plinth}`);
 });
