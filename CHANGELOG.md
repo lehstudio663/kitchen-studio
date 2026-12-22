@@ -1,3 +1,17 @@
+## Build 128 — 22 Dec 2026, 11:15 (local build, NOT shipped)
+- **A glazed unit's ends are carcass, not glass.** `glassCarcassParts` drew the two ends of a glazed bay in
+  `GLASS_COLOUR`, so the end of the upper run by the window read as a pane of glass standing off the wall - a
+  workshop reading the 3D would have ordered a glass end that is not going to be built. Both ends are now the same
+  colour as the back, top and bottom (`#F4F1E8`, cue `bay-side`), and the export stops treating them as glass.
+  Glass stays in the door, where it is built.
+- Found by raycast, not by eye: the mesh under the pixel was an unnamed ExtrudeGeometry in `#CFE6EE` with
+  `unitId u_b9yv31g6` - a «علوي» on wall 0 at 800..1400, elevation 2300, doorType glass. Its `bay-right` part was
+  the block.
+- Checked at 720x1600 buffer / CSS 360x800 / DPR 2 in the eye view: the corner by the window is clean, no pane
+  standing off the wall.
+- Tests: 300 pass (the glazed-unit test now pins the ends as carcass colour and asserts no `bay-glass` part exists;
+  the export test pins the ends as solid). tsc clean. Build ok.
+
 ## Build 127 — 22 Dec 2026, 11:00 — SHIPPED as 1.0.222
 - **The elevation sheet states its scale, and prints at it.** It used to declare a width in CSS pixels, so a printed
   sheet was 1:15.1 or whatever the printer did with it, and nothing on the page said which. The sheet now picks the
