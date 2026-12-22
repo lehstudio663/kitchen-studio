@@ -1,8 +1,9 @@
 ## REQ-131 — levels column (build 131)
 Every elevation prints a datum column: the floor, the plinth top, the worktop's underside and top, the bottom and
 top of each upper row, the opening's sill and head, the corner void, and the ceiling. Values come from the model.
-Every row is named by its own elevation («قاع علوي 1500», «قمة علوي 1500»), one name per row: no name prints on
-two numbers and no number carries two names.
+Every row is named by its own elevation («قاع علوي 1500», «قمة علوي 1500»), and every level prints in exactly one
+row: two things standing on the same level share that level's row, so the column reads top to bottom without
+stopping.
 Test: `test/elevation-drawing.test.ts` (the column carries the worktop, the opening sill and head, and every upper
 tier on that wall) plus the sheet-edge check. Status: built, tested, shipped (build 131).
 
