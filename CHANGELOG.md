@@ -1,3 +1,13 @@
+## Build 147 — 22 Dec 2026, 15:44 (local build)
+- **One number convention in the Arabic screens (D9).** The tab reads «3D» like the buttons under it, and the last
+  Arabic-Indic digits in the UI are gone: «ضلع 1 / ضلع 2», «عمق 1 / عمق 2», «20 سم» in the sink hint, and the two
+  catalogue and sample names «ركنة 135 سفلي / علوي». Every number on the five screens is now a Latin digit, the same
+  way the millimetres, the tape and the tab are written. The input field still accepts Eastern digits and converts
+  them (`widgets.tsx`), because that is what an Arabic keyboard types.
+- Checked at 360x800 DPR 2 on the sample kitchen: the tab bar reads «الأوضة · الوحدات · الواجهات · الخامات · 3D ·
+  التصدير», and a scan of the visible text on the room, units, elevations, materials and export tabs finds no
+  Arabic-Indic digit at all.
+- Tests: 307 pass. tsc clean.
 ## Build 146 — 22 Dec 2026, 15:36 (local build)
 - **The bottom of a tab is not under the tab bar any more.** The panel's last line - the versions list's storage
   line, the last row of any long tab - sat flush against the tabs. The panel now ends 26 px above them and the
