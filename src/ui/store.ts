@@ -4,31 +4,15 @@ import type { Project } from '../core/types';
 import { History } from '../model/history';
 import { createProject, deserializeProject, newId, serializeProject } from '../model/project';
 import type { Lang } from '../i18n/messages';
+import { isPrev, versionPlan, type VersionRow } from './versions';
 
 
 /* ---------- the version ring ----------
- * The last few saves of a project, kept beside it in IndexedDB so a project that has been damaged (a bad drag, a
- * wrong import) can be rolled back one step without a file on the phone. The pure part lives here, at the top of the
- * store it belongs to, so it can be tested without a browser.
+ * The pure part of the ring lives in `versions.ts` so it can be tested without a browser; this file only applies
+ * its plan to IndexedDB. Re-exported here because the store is where the rest of the app looks for it.
  */
-export interface VersionRow {
-  key: string;
-  projectId: string;
-  ts: number;
-  json: string;
-}
-
-/** How many versions of one project are kept. Five is a step back, not an archive. */
-export const KEEP_VERSIONS = 5;
-
-/**
- * Which rows are too old to keep. Newest `keep` stay; everything older goes, so the store cannot grow without
- * bound. Ties on `ts` fall back to the key, so the answer never depends on the order the rows arrived in.
- */
-export function staleVersions(rows: VersionRow[], keep = KEEP_VERSIONS): string[] {
-  const sorted = [...rows].sort((a, b) => b.ts - a.ts || a.key.localeCompare(b.key));
-  return sorted.slice(Math.max(0, keep)).map((r) => r.key);
-}
+export { KEEP_VERSIONS, SNAPSHOT_GAP_MS, bigChange, isPrev, prevKey, snapKey, staleVersions, versionPlan } from './versions';
+export type { VersionRow } from './versions';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -164,9 +148,11 @@ export class Store {
     try {
       const updated = Date.now();
       const json = serializeProject(p);
+      // The state that is about to be replaced, read before the write: it becomes the one-step-back row.
+      const before = (await this.db.get('projects', p.id)) as { json?: string } | undefined;
       await this.db.put('projects', { id: p.id, json, updated });
       await this.db.put('meta', p.id, 'current');
-      await this.pushVersion(p.id, json, updated);
+      await this.pushVersion(p.id, json, updated, before?.json ?? null);
       const i = this.projects.findIndex((m) => m.id === p.id);
       const meta = { id: p.id, name: p.name, updated };
       if (i >= 0) this.projects[i] = meta; else this.projects.push(meta);
@@ -178,18 +164,18 @@ export class Store {
     this.emit();
   }
   /**
-   * Keep the last few saves of this project. Called from saveNow, so the ring follows the work with no button to
-   * press; a save that changed nothing is not a version, which is what keeps five saves worth having.
+   * Keep the ring for this project. Called from saveNow, so it follows the work with no button to press. What it
+   * writes is decided by `versionPlan`: one row that always holds the state before this save, and snapshots spaced
+   * at least three minutes apart (or at once, when the change is big enough to be worth keeping).
    */
-  private async pushVersion(projectId: string, json: string, ts: number): Promise<void> {
+  private async pushVersion(projectId: string, json: string, ts: number, prevJson: string | null): Promise<void> {
     if (!this.db) return;
     try {
       const all = (await this.db.getAll('versions')) as VersionRow[];
-      const mine = all.filter((r) => r.projectId === projectId).sort((a, b) => b.ts - a.ts);
-      if (mine[0]?.json === json) return;
-      const row: VersionRow = { key: `${projectId}:${ts}`, projectId, ts, json };
-      await this.db.put('versions', row);
-      for (const key of staleVersions([...mine, row], KEEP_VERSIONS)) await this.db.delete('versions', key);
+      const mine = all.filter((r) => r.projectId === projectId);
+      const plan = versionPlan({ projectId, rows: mine, prevJson, newJson: json, ts });
+      for (const row of plan.put) await this.db.put('versions', row);
+      for (const key of plan.del) await this.db.delete('versions', key);
     } catch { /* a version ring that cannot be written must not stop the save */ }
   }
 
@@ -198,7 +184,9 @@ export class Store {
     if (!this.db) return [];
     const id = this.history.present.id;
     const all = (await this.db.getAll('versions')) as VersionRow[];
-    return all.filter((r) => r.projectId === id).sort((a, b) => b.ts - a.ts);
+    const mine = all.filter((r) => r.projectId === id);
+    // The one-step-back row first, then the snapshots newest first: that is the order the list shows.
+    return [...mine.filter(isPrev), ...mine.filter((r) => !isPrev(r)).sort((a, b) => b.ts - a.ts)];
   }
 
   /** Roll the open project back to one of its kept versions. */
