@@ -15,6 +15,21 @@ const b64 = (s: string): Uint8Array => {
   return out;
 };
 
+/**
+ * The page a sheet declares for itself, in points.
+ *
+ * A scaled sheet states its scale and its own width in millimetres; the PDF page is sized to that, so printing it
+ * at 100% gives the scale printed on the drawing. A sheet with no scale keeps the A4 page.
+ */
+function pageOf(svg: string): { pageW: number; pageH: number } | undefined {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  const sc = /data-scale="(\d+)"/.exec(svg);
+  if (!m || !sc) return undefined;
+  const mmPerPoint = 25.4 / 72;
+  const scale = Number(sc[1]);
+  return { pageW: Number(m[3]) / scale / mmPerPoint, pageH: Number(m[4]) / scale / mmPerPoint };
+}
+
 function viewBoxOf(svg: string): { w: number; h: number } {
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
   if (!m) throw new Error('svg has no viewBox');
@@ -65,8 +80,9 @@ export async function sheetPdf(p: Project): Promise<Uint8Array> {
   const plan = await raster(withHeading(planSvg(p, { fontScale: 2, legend: true }), p.name), 2400, 'image/jpeg');
   pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
   for (const f of wallFrames(p.room)) {
-    const el = await raster(withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`), 2400, 'image/jpeg');
-    pages.push({ jpeg: el.bytes, width: el.width, height: el.height });
+    const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
+    const el = await raster(svg, 2400, 'image/jpeg');
+    pages.push({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) });
   }
   return buildPdf(pages, p.name);
 }
