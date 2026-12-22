@@ -511,3 +511,17 @@ Each entry stays open until a test proves it works, not until it is coded.
   an Arabic keyboard types Eastern digits. Never remove that normaliser to make the display rule look consistent.
 - A screenshot showing «٣د» on the tab came from 1.0.286; the tab string has read «3D» since the materials tab went
   in. Check the live string before treating a screenshot of an old build as a current defect.
+
+## Build 148 (22 Dec 2026)
+- The version ring is two mechanisms, not one. `src/ui/versions.ts` decides; `store.ts` only applies its plan.
+  `prev` row = the project as it was before the current save, overwritten every save, never counted in the five and
+  never dropped by `staleVersions`. `snap` rows = at least `SNAPSHOT_GAP_MS` (3 min) apart, measured against the
+  newest snapshot, plus an immediate one when `bigChange` says so.
+- `bigChange` uses thresholds on purpose: >=3 units difference, an opening count change, a wall length moving more
+  than `BIG_ROOM_MM` (200), or the ceiling moving more than that. Without the thresholds, every ceiling nudge in a
+  fine-tuning session became a snapshot and the ring filled anyway.
+- Measured on the sample kitchen at 360x800 DPR 2: a version of a 12-unit project is 2361 bytes and holds 12 units.
+  The «0 وحدة · 1 كيلوبايت» rows the client saw were the blank starter project, not a broken save. Do not tell a
+  user the versions do not save the work without reading the row first.
+- These rows are IndexedDB inside the app's own storage (`versions` store, key `<projectId>:<ts>`). Uninstalling or
+  clearing app data deletes them: the ring is not a backup, and the UI now says so under the list.
