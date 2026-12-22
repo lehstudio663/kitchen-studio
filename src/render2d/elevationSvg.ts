@@ -160,6 +160,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const y = (mm: number) => H - mm;
   const rect = (x: number, yb: number, w: number, h: number, cls: string, extra = '') =>
     `<rect x="${x.toFixed(1)}" y="${y(yb + h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="${cls}" ${extra}/>`;
+  // Glass has to be tellable from the appliance's flat steel at a glance: one diagonal inside the panel is the
+  // workshop's own mark for glazing, and the key carries the same mark on its swatch.
+  const glint = (x: number, yb: number, w: number, h: number): string =>
+    `<line x1="${x.toFixed(1)}" y1="${y(yb).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${y(yb + h).toFixed(1)}" stroke="#1565C0" stroke-width="6" opacity="0.6" data-kind="glass-glint"/>`;
   // Measurements always use a face where 1 cannot be read as I, and Western digits throughout.
   const text = (x: number, yb: number, s: string, size = 70, cls = 'dim') =>
     `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" class="${cls}" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(s)}</text>`;
@@ -190,6 +194,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   };
   const onWall = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall)
     .sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
+  // D13: every unit on the wall carries a number, and its row in the table starts with the same number. The table
+  // was a list of names, so a row could not be found on the drawing. The count runs along the wall, base run first,
+  // then the uppers, and it skips the 20 mm separators: those are spacers, not items to build.
+  const numbered = [...onWall]
+    .filter((u) => !u.panel)
+    .sort((a, b) => (Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall')) || (a.along - b.along));
+  const numberOf = new Map<string, number>(numbered.map((u, i) => [u.id, i + 1]));
   // Curves are geometry on the drawing; their measurements go in the schedule.
   const curveOut: string[] = [];
   for (const u of onWall) {
@@ -210,6 +221,16 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const isAppliance = drawsAsAppliance(u);
     const faceFill = layerOf(u) === 'wall' ? '#EDE7DA' : fin.base.colour;
     out.push(rect(u.along, u.elevation, u.width, u.height, isAppliance ? 'app' : layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    // The tag sits in the unit's top corner on the page (the drawing is mirrored, so that corner is x = along +
+    // width), in a filled circle: a reference mark, not a dimension, and the table row carries the same number.
+    const no = numberOf.get(u.id);
+    if (no !== undefined) {
+      const r = Math.min(88, Math.max(46, u.width / 2 - 14));
+      const cx = u.along + u.width - r - 24;
+      const cy = u.elevation + u.height - r - 24;
+      out.push(`<circle cx="${cx.toFixed(1)}" cy="${y(cy).toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" data-kind="unit-number" data-id="${esc(u.id)}"/>`);
+      out.push(`<text x="${cx.toFixed(1)}" y="${y(cy - r * 0.36).toFixed(1)}" font-size="${(r * 1.3).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`);
+    }
     const plinth = plinthHeight(u);
     if (plinth) out.push(rect(u.along, u.elevation, u.width, plinth, '', `data-kind="plinth" data-id="${esc(u.id)}" fill="${plinthColour(u)}" stroke="#27241f" stroke-width="8"`));
     const basin = sinkModel(p,u);
@@ -261,6 +282,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         const inset = Math.min(frame, s.width / 4, s.height / 4);
         const face = s.face ?? u.doorType ?? (u.glass ? 'glass' : 'panel');
         out.push(rect(x + inset, yb + inset, s.width - inset * 2, s.height - inset * 2, face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
+        if (face === 'glass') out.push(glint(x + inset, yb + inset, s.width - inset * 2, s.height - inset * 2));
         if (s.hinge) {
           const hx = s.hinge === 'left' ? x + 6 : x + s.width - 6;
           out.push(`<line x1="${hx.toFixed(1)}" y1="${y(yb + 10).toFixed(1)}" x2="${hx.toFixed(1)}" y2="${y(yb + Math.min(220, s.height * 0.3)).toFixed(1)}" stroke="#222" stroke-width="9" data-kind="hinge"/>`);
@@ -268,7 +290,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       }
     }
     const radii = [rStart ? `بداية R${rStart}` : '', rEnd ? `نهاية R${rEnd}` : ''].filter(Boolean).join('، ');
-    schedule.push(`${u.name} · ${isAppliance ? 'جهاز — مش خزانة، مفيش أبواب' : position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}`);
+    schedule.push(`${no !== undefined ? `${no}) ` : ''}${u.name} · ${isAppliance ? 'جهاز — مش خزانة، مفيش أبواب' : position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}`);
   }
   out.push(...curveOut);
 
@@ -313,6 +335,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         out.push(rect(x, yb, leaf.width, leafH, 'leaf', `data-kind="leaf" data-id="${esc(c.id)}" data-side="${leaf.side}"`));
         const inset = Math.min(frame, leaf.width / 4, leafH / 4);
         out.push(rect(x + inset, yb + inset, leaf.width - inset * 2, leafH - inset * 2, leaf.face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
+        if (leaf.face === 'glass') out.push(glint(x + inset, yb + inset, leaf.width - inset * 2, leafH - inset * 2));
       }
     }
   }
@@ -588,6 +611,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const KEY_DROP = 300;
   const legend = (cls: string, x: number, label: string): void => {
     out.push(rect(x, -1120 - setoutShift - KEY_DROP, 220, 180, cls, 'data-kind="legend"'));
+    // The swatch carries the same diagonal the panels carry, so «زجاج» in the key is the mark on the drawing.
+    if (cls === 'glass') out.push(`<line x1="${x.toFixed(1)}" y1="${y(-1120 - setoutShift - KEY_DROP).toFixed(1)}" x2="${(x + 220).toFixed(1)}" y2="${y(-940 - setoutShift - KEY_DROP).toFixed(1)}" stroke="#1565C0" stroke-width="7" opacity="0.6" data-kind="legend-glass"/>`);
     out.push(text(x + 700, -1025 - setoutShift - KEY_DROP, label, 56, 'name'));
   };
   // Only what this wall actually shows is keyed: a wall with no window does not carry a clearance swatch, which is
@@ -599,10 +624,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   if (noteOut.some((r) => r.includes('data-kind="window-clearance"'))) keyItems.push(['clear', 'خلوص الشباك']);
   // Appliances have their own tone on this sheet; a colour in the drawing that the key does not name is a colour
   // the workshop has to guess at.
+  // Glass is a mark on the drawing, not a tone: it is keyed when a glass panel is actually drawn on this wall.
+  if (out.some((r) => r.includes('class="glass"'))) keyItems.push(['glass', 'زجاج']);
   // Same predicate the drawing uses, so the key names the tone exactly when the tone is on the sheet.
   if (spans.some((sp) => sp.kind === 'unit') && p.units.some((u) => u.shape === 'straight' && u.wall === wall && drawsAsAppliance(u))) keyItems.push(['app', 'جهاز']);
   if (noteOut.some((r) => r.includes('data-kind="corner-void"'))) keyItems.push(['void', 'فراغ ركنة']);
-  keyItems.forEach(([cls, label], i) => legend(cls, i * 1550, label));
+  // Five entries have to stay inside the sheet: a five-item row at the four-item spacing ran past the left edge of
+  // the drawing on the wall where his kitchen has an appliance, glass and a corner void at once.
+  const keyStep = keyItems.length >= 5 ? 1250 : 1550;
+  keyItems.forEach(([cls, label], i) => legend(cls, i * keyStep, label));
   if (pointsOf(p).some((q) => q.wall === wall)) {
     out.push(`<text x="0" y="${y(-1750 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
@@ -728,24 +758,34 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const titleLines: string[] = [];
   let titleRows = 0;
   {
-    const rev = p.revision && p.revision.trim() ? p.revision.trim() : 'أ';
+    const rev = p.revision && p.revision.trim() ? p.revision.trim() : '';
     const fin = finishesOf(p);
     const wt = worktopOf(p);
     // Two sheets of the same kitchen for two clients are indistinguishable without these two lines, and a
     // workshop holding yesterday's print has no way to know it is stale.
     const today = opt.date ?? new Date();
     const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const rows: Array<[string, string]> = [
-      ['المشروع', p.name || '—'],
+    const rows: Array<[string, string]> = [['المشروع', p.name || '—']];
+    // The room's own size, taken from the room and not from the project name: a project called «Kitchen» left the
+    // sheet with no room size at all, and the workshop had to add the two walls up. A rectangular room is two
+    // numbers; any other shape keeps its size per wall, where it is already printed.
+    const roomFrames = wallFrames(p.room);
+    if (roomFrames.length === 4 && roomFrames[0] && roomFrames[1]) {
+      rows.push(['الأوضة', `${fmtMm(roomFrames[0].length)}×${fmtMm(roomFrames[1].length)} مم`]);
+    }
+    rows.push(
       ['العميل', p.client && p.client.trim() ? p.client.trim() : '—'],
       ['التاريخ', stamp],
       ['الحيطة', `${wall} · طول ${fmtMm(L)} مم · ارتفاع ${fmtMm(H)} مم`],
-      ['مراجعة', rev],
+    );
+    // A revision nobody wrote prints nothing: the old default «أ» read as a bare bar after the colon.
+    if (rev) rows.push(['مراجعة', rev]);
+    rows.push(
       ['لوحة', `${wall + 1} من ${p.room.length}`],
       ['الرخام', `${fmtMm(wt.thickness)} مم · بروز ${fmtMm(wt.frontOverhang)} مم`],
       ['الخامة — سفلي', `${fin.base.name} · ${fin.base.colour.toUpperCase()} · ${fin.base.face === 'glass' ? 'زجاج' : 'بانل'}`],
       ['الخامة — علوي', `${fin.wall.name} · ${fin.wall.colour.toUpperCase()} · ${fin.wall.face === 'glass' ? 'زجاج' : 'بانل'}`],
-    ];
+    );
     titleRows = rows.length;
     titleLines.push(`<g data-kind="title-block">`);
     rows.forEach(([label, value], i) => {
@@ -765,6 +805,23 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   ];
   let vbBottom = H + pad;
   if (schedule.length) {
+    // The table reads in the same order as the numbers on the drawing: the rows used to come out in the order the
+    // units happened to be drawn (base run, then uppers), so the column started at 3 and jumped back to 1. A row
+    // that carries a number sorts by it, and a row that does not (a separator, an opening) stays with the unit it
+    // follows.
+    {
+      const keyed = schedule.map((e) => {
+        const m = /^(\d+)\) /.exec(e);
+        return { e, k: m ? Number(m[1]) : null as number | null };
+      });
+      let last = 0;
+      for (const x of keyed) {
+        if (x.k !== null) last = x.k;
+        else x.k = last + 0.5;
+      }
+      keyed.sort((a, b) => (a.k as number) - (b.k as number));
+      schedule.splice(0, schedule.length, ...keyed.map((x) => x.e));
+    }
     const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
     const colW = Math.max(1200,L/cols);
     const rowH = 118;
@@ -776,7 +833,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(`<g data-kind="elevation-unit-schedule"><rect x="0" y="${start-90}" width="${width}" height="${(rows+1)*rowH}" fill="#f6f1e7" stroke="#928878" stroke-width="6"/>`);
     out.push(`<text x="${width/2}" y="${start}" text-anchor="middle" font-size="86" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
     schedule.forEach((entry,i) => {
-      const col = i % cols, row = Math.floor(i/cols);
+      // Fill a column top to bottom before moving to the next one: the table is read down the right column first,
+      // so numbering the rows across the columns made the numbers jump (1, 3, 6, 8 … then 2, 4, 5).
+      const col = Math.floor(i/rows), row = i % rows;
       const size = Math.min(72,(colW-96)/(Math.max(1,entry.length)*.57));
       out.push(`<text x="${(col+.5)*colW}" y="${start+(row+1)*rowH}" text-anchor="middle" direction="rtl" font-size="${size}" fill="#24303a">${esc(entry)}</text>`);
     });
