@@ -75,3 +75,74 @@ test('nothing the elevation writes sits on a cabinet face', () => {
     }
   }
 });
+
+test('every band of the chain tiles the wall, so its numbers add up to the length printed under it', () => {
+  for (const p of [his(), sampleKitchen()]) {
+    for (const f of wallFrames(p.room)) {
+      const chain = elevationChain(p, f.index);
+      const keys = [...new Set(chain.map((s) => `${s.layer}:${s.tier}`))];
+      for (const k of keys) {
+        const segs = chain.filter((s) => `${s.layer}:${s.tier}` === k).sort((a, b) => a.x0 - b.x0);
+        const overlaps = segs.some((s, i) => i > 0 && s.x0 < segs[i - 1]!.x1 - 0.5);
+        if (overlaps) continue; // two things stacked over one stretch: not one chain, and it says so
+        const sum = segs.reduce((t, s) => t + (s.x1 - s.x0), 0);
+        assert.ok(Math.abs(sum - f.length) < 1, `band ${k} on wall ${f.index} adds to ${sum}, not ${f.length}`);
+        assert.ok(Math.abs(segs[0]!.x0) < 0.5 && Math.abs(segs[segs.length - 1]!.x1 - f.length) < 0.5, `band ${k} does not reach both ends`);
+      }
+    }
+  }
+});
+
+test('two numbers in one row of the chain are never close enough to read as one', () => {
+  for (const p of [his(), sampleKitchen()]) {
+    for (const f of wallFrames(p.room)) {
+      const svg = elevationSvg(p, f.index);
+      const drawing = svg.split('data-kind="elevation-unit-schedule"')[0] ?? '';
+      const rows = new Map<string, Array<{ x: number; half: number }>>();
+      const re = /<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)" class="dim[^"]*"[^>]*>([^<]*)<\/text>/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(drawing))) {
+        const size = Number(m[3]);
+        const half = (m[4]!.length * size * 0.6) / 2;
+        const key = m[2]!;
+        rows.set(key, [...(rows.get(key) ?? []), { x: Number(m[1]), half }]);
+      }
+      for (const [y, items] of rows) {
+        items.sort((a, b) => a.x - b.x);
+        for (let i = 1; i < items.length; i++) {
+          const gap = items[i]!.x - items[i]!.half - (items[i - 1]!.x + items[i - 1]!.half);
+          assert.ok(gap > 60, `two numbers ${gap.toFixed(0)} mm apart in one row at y=${y} on wall ${f.index}`);
+        }
+      }
+    }
+  }
+});
+
+test('the wall length is printed as a total, not as one more number in the chain', () => {
+  const svg = elevationSvg(his(), 0);
+  assert.ok(svg.includes('data-kind="chain-total"'), 'the total is marked');
+  assert.ok(/الإجمالي 4100 مم/.test(svg), 'and it says it is the total');
+});
+
+test('every dimension row on every sheet adds up to the wall, not just the row in the frame', () => {
+  // The rule, applied to the drawing rather than to one example: a row of numbers printed under or over a wall is
+  // a chain, so its numbers add up to that wall's length. Rows are marked with data-row by the renderer.
+  for (const p of [his(), sampleKitchen()]) {
+    for (const f of wallFrames(p.room)) {
+      const svg = elevationSvg(p, f.index);
+      const rows = new Map<string, number[]>();
+      const re = /data-row="([^"]+)"[^>]*>([^<]*)</g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(svg))) {
+        const v = Number(m[2]!.replace(/[^\d.]/g, ''));
+        if (!Number.isFinite(v) || v === 0) continue;
+        rows.set(m[1]!, [...(rows.get(m[1]!) ?? []), v]);
+      }
+      if (!rows.size) continue; // a bare wall has nothing to dimension and says so by printing no row
+      for (const [row, nums] of rows) {
+        const sum = nums.reduce((a, b) => a + b, 0);
+        assert.ok(Math.abs(sum - f.length) <= 1.5, `row ${row} on wall ${f.index} adds to ${sum}, not ${f.length} (${nums.join('+')})`);
+      }
+    }
+  }
+});
