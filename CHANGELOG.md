@@ -1,3 +1,9 @@
+## Build 146 — 22 Dec 2026, 15:36 (local build)
+- **The bottom of a tab is not under the tab bar any more.** The panel's last line - the versions list's storage
+  line, the last row of any long tab - sat flush against the tabs. The panel now ends 26 px above them and the
+  scroll respects that padding, so the last row can be read and tapped.
+- Tests: 307 pass. tsc clean.
+
 ## Build 145 — 22 Dec 2026, 15:28 (local build)
 - **The materials screen: the client can now give the kitchen his own colours.** Until now the file carried the
   surface fields but the app exported the defaults, so every kitchen came out with the same stone, floor and
