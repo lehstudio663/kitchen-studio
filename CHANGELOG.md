@@ -1,3 +1,13 @@
+## Build 145 — 22 Dec 2026, 15:28 (local build)
+- **The materials screen: the client can now give the kitchen his own colours.** Until now the file carried the
+  surface fields but the app exported the defaults, so every kitchen came out with the same stone, floor and
+  aluminium. The materials tab has a new «الأسطح والخامات» section: the marble (colour, plain or veined, the vein
+  colour and its density), the floor (colour, tiled or plain, tile size), the splashback (colour, or «زي الحيطة»),
+  the carcass, the ceiling, the aluminium, the appliance family (light steel, dark steel, black, white) and a gloss
+  for each of the fronts, the worktop, the floor and the walls. Every control writes through `setFinishes`, which
+  merges over what the project already has, so changing the marble never drops the floor.
+- Tests: 307 pass (a new test pins the merge and reads the change back out of the exported scene). tsc clean.
+
 ## Build 144 — 22 Dec 2026, 15:22 (local build)
 - **The plan fits its whole drawing on a phone (D8).** The view fitted the SVG's own viewBox, which is the room; the
   dimension chains sit outside it, so on a 360x800 screen the top band was cut and the window's 1200 was not on
