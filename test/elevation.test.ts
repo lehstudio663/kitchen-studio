@@ -94,7 +94,8 @@ test('the sheet states its scale, and its own width agrees with it', () => {
   assert.ok(vb && sc && w, 'a sheet without a scale is a picture, not a drawing');
   const scale = Number(sc[1]);
   // The printed width must be the drawing's width divided by the scale: that is what makes a 100% print true.
-  assert.ok(Math.abs(Number(w[1]) * scale - Number(vb[3])) < 1, 'width in mm does not match the scale');
+  // The width is printed to a tenth of a millimetre, so at 1:30 it can be up to 1.5 mm out.
+  assert.ok(Math.abs(Number(w[1]) * scale - Number(vb[3])) <= 1.5, 'width in mm does not match the scale');
   assert.ok(svg.includes(`المقياس: 1:${scale}`), 'the scale is printed on the sheet');
   assert.ok(svg.includes('data-kind="sheet-scale"'));
 });
