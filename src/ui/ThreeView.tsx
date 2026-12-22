@@ -199,7 +199,12 @@ export function drawsBox(
   b: { kind: string },
   o: { preset: ViewPreset; showCeiling: boolean; showWalls: boolean },
 ): boolean {
-  if (b.kind === 'ceiling' && (!o.showCeiling || o.preset === 'top' || o.preset === 'corner')) return false;
+  // The ceiling used to be hidden in the corner view too, which is the default one: the room read as an open
+    // box with light coming from nowhere. Only the top view needs it out of the way.
+    // The ceiling stays out of the corner view: that camera looks down from above the room, so a drawn ceiling is a
+    // slab across the whole picture (proved on build 137's render). Closing the room needs the corner camera moved
+    // inside it, not the ceiling switched on - see PENDING_TASKS.
+    if (b.kind === 'ceiling' && (!o.showCeiling || o.preset === 'top' || o.preset === 'corner')) return false;
   if (b.kind === 'wall' && !o.showWalls) return false;
   return true;
 }
@@ -797,16 +802,24 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
             // Walls, floor and ceiling are slabs that sit OUTSIDE the room boundary, so from inside the room their
             // faces point away from the camera and were culled: the wall behind the units was invisible and the
             // clear colour showed through it as a white band above the wall units. They are drawn double-sided.
-            : new THREE.MeshStandardMaterial({
-                // A wall drawn as flat colour is what made the whole view read as a sketch next to a floor that
-                // has a surface. The relief maps were loaded all along and never reached the wall; the albedo map
-                // is a dark, blotchy plaster that read as a dirty brown wall, so the colour stays the light plaster
-                // tone and only the normal and roughness maps carry the surface.
-                color: 0xEFEBE3, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide,
-                map: null,
-                roughnessMap: pbr.current.wall?.[1] ?? null,
-                normalMap: pbr.current.wall?.[2] ?? null,
-              });
+            : b.kind === 'opening'
+              // A window is glass. Drawn with the wall material it was an opaque pale slab - the "solid blue
+              // rectangle" - and the sky card behind it, the frame bars and the sill had nothing to be seen
+              // through. Transparent, near-smooth, and not tinted by the finish colour.
+              ? new THREE.MeshPhysicalMaterial({
+                  color: 0xffffff, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.22,
+                  side: THREE.DoubleSide, depthWrite: false,
+                })
+              : new THREE.MeshStandardMaterial({
+                  // A wall drawn as flat colour is what made the whole view read as a sketch next to a floor that
+                  // has a surface. The relief maps were loaded all along and never reached the wall; the albedo map
+                  // is a dark, blotchy plaster that read as a dirty brown wall, so the colour stays the light
+                  // plaster tone and only the normal and roughness maps carry the surface.
+                  color: 0xEFEBE3, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide,
+                  map: null,
+                  roughnessMap: pbr.current.wall?.[1] ?? null,
+                  normalMap: pbr.current.wall?.[2] ?? null,
+                });
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = id;
         mesh.castShadow = b.kind === 'unit';
@@ -839,10 +852,11 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         mesh.position.y = z0 + mm(h) / 2;
       }
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      mat.color.setHex(colour);
+      if (b.kind !== 'opening') mat.color.setHex(colour);
       // A finish is a surface, not a colour: fronts are matt lacquer, a worktop is polished, an appliance is
       // brushed metal. Without this every face answered the light the same way.
-      if (isAppliance) { mat.roughness = 0.28; mat.metalness = 0.65; }
+      if (b.kind === 'opening') { /* glass keeps its own numbers */ }
+      else if (isAppliance) { mat.roughness = 0.28; mat.metalness = 0.65; }
       else if (b.kind === 'unit') { mat.roughness = 0.44; mat.metalness = 0.03; }
       else if (b.kind === 'wall' || b.kind === 'ceiling') {
         mat.roughness = 0.94; mat.metalness = 0;
@@ -850,8 +864,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         // worse than a clean flat wall. The tile splashback keeps its set because it reads correctly.
       }
       else {
-        mat.roughness = 0.82; mat.metalness = 0.02;
-        // Floor plain for the same reason: the terrazzo set reads brown under the warm key.
+        // A near-mirror floor gave one long smear of highlight instead of a surface: the roughness is up so the
+        // highlight breaks up and follows the lights.
+        mat.roughness = 0.9; mat.metalness = 0.02;
       }
       mesh.userData.unitId = b.unitId ?? null;
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
@@ -953,7 +968,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       mesh.userData.unitId = poly.unitId ?? null;
       const material = mesh.material as THREE.MeshStandardMaterial;
       material.color.setHex(polygonColour(poly, fin));
-      material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.72 : 0.9);
+      material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.88 : 0.9);
       material.metalness = poly.metal ?? 0.02;
       if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
       // An LED strip is a light source, not a rod: drawn at full brightness with a key light on it, the
