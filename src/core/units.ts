@@ -252,3 +252,15 @@ export function cornerProblem(room: Vec[], u: Unit): string | null {
 export function isSymmetric135(u: Unit): boolean {
   return u.shape === 'corner' && Math.abs(u.legA - u.depthB - (u.legB - u.depthA)) < 1e-6;
 }
+
+/**
+ * A unit's own size in millimetres: width, depth, height.
+ *
+ * Read from the model, not from the meshes: the union of everything a unit is drawn from carries its worktop and
+ * plinth too, so it reported a 900-wide cooker as 620 wide and 946 tall. The numbers on the picture have to be the
+ * numbers on the sheet.
+ */
+export function unitSizeMm(u: Unit): { w: number; d: number; h: number } {
+  if (u.shape === 'corner') return { w: u.legA, d: u.legB, h: u.height };
+  return { w: u.width, d: u.depth, h: u.height };
+}
