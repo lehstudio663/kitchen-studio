@@ -525,3 +525,14 @@ Each entry stays open until a test proves it works, not until it is coded.
   user the versions do not save the work without reading the row first.
 - These rows are IndexedDB inside the app's own storage (`versions` store, key `<projectId>:<ts>`). Uninstalling or
   clearing app data deletes them: the ring is not a backup, and the UI now says so under the list.
+
+## Build 149 (22 Dec 2026)
+- Red is reserved for the window clearance on the elevation sheet. The uppers used to share that red outline, so the
+  same colour meant two things and a wall with no window looked like it had reveals on it. Uppers: `fill:#EDE7DA`,
+  `stroke:#1f2933`; clearance: `hatchClear` + `#B4552A`.
+- The key row is built from what the wall actually draws (`keyItems`), not a fixed list: clearance only with a
+  window on that wall, void only when a corner void exists. Items are laid out in a row so dropping one closes the
+  gap.
+- Legend geometry: swatch 220x180 at y -1120, label centred at x+700 at y -1025, pitch 1550. Anything moved here has
+  to be re-rendered at print size and looked at: the previous fixed offsets put the labels through the set-out
+  dimension and into the take-off table.
