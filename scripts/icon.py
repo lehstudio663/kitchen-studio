@@ -57,12 +57,12 @@ def draw_round(size: int = S) -> Image.Image:
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     ImageDraw.Draw(img).ellipse([0, 0, S - 1, S - 1], fill=DARK)
     draw_artwork(img)
-    # A circle has less room than a rounded square, so the sheet is pulled in to stay off the rim.
-    inner = img.crop((40, 40, S - 40, S - 40)).resize((S, S), Image.LANCZOS)
+    # The sheet's corners sit at 254 of the 256 radius, so the artwork already fits the circle; masking the whole
+    # icon is all that is left. Cropping and re-scaling it first pushed the sheet out over the rim.
     out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     mask = Image.new("L", (S, S), 0)
     ImageDraw.Draw(mask).ellipse([0, 0, S - 1, S - 1], fill=255)
-    out.paste(inner, (0, 0), mask)
+    out.paste(img, (0, 0), mask)
     if size != S:
         out = out.resize((size, size), Image.LANCZOS)
     return out
