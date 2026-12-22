@@ -147,8 +147,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const L = f.length;
   const H = p.ceilingHeight;
   const wallOpens = p.openings.filter((o) => o.wall === wall);
-  const pad = showDimensions ? (wallOpens.length ? 1300 + (wallOpens.length - 1) * 260 : 1000) : 200;
+  // The levels column stands in this pad on the sheet's left, and a crowded level steps out one more place.
+  const pad = showDimensions ? (wallOpens.length ? 2200 + (wallOpens.length - 1) * 260 : 2000) : 200;
   const vb = { x: -pad, y: -pad, w: L + pad * 2, h: H + pad * 2 };
+  // How much more the sheet has to grow on the left so the longest level caption is not cut at the edge. A caption
+  // that runs off the sheet is a level that does not exist on the printed page, which is the whole point of it.
+  let extraLeft = 0;
   const out: string[] = [];
   // SVG y grows down: floor is at H, ceiling at 0.
   const y = (mm: number) => H - mm;
@@ -288,6 +292,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // fitter reads as a mistake unless the drawing says it is the window clearance.
   const spans = spansOnWall(p, wall, L);
   const noteOut: string[] = [];
+  // A corner notch is a real void, but naming it in small type inside the drawing is where it cannot be read.
+  // It is carried as a level line instead, on the same datum as every other level on the sheet.
+  const voidMarks: Array<{ z: number; label: string }> = [];
   for (const c of p.units) {
     if (c.shape !== 'corner' || layerOf(c) !== 'wall') continue;
     const top = c.elevation + c.height;
@@ -317,9 +324,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         const beside = spans.some((s) => s.kind !== 'opening' && s.y1 > top + 1 && (Math.abs(s.x1 - gx0) < 1 || Math.abs(s.x0 - gx1) < 1));
         if (!beside) continue;
         noteOut.push(rect(gx0, top, w, h, 'void', `data-kind="corner-void" data-id="${esc(c.id)}"`));
-        const fs = Math.min(60, w * 0.34, h * 0.3);
-        noteOut.push(note(gx0 + w / 2, top + h / 2 + fs * 0.25, 'فراغ', fs, '#3d3a33'));
-        if (w >= 420 && h >= 340) noteOut.push(text(gx0 + w / 2, top + h / 2 - fs * 1.1, `${fmtMm(w)}×${fmtMm(h)}`, fs * 0.7, 'name'));
+        voidMarks.push({ z: top, label: `فراغ ${fmtMm(w)}×${fmtMm(h)}` });
         schedule.push(`${c.name} · فراغ أعلى الركنة ${fmtMm(w)}×${fmtMm(h)} مم من منسوب ${fmtMm(top)} مم`);
       }
     }
@@ -451,7 +456,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         const width = seg.x1 - seg.x0;
         if (width < 0.5) continue;
         const small = width < SMALL_SEG;
-        const size = small ? 52 : 66;
+        // One face for every number in the chain. A 20 mm reveal in a smaller face reads as a footnote, and the
+        // blind read on the printed sheet called exactly that out; it gets its own row and an arrow instead.
+        const size = 66;
         const label = fmtMm(width);
         const cx = (seg.x0 + seg.x1) / 2;
         const halfW = (label.length * size * fontScale * 0.6) / 2;
@@ -464,6 +471,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         placed.push({ row, lx0: cx - halfW, lx1: cx + halfW });
         const bare = seg.kind === 'gap';
         const stroke = bare ? '#6b7280' : '#1565C0';
+        if (small) {
+          // The arrow is what says which sliver the number belongs to when the sliver is too narrow to hold it.
+          const tip = wallLayer ? baseY + 20 : baseY - 20;
+          const tail = wallLayer ? baseY + 62 : baseY - 62;
+          const from = wallLayer ? rowY(row) + 70 : rowY(row) - 70;
+          out.push(`<line x1="${cx.toFixed(1)}" y1="${y(from).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${y(tail).toFixed(1)}" stroke="${stroke}" stroke-width="4"/>`);
+          out.push(`<path d="M ${(cx - 20).toFixed(1)} ${y(tail).toFixed(1)} L ${(cx + 20).toFixed(1)} ${y(tail).toFixed(1)} L ${cx.toFixed(1)} ${y(tip).toFixed(1)} Z" fill="${stroke}"/>`);
+        }
         out.push(`<line x1="${seg.x0.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x0.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="${stroke}" stroke-width="4"/>`);
         out.push(`<line x1="${seg.x1.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x1.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="${stroke}" stroke-width="4"/>`);
         if (row > 0) out.push(`<line x1="${cx.toFixed(1)}" y1="${y(baseY).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${y(rowY(row)).toFixed(1)}" stroke="${stroke}" stroke-width="3"/>`);
@@ -547,6 +562,108 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // rectangle in the upper zone is.
   out.push(text(L / 2, -1300 - setoutShift, 'مائل أحمر = خلوص الشباك · متقطع = علوي مش واصل للسقف', 58, 'name'));
 
+  // Levels: one column of datums, so anything on the sheet can be set out vertically without adding anything up
+  // in his head. A workshop reads a height off a datum, not out of a chain: the chain gives the width of a piece,
+  // the level gives where it stands. Every value here comes from the model - the worktop slab's own top, the
+  // opening's sill and head, the elevations the upper units actually stand at - never from a number typed here.
+  {
+    const marks: Array<{ z: number; label: string }> = [{ z: 0, label: 'الأرضية' }];
+    const wt = worktopOf(p).thickness;
+    let topOfBase = 0;
+    for (const u of p.units) {
+      if (u.shape === 'straight' && u.wall === wall && carriesWorktop(u)) topOfBase = Math.max(topOfBase, u.elevation + u.height);
+      if (u.shape === 'corner') {
+        const prev = (u.vertex - 1 + frames.length) % frames.length;
+        if ((u.vertex === wall || prev === wall) && carriesWorktop(u)) topOfBase = Math.max(topOfBase, u.elevation + u.height);
+      }
+    }
+    // The worktop prints both faces: the slab is 30 thick, and a fitter sets the carcass to the underside and the
+    // finished height to the top. One number for a slab is half a number.
+    if (topOfBase > 0) {
+      marks.push({ z: topOfBase, label: 'قاع سطح العمل' });
+      marks.push({ z: topOfBase + wt, label: 'سطح العمل' });
+    }
+    // The plinth's own top: the level the base fronts start at, which is what a base is set out from.
+    let plinthTop = 0;
+    for (const u of p.units) {
+      if (u.shape === 'straight' && u.wall === wall) plinthTop = Math.max(plinthTop, plinthHeight(u));
+      if (u.shape === 'corner' && (u.vertex === wall || (u.vertex - 1 + frames.length) % frames.length === wall)) plinthTop = Math.max(plinthTop, plinthHeight(u));
+    }
+    // Where the base fronts start. A unit with its own plinth says so; otherwise the kick space is the gap under
+    // the lowest base unit, and its top is that unit's elevation - the level a fitter sets the base fronts from.
+    if (plinthTop === 0) {
+      const bases = p.units.filter((u) => u.shape === 'straight' && u.wall === wall && layerOf(u) === 'floor').map((u) => u.elevation).filter((e) => e > 0);
+      if (bases.length) plinthTop = Math.min(...bases);
+    }
+    if (plinthTop > 0) marks.push({ z: plinthTop, label: 'البليتة' });
+    for (const o of wallOpens) {
+      if (o.sill > 0) marks.push({ z: o.sill, label: o.kind === 'door' ? 'قاع الباب' : 'قاع الشباك' });
+      marks.push({ z: o.head, label: o.kind === 'door' ? 'عتب الباب' : 'عتب الشباك' });
+    }
+    const tiers = [...new Set(p.units.filter((u) => u.shape === 'straight' && u.wall === wall && layerOf(u) === 'wall')
+      .map((u) => (u as StraightUnit).elevation))].sort((a, b) => a - b);
+    // An upper row prints its bottom and its top: 2300 alone says where it starts, not how tall it is.
+    for (const t of tiers) {
+      marks.push({ z: t, label: 'قاع العلوي' });
+      const tops = p.units.filter((u) => u.shape === 'straight' && u.wall === wall && layerOf(u) === 'wall' && (u as StraightUnit).elevation === t)
+        .map((u) => u.elevation + u.height);
+      if (tops.length) marks.push({ z: Math.max(...tops), label: 'قمة العلوي' });
+    }
+    for (const v of voidMarks) marks.push(v);
+    marks.push({ z: H, label: 'السقف' });
+    // One row per mark, stacked up the column on a fixed pitch: a level whose true height is closer than one row
+    // to the row below gets its own row with a leader back to its triangle. Merging the names at one height made
+    // captions three names long and unreadable on paper; a row each keeps every caption to one short phrase.
+    // The same height often carries two names (a row's top is the next row's bottom). Two short names share a
+    // row; anything longer gets a row each, because a three-name caption is not read on paper.
+    const byZ = new Map<number, string[]>();
+    for (const m of marks) byZ.set(m.z, [...new Set([...(byZ.get(m.z) ?? []), m.label])]);
+    const marksList: Array<{ z: number; label: string }> = [];
+    for (const [z, labels] of byZ) {
+      if (labels.length === 1) marksList.push({ z, label: labels[0]! });
+      else if (labels.length === 2 && labels.join(' · ').length <= 22) marksList.push({ z, label: labels.join(' · ') });
+      else for (const l of labels) marksList.push({ z, label: l });
+    }
+    const marksSorted = marksList.sort((a, b) => a.z - b.z);
+    // In drawing coordinates x > L is the sheet's left side (the drawing is mirrored), which is the side the title
+    // block does not use. Drawn at -pad the column landed on top of the title block.
+    const colX = L + 1250;
+    // One printed line per level: the value and its name on the same row, so nine levels still fit the wall height.
+    const rowPitch = 175 * fontScale;
+    const rows: Array<{ z: number; rowZ: number; label: string }> = [];
+    let prevRow = Number.NEGATIVE_INFINITY;
+    for (const m of marksSorted) {
+      const rowZ = Math.max(m.z, prevRow + rowPitch);
+      rows.push({ z: m.z, rowZ, label: m.label });
+      prevRow = rowZ;
+    }
+    // A stack that runs past the ceiling would print its top rows above the sheet: shift the whole column down
+    // so the highest name sits on the ceiling line and every row keeps its pitch.
+    const over = rows.length ? rows[rows.length - 1]!.rowZ - H : 0;
+    if (over > 0) for (const r of rows) r.rowZ -= over;
+    out.push(`<g data-kind="levels">`);
+    out.push(`<line x1="${colX}" y1="${y(0)}" x2="${colX}" y2="${y(H)}" stroke="#7c3aed" stroke-width="5"/>`);
+    for (const r of rows) {
+      // The datum mark: a filled triangle at the true height, whatever row its name ended up on.
+      out.push(`<path d="M ${colX - 45} ${y(r.z) - 10} L ${colX + 45} ${y(r.z) - 10} L ${colX} ${y(r.z) + 60} Z" fill="#7c3aed"/>`);
+      const tx = colX + 70;
+      const ty = y(r.rowZ) + 26;
+      if (Math.abs(r.rowZ - r.z) > 1) {
+        out.push(`<line x1="${colX + 55}" y1="${y(r.z) + 26}" x2="${tx - 20}" y2="${ty}" stroke="#7c3aed" stroke-width="3"/>`);
+      }
+      out.push(`<text x="${tx}" y="${ty}" font-size="${58 * fontScale}" fill="#4c1d95" text-anchor="end" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(`+${fmtMm(r.z)}`)}</text>`);
+      // The caption starts at the column and runs left. Anchored from its own measured width, so a long caption
+      // stays in the margin instead of printing back over the cabinets.
+      const capFs = 50 * fontScale;
+      const capW = Math.max(capFs, r.label.length * capFs * 0.66);
+      const numW = Math.max(capFs, (`+${fmtMm(r.z)}`).length * 58 * fontScale * 0.66);
+      const capX = tx + numW + 70 + capW / 2;
+      extraLeft = Math.max(extraLeft, capX + capW / 2 + 80 - (L + pad));
+      out.push(`<text x="${capX}" y="${ty}" font-size="${capFs}" fill="#4c1d95" text-anchor="middle" direction="rtl">${esc(r.label)}</text>`);
+    }
+    out.push('</g>');
+  }
+
   // The total, at the very bottom of the sheet with nothing on its row: a total printed against the row above it
   // reads as one more number in that row, which is the fault this whole change is about. Double rule above it, a
   // clear band around it, and the word in front so it cannot be taken for a piece of the chain.
@@ -625,7 +742,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // The title block sits to the right of the wall, so the sheet is wider than the elevation by its own width.
   const sheetW = vb.w + 2700;
   // What this sheet is printed at. Chosen from the standard ladder so the whole thing fits an A3 page.
-  const scale = opt.scale ?? pickScale(sheetW, height);
+  const scale = opt.scale ?? pickScale(sheetW + extraLeft, height);
   if (titleRows) {
     titleLines.push(
       `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(`المقياس: 1:${scale}`)}</text>`,
@@ -634,9 +751,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const open = out.shift()!
     .replace(` ${vb.h}" width=`, ` ${height}" width=`)
     .replace(`height="${vb.h/4}"`, `height="${(height / scale).toFixed(1)}mm"`)
-    .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x} ${noteTop} `)
-    .replace(`viewBox="${vb.x} ${noteTop} ${vb.w} `, `viewBox="${vb.x} ${noteTop} ${sheetW} `)
-    .replace(`width="${vb.w/4}"`, `width="${(sheetW / scale).toFixed(1)}mm" data-scale="${scale}"`);
+    .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x - extraLeft} ${noteTop} `)
+    .replace(`viewBox="${vb.x - extraLeft} ${noteTop} ${vb.w} `, `viewBox="${vb.x - extraLeft} ${noteTop} ${sheetW + extraLeft} `)
+    .replace(`width="${vb.w/4}"`, `width="${((sheetW + extraLeft) / scale).toFixed(1)}mm" data-scale="${scale}"`);
   const body = out.join('').replace(/<text ([^>]*)>/g, (m: string, attrs: string) => {
     const x = /x="(-?[\d.]+)"/.exec(attrs)?.[1];
     if (x === undefined) return m;
