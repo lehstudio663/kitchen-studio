@@ -1,3 +1,12 @@
+## Build 142 — 22 Dec 2026, 15:00 (local build)
+- **Each appliance reads as itself.** One steel colour for every appliance made a tall brown cabinet look like the
+  fridge. Now a fridge and a hood are brushed steel, a washer is white enamel and a hob is black glass, each with its
+  own roughness and metalness; a cabinet stays the run's colour. The client's rule - appliances carry their real
+  material, never the unit colour - is in the code, not in a note.
+- The window stays glass, the floor and walls stay flat colour, and no surface takes a texture inside the app: the
+  realistic picture is made from the exported file, not in the WebView. That is the division agreed on 22 Dec.
+- Tests: 305 pass. tsc clean.
+
 ## Build 141 — 22 Dec 2026, 14:58 (local build)
 - **The release build is unblocked: the adaptive icon step is pulled.** Run 316 built the site and failed the APK job
   at `Build release` (gradle/aapt2). The only change in that job since the last good APK was
