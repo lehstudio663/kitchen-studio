@@ -915,5 +915,7 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Status: TESTED AND VERIFIED (build 149).
 - Rule: red on the sheet is the window clearance and nothing else; the key lists only the symbols that wall shows;
   the key row must not touch a dimension chain or the take-off table.
-- Verification: wall 0 of the sample keys «سفلي · علوي · خلوص الشباك», wall 1 keys «سفلي · علوي» with no clearance
-  strip; both rendered at print size and read. Test `the elevation key shows only what that wall has` pins it.
+- Verification: his kitchen has no reveal beside the window, so wall 0 draws no clearance and keys «سفلي · علوي»
+  only; a 100 mm reveal made on the same kitchen draws the strip, the «خلوص 100» label and the key swatch. All four
+  walls rendered at print size and read. Test `the elevation key shows only what that wall has` pins both states and
+  the key row's distance from the set-out dimension.
