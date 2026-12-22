@@ -1,3 +1,14 @@
+## Build 138 — 22 Dec 2026, 14:39 (local build)
+- **The window is glass.** Openings were built with the wall material, so a window was an opaque pale slab - the
+  client's "solid blue rectangle" - with the frame bars, the sill and the sky card behind it all invisible. Glass now
+  has its own material: transparent, near-smooth, untinted by the finish colour, and the per-box pass leaves it alone.
+- **The floor's gloss is a surface, not a smear.** Roughness up (0.72 -> 0.88 on the polygon path, 0.9 on the box
+  path) so the highlight breaks up instead of pooling in one long blob.
+- **The ceiling: tried and reverted, with the reason recorded.** Drawing it in the corner view turned the picture into
+  one grey slab over the whole room, because that camera looks down from above the room. Closing the room is a camera
+  change, not a ceiling toggle. The render is the evidence.
+- Tests: 304 pass (a test pins the corner view's ceiling decision and says why). tsc clean. Build ok.
+
 ## Build 137 — 22 Dec 2026, 14:35 (local build)
 - **The 3D view reads as surfaces, not as a sketch.** The PBR sets were loaded on every start and reached exactly one
   mesh: the tile band. The floor, the walls and the ceiling were drawn as flat colour with a roughness number, which
