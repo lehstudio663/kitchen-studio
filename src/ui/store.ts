@@ -4,6 +4,7 @@ import type { Project } from '../core/types';
 import { History } from '../model/history';
 import { createProject, deserializeProject, newId, serializeProject } from '../model/project';
 import type { Lang } from '../i18n/messages';
+import { KEEP_VERSIONS, staleVersions, type VersionRow } from './versions';
 
 export type Tab = 'room' | 'units' | 'elev' | 'materials' | '3d' | 'export';
 
@@ -89,10 +90,12 @@ export class Store {
   /* ---------- storage (IndexedDB) ---------- */
   async init(): Promise<void> {
     try {
-      this.db = await openDB('kcad', 1, {
+      this.db = await openDB('kcad', 2, {
         upgrade(db) {
-          db.createObjectStore('projects', { keyPath: 'id' });
-          db.createObjectStore('meta');
+          if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
+          // The local version ring. A project that has been damaged can be rolled back one step without a file.
+          if (!db.objectStoreNames.contains('versions')) db.createObjectStore('versions', { keyPath: 'key' });
         },
       });
       try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
@@ -123,8 +126,10 @@ export class Store {
     const p = this.history.present;
     try {
       const updated = Date.now();
-      await this.db.put('projects', { id: p.id, json: serializeProject(p), updated });
+      const json = serializeProject(p);
+      await this.db.put('projects', { id: p.id, json, updated });
       await this.db.put('meta', p.id, 'current');
+      await this.pushVersion(p.id, json, updated);
       const i = this.projects.findIndex((m) => m.id === p.id);
       const meta = { id: p.id, name: p.name, updated };
       if (i >= 0) this.projects[i] = meta; else this.projects.push(meta);
@@ -135,6 +140,44 @@ export class Store {
     }
     this.emit();
   }
+  /**
+   * Keep the last few saves of this project. Called from saveNow, so the ring follows the work with no button to
+   * press; a save that changed nothing is not a version, which is what keeps five saves worth having.
+   */
+  private async pushVersion(projectId: string, json: string, ts: number): Promise<void> {
+    if (!this.db) return;
+    try {
+      const all = (await this.db.getAll('versions')) as VersionRow[];
+      const mine = all.filter((r) => r.projectId === projectId).sort((a, b) => b.ts - a.ts);
+      if (mine[0]?.json === json) return;
+      const row: VersionRow = { key: `${projectId}:${ts}`, projectId, ts, json };
+      await this.db.put('versions', row);
+      for (const key of staleVersions([...mine, row], KEEP_VERSIONS)) await this.db.delete('versions', key);
+    } catch { /* a version ring that cannot be written must not stop the save */ }
+  }
+
+  /** The versions kept for the open project, newest first. */
+  async versions(): Promise<VersionRow[]> {
+    if (!this.db) return [];
+    const id = this.history.present.id;
+    const all = (await this.db.getAll('versions')) as VersionRow[];
+    return all.filter((r) => r.projectId === id).sort((a, b) => b.ts - a.ts);
+  }
+
+  /** Roll the open project back to one of its kept versions. */
+  async restoreVersion(key: string): Promise<void> {
+    const row = (await this.db?.get('versions', key)) as VersionRow | undefined;
+    if (row) await this.openProject(deserializeProject(row.json));
+  }
+
+  /** What the app is using on the device, in bytes, for the storage line in the export tab. */
+  async storageBytes(): Promise<number | null> {
+    try {
+      const est = await navigator.storage?.estimate?.();
+      return typeof est?.usage === 'number' ? est.usage : null;
+    } catch { return null; }
+  }
+
   async setLang(lang: Lang): Promise<void> {
     this.ui.lang = lang;
     await this.db?.put('meta', lang, 'lang');
