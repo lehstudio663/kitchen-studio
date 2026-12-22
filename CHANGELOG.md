@@ -1,3 +1,17 @@
+## Build 149 — 22 Dec 2026, 20:14 (local build)
+- **Red on the elevation means one thing again (D15).** The uppers were drawn with the clearance's own red outline
+  (`stroke:#B4552A` over a diagonal hatch), so on a wall with no window the upper run still carried the colour the
+  key called «خلوص الشباك». The uppers are now a plain light tint with a dark outline, and the clearance is the only
+  red hatch on the sheet.
+- **The key shows only what that wall has.** The clearance swatch appears on a wall with a window, the corner-void
+  swatch only when a corner void is actually drawn, and the items close up instead of leaving a hole. Wall 1 (a door,
+  no window) now keys «سفلي · علوي» only.
+- **The key row no longer lands on the dimension chain or the take-off table.** The three labels used to sit at a
+  fixed offset from their swatches and ran through the set-out dimension above them and into the table below; each
+  label now sits beside its own swatch in a band of its own.
+- Verified by rendering wall 0 and wall 1 of the sample kitchen at print size: the key row is clear, wall 0 keys the
+  clearance, wall 1 keys nothing red, and no clearance strip is drawn on the wall with no window.
+- Tests: 313 pass (a new one pins the key and the uppers' colour). tsc clean.
 ## Build 148 — 22 Dec 2026, 15:52 (local build)
 - **The version ring stops being a five-second ring.** It kept the last five SAVES, and a drag is dozens of saves, so
   five seconds of work emptied it while the list still looked like protection. It is now two things: one row that
