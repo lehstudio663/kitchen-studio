@@ -1,3 +1,11 @@
+## Build 130 — 22 Dec 2026, 13:00 (local build, NOT shipped)
+- **The total has a row of its own.** It was printed against the base row, so «الإجمالي 4100 مم» sat on the same
+  line as a unit width and the legend - the same fault as two numbers in one row, one level up. It now sits alone
+  with a double rule, a clear band above and below, and the schedule and legend moved down to make room.
+- **Checked at printed size, not on screen:** the whole sheet was rendered and scaled to A3 at 100 dpi, which is how
+  it will be read on paper. The total is legible and touches nothing; every row still adds up.
+- Tests: 304 pass. tsc clean. Build ok.
+
 ## Build 129 — 22 Dec 2026, 12:50 (local build, NOT shipped)
 - **The dimension chain prints one band per tier, and each band adds up to the wall.** A wall whose units stand
   at 1500 and uppers at 2300 over the same stretch had both tiers printed in one row: every span appeared twice
