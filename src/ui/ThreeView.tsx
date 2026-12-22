@@ -199,12 +199,11 @@ export function drawsBox(
   b: { kind: string },
   o: { preset: ViewPreset; showCeiling: boolean; showWalls: boolean },
 ): boolean {
-  // The ceiling used to be hidden in the corner view too, which is the default one: the room read as an open
-    // box with light coming from nowhere. Only the top view needs it out of the way.
-    // The ceiling stays out of the corner view: that camera looks down from above the room, so a drawn ceiling is a
-    // slab across the whole picture (proved on build 137's render). Closing the room needs the corner camera moved
-    // inside it, not the ceiling switched on - see PENDING_TASKS.
-    if (b.kind === 'ceiling' && (!o.showCeiling || o.preset === 'top' || o.preset === 'corner')) return false;
+  // The ceiling used to be hidden in the corner view too, which is the default one: the room read as an open box
+    // with light coming from nowhere, and the ceiling switch did nothing there. The switch now means what it says in
+    // every preset except «من فوق», where the ceiling would be the whole picture: that camera looks straight down,
+    // so a slab over the room covers everything the view exists to show.
+    if (b.kind === 'ceiling' && (!o.showCeiling || o.preset === 'top')) return false;
   if (b.kind === 'wall' && !o.showWalls) return false;
   return true;
 }
