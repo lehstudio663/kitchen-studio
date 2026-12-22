@@ -104,15 +104,17 @@ test('the glazed display tower is a placeable unit with a glazed front and shelv
   p.units.pop();
 });
 
-test('a glazed unit is glazed on its side too, with a dark post at each front corner', () => {
+test('a glazed unit is glazed in the door, and its ends are carcass like the back', () => {
   const p = load();
   const u = glassUpper(p, 'glass');
   p.units.push(u);
   const shell = glassCarcassParts(p, u);
   p.units.pop();
-  const sides = shell.filter((x) => x.cue === 'bay-glass');
-  assert.equal(sides.length, 2, 'both sides are glass');
-  for (const s of sides) assert.equal(s.colour, GLASS_COLOUR);
+  const sides = shell.filter((x) => x.cue === 'bay-side');
+  assert.equal(sides.length, 2, 'both ends are drawn');
+  const back = shell.find((x) => x.cue === 'bay');
+  for (const s of sides) assert.equal(s.colour, back!.colour, 'an end is the carcass colour, not glass');
+  assert.ok(!shell.some((x) => x.cue === 'bay-glass'), 'no glass in the sides');
   const posts = shell.filter((x) => x.cue === 'bay-post');
   assert.equal(posts.length, 2, 'a post at each front corner');
   for (const s of posts) assert.equal(s.colour, GLASS_FRAME_COLOUR);
@@ -125,12 +127,16 @@ test('an exported glazed unit is see-through and its LED lights itself', () => {
   const g = sceneGroup(p);
   p.units.pop();
   const named = (frag: string) => g.children.filter((c) => c.name.includes(frag)) as import('three').Mesh[];
-  const panes = [...named('-glass-pane'), ...named('-bay-left'), ...named('-bay-right')];
-  assert.ok(panes.length >= 2, 'the unit has glass to export');
+  const panes = named('-glass-pane');
+  assert.ok(panes.length >= 2, 'the unit has glass in its doors to export');
   for (const pane of panes) {
     const m = pane.material as import('three').MeshStandardMaterial;
     assert.equal(m.transparent, true, `${pane.name} is exported as glass, not as a solid panel`);
     assert.ok(m.opacity < 0.6, `${pane.name} keeps its transparency in the export`);
+  }
+  for (const side of named('-bay-side')) {
+    const m = side.material as import('three').MeshStandardMaterial;
+    assert.notEqual(m.transparent, true, `${side.name} is a solid end, not a pane of glass`);
   }
   const frames = [...named('-glass-frame-'), ...named('-bay-post-')];
   assert.ok(frames.length >= 2, 'the unit has a dark frame to export');
