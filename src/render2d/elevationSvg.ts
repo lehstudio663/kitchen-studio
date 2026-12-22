@@ -182,6 +182,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const overlapsFace = (box: Box): boolean => faces.some(f => boxesOverlap(box, f));
 
   // Units on this wall, base and tall first, then wall units.
+  // An appliance is a steel box with a name on it, not a cabinet with doors: the fill, the missing leaves and the
+  // key swatch all come from this one test, so they cannot drift apart.
+  const drawsAsAppliance = (u: StraightUnit): boolean => {
+    const kind = applianceKindOf(u);
+    return kind !== null && kind !== 'sink' && !u.fronts;
+  };
   const onWall = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall)
     .sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
   // Curves are geometry on the drawing; their measurements go in the schedule.
@@ -200,9 +206,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     }
     // An appliance is not a cabinet. Drawn in the cabinet's own wood colour it read as a tall cupboard, and the
     // workshop would build doors for a fridge. It takes a steel tone and its own name on the face.
-    const kind = applianceKindOf(u);
     // Explicit fronts on the unit win: an appliance set into a cabinet still shows the doors the user gave it.
-    const isAppliance = kind !== null && kind !== 'sink' && !u.fronts;
+    const isAppliance = drawsAsAppliance(u);
     const faceFill = layerOf(u) === 'wall' ? '#EDE7DA' : fin.base.colour;
     out.push(rect(u.along, u.elevation, u.width, u.height, isAppliance ? 'app' : layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
     const plinth = plinthHeight(u);
@@ -592,6 +597,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // The clearance is keyed only when a clearance strip is actually on this wall: keying a symbol that is nowhere
   // on the drawing is worse than not keying it at all.
   if (noteOut.some((r) => r.includes('data-kind="window-clearance"'))) keyItems.push(['clear', 'خلوص الشباك']);
+  // Appliances have their own tone on this sheet; a colour in the drawing that the key does not name is a colour
+  // the workshop has to guess at.
+  // Same predicate the drawing uses, so the key names the tone exactly when the tone is on the sheet.
+  if (spans.some((sp) => sp.kind === 'unit') && p.units.some((u) => u.shape === 'straight' && u.wall === wall && drawsAsAppliance(u))) keyItems.push(['app', 'جهاز']);
   if (noteOut.some((r) => r.includes('data-kind="corner-void"'))) keyItems.push(['void', 'فراغ ركنة']);
   keyItems.forEach(([cls, label], i) => legend(cls, i * 1550, label));
   if (pointsOf(p).some((q) => q.wall === wall)) {
@@ -741,12 +750,17 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     titleLines.push(`<g data-kind="title-block">`);
     rows.forEach(([label, value], i) => {
       const yb = H - 200 - i * 190;
-      titleLines.push(`<text x="${(L + 300).toFixed(1)}" y="${(H - yb).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr">${esc(`${label}: ${value}`)}</text>`);
+      // The block is Arabic, so the line runs right to left; a pair of numbers around × is one LTR run and is
+      // kept in model order by an LRM on each side of the ×. Without them «مطبخ 4100×3600» printed «3600×4100».
+      const ordered = value.replace(/×/g, '\u200E×\u200E');
+      titleLines.push(`<text x="${(L + 2700).toFixed(1)}" y="${(H - yb).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="rtl">${esc(`${label}: ${ordered}`)}</text>`);
     });
     titleLines.push('</g>');
   }
   const facing: [string, string] = [
-    `لوحة ${wall + 1} · حيطة ${wall + 1} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
+    // The wall number is the 0-based index everywhere on the sheet: «حيطة 0» is the window wall, the way he names
+    // it. The facing line used to say `wall + 1` while the info block said `wall`, so one sheet named two numbers.
+    `لوحة ${wall + 1} · حيطة ${wall} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
     'اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها',
   ];
   let vbBottom = H + pad;
