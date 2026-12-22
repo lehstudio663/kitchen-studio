@@ -30,6 +30,11 @@ Status vocabulary: NOT STARTED / IN PROGRESS / IMPLEMENTED / TESTED AND VERIFIED
   card over the picked unit with its name and `w×d×h مم`, repeated in the panel; both the card and the selection box
   come from the model (`unitSizeMm`, `unitFootprint`), not from the union of the unit's meshes, which carried the
   worktop and plinth. Checked at 720x1600 on the sample kitchen: card reads at phone size, box hugs the cooker.
+- **REQ-131 — the dimension chain is readable without guessing.** IMPLEMENTED (build 129, local, not shipped):
+  one row per tier (the wall layer stood in two tiers and every span printed twice), fillers under 150 mm on their
+  own row in a smaller face, 120 mm clear between numbers, and the wall length printed as «الإجمالي … مم» on a
+  double rule. The opening's own width sits in its row (1450 + 1200 + 1450 = 4100). Pinned by a test that adds up
+  every row of every wall in both projects, plus one that no two numbers in a row are within 60 mm.
 - **REQ-130 — a glazed unit is glass in the door, carcass at the ends.** SHIPPED (1.0.231, build 128): `bay-left`/`bay-right` are `#F4F1E8` (cue `bay-side`), the export no longer makes them transparent, and
   the glazed-unit tests pin both. Checked at 720x1600 in the eye view: no pane standing off the wall at the corner.
 - **REQ-128 — the sheet states and obeys its scale.** SHIPPED (1.0.222, build 127): the elevation
