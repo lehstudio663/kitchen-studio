@@ -44,11 +44,37 @@ around the value, and `direction="ltr"` with `unicode-bidi="isolate"` on a `tspa
 rendered sheet, never on the SVG source**: the source was already in model order, which is why three attempts looked
 right in the file and wrong on the page.
 
+# A NUMBER ON THE DRAWING, THE SAME NUMBER IN THE TABLE (build 153)
+
+The take-off table was a list of names, so a row could not be found on the drawing. Every unit now carries a filled
+tag with its number in its top corner and its row starts with «3)». The numbers run along the wall, base run first
+then uppers, and skip the 20 mm separators. Two details are load-bearing: the table is **sorted by that number** and
+**fills a column top to bottom before the next column**, because the table is read down the right column first —
+numbering across the columns printed 1, 3, 6, 8 and then 2, 4, 5. The unit-number tag is the only text allowed on a
+cabinet face, and the face test exempts it by `data-kind="unit-number"`: it is a reference mark, not a dimension.
+
+# THE ROOM SIZE COMES FROM THE ROOM, NOT FROM THE NAME (build 153)
+
+The title block printed the project name, and the room's two lengths only appeared when the name happened to contain
+them (his project is called «Kitchen», so his sheets had no room size at all). A «الأوضة» row now takes the two
+lengths from `wallFrames(p.room)`, so it survives any rename. A room that is not a rectangle keeps its size per wall.
+
+# AN EMPTY FIELD PRINTS NOTHING (build 153)
+
+The revision row filled a value nobody wrote with «أ», which printed as a bare bar after the colon on every sheet. No
+revision means no row. Do not invent defaults for fields the user has not filled.
+
+# GLASS IS NOT AN APPLIANCE (build 153)
+
+Glass fronts (#CFE8F5 at 55% with a #1565C0 outline) sat too close to the appliance's steel (#DCE3E6). Each glass
+panel now carries a diagonal glazing mark, the key carries a «زجاج» swatch with the same mark, and the key is keyed
+only on walls that draw glass. The key row also tightens to 1250 spacing above four entries: the five-entry row on his
+wall 3 stays inside the sheet.
+
 # MASTER PROJECT MEMORY — رسام المطبخ (kitchen-cad)
 
 Living record of this project. Every change updates this file and ships with it.
-Last updated: 22 Dec 2026, 23:45 (Africa/Cairo). Build 152 adds the 0-based wall number, the appliance swatch in the key and the LRM in the project line.
-This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
+Last updated: 22 Dec 2026, 23:56 (Africa/Cairo). Build 153 adds unit numbers tied to the table, the room-size row, the empty revision rule and the glass mark.This file is one of four that ship together: `REQUIREMENTS_REGISTRY.md` (every requirement, its id, its status
 and its proof), `CHANGELOG.md` (one entry per build), `PENDING_TASKS.md` (what is not built and what blocks it).
 
 ## THE ICON IS CODE (build 133)
