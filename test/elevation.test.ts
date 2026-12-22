@@ -84,3 +84,28 @@ test('the wall drawing reads each unit own fronts, the same list the export carr
   const exported = scene.units3d.find((u) => u.id === unit.id)!;
   assert.deepEqual(exported.fronts, frontsOf(edited.units.find((u) => u.id === unit.id)!), 'the drawing and the export read the same fronts');
 });
+
+test('the sheet states its scale, and its own width agrees with it', () => {
+  const p = sampleKitchen();
+  const svg = elevationSvg(p, 0);
+  const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  const sc = /data-scale="(\d+)"/.exec(svg);
+  const w = /width="([\d.]+)mm"/.exec(svg);
+  assert.ok(vb && sc && w, 'a sheet without a scale is a picture, not a drawing');
+  const scale = Number(sc[1]);
+  // The printed width must be the drawing's width divided by the scale: that is what makes a 100% print true.
+  assert.ok(Math.abs(Number(w[1]) * scale - Number(vb[3])) < 1, 'width in mm does not match the scale');
+  assert.ok(svg.includes(`المقياس: 1:${scale}`), 'the scale is printed on the sheet');
+  assert.ok(svg.includes('data-kind="sheet-scale"'));
+});
+
+test('the scale is the largest standard one that still fits an A3 page', () => {
+  const p = sampleKitchen();
+  const svg = elevationSvg(p, 0);
+  const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg)!;
+  const scale = Number(/data-scale="(\d+)"/.exec(svg)![1]);
+  const wMm = Number(vb[3]) / scale, hMm = Number(vb[4]) / scale;
+  assert.ok(wMm <= 400 && hMm <= 277, `sheet ${wMm}x${hMm} mm does not fit A3`);
+  const bigger = [10, 15, 20, 25, 30, 40, 50, 75].filter((s) => s < scale).pop();
+  if (bigger) assert.ok(Number(vb[3]) / bigger > 400 || Number(vb[4]) / bigger > 277, `could have used 1:${bigger}`);
+});
