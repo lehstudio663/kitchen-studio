@@ -606,10 +606,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // A row is named by its own elevation, the same name the dimension chain uses: «قاع علوي 1500» and
     // «قمة علوي 2300» are two different rows, and «قمة العلوي» alone says neither which row nor which height.
     for (const t of tiers) {
-      marks.push({ z: t, label: `قاع علوي ${fmtMm(t)}` });
+      marks.push({ z: t, label: `قاع علوي (${fmtMm(t)})` });
       const tops = p.units.filter((u) => u.shape === 'straight' && u.wall === wall && layerOf(u) === 'wall' && (u as StraightUnit).elevation === t)
         .map((u) => u.elevation + u.height);
-      if (tops.length) marks.push({ z: Math.max(...tops), label: `قمة علوي ${fmtMm(t)}` });
+      if (tops.length) marks.push({ z: Math.max(...tops), label: `قمة علوي (${fmtMm(t)})` });
     }
     for (const v of voidMarks) marks.push(v);
     marks.push({ z: H, label: 'السقف' });
@@ -651,10 +651,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       if (Math.abs(r.rowZ - r.z) > 1) {
         out.push(`<line x1="${colX + 55}" y1="${y(r.z) + 26}" x2="${tx - 20}" y2="${ty}" stroke="#7c3aed" stroke-width="3"/>`);
       }
-      out.push(`<text x="${tx}" y="${ty}" font-size="${58 * fontScale}" fill="#4c1d95" text-anchor="end" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(`+${fmtMm(r.z)}`)}</text>`);
+      out.push(`<text x="${tx}" y="${ty}" font-size="${66 * fontScale}" fill="#4c1d95" text-anchor="end" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(`+${fmtMm(r.z)}`)}</text>`);
       // The caption starts at the column and runs left. Anchored from its own measured width, so a long caption
       // stays in the margin instead of printing back over the cabinets.
-      const capFs = 50 * fontScale;
+      const capFs = 58 * fontScale;
       const capW = Math.max(capFs, r.label.length * capFs * 0.66);
       const numW = Math.max(capFs, (`+${fmtMm(r.z)}`).length * 58 * fontScale * 0.66);
       const capX = tx + numW + 70 + capW / 2;
@@ -714,7 +714,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const rowH = 118;
     const start = H+1500+setoutShift;
     const rows = Math.ceil(schedule.length/cols);
-    vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 135);
+    // The sheet has to end below the table, not on its last row: printed at A3 the last row was sliced by the edge.
+    vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 520);
     const width = Math.max(L,cols*colW);
     out.push(`<g data-kind="elevation-unit-schedule"><rect x="0" y="${start-90}" width="${width}" height="${(rows+1)*rowH}" fill="#f6f1e7" stroke="#928878" stroke-width="6"/>`);
     out.push(`<text x="${width/2}" y="${start}" text-anchor="middle" font-size="86" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
