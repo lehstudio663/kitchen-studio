@@ -1,3 +1,30 @@
+# A CUTAWAY TAKES THE UNITS WITH THE WALL, AND THE VIEW STOPS AT THE KITCHEN (build 155)
+
+In «زاوية» a wall the camera stands behind is cut away. Until build 155 the cabinets standing on that wall stayed,
+so from a near-parallel corner the room read as a closed box with the kitchen inside it. One test now decides for
+walls and for everything standing on them (`makeCutaway` / `boxCull`), and the client's decision was explicit: the
+units go with the wall. Showing the back of a carcase is worse than showing nothing.
+
+That left two of eight orbit angles showing an empty room, so the corner camera is clamped: it may stand only in the
+widest stretch of the plan that carries no unit, minus a 10 degree margin at each end. The limit comes from the
+project's units, never from a fixed quadrant, and there is none when there are no units or when the units ring three
+sides or more. The stop is hard. `azimuthArc()` in `src/ui/ThreeView.tsx` is the one place that decides it.
+
+**An annotation never moves the drawing.** The unit number sat in the top corner of every unit and buried the hinge
+mark of the leaf under it. The number moves: it picks a corner the fronts are not hinged on, drops to the bottom row
+for a unit hinged on both sides, and drops below a flap's top-edge mark. The same check still needs doing on the
+other markers (drawer lines, appliance swatches, sink and cooker positions).
+
+# A PROBLEM BADGE THAT CRIES WOLF IS WORSE THAN NO BADGE (build 155, open)
+
+The red front-problem badge is the app's most important signal. A false one teaches him to ignore the real one. The
+sink-unit false positive the audit reported is **not yet fixed**: `frontsProblemData` checks leaves and leafWidths,
+while a sink unit's front is built by `sinkFronts()` and does not read those fields at all — but a test
+(`test/fronts.test.ts`, "validation reports a broken front instead of drawing it") asserts that an impossible set of
+sink leaf widths IS reported, so the two rules have to be reconciled rather than one of them dropped. The only
+problem the fixture kitchen raises today is a real one: `u_ue9aauka` stores three drawer heights for two drawers.
+
+# A CONTROL THAT CANNOT APPLY MUST LOOK UNAVAILABLE (build 154)
 # A CONTROL THAT CANNOT APPLY MUST LOOK UNAVAILABLE (build 154)
 
 The 3D ceiling switch was forced off in «زاوية» and «من فوق», so in two of the three presets it did nothing. The rule

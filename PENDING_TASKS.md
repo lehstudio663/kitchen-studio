@@ -1,3 +1,16 @@
+## Open in build 155
+
+- **Push and ship.** Built on origin `de941ca`, 324 tests pass, tsc clean. Needs the upload (one directory per
+  commit through the GitHub web UI: src/core, src/render2d, src/ui, src/export, test, public, then the four root
+  documents last), then CI, then the APK and the bundle/APK/versionName check.
+- **The sink-unit false front problem.** Not fixed: the guard and `test/fronts.test.ts` disagree, and the two of his
+  files that fire it are not in the repo. Needs one of those files, or the exact unit, to fix without dropping the
+  guard.
+- **The unit-by-unit review against his reference video** (2:32am): the two glass units above the sink, the unit
+  above the fridge, the drawer unit, the sink unit, the flap, and the glass generally.
+- **The other markers vs the unit number**: drawer lines, appliance swatches, sink and cooker positions.
+- **A cheap quality fallback for weak devices.** After the flap work, not before.
+
 ## Closed in build 154
 
 - **D29 (the ceiling switch).** It draws in every preset where it can apply, it is visibly disabled with a reason in

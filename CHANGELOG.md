@@ -1,3 +1,27 @@
+## Build 155 — 23 Dec 2026 (built on origin de941ca)
+- **The cutaway takes the units with the wall.** A wall the camera stands behind was cut away, but the cabinets on
+  it stayed, so from a near-parallel corner the kitchen sat behind its own carcases: the back of the base run as a
+  brown band and the back of the wall units as a pale mass. Everything standing on such a wall now goes with it, on
+  the same test the wall uses (dot > 0.05), updated with the camera rather than only when the view changes.
+- **The corner view cannot swing behind the kitchen.** The azimuth is clamped to the widest stretch of the plan that
+  carries no unit — the side of the room facing the kitchen — with a 10 degree margin at each end, read from the
+  project's own unit bearings, so a one-wall kitchen and an L have different limits. No units, no limit; units round
+  three sides or more, no limit. The stop is hard: the view stays where it stopped. `azimuthArc()` is exported and
+  pinned in `test/flap.test.ts`.
+- **Flap door («قلاب»).** A wall unit can be a flap: one leaf across the whole front, hinged on the top edge, the
+  unit's own face, no drawer box. On the sheet the hinge mark is the existing mark turned across the top edge, and
+  the unit's table row ends with «قلاب». No new symbol.
+- **A unit number never sits on a hinge mark.** The tag now takes a corner the fronts are not hinged on, drops to the
+  bottom row for a unit hinged on both sides, and drops below a flap's top-edge mark. The annotation moves, the
+  drawing does not.
+- **PDF pages are centred on their own page.** `fit()` used the A4 constants to centre an image on a page of any
+  size, so every elevation of a wider sheet started outside the page and lost its title and dimension lines at the
+  top and left. Pinned in `test/pdf.test.ts`.
+- **The offline cache is versioned and cleans up after itself.** Separate shell and asset caches, a name that carries
+  the build, the shell precached at install, every other cache deleted on activate, page loads network-first with a
+  fallback to the shell cached with them. The old worker used one fixed name, precached nothing and deleted nothing,
+  so after an update the first offline open could serve an index.html asking for a bundle no longer cached.
+- Tests: 324 pass (6 new). tsc clean. Build ok.
 ## Build 154 — 23 Dec 2026, 00:05 (local build)
 - **The ceiling switch means something in every preset (D29).** It was forced off in «زاوية» and «من فوق», so in two
   of the three presets the control did nothing at all. It now draws whenever it is on, in every preset, and the one

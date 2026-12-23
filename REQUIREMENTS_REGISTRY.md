@@ -1,3 +1,25 @@
+## REQ-148 — a PDF page is centred on itself
+Stated by the audit and confirmed in `src/export/pdf.ts`, 23 Dec 2026: `fit()` centred the image on the A4 constants
+whatever page size it was given, so every elevation of a non-A4 page sat outside the page and lost its title and
+dimension lines. Now centred on the page it fitted to. Pinned in `test/pdf.test.ts`.
+
+## REQ-149 — the offline cache is versioned, precached and cleaned
+Stated by the audit, 23 Dec 2026: one fixed cache name, nothing precached, nothing deleted, 24 entries including
+three old bundles. After an update the first offline open could serve an index.html asking for a bundle no longer
+cached. Separate shell and asset caches, a name carrying the build, the shell precached at install, every other
+cache deleted on activate, page loads network-first with a fallback to the shell cached with them.
+
+## REQ-145 — the corner view shows the kitchen, or it stops
+A wall the camera is behind is cut away together with everything standing on it, and the azimuth is clamped to the
+widest unit-free stretch of the plan. Pinned in `test/flap.test.ts` (`azimuthArc`).
+
+## REQ-146 — a flap door is one leaf hinged on the top edge
+One leaf across the whole unit, uppers only, the unit's own face, no drawer box; the existing hinge mark turned
+across the top edge plus «قلاب» in the table. Pinned in `test/flap.test.ts`.
+
+## REQ-147 — the annotation moves, never the drawing
+When a unit number and a hinge mark collide, the number moves. Pinned in `test/flap.test.ts`.
+
 ## REQ-142 — every control does something in the state it is shown, or is visibly unavailable
 Stated by the client's review, 23 Dec 2026 (D29): the ceiling switch was forced off in «زاوية» and «من فوق», so it
 did nothing in two of three presets. It now draws in every preset where it can apply, starts off in «زاوية» so the
