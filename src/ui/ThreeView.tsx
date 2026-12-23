@@ -48,6 +48,13 @@ interface Props {
   showWalls: boolean;
   /** The technical view: monochrome, walls you can see through, edges carrying the drawing instead of colour. */
   technical?: boolean;
+  /**
+   * How the fronts stand: shut, every leaf open and every drawer out, or only the picked unit's. A workshop asks for
+   * a particular shape of the same kitchen, so this is a control and not a default.
+   */
+  swing?: 'closed' | 'all' | 'one';
+  /** Carcasses see-through in the technical view: what is inside a cabinet without opening it. */
+  transparent?: boolean;
   preset: ViewPreset;
   presetSignal: number;
   /** The tape's two points in plan mm, drawn on the floor so the same measurement shows in 3D. */
@@ -309,7 +316,10 @@ function unitLabel(name: string, size: string): THREE.Sprite {
   return sprite;
 }
 
-export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, technical = false, preset, presetSignal, measure, onSize }: Props): ReactElement {
+export function ThreeView({
+  project, selected, onSelect, showCeiling, showWalls, technical = false, swing = 'closed', transparent = false,
+  preset, presetSignal, measure, onSize,
+}: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
   const scene = useRef<THREE.Scene | null>(null);
@@ -318,6 +328,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   /** Wall boxes with the direction that points away from the room, so a wall between the camera and the
    *  kitchen can be dropped instead of filling the frame (his «مزنوق في وسط المطبخ»). */
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
+  /**
+   * The two materials the technical view shares across every surface. They are one instance by design — hundreds of
+   * identical materials is hundreds of shader programs — so they must never be disposed with the mesh that happened
+   * to be using them: a disposed shared material renders black, and one rebuild of the scene turned the whole
+   * kitchen black.
+   */
+  const techMats = useRef<{ solid: THREE.MeshStandardMaterial; ghost: THREE.MeshStandardMaterial } | null>(null);
   /** The dimension chains of the technical view: one group per wall, so a cut-away wall takes its chain with it. */
   const chain = useRef<THREE.Group | null>(null);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
@@ -355,7 +372,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   const wallLabels = useRef(new Map<number, THREE.Sprite>());
   const [, force] = useState(0);
 
-  const data = useMemo(() => buildScene(project), [project]);
+  // The inside of a carcass only exists when the view can show it: an open door or a see-through unit.
+  const showsInside = swing !== 'closed' || transparent === true;
+  const data = useMemo(
+    () => buildScene(project, { internals: showsInside, swing: { mode: swing, unitId: selected } }),
+    [project, showsInside, swing, selected],
+  );
   // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
   // himself survives an edit that does not move a unit.
   const layoutKey = useMemo(() => framingKey(data), [data]);
@@ -857,7 +879,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!wanted.has(id) && !keep.has(id)) {
         s.remove(mesh);
         mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
+        if ((mesh.material as THREE.Material).userData.shared !== true) (mesh.material as THREE.Material).dispose();
         meshes.current.delete(id);
       }
     }
@@ -959,7 +981,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         mesh.position.y = z0 + mm(h) / 2;
       }
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      if (b.kind !== 'opening') mat.color.setHex(colour);
+      // In the technical view this mesh is on the shared grey, so writing its finish colour here would repaint every
+      // surface in the room: it is one material by design, and it is the reason the fronts came back cream.
+      if (!technical && b.kind !== 'opening') mat.color.setHex(colour);
       // A finish is a surface, not a colour: fronts are matt lacquer, a worktop is polished, an appliance is
       // brushed metal. Without this every face answered the light the same way.
       if (b.kind === 'opening') { /* glass keeps its own numbers */ }
@@ -1061,7 +1085,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (mesh && mesh.userData.sig !== sig) {
         s.remove(mesh);
         mesh.geometry.dispose();
-        (mesh.material as THREE.Material).dispose();
+        if ((mesh.material as THREE.Material).userData.shared !== true) (mesh.material as THREE.Material).dispose();
         meshes.current.delete(poly.id);
         mesh = undefined;
       }
@@ -1073,6 +1097,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
         const mat = new THREE.MeshStandardMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
+        mesh.name = poly.id;
         mesh.castShadow = poly.unitId !== undefined;
         mesh.receiveShadow = true;
         mesh.rotation.x = -Math.PI / 2;
@@ -1088,11 +1113,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       if (!technical) material.color.setHex(polygonColour(poly, fin));
       material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.88 : 0.9);
       material.metalness = poly.metal ?? 0.02;
-      if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
+      // These write the material's colour, so they must never reach the technical view's shared grey: one sink body
+      // and one LED strip multiplied onto it darkened every surface in the room until it rendered black.
+      if (!technical && poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
       // An LED strip is a light source, not a rod: drawn at full brightness with a key light on it, the
       // under-cabinet strips became bright yellow lines running across the room. In the 3D they read as a
       // warm, matte strip; the export keeps its emission for a renderer that can bloom it.
-      if ((poly.cue ?? '').includes('led')) {
+      if (!technical && (poly.cue ?? '').includes('led')) {
         material.color.multiplyScalar(.22);
         material.roughness = 0.95;
         material.metalness = 0;
@@ -1151,29 +1178,47 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     if (technical) {
       // One grey for every surface, walls included: his reference has solid grey walls, and a wall drawn as a
       // see-through plane shows its own back face through its front and reads as two planes instead of a room.
-      const solid = new THREE.MeshStandardMaterial({
-        color: 0xDCE2E7, roughness: 0.95, metalness: 0, side: THREE.DoubleSide,
-      });
+      if (!techMats.current) {
+        const mk = (o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => {
+          const m = new THREE.MeshStandardMaterial(o);
+          m.userData.shared = true;
+          return m;
+        };
+        techMats.current = {
+          solid: mk({ color: 0xDCE2E7, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
+          // See-through carcasses: the same grey, thin enough to read the shelf behind it, with the edges left solid
+          // so the unit still has a shape. A front stays opaque: a glass door is the glass unit's job, not this switch.
+          ghost: mk({
+            color: 0xDCE2E7, roughness: 0.95, metalness: 0, side: THREE.DoubleSide,
+            transparent: true, opacity: 0.28, depthWrite: false,
+          }),
+        };
+      }
+      const { solid, ghost } = techMats.current;
       const edge = new THREE.LineBasicMaterial({ color: 0x39434D, transparent: true, opacity: 0.85 });
       for (const [, m] of meshes.current) {
         const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;
-        if (surface === 'keep' || m.userData.technical === true) continue;
+        if (surface === 'keep') continue;
         if (surface === 'hide') {
           // Open-topped, like the drawing he sent: no lid at all, not a lid in outline.
           m.visible = false;
-          m.userData.technical = true;
           continue;
         }
-        m.material = solid;
+        // The material is re-applied on every run rather than once: a mesh rebuilt by a later change comes back on
+        // its own finish material, and a flag that says "already done" leaves it in colour. The outline is what has
+        // to be added once, and it is found by name so a second pass cannot stack a second set of lines.
+        const isFront = m.userData.unitId !== undefined && /-front\d+$/.test(m.name);
+        m.material = transparent && !isFront ? ghost : solid;
         // A drawing has no shading: the outlines carry the form, and a shadow under a unit only muddies the line.
         m.castShadow = false;
         m.receiveShadow = false;
-        const lines = new THREE.LineSegments(
-          new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 25), edge,
-        );
-        lines.name = `${m.name}-edges`;
-        m.add(lines);
-        m.userData.technical = true;
+        if (!m.getObjectByName(`${m.name}-edges`)) {
+          const lines = new THREE.LineSegments(
+            new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 25), edge,
+          );
+          lines.name = `${m.name}-edges`;
+          m.add(lines);
+        }
       }
       // The dimension chains. The numbers come from `elevationChain()` — the same function the printed elevations
       // use — so a width on the sheet and a width in this view cannot disagree, and `frameToWorld()` puts them on
@@ -1333,7 +1378,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     if (rr) rr.shadowMap.needsUpdate = true;
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, showCeiling, showWalls, selected, project, preset, technical]);
+  }, [data, showCeiling, showWalls, selected, project, preset, technical, swing, transparent]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {

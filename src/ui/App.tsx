@@ -669,8 +669,8 @@ function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
 
 /* ---------------- 3D ---------------- */
 function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }: {
-  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean };
-  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean }) => void;
+  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean };
+  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }) => void;
   selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
   /** The picked unit's drawn size, w x d x h in mm, from the 3D view itself. */
   selSize: { w: number; d: number; h: number } | null;
@@ -706,6 +706,26 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
         >{t.technicalView}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
+      {/* How the fronts stand. A workshop asks for a particular shape of the same kitchen: all shut, all open, or
+          the one unit it is talking about — so it is a control, and the picked unit is what «الباب المحدد» opens. */}
+      <div className="grid2" style={{ marginTop: 8 }}>
+        {(['closed', 'all', 'one'] as const).map((m) => (
+          <button
+            key={m}
+            className={'btn' + (view.swing === m ? ' pri' : '')}
+            data-testid={`toggle-swing-${m}`}
+            onClick={() => setView({ ...view, swing: m })}
+          >{m === 'closed' ? t.swingClosed : m === 'all' ? t.swingAll : t.swingOne}</button>
+        ))}
+        <button
+          className={'btn' + (view.transparent ? ' pri' : '')}
+          data-testid="toggle-transparent"
+          disabled={!view.technical}
+          aria-disabled={!view.technical}
+          onClick={() => setView({ ...view, transparent: !view.transparent })}
+        >{t.transparentOn}</button>
+      </div>
+      {view.transparent && !view.technical ? <p className="note">{t.transparentNeedsTechnical}</p> : null}
       {view.preset === 'top' ? <p className="note" data-testid="ceiling-top-off">{t.ceilingTopOff}</p> : null}
       {view.preset !== 'top' && view.technical ? <p className="note" data-testid="ceiling-tech-off">{t.ceilingTechOff}</p> : null}
       <button
@@ -1187,7 +1207,7 @@ export function App({ store }: { store: Store }) {
   // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
   // the top of the frame, and what he sees must not change without his word. The switch works in every preset; it
   // is only unavailable in «من فوق», where the button says so.
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean }>({ preset: 'corner', signal: 0, ceiling: false, walls: true, technical: false });
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }>({ preset: 'corner', signal: 0, ceiling: false, walls: true, technical: false, swing: 'closed', transparent: false });
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();
@@ -1210,7 +1230,7 @@ export function App({ store }: { store: Store }) {
       </header>
       <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
         {store.ui.tab === '3d'
-          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} technical={view3d.technical} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
+          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} technical={view3d.technical} swing={view3d.swing} transparent={view3d.transparent} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
             : <PlanView store={store} project={p} fitSignal={fitSignal} />}
