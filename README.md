@@ -1,8 +1,11 @@
-# kitchen-cad — Phase 2: mobile UI shell on the tested foundation (core, model, checks, plan renderer)
+# رسام المطبخ (kitchen-studio) — mobile kitchen CAD
 
-This is the **engine** of the mobile kitchen CAD app. It has no UI, no 3D and no PWA shell yet.
-It is the part that must be right before anything else is built on top: geometry in millimetres,
-one project model, and checks that give exact numbers.
+A phone-first kitchen design app: draw the room, place units, get a plan, elevations, a 3D view, a PDF sheet,
+a quantity take-off, and a Blender scene. Arabic RTL by default, English optional. It runs as a web app, an
+installable PWA and an Android APK built by the same workflow.
+
+**Where it is today (23 Dec 2026, version 1.0.422):** 329 tests pass, `tsc` is clean, and the live site, the APK
+and the version name are checked against each other on every release. His three project files open with no errors.
 
 ```
 src/core      pure geometry + domain types (no DOM, no Three.js)
@@ -10,13 +13,36 @@ src/core      pure geometry + domain types (no DOM, no Three.js)
   room.ts       wall frames, rect/L/U rooms, interior angles, setWallLength
   units.ts      unit footprints (incl. 135° corner pentagon) and wall spans
   openings.ts   doorway rectangles, door-swing quarter disc
+  fronts.ts     the front model: leaves, drawers, flaps, and the front problems
+  fronts2.ts    the drawn front layout every renderer reads (elevation, 3D, GLB, Blender)
+  finish.ts     the one reader for cabinet and surface finishes
   checks.ts     run totals per wall, overlaps, door/window conflicts
 src/model     the single project schema + validation + migrations + undo/redo + commands
-src/i18n      Arabic / English issue messages
-src/render2d  planSvg(): plan view as an SVG string, viewBox in mm (screen and export share it)
-test          35 tests
-scripts       render-sample.ts -> out/plan.svg
+src/i18n      Arabic / English messages
+src/render2d  planSvg(), elevationSvg(): SVG strings, viewBox in mm (screen and export share it)
+src/render3d  the live Three.js scene and the scene/GLB export
+src/export    PDF writer and take-off
+src/ui        the app: tabs, unit editor, finishes, 3D controls, export
+render/       the Blender Cycles bridge (script, presets, materials) used by GitHub Actions
+public/sw.js  the offline worker: versioned shell and asset caches
+test          329 tests (node:test via tsx)
 ```
+
+## Behaviour that is decided, not incidental
+
+- **The corner view cuts the walls the camera is behind, and everything standing on them.** A cabinet's back
+  never faces the camera; the client's decision was that the units go with the wall.
+- **The corner camera stops at the kitchen.** Its azimuth is clamped to the widest stretch of the plan with no
+  unit in it, so the view cannot orbit into an empty room. A hard stop, no spring-back, no clamp when there are
+  no units. `azimuthArc()` in `src/ui/ThreeView.tsx`.
+- **A flap («قلاب») is one leaf across the whole upper, hinged on the top edge.** On the sheet it is the existing
+  hinge mark turned across the top edge plus the word «قلاب» in the table — no fourth vocabulary.
+- **The annotation moves, never the drawing.** A unit number takes a corner the fronts are not hinged on.
+- **A PDF page is centred on its own page**, not on the A4 constants.
+- **The offline worker carries the build in its cache name**, precaches the shell, and deletes every other cache
+  on activate; page loads are network-first with a fallback to the shell cached with them.
+- **A front that fits is not reported.** A sink front owes one reveal per gap between leaves, so a single leaf
+  owes none. A leaf larger than its opening still fails.
 
 ## Run
 

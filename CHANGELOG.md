@@ -1,3 +1,16 @@
+## Build 158 — 23 Dec 2026, 03:40
+- **The documentation tells the truth again.** `README.md` still opened with "no UI, no 3D and no PWA shell yet"
+  and "35 tests", and `NEXT-PHASE-PROMPT.md` was the Phase-2 brief from before the UI existed. Both now describe the
+  app that is shipped: 329 tests, version 1.0.422, the decided behaviour rules, and the approved roadmap with what
+  is done, what is blocked on the owner, and what is next.
+- Tests: 329 pass. tsc clean. Documentation only.
+## Build 157 — 23 Dec 2026, 03:35
+- **The reveal a sink front owes is one per gap between leaves.** `frontProblems` charged a flat `FRONT_GAP` for
+  every sink unit, as if a gap between two leaves were always owed, so a fresh 600 sink unit with one door reported
+  «leaves 596.0 mm, opening 596.0 mm» — 2 mm wide of an opening it fills exactly. It is now `FRONT_GAP x (leaves - 1)`:
+  one leaf owes nothing, two leaves owe one reveal. A front genuinely wider than its opening still fires, and the
+  regression test covers all three cases.
+- Tests: 329 pass (1 new). tsc clean.
 ## Build 156 — 23 Dec 2026, 03:30
 - **A leaf that fills its opening exactly is not a broken front.** `frontsProblemData` measured explicit leaf
   widths with the edge reveals added a second time, so a leaf of 596 against an opening of 596 was reported as two
