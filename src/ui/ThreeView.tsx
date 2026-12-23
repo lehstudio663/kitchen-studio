@@ -334,7 +334,7 @@ export function ThreeView({
    * to be using them: a disposed shared material renders black, and one rebuild of the scene turned the whole
    * kitchen black.
    */
-  const techMats = useRef<{ solid: THREE.MeshStandardMaterial; ghost: THREE.MeshStandardMaterial } | null>(null);
+  const techMats = useRef<{ solid: THREE.MeshLambertMaterial; ghost: THREE.MeshLambertMaterial; door: THREE.MeshLambertMaterial } | null>(null);
   /** The dimension chains of the technical view: one group per wall, so a cut-away wall takes its chain with it. */
   const chain = useRef<THREE.Group | null>(null);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
@@ -1179,22 +1179,27 @@ export function ThreeView({
       // One grey for every surface, walls included: his reference has solid grey walls, and a wall drawn as a
       // see-through plane shows its own back face through its front and reads as two planes instead of a room.
       if (!techMats.current) {
-        const mk = (o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => {
-          const m = new THREE.MeshStandardMaterial(o);
+        // Lambert, not Standard: a standard material puts a broad specular highlight on the floor and it read as a
+        // white pool of light in the middle of a drawing that has no lighting in it. A drawing is shaded, not lit.
+        const mk = (o: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial => {
+          const m = new THREE.MeshLambertMaterial(o);
           m.userData.shared = true;
           return m;
         };
         techMats.current = {
-          solid: mk({ color: 0xDCE2E7, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
+          solid: mk({ color: 0xEFF3F6, side: THREE.DoubleSide }),
           // See-through carcasses: the same grey, thin enough to read the shelf behind it, with the edges left solid
           // so the unit still has a shape. A front stays opaque: a glass door is the glass unit's job, not this switch.
           ghost: mk({
-            color: 0xDCE2E7, roughness: 0.95, metalness: 0, side: THREE.DoubleSide,
+            color: 0xEFF3F6, side: THREE.DoubleSide,
             transparent: true, opacity: 0.28, depthWrite: false,
           }),
+          // A front is its own panel, a shade off the carcass: the same value for both made an open door read as a
+          // sheet of paper, because a 20 mm edge at phone size is one pixel and nothing separated it from the box.
+          door: mk({ color: 0xDDE4EA, side: THREE.DoubleSide }),
         };
       }
-      const { solid, ghost } = techMats.current;
+      const { solid, ghost, door } = techMats.current;
       const edge = new THREE.LineBasicMaterial({ color: 0x39434D, transparent: true, opacity: 0.85 });
       for (const [, m] of meshes.current) {
         const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;
@@ -1208,7 +1213,7 @@ export function ThreeView({
         // its own finish material, and a flag that says "already done" leaves it in colour. The outline is what has
         // to be added once, and it is found by name so a second pass cannot stack a second set of lines.
         const isFront = m.userData.unitId !== undefined && /-front\d+$/.test(m.name);
-        m.material = transparent && !isFront ? ghost : solid;
+        m.material = isFront ? door : (transparent ? ghost : solid);
         // A drawing has no shading: the outlines carry the form, and a shadow under a unit only muddies the line.
         m.castShadow = false;
         m.receiveShadow = false;
