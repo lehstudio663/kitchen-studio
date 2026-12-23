@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import type { Project } from '../core/types';
-import { buildScene, unitBoxMetres, type SceneBox } from '../render3d/scene';
+import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
 import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
@@ -44,6 +44,8 @@ interface Props {
   onSelect: (id: string | null) => void;
   showCeiling: boolean;
   showWalls: boolean;
+  /** The technical view: monochrome, walls you can see through, edges carrying the drawing instead of colour. */
+  technical?: boolean;
   preset: ViewPreset;
   presetSignal: number;
   /** The tape's two points in plan mm, drawn on the floor so the same measurement shows in 3D. */
@@ -180,6 +182,21 @@ export function isNearWall(centre: { x: number; y: number }, roomMid: { x: numbe
  * A stretch under 60 degrees is a slot, not a view — with units round three sides there is nowhere to stand
  * that shows them — so nothing is clamped rather than pinning the camera into a corner.
  */
+/**
+ * How a surface is drawn in the technical view. It is a display mode over the same geometry, so every surface
+ * either keeps what it is (an appliance's own face, a window's glass), loses its colour to the drawing, or is not
+ * drawn at all. The ceiling is the one that is not drawn: his reference is open-topped, and a lid — filled or
+ * outlined — reads as geometry that failed to load over a view that is read from above. The walls stay solid: what
+ * lets you see inside is the cutaway that already hides the near wall, not a transparency scheme.
+ */
+export type TechnicalSurface = 'keep' | 'solid' | 'hide';
+
+export function technicalSurface(kind: SceneKind, isAppliance: boolean): TechnicalSurface {
+  if (isAppliance || kind === 'opening') return 'keep';
+  if (kind === 'ceiling') return 'hide';
+  return 'solid';
+}
+
 export function azimuthArc(
   centres: Array<{ x: number; z: number }>,
   c: { x: number; z: number },
@@ -290,7 +307,7 @@ function unitLabel(name: string, size: string): THREE.Sprite {
   return sprite;
 }
 
-export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, preset, presetSignal, measure, onSize }: Props): ReactElement {
+export function ThreeView({ project, selected, onSelect, showCeiling, showWalls, technical = false, preset, presetSignal, measure, onSize }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
   const scene = useRef<THREE.Scene | null>(null);
@@ -308,6 +325,8 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   // camera may stand — so a one-wall kitchen and an L have different limits, and a project with no units has
   // no limit at all.
   const azClamp = useRef<{ min: number; max: number; mid: number } | null>(null);
+  /** Which display mode the meshes in the scene were built in; a change rebuilds them. */
+  const techMode = useRef<boolean | null>(null);
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
@@ -823,6 +842,13 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         meshes.current.delete(id);
       }
     }
+    // The technical view is a different material set, so switching it rebuilds the meshes rather than leaving the
+    // ones already in the scene in the old colours.
+    if (techMode.current !== technical) {
+      for (const [, m] of meshes.current) s.remove(m);
+      meshes.current.clear();
+      techMode.current = technical;
+    }
     // add or update
     for (const [id, b] of wanted) {
       const isWallUnit = b.layer === 'wall';
@@ -883,6 +909,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
                 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = id;
+        mesh.userData.tech = technicalSurface(b.kind, isAppliance);
         mesh.castShadow = b.kind === 'unit';
         mesh.receiveShadow = true;
         s.add(mesh);
@@ -1037,7 +1064,9 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       }
       mesh.userData.unitId = poly.unitId ?? null;
       const material = mesh.material as THREE.MeshStandardMaterial;
-      material.color.setHex(polygonColour(poly, fin));
+      // The technical pass has swapped this mesh onto the shared grey material, so writing the finish colour here
+      // would tint every grey surface in the room at once.
+      if (!technical) material.color.setHex(polygonColour(poly, fin));
       material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.88 : 0.9);
       material.metalness = poly.metal ?? 0.02;
       if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
@@ -1092,6 +1121,47 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         mesh.userData.sig = sig;
         s.add(mesh);
         meshes.current.set(key, mesh);
+      }
+    }
+    // The technical view is a display mode, not a second drawing: the same geometry and the same camera, with the
+    // finish colour taken off every surface and the edges drawn instead. His reference drawing is grey on white,
+    // not blue — near-white walls you can see through, light grey carcasses, thin grey lines — so the room reads as
+    // a box cut open and every partition inside it. It runs over every mesh the build made (boxes, extruded
+    // footprints, worktop slabs, the splashback) so no surface is left in its finish colour, and it is applied
+    // once per mesh: the effect also re-runs for selection and presets, which must not stack outlines.
+    if (technical) {
+      // One grey for every surface, walls included: his reference has solid grey walls, and a wall drawn as a
+      // see-through plane shows its own back face through its front and reads as two planes instead of a room.
+      const solid = new THREE.MeshStandardMaterial({
+        color: 0xDCE2E7, roughness: 0.95, metalness: 0, side: THREE.DoubleSide,
+      });
+      const edge = new THREE.LineBasicMaterial({ color: 0x39434D, transparent: true, opacity: 0.85 });
+      for (const [, m] of meshes.current) {
+        const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;
+        if (surface === 'keep' || m.userData.technical === true) continue;
+        if (surface === 'hide') {
+          // Open-topped, like the drawing he sent: no lid at all, not a lid in outline.
+          m.visible = false;
+          m.userData.technical = true;
+          continue;
+        }
+        m.material = solid;
+        // A drawing has no shading: the outlines carry the form, and a shadow under a unit only muddies the line.
+        m.castShadow = false;
+        m.receiveShadow = false;
+        const lines = new THREE.LineSegments(
+          new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 25), edge,
+        );
+        lines.name = `${m.name}-edges`;
+        m.add(lines);
+        m.userData.technical = true;
+      }
+      // A window keeps its glass, but glass on white paper is nothing: a light blue-grey tint is what makes the
+      // pane read as a pane in his reference drawing instead of a blank panel in the wall.
+      for (const [, m] of meshes.current) {
+        if (m.userData.tech !== 'keep') continue;
+        const mat = m.material as THREE.MeshPhysicalMaterial;
+        if (mat.transparent === true && mat.opacity < 0.5) mat.color.setHex(0xC6D6DE);
       }
     }
     // The selection outline: one box round everything the picked unit is made of. A sink base has no single mesh
@@ -1159,7 +1229,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     if (rr) rr.shadowMap.needsUpdate = true;
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, showCeiling, showWalls, selected, project, preset]);
+  }, [data, showCeiling, showWalls, selected, project, preset, technical]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {
@@ -1316,6 +1386,38 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     draw();
     (window as unknown as Record<string, unknown>).__three = {
       orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight],
+      /** What is actually in the scene: how many solids and outlines, and in which material colours. */
+      probe: (): unknown => {
+        const ss = scene.current;
+        if (!ss) return null;
+        let lines = 0, solids = 0;
+        const mats: Record<string, number> = {};
+        ss.traverse((ob) => {
+          if ((ob as THREE.LineSegments).isLineSegments) { lines += 1; return; }
+          if (!(ob as THREE.Mesh).isMesh) return;
+          solids += 1;
+          const m = (ob as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          const k = `${m.type}:${m.color ? m.color.getHexString() : '-'}:${m.transparent ? 'T' : 'O'}`;
+          mats[k] = (mats[k] ?? 0) + 1;
+        });
+        return { lines, solids, mats };
+      },
+      /**
+       * Stand the camera exactly where a recorded frame was taken. A before-and-after pair only means something
+       * if both shots are the same picture of the same room, and the presets re-frame themselves to the room.
+       */
+      setOrbit: (t: { theta: number; phi: number; radius: number; tx: number; ty: number; tz: number }): unknown => {
+        const oo = orbit.current;
+        oo.theta = t.theta;
+        oo.phi = t.phi;
+        oo.radius = t.radius;
+        oo.target.set(t.tx, t.ty, t.tz);
+        draw();
+        const w = (window as unknown as Record<string, unknown>).__three as Record<string, unknown>;
+        w.orbit = { ...oo };
+        w.camera = camera.current?.position.toArray();
+        return { orbit: { ...oo }, camera: camera.current?.position.toArray() };
+      },
       /**
        * A still of what is on screen, at `width` pixels across. The camera and the renderer are put back exactly
        * as they were, so pressing render never leaves the live view resized. This is the picture the app saves:

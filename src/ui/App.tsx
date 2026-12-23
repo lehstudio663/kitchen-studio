@@ -669,8 +669,8 @@ function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
 
 /* ---------------- 3D ---------------- */
 function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }: {
-  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean };
-  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }) => void;
+  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean };
+  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean }) => void;
   selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
   /** The picked unit's drawn size, w x d x h in mm, from the 3D view itself. */
   selSize: { w: number; d: number; h: number } | null;
@@ -694,13 +694,20 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
         <button
           className={'btn' + (view.ceiling ? ' pri' : '')}
           data-testid="toggle-ceiling"
-          disabled={view.preset === 'top'}
-          aria-disabled={view.preset === 'top'}
+          disabled={view.preset === 'top' || view.technical}
+          aria-disabled={view.preset === 'top' || view.technical}
           onClick={() => setView({ ...view, ceiling: !view.ceiling })}
         >{t.ceilingOn}</button>
+        {/* A display mode, not a replacement: the coloured view stays and this is switched on beside it. */}
+        <button
+          className={'btn' + (view.technical ? ' pri' : '')}
+          data-testid="toggle-technical"
+          onClick={() => setView({ ...view, technical: !view.technical })}
+        >{t.technicalView}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
       {view.preset === 'top' ? <p className="note" data-testid="ceiling-top-off">{t.ceilingTopOff}</p> : null}
+      {view.preset !== 'top' && view.technical ? <p className="note" data-testid="ceiling-tech-off">{t.ceilingTechOff}</p> : null}
       <button
         className="btn pri"
         style={{ marginTop: 8, width: '100%' }}
@@ -1180,7 +1187,7 @@ export function App({ store }: { store: Store }) {
   // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
   // the top of the frame, and what he sees must not change without his word. The switch works in every preset; it
   // is only unavailable in «من فوق», where the button says so.
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean }>({ preset: 'corner', signal: 0, ceiling: false, walls: true });
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean }>({ preset: 'corner', signal: 0, ceiling: false, walls: true, technical: false });
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();
@@ -1203,7 +1210,7 @@ export function App({ store }: { store: Store }) {
       </header>
       <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
         {store.ui.tab === '3d'
-          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
+          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} technical={view3d.technical} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
             : <PlanView store={store} project={p} fitSignal={fitSignal} />}
