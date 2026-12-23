@@ -171,6 +171,40 @@ export function isNearWall(centre: { x: number; y: number }, roomMid: { x: numbe
   return vx * (cam.x - roomMid.x) + vy * (cam.z - roomMid.y) > 0;
 }
 
+/**
+ * Where the corner view may stand, in radians of azimuth around the room centre. The kitchen's own bearings
+ * take up one stretch of the circle; the camera is allowed in the widest stretch that has no unit in it, which
+ * is the side of the room facing the kitchen. A kitchen along one wall leaves a half, an L leaves a quarter,
+ * and a project with no units at all leaves everything: no arc, no limit.
+ *
+ * A stretch under 60 degrees is a slot, not a view — with units round three sides there is nowhere to stand
+ * that shows them — so nothing is clamped rather than pinning the camera into a corner.
+ */
+export function azimuthArc(
+  centres: Array<{ x: number; z: number }>,
+  c: { x: number; z: number },
+): { min: number; max: number; mid: number } | null {
+  const dirs: number[] = [];
+  for (const p of centres) {
+    const dx = p.x - c.x, dz = p.z - c.z;
+    if (Math.hypot(dx, dz) < 0.15) continue;
+    dirs.push(Math.atan2(dz, dx));
+  }
+  if (!dirs.length) return null;
+  dirs.sort((a, b) => a - b);
+  const TAU = Math.PI * 2;
+  let gapAt = 0, gapLen = -1;
+  for (let i = 0; i < dirs.length; i++) {
+    const a = dirs[i]!;
+    const b = i + 1 < dirs.length ? dirs[i + 1]! : dirs[0]! + TAU;
+    if (b - a > gapLen) { gapLen = b - a; gapAt = a; }
+  }
+  if (gapLen <= Math.PI / 3 + 1e-6) return null;
+  const margin = (10 * Math.PI) / 180;
+  const min = gapAt + margin, max = gapAt + gapLen - margin;
+  return { min, max, mid: (min + max) / 2 };
+}
+
 /** The cutaway test for this draw: true when a plan position belongs to a wall the camera is behind. */
 export function makeCutaway(
   data: { bounds: { minX: number; maxX: number; minY: number; maxY: number } },
@@ -265,6 +299,15 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
   /** Wall boxes with the direction that points away from the room, so a wall between the camera and the
    *  kitchen can be dropped instead of filling the frame (his «مزنوق في وسط المطبخ»). */
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
+  // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
+  // back of a carcase reads worse than nothing at all.
+  const boxCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
+  // The corner view may not swing round to the back of the kitchen: from there the units stand on the wall the
+  // camera is behind, so the cutaway takes them with it and the room reads as an empty white box. The arc is
+  // read from where the units actually are — the widest stretch of the plan with no unit in it is where the
+  // camera may stand — so a one-wall kitchen and an L have different limits, and a project with no units has
+  // no limit at all.
+  const azClamp = useRef<{ min: number; max: number; mid: number } | null>(null);
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
@@ -464,6 +507,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       const m = meshes.current.get(id);
       if (!m) continue;
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
+      m.visible = !outside;
+    }
+    for (const [id, w] of boxCull.current) {
+      const m = meshes.current.get(id);
+      if (!m) continue;
+      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.05;
       m.visible = !outside;
     }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
@@ -883,19 +932,28 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       mesh.userData.unitId = b.unitId ?? null;
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
       mat.emissive.setHex(0x000000);
+      const roomCentre = new THREE.Vector3(
+        mm((data.bounds.minX + data.bounds.maxX) / 2),
+        0,
+        planZ((data.bounds.minY + data.bounds.maxY) / 2),
+      );
       if (b.kind === 'wall') {
         const centre = new THREE.Vector3(position[0], 0, position[1]);
-        const roomCentre = new THREE.Vector3(
-          mm((data.bounds.minX + data.bounds.maxX) / 2),
-          0,
-          planZ((data.bounds.minY + data.bounds.maxY) / 2),
-        );
         const outward = centre.clone().sub(roomCentre).setY(0);
         if (outward.lengthSq() < 1e-6) outward.set(1, 0, 0);
         outward.normalize();
         wallCull.current.set(id, { centre, outward });
+        boxCull.current.delete(id);
+      } else if (b.kind !== 'opening' && b.kind !== 'floor' && b.kind !== 'ceiling') {
+        wallCull.current.delete(id);
+        const centre = new THREE.Vector3(position[0], 0, position[1]);
+        const outward = centre.clone().sub(roomCentre).setY(0);
+        if (outward.lengthSq() < 1e-6) outward.set(1, 0, 0);
+        outward.normalize();
+        boxCull.current.set(id, { centre, outward });
       } else {
         wallCull.current.delete(id);
+        boxCull.current.delete(id);
       }
     }
     // The wall numbers stay in the plan. In the 3D they sat inside the room at eye height and covered the very
@@ -1176,6 +1234,12 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
     // Steepened from 1.8/0.8: at that angle the near runs were seen almost edge-on, so their worktops read as
     // a sliver and the run looked like bare brown boxes — he read that as "no worktop on two walls". At
     // 2.3/0.55 every counter top reads as a band on all four runs and the fronts are still visible.
+    // Where the camera may stand in the corner view, from the units' own bearings around the room centre.
+    azClamp.current = azimuthArc(
+      data.boxes.filter((b) => b.kind === 'unit' || b.kind === 'corner')
+        .map((b) => ({ x: mm((b.min.x + b.max.x) / 2), z: planZ((b.min.y + b.max.y) / 2) })),
+      { x: cx, z: cz },
+    );
     if (preset === 'top') look(cx, half * 2.3, cz + half * 0.55, cx, 0, cz);
     else if (preset === 'eye') {
       // Stand in the corner of the room farthest from the kitchen and look at it, eye height.
@@ -1381,6 +1445,16 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       last = { x: e.clientX, y: e.clientY };
       if (mode === 'orbit') {
         o.theta -= dx * 0.008;
+        // A hard stop at the limit: the view stays where it stopped instead of springing back, so a thumb
+        // dragging past it feels the edge and nothing else.
+        const c = azClamp.current;
+        if (c && preset === 'corner') {
+          const TAU = Math.PI * 2;
+          let t = o.theta;
+          while (t > c.mid + Math.PI) t -= TAU;
+          while (t <= c.mid - Math.PI) t += TAU;
+          o.theta = Math.min(Math.max(t, c.min), c.max);
+        }
         o.phi = Math.min(Math.PI / 2.02, Math.max(0.05, o.phi - dy * 0.006));
       } else {
         const k = o.radius * 0.0016;

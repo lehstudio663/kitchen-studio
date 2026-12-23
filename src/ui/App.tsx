@@ -483,7 +483,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         {!sink && optNum(t.drawers, 'drawers', 'unit-drawers')}{!sink && optNum(t.shelves, 'shelves')}
         {!sink ? (
           <>
-            <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />
+            {!u.flap && <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />}
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
               // A door type the front layout cannot see is a control that lies: choosing glass also sets the
               // leaf, so the unit cannot end up stored as glass and drawn as a drawer.
@@ -491,6 +491,18 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
               : { doorType: v })} />
           </>
         ) : null}
+        {!sink && u.category === 'wall' && (
+          // Uppers only, and it sets the leaf count with itself: a flap is one leaf by definition, so the field
+          // that would contradict it is not shown while it is on.
+          <button
+            className={`btn sm${u.flap ? ' pri' : ''}`}
+            data-testid="unit-flap"
+            style={{ marginTop: 8 }}
+            onClick={() => up(u.flap ? { flap: false } : { flap: true, leaves: 1, doors: 1, drawers: 0, leafWidths: undefined })}
+          >
+            {t.flap}
+          </button>
+        )}
         {u.shape === 'corner' && u.cornerKind === 'lFold' ? (
           <>
             <Select label={`${t.doorType} — ${t.leafW} 1`} value={u.leafTypes?.[0] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [v, u.leafTypes?.[1] ?? doorFace(u)] })} />
