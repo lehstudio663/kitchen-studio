@@ -1,4 +1,4 @@
-import type { Project, Unit } from '../core/types';
+import type { Front, Project, Unit } from '../core/types';
 import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
@@ -73,6 +73,49 @@ const WALL_OVER_CEILING = 200;
 /** How far a leaf swings open, in radians: 75 degrees, enough to see the inside and still read as a door. */
 const DOOR_OPEN = (75 * Math.PI) / 180;
 
+/** The angles a leaf is allowed to open at, widest first. A leaf that would hit something falls back down the list. */
+const DOOR_ANGLES = [DOOR_OPEN, (45 * Math.PI) / 180, (20 * Math.PI) / 180];
+
+/** Do two convex plan polygons overlap? Separating axes, which is exact for the quads and rectangles here. */
+function overlaps(a: Vec[], b: Vec[]): boolean {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i += 1) {
+      const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+      const nx = -(q.y - p.y), ny = q.x - p.x;
+      let aMin = Infinity, aMax = -Infinity, bMin = Infinity, bMax = -Infinity;
+      for (const v of a) { const d = v.x * nx + v.y * ny; aMin = Math.min(aMin, d); aMax = Math.max(aMax, d); }
+      for (const v of b) { const d = v.x * nx + v.y * ny; bMin = Math.min(bMin, d); bMax = Math.max(bMax, d); }
+      // A shared edge is not a collision: two units standing side by side touch along their whole length.
+      // The tolerance is the thickness of a door plate: a leaf swings from the front face, so its own 20 mm of
+      // board grazes the carcass it hangs on and every door would be reported as a collision.
+      if (aMax <= bMin + 25 || bMax <= aMin + 25) return false;
+    }
+  }
+  return true;
+}
+
+
+/**
+ * The body of a drawer, in the same plan-space the front is built in: a bottom and two sides, as deep as the front
+ * has been pulled out. The front itself is drawn by the caller; this is what makes it a drawer rather than a panel.
+ */
+function drawerBox(
+  f: { a: Vec; u: Vec; n: Vec }, u: Extract<Unit, { shape: 'straight' }>, fr: Front, pull: number, bottom: number,
+): Array<{ id: string; points: Vec[]; z0: number; z1: number; colour: string; metal: number; cue: string }> {
+  const at = (x: number, y: number) => ({ x: f.a.x + f.u.x * (u.along + x) + f.n.x * y, y: f.a.y + f.u.y * (u.along + x) + f.n.y * y });
+  const rect = (x0: number, x1: number, y0: number, y1: number): Vec[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  const z0 = bottom + fr.y + 14;
+  const z1 = bottom + fr.y + fr.height - 14;
+  const x0 = fr.x + 14, x1 = fr.x + fr.width - 14;
+  const y0 = u.depth, y1 = u.depth + pull;
+  const colour = '#E7E3D8';
+  return [
+    { id: `${u.id}-dbox-${Math.round(fr.y)}-b`, points: rect(x0, x1, y0, y1), z0: z0, z1: z0 + 16, colour, metal: 0.08, cue: 'drawer-box' },
+    { id: `${u.id}-dbox-${Math.round(fr.y)}-l`, points: rect(x0, x0 + 16, y0, y1), z0: z0, z1, colour, metal: 0.08, cue: 'drawer-box' },
+    { id: `${u.id}-dbox-${Math.round(fr.y)}-r`, points: rect(x1 - 16, x1, y0, y1), z0: z0, z1, colour, metal: 0.08, cue: 'drawer-box' },
+  ];
+}
+
 export function buildScene(
   p: Project,
   opt: { internals?: boolean; swing?: { mode: 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
@@ -127,6 +170,17 @@ export function buildScene(
       });
     });
   }
+
+  // What an open door is allowed to run into: every other unit's footprint, and the leaves already opened.
+  // Only what stands ACROSS the room from a door can be hit by it: a unit on the same wall is beside the leaf, and
+  // its footprint touches the leaf's hinge line by construction. A corner unit, a run on the opposite wall or an
+  // island is the real obstruction.
+  const obstacles: Array<{ id: string; wall: number | null; poly: Vec[] }> = [];
+  for (const q of p.units) {
+    const fp = unitFootprint(p.room, q);
+    if (fp && fp.length >= 3) obstacles.push({ id: q.id, wall: q.shape === 'straight' ? q.wall : null, poly: fp });
+  }
+  const openLeaves: Vec[][] = [];
 
   for (const u of p.units) {
     const [bottom, z1] = unitZ(u);
@@ -186,18 +240,40 @@ export function buildScene(
               // A drawer front comes straight out: the same plate, further into the room.
               const pull = Math.min(420, u.depth * 0.7);
               pts = pts.map((q) => ({ x: q.x + f.n.x * pull, y: q.y + f.n.y * pull }));
+              // A pulled drawer is a box, not a plate: the bottom and the two sides come out with the front, or the
+              // eye reads a row of thin boards stacked like a ladder instead of a drawer with something inside it.
+              const box = drawerBox(f, u, fr, pull, bottom);
+              polygons.push(...box.map((q) => ({ ...q, kind: 'unit' as const, layer, unitId: u.id })));
             } else if (fr.hinge !== 'top') {
               // A door is a leaf hanging on an edge: it turns about that edge, so the plate's own plan points are
               // rotated about the hinge rather than the plate being moved. Done here, in the geometry, so the view
               // draws an open door with the code it already has for a closed one — same materials, same edges.
-              const hingeAt = fr.hinge === 'right' ? fr.x + fr.width : fr.x;
+              // A front with no hinge recorded still has to open somewhere: alternate down the bank, so a pair of
+              // doors opens away from each other instead of into each other. Where the model does record the hinge,
+              // the model wins.
+              const hingeRight = fr.hinge ? fr.hinge === 'right' : i % 2 === 1;
+              const hingeAt = hingeRight ? fr.x + fr.width : fr.x;
               const h = at(hingeAt, u.depth);
-              const a = fr.hinge === 'right' ? -DOOR_OPEN : DOOR_OPEN;
-              const cos = Math.cos(a), sin = Math.sin(a);
-              pts = pts.map((q) => {
-                const dx = q.x - h.x, dy = q.y - h.y;
-                return { x: h.x + dx * cos - dy * sin, y: h.y + dx * sin + dy * cos };
-              });
+              const sign = hingeRight ? -1 : 1;
+              const closed = pts;
+              const turn = (a: number): Vec[] => {
+                const cos = Math.cos(sign * a), sin = Math.sin(sign * a);
+                return closed.map((q) => {
+                  const dx = q.x - h.x, dy = q.y - h.y;
+                  return { x: h.x + dx * cos - dy * sin, y: h.y + dx * sin + dy * cos };
+                });
+              };
+              // A leaf opens as far as it can without going through a unit beside it or another leaf. The widest
+              // angle that fits wins, and if none fits it stays shut — an open door drawn through a cabinet is a
+              // drawing that lies about the kitchen.
+              let chosen: Vec[] | null = null;
+              for (const a of DOOR_ANGLES) {
+                const quad = turn(a);
+                const hits = obstacles.some((o) => o.id !== u.id && o.wall !== u.wall && overlaps(quad, o.poly))
+                  || openLeaves.some((other) => overlaps(quad, other));
+                if (!hits) { chosen = quad; break; }
+              }
+              if (chosen) { pts = chosen; openLeaves.push(chosen); }
             }
           }
           polygons.push({
