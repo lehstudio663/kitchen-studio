@@ -1,3 +1,18 @@
+## Build 163 — 23 Dec 2026, 04:48
+- **A pulled drawer is a box, not a plank.** The front came out on its own and there was nothing behind it, so a
+  drawer bank read as a ladder of thin boards. A drawer now brings its bottom and its two sides out with the front,
+  so the inside is there to see. The front plate is unchanged: it is the same 20 mm front, moved.
+- **No pool of light on the floor.** The technical view's surfaces were standard materials, and a standard material
+  puts a broad specular highlight under the key light: a white blob in the middle of a drawing that has no lighting
+  in it. Every surface in that view is now a Lambert material — shaded, not lit — and the highlight is gone.
+- **A door reads as a panel, not paper.** A 20 mm edge is one pixel at phone size, so an open leaf and the carcass
+  behind it were the same value and the door vanished into the box. Fronts now carry their own grey, a shade off the
+  carcass, in the technical view.
+- **A leaf opens only as far as it fits.** Every leaf is turned against the units across the room and against the
+  leaves already opened; the widest of 75, 45 and 20 degrees that does not pass through anything wins, and a leaf
+  that fits at none of them stays shut. A door drawn through a cabinet is a drawing that lies about the kitchen. A
+  front with no hinge recorded alternates down the bank, so a pair of doors opens away from each other.
+- Tests: 340 pass. tsc clean.
 ## Build 162 — 23 Dec 2026, 04:35
 - **The doors open, the drawers come out, and the inside of a cabinet exists.** In the 3D view the fronts are now
   built open: a leaf turns about the edge it hangs on (75 degrees), a drawer front slides out along the wall's own

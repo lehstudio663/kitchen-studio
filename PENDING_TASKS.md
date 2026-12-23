@@ -1,4 +1,12 @@
-## Open in build 162
+## Open in build 163
+
+- **The collision test does not see same-wall neighbours.** It tests a leaf against units on other walls and against
+  the leaves already open; a unit beside it on the same wall touches the leaf's own hinge line by construction, so it
+  was left out rather than made to fire on every door. A door that would hit the unit next to it is caught only when
+  the neighbour's own leaf is in the way.
+- **A leaf is still 20 mm of board.** It now reads as a panel because of its tone, not because it has an edge: a real
+  door edge shows the board and the hinge.
+- **The flap does not open.** Side-hinged leaves and drawers only.
 
 - **The flap does not open.** A flap is hinged on its top edge and lifts; the swing moves side-hinged leaves and
   drawers only, so a flap stays shut. It needs its own rotation about the top edge, which the plan-space swing cannot

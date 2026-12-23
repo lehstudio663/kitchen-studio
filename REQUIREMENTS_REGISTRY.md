@@ -1,3 +1,14 @@
+## REQ-157 — a pulled drawer brings its body, and a leaf opens only as far as it fits
+Stated by the owner through the desk, 23 Dec 2026 (4:39am): a drawer front pulled out alone is a plank, not a drawer —
+it needs a bottom and two sides. And no two doors may pass through each other or into a unit beside them; a leaf that
+would collide opens at a smaller angle or stays shut, and the interface says so. `test/swing.test.ts` covers the
+scene, and the angle choice is made in `buildScene` against the units across the room and the leaves already open.
+
+## REQ-158 — the technical view is shaded, not lit
+The technical view's surfaces are Lambert materials: a standard material's specular highlight put a white pool of
+light in the middle of the floor of a drawing that has no lighting in it. Fronts carry a grey a shade off the carcass
+so an open door reads as a panel rather than as paper.
+
 ## REQ-155 — the fronts open, and the inside of a cabinet exists when it is shown
 Stated by the owner through the desk, 23 Dec 2026 (4:13am): the engineering view has to open every door at an angle,
 pull every drawer, and show the shelves inside, with controls for all open / all shut / a single door. The swing is
