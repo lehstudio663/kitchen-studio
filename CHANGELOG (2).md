@@ -1,3 +1,9 @@
+## Build 158 — 23 Dec 2026, 03:40
+- **The documentation tells the truth again.** `README.md` still opened with "no UI, no 3D and no PWA shell yet"
+  and "35 tests", and `NEXT-PHASE-PROMPT.md` was the Phase-2 brief from before the UI existed. Both now describe the
+  app that is shipped: 329 tests, version 1.0.422, the decided behaviour rules, and the approved roadmap with what
+  is done, what is blocked on the owner, and what is next.
+- Tests: 329 pass. tsc clean. Documentation only.
 ## Build 157 — 23 Dec 2026, 03:35
 - **The reveal a sink front owes is one per gap between leaves.** `frontProblems` charged a flat `FRONT_GAP` for
   every sink unit, as if a gap between two leaves were always owed, so a fresh 600 sink unit with one door reported
