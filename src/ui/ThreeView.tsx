@@ -541,10 +541,10 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
       for (const wg of chain.current.children) {
         const u = wg.userData.u as THREE.Vector3 | undefined;
         if (!u) continue;
-        const flat = Math.abs(u.dot(right)) < 0.55;
-        for (const child of wg.children) {
-          if ((child as THREE.Sprite).isSprite) child.visible = !flat;
-        }
+        // A wall that runs away from the camera is drawn in its elevation, not here: its witness lines cross each
+        // other in projection and the chain reads as a scaffold of slanted lines. Either the whole chain is legible
+        // or it is not drawn at all — half a chain is worse than none.
+        wg.visible = Math.abs(u.dot(right)) >= 0.55;
       }
     }
     for (const [id, w] of boxCull.current) {
@@ -1193,7 +1193,7 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
         // above it at one equal spacing, and the most detailed row nearest the drawing with the totals outward.
         const wallTop = mm(project.ceilingHeight);
         const ROW = 0.22;
-        const rowY = (row: number): number => wallTop + 0.12 + row * ROW;
+        const rowY = (row: number): number => wallTop + 0.22 + row * ROW;
         const lineMat = new THREE.LineBasicMaterial({ color: 0x39434D, transparent: true, opacity: 0.85 });
         const frames3 = wallFrames(project.room);
         const centre = project.room.reduce((a, q) => ({ x: a.x + q.x / project.room.length, y: a.y + q.y / project.room.length }), { x: 0, y: 0 });
@@ -1208,12 +1208,15 @@ export function ThreeView({ project, selected, onSelect, showCeiling, showWalls,
             const p = frameToWorld(f, along, out * 120);
             return new THREE.Vector3(mm(p.x), y, planZ(p.y));
           };
-          const tiers = [...new Set(segs.map((q) => q.tier))];
-          const rows = tiers
-            .map((tier) => ({ tier, own: segs.filter((q) => q.tier === tier).sort((a, b) => a.x0 - b.x0) }))
-            // Most pieces nearest the drawing, totals outward: the chain a workshop reads first is the one it can
-            // reach without crossing another.
-            .sort((a, b) => (b.own.length - a.own.length) || (a.tier - b.tier));
+          // One row per height band, nearest the drawing first — the base run, then the wall units at each height
+          // they stand at — and the wall's own length as a single piece outermost. Three different subdivisions of
+          // the same wall with nothing to tell them apart is a drawing that cannot be read; a total is one piece
+          // that says what the rows above it add up to.
+          const tiers = [...new Set(segs.map((q) => q.tier))].sort((a, b) => a - b);
+          const rows: Array<{ own: Array<{ x0: number; x1: number }> }> = tiers.map((tier) => ({
+            own: segs.filter((q) => q.tier === tier).sort((a, b) => a.x0 - b.x0),
+          }));
+          rows.push({ own: [{ x0: 0, x1: f.length }] });
           const breaks = new Set<number>();
           rows.forEach((row, i) => {
             const y = rowY(i);
