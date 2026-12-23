@@ -21,13 +21,15 @@ export const MM_PER_POINT = 25.4 / 72;
 const ascii = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 /** Place a width x height image inside the page box, keeping its aspect ratio, centred. */
-function fit(w: number, h: number, pw = PAGE_W, ph = PAGE_H): { x: number; y: number; w: number; h: number } {
+export function fit(w: number, h: number, pw = PAGE_W, ph = PAGE_H): { x: number; y: number; w: number; h: number } {
   const boxW = pw - MARGIN * 2;
   const boxH = ph - MARGIN * 2;
   const k = Math.min(boxW / w, boxH / h);
   const fw = w * k;
   const fh = h * k;
-  return { x: (PAGE_W - fw) / 2, y: (PAGE_H - fh) / 2, w: fw, h: fh };
+  // Centre on the page this image was fitted to. Centring on PAGE_W/PAGE_H put every elevation of a page
+  // that is not A4 landscape outside its own page, and what got cut was the title and the dimension lines.
+  return { x: (pw - fw) / 2, y: (ph - fh) / 2, w: fw, h: fh };
 }
 
 export function buildPdf(pages: PdfImagePage[], title = 'Kitchen sheet'): Uint8Array {
