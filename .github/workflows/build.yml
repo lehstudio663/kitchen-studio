@@ -30,6 +30,13 @@ jobs:
       - run: pip install pillow
       - run: python3 scripts/icon.py
       - run: npm run build
+      # The unit tests never load the built app; this does. It runs the same dist the site and the APK ship.
+      - name: Browser smoke test
+        run: |
+          npm i --no-save puppeteer-core@23
+          python3 -m http.server 8099 --directory dist &
+          sleep 2
+          node test/browser/smoke.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
