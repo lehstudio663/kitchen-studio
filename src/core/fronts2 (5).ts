@@ -1,0 +1,194 @@
+import type { Front, Unit } from './types';
+import { hasSinkBase, isSinkUnit, plinthHeight, sinkFronts } from './baseDetails';
+
+/** Gap between fronts and at the edges, mm. Aluminium doors sit on a small reveal. */
+export const FRONT_GAP = 2;
+/** Tolerance for the front-layout checks, mm. */
+export const FRONT_TOL = 0.5;
+
+/**
+ * The radius on a straight unit's ends, capped at half its width. A curved end has no flat face, so the doors
+ * and drawers stop where the curve begins: the fronts never run round the bend.
+ */
+export function endRadiusOf(u: Unit, end: 'start' | 'end'): number {
+  if (u.shape !== 'straight' || !u.endRadius) return 0;
+  const r = u.endRadius[end] ?? 0;
+  return Math.max(0, Math.min(r, u.width / 2));
+}
+
+/** Width a unit's fronts have to fill: the unit's own width less one gap at each edge, and less the curved ends. */
+export function frontSpan(u: Unit): number {
+  const w = u.shape === 'straight' ? u.width : u.shape === 'corner' ? Math.max(u.legA, u.legB) : u.width;
+  return Math.max(0, w - FRONT_GAP * 2 - endRadiusOf(u, 'start') - endRadiusOf(u, 'end'));
+}
+
+/** Where the fronts begin across the unit: one gap in from the edge, past the curved start if there is one. */
+export function frontLeft(u: Unit): number {
+  return FRONT_GAP + endRadiusOf(u, 'start');
+}
+
+/**
+ * The default front layout for a unit, from the data the catalogue already carries:
+ * drawer units get their drawers stacked from the bottom, everything else gets equal leaves,
+ * and a wall or tall unit with no leaves gets one leaf per 600 mm.
+ */
+export function defaultFronts(u: Unit): Front[] {
+  // A spacer carries no doors, drawers or panels: it is a filler piece, not a cabinet.
+  if (u.panel) return [];
+  const span = frontSpan(u);
+  const height = Math.max(0, u.height - FRONT_GAP * 2);
+  const out: Front[] = [];
+  // A flap: one leaf across the whole front, hinged on the top edge. It reads like a drawer front but it is a
+  // door, so it keeps the door's own face, gets no drawer box, and the width rule never splits it into two.
+  if (u.flap && u.category === 'wall') {
+    return [{ kind: 'leaf', x: frontLeft(u), y: FRONT_GAP, width: span, height, face: u.doorType ?? u.leafTypes?.[0] ?? 'panel', hinge: 'top', handle: 'none' }];
+  }
+  // A glass front is a door, whatever the door count says. His design records 15 uppers as
+  // `doorType: "glass"` with `doors: 0, drawers: 1`; read literally that is a drawer, and every one of those
+  // uppers was drawn as a plain panel with no frame and no light. The stored field is the intent, so a glass
+  // door type with no declared leaf gets one leaf (two where the width rule wants two) and no drawer.
+  const glassDoor = (u.doorType ?? u.leafTypes?.[0]) === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0;
+  const drawers = glassDoor ? 0 : (u.drawers ?? 0);
+  // A front wider than 450 mm is never one leaf: it gets two (his rule).
+  const byWidth = span > 450 ? 2 : 1;
+  const leaves = glassDoor
+    ? byWidth
+    : (u.leaves ?? u.doors ?? (u.category === 'wall' || u.category === 'tall' ? Math.max(1, Math.round(span / 600)) : byWidth));
+  const leafCount = span > 450 ? Math.max(2, leaves) : Math.max(1, leaves);
+  const face = u.doorType ?? 'panel';
+  // Drawers and doors on one unit: the drawers take one band (top, or the bottom where `drawerAt` says so)
+  // and the doors fill the rest. This is the kitchen as it is built, and the elevation, scene.json and the
+  // GLB all read it from here.
+  const declaredLeaves = Math.max(0, Math.round(u.leaves ?? u.doors ?? 0));
+  if (drawers > 0 && declaredLeaves > 0) {
+    const shares = drawers + 1;
+    const bandH = Math.max(0, (u.height - (shares + 1) * FRONT_GAP) / shares);
+    const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
+    const drawerTop = (u.drawerAt ?? 'top') === 'top';
+    const drawerBand = explicit
+      ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * FRONT_GAP
+      : drawers * bandH + Math.max(0, drawers - 1) * FRONT_GAP;
+    const doorH = Math.max(0, u.height - drawerBand - FRONT_GAP * 3);
+    const doorY = drawerTop ? FRONT_GAP : FRONT_GAP + drawerBand + FRONT_GAP;
+    const widths = u.leafWidths && u.leafWidths.length === leafCount ? u.leafWidths : Array.from({ length: leafCount }, () => span / leafCount);
+    let x = frontLeft(u);
+    for (let i = 0; i < leafCount; i++) {
+      const w = widths[i]!;
+      out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none' });
+      x += w;
+    }
+    const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
+    if (drawerTop) {
+      let yTop = u.height - FRONT_GAP;
+      for (let i = drawers - 1; i >= 0; i--) {
+        yTop -= heights[i]!;
+        out.push({ kind: 'drawer', x: FRONT_GAP, y: yTop, width: span, height: heights[i]!, handle: 'none' });
+        yTop -= FRONT_GAP;
+      }
+    } else {
+      let y = FRONT_GAP;
+      for (let i = 0; i < drawers; i++) {
+        out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: heights[i]!, handle: 'none' });
+        y += heights[i]! + FRONT_GAP;
+      }
+    }
+    return out;
+  }
+  if (drawers > 0) {
+    const heights = u.drawerHeights && u.drawerHeights.length === drawers
+      ? u.drawerHeights
+      : Array.from({ length: drawers }, () => height / drawers);
+    let y = FRONT_GAP;
+    for (let i = 0; i < drawers; i++) {
+      const h = heights[i]!;
+      out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: h, handle: 'none' });
+      y += h;
+    }
+    return out;
+  }
+  if (leafCount > 0) {
+    const widths = u.leafWidths && u.leafWidths.length === leafCount
+      ? u.leafWidths
+      : Array.from({ length: leafCount }, () => span / leafCount);
+    let x = frontLeft(u);
+    for (let i = 0; i < leafCount; i++) {
+      const w = widths[i]!;
+      out.push({
+        kind: 'leaf', x, y: FRONT_GAP, width: w, height,
+        face: u.leafTypes?.[i] ?? face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none',
+      });
+      x += w;
+    }
+    return out;
+  }
+  return [{ kind: 'panel', x: frontLeft(u), y: FRONT_GAP, width: span, height, face }];
+}
+
+/** The fronts the model should be read from: the explicit layout if there is one, otherwise the defaults. */
+export function frontsOf(u: Unit): Front[] {
+  // Every sink unit, dedicated or an older appliance named «حوض», reads the strip-and-two-doors front.
+  if (isSinkUnit(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
+  const raw = u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
+  const h = plinthHeight(u);
+  if (!h) return raw;
+  // Keep the top of the existing front bank in place and fit it above the plinth, without mutating persisted fronts.
+  const ratio = (u.height - h) / u.height;
+  return raw.map(f => ({ ...f, y: h + f.y * ratio, height: f.height * ratio }));
+}
+
+export interface FrontProblem {
+  code: 'WIDTH' | 'OVERLAP' | 'HEIGHT' | 'OUTSIDE';
+  message: string;
+  value: number;
+}
+
+/** Every way a front layout can disagree with its unit, with the exact millimetres. */
+export function frontProblems(u: Unit): FrontProblem[] {
+  const fronts = frontsOf(u);
+  const out: FrontProblem[] = [];
+  const span = frontSpan(u);
+  const usable = (u.height - FRONT_GAP * 2) * (1 - plinthHeight(u) / Math.max(1,u.height));
+  const top = u.height - FRONT_GAP;
+  const totalW = fronts.reduce((sum, f) => sum + f.width, 0);
+  // widths across the unit (only meaningful for a full-height bank; leaves and drawers are compared separately)
+  const leafRow = fronts.filter((f) => isSinkUnit(u) ? f.kind === 'leaf' : f.kind !== 'drawer');
+  if (leafRow.length) {
+    const leafTotal = leafRow.reduce((sum, f) => sum + f.width, 0);
+    if (Math.abs(leafTotal - span + (isSinkUnit(u) ? FRONT_GAP : 0)) > FRONT_TOL) {
+      out.push({ code: 'WIDTH', message: `leaves ${leafTotal.toFixed(1)} mm, opening ${span.toFixed(1)} mm`, value: leafTotal - span });
+    }
+  }
+  const drawerTotal = fronts.filter((f) => f.kind === 'drawer').reduce((sum, f) => sum + f.height, 0);
+  const hasLeaves = fronts.some((f) => f.kind === 'leaf' || f.kind === 'panel');
+  // A full drawer bank has to fill the front on its own. A unit with doors above the drawers does not: the
+  // drawers take their band and the doors take the rest, so comparing the drawers with the whole front was a
+  // warning on every ordinary drawer-under-doors unit — his sink and his cleaner's tall unit among them.
+  if (drawerTotal > 0 && !hasLeaves && Math.abs(drawerTotal - usable) > FRONT_TOL) {
+    out.push({ code: 'HEIGHT', message: `drawers ${drawerTotal.toFixed(1)} mm, height ${usable.toFixed(1)} mm`, value: drawerTotal - usable });
+  }
+  // Whatever the mix, the fronts together have to reach from the bottom gap to the top of the unit.
+  if (fronts.length) {
+    const low = Math.min(...fronts.map((f) => f.y));
+    const high = Math.max(...fronts.map((f) => f.y + f.height));
+    // The bottom of the front is the top of the plinth, not the floor.
+    const baseY = plinthHeight(u) + FRONT_GAP;
+    if (low > baseY + FRONT_TOL || high < top - FRONT_TOL) {
+      out.push({ code: 'HEIGHT', message: `fronts run ${low.toFixed(1)} to ${high.toFixed(1)} mm of a ${usable.toFixed(1)} mm front`, value: high - top });
+    }
+  }
+  for (let i = 0; i < fronts.length; i++) {
+    const a = fronts[i]!;
+    if (a.x < FRONT_GAP - FRONT_TOL || a.y < FRONT_GAP - FRONT_TOL || a.x + a.width > FRONT_GAP + span + FRONT_TOL || a.y + a.height > top + FRONT_TOL) {
+      out.push({ code: 'OUTSIDE', message: `front ${i + 1} at ${a.x.toFixed(0)},${a.y.toFixed(0)} ${a.width.toFixed(0)}x${a.height.toFixed(0)} leaves the unit`, value: 0 });
+    }
+    for (let j = i + 1; j < fronts.length; j++) {
+      const b = fronts[j]!;
+      const ox = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+      const oy = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+      if (ox > FRONT_TOL && oy > FRONT_TOL) {
+        out.push({ code: 'OVERLAP', message: `fronts ${i + 1} and ${j + 1} overlap ${Math.min(ox, oy).toFixed(1)} mm`, value: Math.min(ox, oy) });
+      }
+    }
+  }
+  return out;
+}
