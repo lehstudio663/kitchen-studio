@@ -1,3 +1,22 @@
+## Build 162 — 23 Dec 2026, 04:35
+- **The doors open, the drawers come out, and the inside of a cabinet exists.** In the 3D view the fronts are now
+  built open: a leaf turns about the edge it hangs on (75 degrees), a drawer front slides out along the wall's own
+  normal, and every carcass the view can see into gains the shelves behind it. Three controls: «الدرف مقفولة»،
+  «كله مفتوح»، «الباب المحدد» — the last one opens the picked unit alone, because a workshop asks for a particular
+  shape of the same kitchen.
+- **It is the same scene, built differently, not a second model.** The swing is resolved in `buildScene`, in the
+  front's own plan points, so the view draws an open door with the code it already has for a closed one: same
+  materials, same edges, same picking. The closed scene is byte-identical to what it was (pinned by a test), and a
+  carcass never moves.
+- **See-through carcasses.** «الخزائن شفافة» in the technical view: the same grey at 28% with the edges left solid,
+  so a unit reads as a shape with a shelf inside it instead of a lid. Fronts stay opaque; the option is disabled
+  outside the technical view, with the reason under it.
+- **Two bugs found and fixed on the way, both the same shape.** The technical view's grey is one shared material, and
+  two places still wrote a finish colour into whatever material a mesh happened to carry: the box update path and the
+  sink/LED tints. On the first rebuild the shared grey became the wall's cream and the whole room rendered beige; the
+  LED tints multiplied it down to black. Both writes are now skipped in that view, and the shared material is never
+  disposed with a mesh that happens to use it.
+- Tests: 340 pass (4 new, `test/swing.test.ts`). tsc clean.
 ## Build 161 — 23 Dec 2026, 04:00
 - **The technical view carries dimension chains.** Along the top of every wall, outside the room, as one continuous
   line with a tick at every break and the width of each piece on it — the way his reference draws them, and the way a

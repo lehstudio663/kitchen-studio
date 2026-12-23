@@ -1,4 +1,21 @@
-## REQ-154 — the app is a copy of KitchenDraw, not an equivalent of our own
+## REQ-155 — the fronts open, and the inside of a cabinet exists when it is shown
+Stated by the owner through the desk, 23 Dec 2026 (4:13am): the engineering view has to open every door at an angle,
+pull every drawer, and show the shelves inside, with controls for all open / all shut / a single door. The swing is
+resolved in `buildScene` in the front's own plan points, so it is the same scene built differently and not a second
+model; `test/swing.test.ts` pins that the closed scene is unchanged, that opening moves fronts and not carcasses, and
+that a picked unit opens alone.
+
+## REQ-156 — carcasses can be see-through in the technical view
+Stated by the owner through the desk, 23 Dec 2026: in KitchenDraw the units are transparent, so what is inside is
+visible without opening them. «الخزائن شفافة» makes carcass surfaces 28% grey with solid edges and keeps fronts
+opaque. It is an option of the technical view and is disabled outside it with the reason under the button.
+
+## REQ-154 — KitchenDraw's standard is the definition of finished (superseded in part, 23 Dec 2026)
+Settled the same night: it is our application, finished to KitchenDraw's standard — «زبط الابليكشن بتاعنا زي kitchen
+draw بالظبط فاهم» — not KitchenDraw installed instead of it. The conformance table from the 6.00 study (11 match,
+8 better, 19 missing, 24 absent) is the measure of done. The original wording follows for the record.
+
+## REQ-154a — the app is a copy of KitchenDraw, not an equivalent of our own
 Reported by the owner through the desk, 23 Dec 2026 (message `chatevent-01MAG9MBMG0000000000000000`): he wants the
 app to be a copy of KitchenDraw in his own words, and he does not want a substitute of our own design. The version
 he named is 12, then 13; whether «رسام المطبخ» closes in favour of that path is his answer and is still open. Until

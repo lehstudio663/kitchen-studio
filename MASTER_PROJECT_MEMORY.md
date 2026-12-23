@@ -1,4 +1,30 @@
-# THE APP IS A COPY OF KITCHENDRAW'S MODEL, NOT OUR OWN DESIGN (23 Dec 2026, open)
+# THE DOORS OPEN IN THE SAME SCENE, NOT IN A SECOND MODEL (build 162)
+
+The fronts open, the drawers come out and the shelves behind them exist, and none of it is a second drawing of the
+kitchen. The swing is resolved in `buildScene`, in the front's own plan points: a leaf's four corners are rotated
+about the hinge edge by 75 degrees, a drawer front's are translated along the wall's normal, and the view draws the
+result with the code it already had for a closed door — same material, same edges, same picking. The closed scene is
+byte-identical to what it was, which is pinned by a test, because a display option that quietly changes the model is
+how a drawing stops matching its own take-off.
+
+Three states, because a workshop asks for a particular shape of the same kitchen: shut, all open, or the picked unit
+alone. The shelves only exist when the view can show them (`internals`), so a phone drawing a closed kitchen pays
+nothing for a feature it is not using.
+
+**One shared material is a trap, and it caught us twice.** The technical view paints every surface with one grey
+material — hundreds of identical materials would be hundreds of shader programs on his phone. Two places still wrote
+a finish colour into whatever material a mesh happened to be carrying: the box update path, and the sink and LED
+tints. The first rebuilt the shared grey into the wall's cream and the whole room came out beige; the second
+multiplied it down to black. Both writes are now skipped in that view, and the shared material is never disposed with
+a mesh that happens to use it. Any future shared material in this scene needs the same two guards.
+
+# KITCHENDRAW IS THE STANDARD, AND IT IS OUR APP THAT HAS TO MEET IT (23 Dec 2026)
+
+The owner settled the path the same night: it is our application, finished to KitchenDraw's standard, not a copy of
+KitchenDraw installed instead of it. His words, relayed at 4:19am: «زبط الابليكشن بتاعنا زي kitchen draw بالظبط
+فاهم». The desk has mapped KitchenDraw 6.00 — 11 menus, 229 commands, the document templates and the renderer's
+specification — and the 62-item conformance table is the measure of "finished" from now on. The earlier reading of
+the same evening (REQ-154: a copy, our own work stops) is superseded; the conformance list it produced is not.
 
 Reported by the owner through the desk at 3:53am, message `chatevent-01MAG9MBMG0000000000000000`: he wants the
 application to be a copy of KitchenDraw — his words, not a paraphrase — and he does not want a substitute of our own

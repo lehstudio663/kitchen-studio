@@ -1,9 +1,22 @@
-## Open in build 160
+## Open in build 162
 
-- **The dimension chains on the technical view.** His reference drawing carries chains along the top and around the
-  plan, and he reads those numbers first. The data is already there (`elevationChain()` returns segments in mm per
-  wall, per layer and tier, with gaps filled so each band adds up to the wall) and `frameToWorld()` already maps a
-  wall coordinate into the scene; what is missing is drawing them in 3D so the numbers stay readable at 360 px.
+- **The flap does not open.** A flap is hinged on its top edge and lifts; the swing moves side-hinged leaves and
+  drawers only, so a flap stays shut. It needs its own rotation about the top edge, which the plan-space swing cannot
+  express as a 2D turn.
+- **The opened leaf is a plate with no thickness on its edge.** At 20 mm it reads as a thin sheet when open; a real
+  door edge shows the board and the hinge. Not started.
+- **Doors and drawers are drawn in every view, not only the technical one.** They work in the coloured view too; the
+  question is whether the default there should stay shut. Left as it is until he says.
+- **The chains cover the widths only.** The reference also carries the overall length under each wall and the heights
+  up the sides; the sheet already prints those numbers, so it is the same reuse, not new work.
+
+
+- **Nothing new outside KitchenDraw until the owner answers** (REQ-154, 23 Dec 2026). The dimension chains are done;
+  the open doors and the internal partitions are the next two steps of the engineering view and both exist in
+  KitchenDraw, so they stay in scope. Anything that is ours rather than its waits.
+- **The chains cover the widths only.** The reference also carries the overall length under each wall and the heights
+  up the sides; the sheet already prints those numbers, so they are the same reuse, not new work.
+
 - **Doors and drawers open, internals visible.** The second half of the engineering view: the reference shows the
   leaves open and the partitions and shelves inside the carcasses. Not started; it needs a door-swing state in the
   scene, not a new drawing.
