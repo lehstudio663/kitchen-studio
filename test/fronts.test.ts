@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { doorFace, frontLayout, frontsProblem, frontsProblemData, leafCount, leafWidths } from '../src/core/fronts';
 import type { StraightUnit, Unit } from '../src/core/types';
 import { validateProject } from '../src/model/project';
+import { frontProblems } from '../src/core/fronts2';
 import { sampleKitchen } from '../src/model/sample';
 import { newUnitOr } from '../src/ui/logic';
 import { createProject } from '../src/model/project';
@@ -155,4 +156,17 @@ test('a leaf that fills its opening exactly is not a broken front', () => {
     assert.ok(made.unit, `${key} is created`);
     assert.equal(frontsProblem(made.unit as StraightUnit), null, `${key} passes its own validator on its defaults`);
   }
+});
+
+test('the reveal a sink front owes is one per gap between leaves, so a single leaf owes none', () => {
+  // Audit, 23 Dec: a fresh 600 sink unit with one door reported «leaves 596.0 mm, opening 596.0 mm». The check
+  // charged a flat FRONT_GAP as if a gap between two leaves were always owed, so a leaf that fills its opening
+  // exactly was accused of being 2 mm wide of it. The genuine case has to keep firing.
+  const sink = (o: Partial<StraightUnit>) => u({ applianceKind: 'sink', width: 600, ...o });
+  assert.deepEqual(frontProblems(sink({ leaves: 1, doors: 1 })).filter((p) => p.code === 'WIDTH'), [], 'one leaf, equal to its opening');
+  assert.deepEqual(frontProblems(sink({ leaves: 2, doors: 2 })).filter((p) => p.code === 'WIDTH'), [], 'two leaves sharing one gap');
+  // A front that is genuinely wider than its opening is still a problem.
+  const tooWide = frontProblems(u({ leaves: 2, doors: 2, leafWidths: [400, 400] })).filter((p) => p.code === 'WIDTH');
+  assert.equal(tooWide.length, 1, 'a leaf larger than its opening still fires');
+  assert.match(tooWide[0]!.message, /leaves 800(\.0)? mm, opening 896(\.0)? mm/);
 });
