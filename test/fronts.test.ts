@@ -4,6 +4,8 @@ import { doorFace, frontLayout, frontsProblem, frontsProblemData, leafCount, lea
 import type { StraightUnit, Unit } from '../src/core/types';
 import { validateProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
+import { newUnitOr } from '../src/ui/logic';
+import { createProject } from '../src/model/project';
 
 const u = (over: Partial<StraightUnit> = {}): StraightUnit => ({
   shape: 'straight', id: 'x', name: 'x', category: 'base', wall: 0, along: 0,
@@ -134,5 +136,23 @@ test('drawers and doors live in the same unit, and the layout never overlaps', (
       const overlap = a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
       assert.ok(!overlap, `slots ${i} and ${j} overlap`);
     }
+  }
+});
+
+test('a leaf that fills its opening exactly is not a broken front', () => {
+  // His files store leaves at 596 against an opening of 596, and the check added the edge reveals a second
+  // time, so work that fits exactly was reported as two millimetres short. The genuine cases must still fire.
+  const sink = (o: Partial<StraightUnit>) => u({ applianceKind: 'sink', width: 600, ...o });
+  assert.equal(frontsProblem(sink({ leaves: 1, doors: 1, leafWidths: [596] })), null, 'a leaf equal to the opening');
+  assert.equal(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [298, 298] })), null, 'two leaves filling it');
+  assert.equal(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [297, 297] })), null, 'the sink layout, one reveal between them');
+  assert.match(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [400, 400] })) ?? '', /add up to/, 'a leaf larger than its opening is still reported');
+  assert.match(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [100, 100] })) ?? '', /add up to/, 'and so is a front that does not fit');
+  assert.match(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [596] })) ?? '', /widths for/, 'a count that cannot be built is still reported');
+  // Every unit type the app can create passes its own validator on the defaults it ships with.
+  for (const key of ['sinkUnit', 'base', 'appliance', 'hood', 'duct', 'sink', 'fridge', 'washer', 'cooker', 'tall', 'wall'] as const) {
+    const made = newUnitOr(createProject({ name: 't', width: 4000, length: 3000 }), key as never, 0, key);
+    assert.ok(made.unit, `${key} is created`);
+    assert.equal(frontsProblem(made.unit as StraightUnit), null, `${key} passes its own validator on its defaults`);
   }
 });
