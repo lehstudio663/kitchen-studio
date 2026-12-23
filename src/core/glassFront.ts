@@ -61,24 +61,42 @@ export function glassFrontParts(p: Project, u: Unit): BasePart[] {
 export function shelfParts(p: Project, u: Unit): BasePart[] {
   if (u.shape !== 'straight' || u.panel) return [];
   if (!frontsOf(u).some((f) => f.face === 'glass')) return [];
+  const out: BasePart[] = [...carcassShelves(p, u)];
   const wall = wallFrames(p.room)[u.wall];
-  if (!wall) return [];
+  if (!wall) return out;
   const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
   const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
-  const out: BasePart[] = [];
-  // shelves every 400 up the carcass, 20 thick, 20 clear of the front so the glass shuts in front of them
-  const gap = 400, thick = 20;
-  for (let z = u.elevation + gap; z < u.elevation + u.height - 120; z += gap) {
-    out.push({
-      id: `${u.id}-shelf-${Math.round(z)}`, unitId: u.id,
-      points: rect(20, u.width - 20, 20, u.depth - 60), z0: z, z1: z + thick,
-      colour: '#E7E3D8', metal: 0.1, cue: 'shelf',
-    });
+  for (let z = u.elevation + SHELF_GAP; z < u.elevation + u.height - 120; z += SHELF_GAP) {
     // the light that lights the shelf below it, inside the bay
     out.push({
       id: `${u.id}-shelf-led-${Math.round(z)}`, unitId: u.id,
       points: rect(30, u.width - 30, u.depth - 90, u.depth - 50), z0: z - 12, z1: z - 4,
       colour: LED_COLOUR, metal: 0.05, cue: 'shelf-led',
+    });
+  }
+  return out;
+}
+
+/** The shelf itself, one board every 400 up the carcass, 20 thick and 20 clear of the front. */
+const SHELF_GAP = 400;
+
+/**
+ * The shelves inside a closed carcass, for the views that open its doors or make it see-through. Same spacing as
+ * the glazed bay above, because it is the same cabinet: a workshop expects the shelf it can see through glass at the
+ * height it would find behind a door.
+ */
+export function carcassShelves(p: Project, u: Unit): BasePart[] {
+  if (u.shape !== 'straight' || u.panel) return [];
+  const wall = wallFrames(p.room)[u.wall];
+  if (!wall) return [];
+  const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
+  const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+  const out: BasePart[] = [];
+  for (let z = u.elevation + SHELF_GAP; z < u.elevation + u.height - 120; z += SHELF_GAP) {
+    out.push({
+      id: `${u.id}-shelf-${Math.round(z)}`, unitId: u.id,
+      points: rect(20, u.width - 20, 20, u.depth - 60), z0: z, z1: z + 20,
+      colour: '#E7E3D8', metal: 0.1, cue: 'shelf',
     });
   }
   return out;
