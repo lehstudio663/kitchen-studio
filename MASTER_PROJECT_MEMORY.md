@@ -1,3 +1,35 @@
+# THE TECHNICAL VIEW IS A DISPLAY MODE, NOT A SECOND DRAWING (build 160)
+
+«العرض الهندسي» is a switch on the 3D view. It does not build a second scene, a second camera or a second set of
+geometry: the same room, the same camera, the same boxes. What changes is what a surface is made of. Every surface
+loses its finish colour and becomes a flat light grey with its edges drawn; the ceiling is not drawn at all; an
+appliance keeps its own face and a window keeps its glass. **The walls stay solid.** The first attempt made them
+translucent, and a see-through wall shows its own back face through its front, so every wall read as two planes and
+the whole frame looked unfinished rather than technical. His reference has solid grey walls: what lets you see
+inside is the cutaway that already hides the near wall, which the app already had. **The ceiling is off, not
+outlined.** Drawn as edges only it read as geometry that failed to load; the reference is open-topped. So the
+technical mode is the view he already has, in grey, with edges, the same cutaway and no lid. The client's
+reference is a grey drawing on white with a black hob, so grey is the target, not the blue-grey tint of the first
+attempt.
+
+`technicalSurface(kind, isAppliance)` in `src/ui/ThreeView.tsx` is the one place that decides this, and
+`test/technical-view.test.ts` pins it for every surface kind. The pass itself runs at the end of the build effect
+over `meshes.current`, which is every mesh the build made — boxes, extruded footprints, worktop slabs, the
+splashback — so a new kind of surface cannot quietly stay in its finish colour. It is applied once per mesh: the
+effect also re-runs for selection and presets, which must not stack a second set of outlines.
+
+**A mode that changes materials has to rebuild the meshes.** The first attempt set the technical materials only in
+the branch that creates a mesh, and by the time the switch was pressed every mesh already existed, so the update
+path ran and left the old materials in place: the frame came out identical to the coloured view with the button lit.
+The mode now clears `meshes.current` when it changes and the build recreates them. Any future display mode that
+changes a material rather than a transform has the same problem.
+
+**The dimension chains are not drawn yet.** The chains in his reference are the next slice, and they will not fork:
+`elevationChain(project, wall)` in `src/render2d/elevationSvg.ts` is already pure data — segments in millimetres
+along a wall, per layer and tier, with the gaps filled so each band adds up to the wall — and `frameToWorld()` in
+`src/core/room.ts` already maps wall coordinates into the 3D scene. The technical view calls those two, so a chain
+number on the sheet and a chain number in the drawing come from the same function.
+
 # A LEAF THAT FILLS ITS OPENING IS NOT A BROKEN FRONT (build 156)
 
 `frontsProblemData` adds one reveal at each edge when it checks a front against its unit. Applied to explicit leaf

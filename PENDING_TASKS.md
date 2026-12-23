@@ -1,3 +1,31 @@
+## Open in build 160
+
+- **The dimension chains on the technical view.** His reference drawing carries chains along the top and around the
+  plan, and he reads those numbers first. The data is already there (`elevationChain()` returns segments in mm per
+  wall, per layer and tier, with gaps filled so each band adds up to the wall) and `frameToWorld()` already maps a
+  wall coordinate into the scene; what is missing is drawing them in 3D so the numbers stay readable at 360 px.
+- **Doors and drawers open, internals visible.** The second half of the engineering view: the reference shows the
+  leaves open and the partitions and shelves inside the carcasses. Not started; it needs a door-swing state in the
+  scene, not a new drawing.
+- **Compare the corner frame to the reference line for line.** The recorded camera looks steeply down; a third frame
+  from «زاوية» is shot in the same run because that is the perspective the reference uses. What is still missing
+  from it is the dimensions and the open doors, not the look.
+- **Item 10, materials short of bump maps.** Two photoreal targets now, not one: the cream high-gloss kitchen and the
+  dark matte one (black and dark timber, glass, warm LED, daylight through a window, a pendant over the island). A
+  renderer tuned to the cream one will fail the dark one.
+- **The aluminium questions still open** (asked, not answered): a surface-state field in the model (powder coat /
+  anodised), powder-coat roughness 0.44 preview vs 0.38 Cycles, and reading the glass-frame and backsplash colours
+  from the model in all three renderers.
+- **Roadmap items 4 and 5 stay blocked** on the owner's answer to the three conflicting cabinet placements.
+
+## Open in build 157
+
+- **A real PDF from his 3000x2400 project, opened and looked at** — the page-centring test is in, the rendered
+  document is not yet produced.
+- **A real offline open** — the worker's install/activate behaviour is pinned in `test/sw-cache.test.ts`; the browser
+  run with the network off is not yet done.
+- **The unit-by-unit review against his reference video** (2:32am).
+
 ## Open in build 156
 
 - **A real PDF from his 3000×2400 project, opened** — the page-centring test is in (`test/pdf.test.ts`), the rendered

@@ -1,3 +1,16 @@
+## REQ-152 — the technical view is a display mode over the same 3D geometry
+Stated by the owner through the desk, 23 Dec 2026: the engineering view is a technical 3D drawing — monochrome,
+every edge drawn, grey on white — not a flat elevation and not a blue-tinted model. «العرض الهندسي» keeps the
+geometry and the camera and replaces the surface treatment: carcasses, fronts, worktops, splashback and floor become
+one flat grey with their edges drawn, the walls stay solid (the existing cutaway is what lets you see inside), the
+ceiling is not drawn, an appliance keeps its own face and a window keeps its glass. `technicalSurface()` decides it per surface kind and
+`test/technical-view.test.ts` pins it.
+
+## REQ-153 — a display mode that changes a material rebuilds the meshes
+The first technical-mode build rendered identically to the coloured view because the materials were set only where a
+mesh is created, and every mesh already existed when the switch was pressed. Switching the mode now clears and
+rebuilds them, so a mode that changes a material cannot silently do nothing.
+
 ## REQ-150 — a front that fits is not reported, and one that does not fit still is
 Stated by the audit, 23 Dec 2026: the red FRONT_PROBLEM badge fired on sink units whose leaves equal their opening,
 on two of his files. Explicit leaf widths are now judged against the opening, accepting the two layouts the app

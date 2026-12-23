@@ -1,3 +1,23 @@
+## Build 160 — 23 Dec 2026, 03:50
+- **The technical view exists, and it is a display mode on the 3D view, not a second drawing.** «العرض الهندسي»
+  sits beside the ceiling switch. It keeps the geometry and the camera exactly as they are and takes the finish
+  colour off every surface: carcasses, fronts, worktops, the splashback and the floor become one flat light grey
+  with their edges drawn in dark grey; the walls stay solid grey — what lets you see inside is the cutaway that
+  already hides the near wall, not a transparency — and the ceiling is not drawn at all, because his reference is
+  open-topped and a lid, filled or outlined, reads as geometry that failed to load. An appliance keeps its own face
+  (the hob stays black, the fridge its steel) and a window keeps its glass, tinted light blue-grey so the pane reads
+  as a pane on white. Shadows are off in this mode: the outlines carry the form. The ceiling switch is disabled in
+  this mode with the reason under it, since the mode does not draw one.
+- **Why the first attempt rendered identically to the coloured view.** The materials were only set in the branch
+  that creates a mesh, and by the time the switch was pressed every mesh already existed, so the loop took the
+  update path and left the old materials in place. The mode now clears and rebuilds the meshes when it changes, and
+  the pass runs over every mesh the build owns, so no surface is left in its finish colour.
+- **A before/after pair can now be shot at a recorded camera.** The presets re-frame themselves to the room, so the
+  earlier pair was not taken from the same place twice. `__three.setOrbit()` puts the camera exactly where a
+  recorded frame was taken and `__three.probe()` reports what is actually in the scene; the pair in this build is
+  `theta 1.5708 · phi 0.2347 · radius 5.902 · target (2.05, 0, 1.8)` for both frames. A third frame from «زاوية» is
+  in the same run, because the reference is a perspective corner view.
+- Tests: 334 pass (5 new, `test/technical-view.test.ts` pins the rule per surface kind). tsc clean.
 ## Build 159 — 23 Dec 2026, 03:45
 - **The built app is now loaded in a real browser on every push.** The unit tests never open `dist/`; a bundle that
   throws on boot, a tab that no longer mounts or an import that silently fails would have reached the APK with
