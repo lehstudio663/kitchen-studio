@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildPdf } from '../src/export/pdf';
+import { buildPdf, fit } from '../src/export/pdf';
 
 /**
  * The sheet export has to be a real PDF: a broken byte structure opens in nothing.
@@ -43,4 +43,16 @@ test('pdf: the xref points at the objects it claims', () => {
   entries.forEach((off, i) => {
     assert.equal(text.slice(off, off + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`);
   });
+});
+
+test('an image is centred on its own page, not on A4', () => {
+  // A sheet printed at its stated scale gets its own page size; centring on the A4 constants put every
+  // elevation of a wider page outside it, and the top and left — title and dimensions — were what got cut.
+  const page = fit(3000, 2400, 1190, 842);
+  assert.ok(page.x >= 0 && page.y >= 0, `image starts inside the page (${page.x}, ${page.y})`);
+  assert.ok(page.x + page.w <= 1190 + 0.01, 'image ends inside the page width');
+  assert.ok(page.y + page.h <= 842 + 0.01, 'image ends inside the page height');
+  // and it is centred: equal space on both sides
+  assert.ok(Math.abs(page.x - (1190 - page.x - page.w)) < 0.01);
+  assert.ok(Math.abs(page.y - (842 - page.y - page.h)) < 0.01);
 });
