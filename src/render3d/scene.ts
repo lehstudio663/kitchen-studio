@@ -8,7 +8,7 @@ import { applianceParts } from '../core/applianceParts';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
-import { glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
+import { carcassShelves, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening' | 'frame' | 'sill';
 
@@ -65,7 +65,18 @@ const bboxOf = (pts: Vec[]): { minX: number; minY: number; maxX: number; maxY: n
  */
 const WALL_OVER_CEILING = 200;
 
-export function buildScene(p: Project): Scene {
+/**
+ * `internals` adds the shelves inside every closed carcass. The view asks for them when it opens the doors or makes
+ * the units see-through; the export and every other caller get the scene they had, because a shelf nobody can see
+ * is geometry paid for on a phone.
+ */
+/** How far a leaf swings open, in radians: 75 degrees, enough to see the inside and still read as a door. */
+const DOOR_OPEN = (75 * Math.PI) / 180;
+
+export function buildScene(
+  p: Project,
+  opt: { internals?: boolean; swing?: { mode: 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
+): Scene {
   const boxes: SceneBox[] = [];
   const polygons: ScenePolygon[] = [];
   const frames = wallFrames(p.room);
@@ -125,6 +136,11 @@ export function buildScene(p: Project): Scene {
     const appliances = applianceParts(p,u);
     if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const glazed = [...glassFrontParts(p,u), ...shelfParts(p,u), ...underUnitLedParts(p,u)];
+    // A unit with no glass has no shelves in the scene at all. When the view can open it, the inside has to exist:
+    // the same boards the glazed bay gets, so a door swung open shows a cabinet and not a hollow box.
+    if (opt.internals && u.shape === 'straight' && !u.panel && !frontsOf(u).some((f) => f.face === 'glass')) {
+      for (const part of carcassShelves(p, u)) polygons.push({ ...part, kind: 'unit', layer: layerOf(u) });
+    }
     const bay = glassCarcassParts(p,u);
     for (const part of [...glazed, ...bay]) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
@@ -161,11 +177,32 @@ export function buildScene(p: Project): Scene {
       const f = frames[u.wall];
       if (f) {
         const at = (x: number, y: number) => frameToWorld(f, u.along + x, y);
+        const openThis = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
         frontsOf(u).forEach((fr, i) => {
           if (fr.face === 'glass') return;
+          let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
+          if (openThis) {
+            if (fr.kind === 'drawer') {
+              // A drawer front comes straight out: the same plate, further into the room.
+              const pull = Math.min(420, u.depth * 0.7);
+              pts = pts.map((q) => ({ x: q.x + f.n.x * pull, y: q.y + f.n.y * pull }));
+            } else if (fr.hinge !== 'top') {
+              // A door is a leaf hanging on an edge: it turns about that edge, so the plate's own plan points are
+              // rotated about the hinge rather than the plate being moved. Done here, in the geometry, so the view
+              // draws an open door with the code it already has for a closed one — same materials, same edges.
+              const hingeAt = fr.hinge === 'right' ? fr.x + fr.width : fr.x;
+              const h = at(hingeAt, u.depth);
+              const a = fr.hinge === 'right' ? -DOOR_OPEN : DOOR_OPEN;
+              const cos = Math.cos(a), sin = Math.sin(a);
+              pts = pts.map((q) => {
+                const dx = q.x - h.x, dy = q.y - h.y;
+                return { x: h.x + dx * cos - dy * sin, y: h.y + dx * sin + dy * cos };
+              });
+            }
+          }
           polygons.push({
             id: `${u.id}-front${i}`, kind: 'unit', layer,
-            points: [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)],
+            points: pts,
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
           });
         });
