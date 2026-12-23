@@ -1,4 +1,6 @@
 import type { Unit } from './types';
+import { frontSpan } from './fronts2';
+import { PANEL_GAP } from './baseDetails';
 
 /**
  * The front of a unit, as a list of slots in unit-local millimetres (x from the left edge, y from the bottom).
@@ -71,8 +73,19 @@ export function frontsProblemData(u: Unit, gap = FRONT_GAP): FrontProblem | null
   if (u.leafWidths && u.leafWidths.length !== n) return { code: 'LEAF_COUNT', data: { given: u.leafWidths.length, leaves: n } };
   if (u.leafWidths && u.leafWidths.some((w) => !(w > 0))) return { code: 'LEAF_ZERO', data: {} };
   if (n > 0) {
-    const sum = leafWidths(u, gap).reduce((a, b) => a + b, 0) + (n + 1) * gap;
-    if (Math.abs(sum - u.width) > 0.5) return { code: 'LEAF_SUM', data: { sum: Math.round(sum), width: u.width } };
+    const explicit = u.leafWidths && u.leafWidths.length === n ? u.leafWidths : null;
+    const bare = (explicit ?? leafWidths(u, gap)).reduce((a, b) => a + b, 0);
+    const sum = bare + (n + 1) * gap;
+    const span = frontSpan(u);
+    // The unit's own arithmetic is the leaves plus one reveal at each edge. Two layouts are legitimate besides
+    // it, and both are how a sink unit's front is built: leaves that fill the opening outright, and leaves that
+    // leave one reveal between them. Judging those by the edge reveals reported a leaf equal to its opening
+    // (596 against 596) as two millimetres short of a unit it fits exactly.
+    const fillsOpening = !!explicit && Math.abs(bare - span) <= 0.5;
+    const sinkLayout = !!explicit && Math.abs(bare + (n - 1) * PANEL_GAP - span) <= 0.5;
+    if (!fillsOpening && !sinkLayout && Math.abs(sum - u.width) > 0.5) {
+      return { code: 'LEAF_SUM', data: { sum: Math.round(sum), width: u.width } };
+    }
   }
   const drawers = Math.max(0, Math.round(u.drawers ?? 0));
   if (n > 0 && drawers > 0 && drawers >= Math.max(1, Math.round(u.height / 150))) {

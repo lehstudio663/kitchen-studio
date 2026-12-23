@@ -12,7 +12,7 @@ export const SINK_COLOUR = '#B7C4CC';
  * in every design is this bowl, which is what «أي وحدة حوض تتعمل بنفس الشكل ده» asks for.
  */
 export const SINK_STANDARD = { bowlWidth: 520, bowlDepth: 400, back: 110, front: 90, rim: 18, tapBehind: 50 } as const;
-const PANEL_GAP = 2;
+export const PANEL_GAP = 2;
 export const hexColour = (c: string | undefined, fallback: string): string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
 export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> } => u.shape === 'straight' && u.category === 'base' && !u.panel && !!u.sinkUnit;
 /**
