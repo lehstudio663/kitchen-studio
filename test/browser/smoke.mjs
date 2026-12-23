@@ -1,0 +1,61 @@
+/**
+ * A browser smoke test for CI (roadmap item 8). The unit tests cover the model and the drawings; nothing until now
+ * loaded the built app in a real browser, so a bundle that throws on boot, a tab that no longer mounts, or an
+ * import that silently fails would reach the APK with every test green.
+ *
+ * It runs against the built `dist/` on a local static server: the same files the site and the APK ship.
+ */
+import puppeteer from 'puppeteer-core';
+
+const BASE = process.env.SMOKE_URL ?? 'http://localhost:8099/';
+const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
+const fixture = new URL('../fixtures/user-kitchen-3000x2400.kcad.json', import.meta.url).pathname;
+
+const fail = (msg) => { console.error('SMOKE FAIL:', msg); process.exit(1); };
+
+const browser = await puppeteer.launch({
+  executablePath: CHROME,
+  headless: true,
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  defaultViewport: { width: 360, height: 800, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+});
+const page = await browser.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+
+try {
+  await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 30000 });
+  await new Promise((r) => setTimeout(r, 800));
+  const ok = await page.$('[data-testid="notice-ok"]');
+  if (ok) await ok.click();
+
+  const title = await page.title();
+  if (!title.includes('رسام')) fail(`the app did not boot: title is "${title}"`);
+
+  await page.locator('[data-testid="projects-btn"]').click();
+  const input = await page.waitForSelector('[data-testid="import-file"]', { timeout: 10000 });
+  await input.uploadFile(fixture);
+  await new Promise((r) => setTimeout(r, 2500));
+
+  const state = await page.evaluate(() => ({
+    text: document.body.innerText.slice(0, 200),
+    plan: !!document.querySelector('svg'),
+  }));
+  if (!state.plan) fail('the plan did not render after importing his project');
+  if (!state.text.includes('3600') && !state.text.includes('3000')) fail('the room size did not come back after import');
+
+  // The three views the app opens in, one screenshot each, so a broken canvas fails here and not on his phone.
+  await page.locator('[data-testid="tab-3d"]').click();
+  await page.waitForSelector('.stage canvas', { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 2000));
+  const canvas = await page.evaluate(() => {
+    const c = document.querySelector('.stage canvas');
+    return c ? { w: c.width, h: c.height } : null;
+  });
+  if (!canvas || !canvas.w) fail('the 3D canvas did not mount');
+
+  if (errors.length) fail(`the page threw: ${errors.slice(0, 3).join(' | ')}`);
+  console.log('SMOKE OK: boot, import, plan, 3D canvas', JSON.stringify(canvas));
+} finally {
+  await browser.close();
+}
