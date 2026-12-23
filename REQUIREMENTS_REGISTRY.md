@@ -1,3 +1,11 @@
+## REQ-154 — the app is a copy of KitchenDraw, not an equivalent of our own
+Reported by the owner through the desk, 23 Dec 2026 (message `chatevent-01MAG9MBMG0000000000000000`): he wants the
+app to be a copy of KitchenDraw in his own words, and he does not want a substitute of our own design. The version
+he named is 12, then 13; whether «رسام المطبخ» closes in favour of that path is his answer and is still open. Until
+he answers, the only work that continues is work that exists in KitchenDraw itself (the dimension chains), and
+nothing new is started outside it. If the project moves to that path, this file and `MASTER_PROJECT_MEMORY.md` are
+the conformance list.
+
 ## REQ-152 — the technical view is a display mode over the same 3D geometry
 Stated by the owner through the desk, 23 Dec 2026: the engineering view is a technical 3D drawing — monochrome,
 every edge drawn, grey on white — not a flat elevation and not a blue-tinted model. «العرض الهندسي» keeps the

@@ -1,3 +1,16 @@
+# THE APP IS A COPY OF KITCHENDRAW'S MODEL, NOT OUR OWN DESIGN (23 Dec 2026, open)
+
+Reported by the owner through the desk at 3:53am, message `chatevent-01MAG9MBMG0000000000000000`: he wants the
+application to be a copy of KitchenDraw — his words, not a paraphrase — and he does not want a substitute of our own
+making. The desk told him that means a new application from the beginning and asked him which version he means (he
+named 12, then 13) and whether «رسام المطبخ» is to be closed. That answer has not arrived.
+
+**What this changes here.** Nothing that already exists in KitchenDraw stops being useful, so the work that is in
+flight continues: the technical view and its dimension chains are features of KitchenDraw itself. What stops is
+anything new that is ours rather than its. When the answer comes, this section and `REQUIREMENTS_REGISTRY.md`
+(REQ-154) are the conformance list the new path is measured against, so they have to stay honest about what is
+built, what is approximated and what is missing.
+
 # THE TECHNICAL VIEW IS A DISPLAY MODE, NOT A SECOND DRAWING (build 160)
 
 «العرض الهندسي» is a switch on the 3D view. It does not build a second scene, a second camera or a second set of
@@ -24,7 +37,11 @@ path ran and left the old materials in place: the frame came out identical to th
 The mode now clears `meshes.current` when it changes and the build recreates them. Any future display mode that
 changes a material rather than a transform has the same problem.
 
-**The dimension chains are not drawn yet.** The chains in his reference are the next slice, and they will not fork:
+**The dimension chains are the sheet's own numbers.** They are drawn along the top of each wall, outside the room,
+as one line with a tick at every break and the width of each piece on it (build 161), one row per tier, every figure
+the same size. The numbers come from `elevationChain()` — the same function the printed elevations use — and
+`frameToWorld()` maps them onto the wall, so a width on the sheet and a width in the view cannot disagree. A chain
+belongs to its wall and disappears when the cutaway takes that wall. The chains in his reference are the next slice, and they will not fork:
 `elevationChain(project, wall)` in `src/render2d/elevationSvg.ts` is already pure data — segments in millimetres
 along a wall, per layer and tier, with the gaps filled so each band adds up to the wall — and `frameToWorld()` in
 `src/core/room.ts` already maps wall coordinates into the 3D scene. The technical view calls those two, so a chain

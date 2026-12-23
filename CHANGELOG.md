@@ -1,3 +1,13 @@
+## Build 161 — 23 Dec 2026, 04:00
+- **The technical view carries dimension chains.** Along the top of every wall, outside the room, as one continuous
+  line with a tick at every break and the width of each piece on it — the way his reference draws them, and the way a
+  workshop reads a drawing: a number that is not on a chain is one you have to trust instead of measure. The numbers
+  are not computed here: they come from `elevationChain(project, wall)`, the function the printed elevations already
+  use, and `frameToWorld()` puts them on the wall, so the sheet and the view cannot disagree. One row per tier (base
+  run, then the wall units above it), every figure the same size, and a chain disappears with the wall the cutaway
+  removes. A test pins that the chain is the sheet's own data rather than a second implementation.
+- Tests: 336 pass (2 new). tsc clean.
+
 ## Build 160 — 23 Dec 2026, 03:50
 - **The technical view exists, and it is a display mode on the 3D view, not a second drawing.** «العرض الهندسي»
   sits beside the ceiling switch. It keeps the geometry and the camera exactly as they are and takes the finish
