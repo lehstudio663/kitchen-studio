@@ -1,3 +1,12 @@
+## Open in build 156
+
+- **A real PDF from his 3000×2400 project, opened** — the page-centring test is in (`test/pdf.test.ts`), the rendered
+  page is not yet produced and inspected.
+- **A real offline open** — the worker's behaviour is pinned in `test/sw-cache.test.ts`; the browser run that loads
+  the shell from cache with the network off is not yet done.
+- **The unit-by-unit review against his reference video** (2:32am): the two glass units above the sink, the unit
+  above the fridge, the drawer unit, the sink unit, the flap, and the glass generally.
+
 ## Open in build 155
 
 - **Push and ship.** Built on origin `de941ca`, 324 tests pass, tsc clean. Needs the upload (one directory per

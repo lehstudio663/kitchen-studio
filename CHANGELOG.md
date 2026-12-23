@@ -1,3 +1,15 @@
+## Build 156 — 23 Dec 2026, 03:30
+- **A leaf that fills its opening exactly is not a broken front.** `frontsProblemData` measured explicit leaf
+  widths with the edge reveals added a second time, so a leaf of 596 against an opening of 596 was reported as two
+  millimetres short of a unit it fits exactly — a red problem badge on work that is fine, on two of his files.
+  Explicit widths are now accepted when they fill the opening outright or when they are the sink layout with one
+  reveal between the leaves; a front that genuinely does not fit, a leaf larger than its opening, and a leaf count
+  that cannot be built are all still reported. Pinned in `test/fronts.test.ts`, which also asserts that every unit
+  type the app can create passes its own validator on the defaults it ships with.
+- **The offline cache has a test.** `test/sw-cache.test.ts` runs the worker in a sandbox with a fake CacheStorage
+  and asserts that the cache name is derived from the version, that install precaches the shell, and that activate
+  deletes every cache that is not this build.
+- Tests: 328 pass (4 new). tsc clean.
 ## Build 155 — 23 Dec 2026 (built on origin de941ca)
 - **The cutaway takes the units with the wall.** A wall the camera stands behind was cut away, but the cabinets on
   it stayed, so from a near-parallel corner the kitchen sat behind its own carcases: the back of the base run as a

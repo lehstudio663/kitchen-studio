@@ -1,3 +1,13 @@
+## REQ-150 — a front that fits is not reported, and one that does not fit still is
+Stated by the audit, 23 Dec 2026: the red FRONT_PROBLEM badge fired on sink units whose leaves equal their opening,
+on two of his files. Explicit leaf widths are now judged against the opening, accepting the two layouts the app
+actually builds; a leaf larger than its opening, a front that does not add up and a bad leaf count still fire.
+Pinned in `test/fronts.test.ts`, including every unit type the app can create on its own defaults.
+
+## REQ-151 — the offline cache is proven by a test, not by inspection
+`test/sw-cache.test.ts` runs the worker with a fake CacheStorage: the cache name is derived from the version, the
+shell is precached at install, and activate deletes every cache that is not this build.
+
 ## REQ-148 — a PDF page is centred on itself
 Stated by the audit and confirmed in `src/export/pdf.ts`, 23 Dec 2026: `fit()` centred the image on the A4 constants
 whatever page size it was given, so every elevation of a non-A4 page sat outside the page and lost its title and

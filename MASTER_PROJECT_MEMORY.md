@@ -1,3 +1,13 @@
+# A LEAF THAT FILLS ITS OPENING IS NOT A BROKEN FRONT (build 156)
+
+`frontsProblemData` adds one reveal at each edge when it checks a front against its unit. Applied to explicit leaf
+widths, that counted the reveals twice: a leaf of 596 in an opening of 596 came out two millimetres short, and the
+red problem badge fired on work that is fine. Explicit widths are now measured against the opening itself, with two
+accepted layouts — leaves that fill it outright, and the sink layout with one reveal between them. Everything that
+genuinely does not fit still fires: a leaf larger than its opening, a front that does not add up, a leaf count that
+cannot be built. The test also walks every unit type the app can create and asserts each passes its own validator on
+the defaults it ships with, so a new default that trips the validator fails the suite instead of his screen.
+
 # A CUTAWAY TAKES THE UNITS WITH THE WALL, AND THE VIEW STOPS AT THE KITCHEN (build 155)
 
 In «زاوية» a wall the camera stands behind is cut away. Until build 155 the cabinets standing on that wall stayed,
