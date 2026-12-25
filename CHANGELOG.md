@@ -1,3 +1,18 @@
+## Build 175 — 25 Dec 2026, 05:25
+- **The floor has a thickness.** It was a polygon from -1 mm to 0: a sheet. At a doorway the tiles stopped in a line
+  with nothing under them. The slab is 20 mm now, the walking surface still at 0 (`FLOOR_SLAB_MM` in `render3d/scene`).
+  Pinned by a test on `buildScene`.
+- **The tiled band gets an end cap where it needs one.** A 12 mm cap, only at an end whose neighbouring wall carries
+  no tiles. On his kitchen that is 2 caps of 8 ends (`splash-cap-1-1`, `splash-cap-3-0`), which is the point: a cap
+  drawn at every corner is a line on nothing.
+- **The trim is a choice.** 8, 10 or 12 mm, in the project's aluminium or in white. Read off the mesh: 12 mm and
+  `#3c4043` by default, `#f2f1ec` in white. Frames `t-12-alu.png`, `t-8-alu.png`, `t-8-white.png`, `trim-3.png`.
+- **One tile in two sizes is said out loud.** `checkProject` returns a `TILE_MISMATCH` warning when the floor and the
+  splashback are the same colour but a different module or joint, and it carries both numbers. It shows in the app's
+  issues sheet — the button goes from «✓ تمام» to «⚠ 1 مشاكل» and the row reads «الأرضية والسيراميك نفس البلاطة
+  بمقاسين: الأرضية 600 مم بفاصل 3 مم، والحيطة 300 مم بفاصل 3 مم» (`warn-issues.png`). A warning that only exists in a
+  test is half a feature.
+- Tests: 360 pass, 0 fail. tsc clean.
 ## Build 174 — 25 Dec 2026, 05:00
 - **The floor's tile size reaches the 3D.** `finishes.floor.tileMm` was a number in the materials tab that changed
   nothing: the slab was one flat colour. The floor is a polygon in the scene, not a box, so the first attempt (in the
