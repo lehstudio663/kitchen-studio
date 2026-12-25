@@ -27,7 +27,7 @@ import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
-import { DEFAULT_FINISHES, finishesOf, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
+import { FINISH_PRESETS, finishesOf, TILE_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
 import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
@@ -1000,7 +1000,10 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
             </div>
             <div className="muted" style={{ marginTop: 8 }}>{t.materialsLib}</div>
             <div className="grid2" style={{ marginTop: 4 }}>
-              {Object.values(DEFAULT_FINISHES).map((preset) => (
+              {/* The palette is the three finishes he starts from, not every surface's default: reading
+                  Object.values(DEFAULT_FINISHES) put the worktop, the floor and the ceiling in the base-run palette
+                  as unnamed colours, and React keyed them all on undefined. */}
+              {FINISH_PRESETS.map((preset) => (
                 <button
                   key={preset.name}
                   className={`btn${cur.name === preset.name && cur.colour.toLowerCase() === preset.colour.toLowerCase() ? ' pri' : ''}`}
@@ -1118,8 +1121,32 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                 </div>
               )}
               {key === 'backsplash' && (
-                <button className={'btn sm' + (fin.backsplash.kind === 'wall' ? ' pri' : '')} style={{ marginTop: 6 }} data-testid="backsplash-wall"
-                  onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, kind: fin.backsplash.kind === 'wall' ? 'plain' : 'wall' } }))}>{t.sameAsWall}</button>
+                <>
+                  {/* Tiles, one plain colour, or the wall itself — and if tiles, which tile: the same colour at
+                      60x30 and at 30x90 is two different kitchens, and the three sizes here are the three that are
+                      actually sold. */}
+                  <div className="grid2" style={{ marginTop: 6 }} data-testid="backsplash-kinds">
+                    {([['tile', t.surfTile], ['plain', t.plainStone], ['wall', t.sameAsWall]] as const).map(([k, label]) => (
+                      <button key={k} className={'btn sm' + (fin.backsplash.kind === k ? ' pri' : '')} data-testid={`backsplash-${k}`}
+                        aria-pressed={fin.backsplash.kind === k}
+                        onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, kind: k, tile: fin.backsplash.tile ?? '600x300' } }))}>{label}</button>
+                    ))}
+                  </div>
+                  {fin.backsplash.kind === 'tile' && (
+                    <div className="grid2" style={{ marginTop: 6 }} data-testid="backsplash-sizes">
+                      {TILE_SIZES.map((z) => {
+                        const on = (fin.backsplash.tile ?? '600x300') === z.id;
+                        return (
+                          <button key={z.id} className={'btn sm' + (on ? ' pri' : '')} data-testid={`backsplash-tile-${z.id}`}
+                            aria-pressed={on}
+                            onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, kind: 'tile', tile: z.id } }))}>
+                            {lang === 'ar' ? z.name : z.nameEn}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           );
