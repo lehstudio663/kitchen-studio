@@ -128,12 +128,15 @@ export function buildScene(
   // The floor is the room's own polygon, not its bounding rectangle: a box over the bounds ran out past the
   // wall wherever the room is not a rectangle, and from the corner preset it showed as a pale slab lying
   // outside the building. The ceiling keeps the bounds because it is cut away in the from-above view anyway.
+  // The floor is 20 mm thick, not a sheet: at a doorway the drawing showed the tiles stopping in a line with nothing
+  // under them, which is not what a threshold looks like. The walking surface stays at 0; the slab goes down.
+  const FLOOR_SLAB_MM = 20;
   const floorBox: SceneBox = {
     id: 'floor', kind: 'floor',
-    min: { x: bboxOf(p.room).minX, y: bboxOf(p.room).minY, z: -1 },
+    min: { x: bboxOf(p.room).minX, y: bboxOf(p.room).minY, z: -FLOOR_SLAB_MM },
     max: { x: bboxOf(p.room).maxX, y: bboxOf(p.room).maxY, z: 0 },
   };
-  polygons.push({ id: 'floor', kind: 'floor', points: p.room.map((q) => ({ x: q.x, y: q.y })), z0: -1, z1: 0, layer: 'floor' });
+  polygons.push({ id: 'floor', kind: 'floor', points: p.room.map((q) => ({ x: q.x, y: q.y })), z0: -FLOOR_SLAB_MM, z1: 0, layer: 'floor' });
   boxes.push({
     id: 'ceiling', kind: 'ceiling',
     min: { x: floorBox.min.x, y: floorBox.min.y, z: p.ceilingHeight },
