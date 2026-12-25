@@ -1,16 +1,13 @@
-## Open in build 173
+## Open in build 174
 
-- **The floor's tile size still does not reach the 3D.** `finishes.floor.tileMm` is a number in the materials tab and
-  the floor in the 3D wears one photo at a fixed repeat, so a 300 mm floor and a 900 mm floor are the same floor. The
-  splashback now counts its tiles; the floor is the same job and is not done.
-- **The splashback joint is 3 mm, fixed.** Real joints come in 2 mm, 3 mm and 5 mm, and a wide joint reads as a
-  different wall. It is one number in `tileTexture()` until he asks for the choice.
-- **The splashback has no end trim or skirting.** The band stops where the wall stops; a real kitchen has a chrome or
-  aluminium end cap and a skirting tile at the bottom. Not modelled, not claimed.
-- **Correcting an earlier note.** The workspace headless browser was never without network: it renders the dev
-  server at `http://localhost:8099` and produced every frame in build 173. The earlier failure was `npx vite` started
-  from the wrong directory (`/downloads`, where `vite.config.ts` cannot resolve `@vitejs/plugin-react`), not the
-  browser.
+- **The floor's joint is drawn at 2/3/5 mm but the slab has no thickness.** The floor is a polygon extruded from -1 mm
+  to 0, so at a doorway the tiles stop in a line rather than in a threshold or a grout line. Not modelled.
+- **The splashback has no end cap where the band stops in open wall.** The band runs wall to wall, so its ends land in
+  corners; a band that ended mid-wall would need one and there is none.
+- **The trim is 12 mm and the aluminium colour of the project.** A real install offers 8, 10 and 12 mm and a chrome or
+  a white PVC finish. One size, one colour.
+- **The splashback joint and the floor joint are independent, which is right, but nothing checks they match when the
+  client means one wall and one floor in the same tile.** No warning is shown.
 
 ## Open in build 172
 
