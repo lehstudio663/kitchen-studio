@@ -1,3 +1,18 @@
+## Build 174 — 25 Dec 2026, 05:00
+- **The floor's tile size reaches the 3D.** `finishes.floor.tileMm` was a number in the materials tab that changed
+  nothing: the slab was one flat colour. The floor is a polygon in the scene, not a box, so the first attempt (in the
+  box loop) never ran — the fault the fix had to find before it could fix anything. The slab now carries a tile at the
+  size he typed, a 2/3/5 mm joint, and the floor's own colour, with the repeat counted from the tile in metres
+  (`floorTileRepeat`). Frames at the recorded camera: `floor-4.png` — build 173 flat, 600 mm, 300 mm, 300 mm at a
+  5 mm joint.
+- **The joint is a choice, not a constant.** 2, 3 and 5 mm for the floor and for the splashback; a stored value that
+  is not one of the three is read as 3 mm. Frames: `j-3.png`, `j-5.png`, `j-300x900.png`, `j-plain.png` at one close
+  camera inside the room.
+- **The tiled band has an edge.** Its top was a raw cut tile. It now carries a 12 mm aluminium trim in the project's
+  aluminium colour, and only over tiles: a painted band and the bare wall have no edge to cap (`j-plain.png` has no
+  trim mesh at all — checked in the scene, not in the picture). First attempt sat 3 mm off the wall, inside the tile's
+  own depth, and was invisible in the frame; it is 14 mm out now.
+- Tests: 357 pass, 0 fail (four new in `test/floor-tile.test.ts`). tsc clean.
 ## Build 173 — 25 Dec 2026, 04:05
 - **The wall behind the worktop is a tile he chooses.** Item 64. `finishes.backsplash` was a colour with a kind of
   'wall' or 'plain': the band in the 3D was built once with one photo of long white tiles, so the tile row in the
