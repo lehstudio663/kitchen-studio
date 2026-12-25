@@ -18,6 +18,38 @@ export interface Finish {
 /** How a surface answers the light. One word per surface, so a render reads gloss instead of guessing. */
 export type Gloss = 'matt' | 'satin' | 'gloss';
 
+export type TileSize = '600x300' | '600x600' | '300x900';
+
+/** The three sizes that are actually sold in Egypt, as the owner ruled on 25 Dec 2026. */
+export const TILE_SIZES: Array<{ id: TileSize; name: string; nameEn: string; w: number; h: number }> = [
+  { id: '600x300', name: '٦٠×٣٠', nameEn: '60×30', w: 600, h: 300 },
+  { id: '600x600', name: '٦٠×٦٠', nameEn: '60×60', w: 600, h: 600 },
+  { id: '300x900', name: '٣٠×٩٠', nameEn: '30×90', w: 300, h: 900 },
+];
+
+export function tileSize(id: TileSize | undefined): { w: number; h: number } {
+  const t = TILE_SIZES.find((x) => x.id === id) ?? TILE_SIZES[0]!;
+  return { w: t.w, h: t.h };
+}
+
+/**
+ * How many times the splashback's texture repeats across a band.
+ *
+ * The texture carries two tiles across and two down, so a 2400 mm band in 600 mm tiles is four tiles and the map
+ * repeats twice. This lives here rather than in the 3D so the count can be checked without a renderer: the size he
+ * bought has to move the joint, not just the label.
+ */
+export function splashTileRepeat(
+  lenMm: number,
+  heightMm: number,
+  bs: Finishes['backsplash'],
+): { x: number; y: number } {
+  const span = (v: number, unit: number): number => Math.max(0.01, v / (2 * unit));
+  if (bs.kind !== 'tile') return { x: span(lenMm, 600), y: span(heightMm, 600) };
+  const t = tileSize(bs.tile);
+  return { x: span(lenMm, t.w), y: span(heightMm, t.h) };
+}
+
 export type WorktopMaterial = 'quartz_white' | 'granite_black' | 'marble_beige' | 'matte_black' | 'custom';
 
 /**
@@ -57,8 +89,11 @@ export interface Finishes {
   worktop: { colour: string; kind: 'plain' | 'veined'; veinColour: string; veinDensity: number; material?: WorktopMaterial };
   /** The floor. `tileMm` is the joint spacing, which is what a renderer draws to make it a floor. */
   floor: { colour: string; kind: 'tile' | 'plain'; tileMm: number };
-  /** Behind the worktop: a colour, or `wall` for "same as the wall". */
-  backsplash: { colour: string; kind: 'wall' | 'plain' };
+  /**
+   * Behind the worktop: tiles, one plain colour, or the wall itself. `tile` is the size of the tile in millimetres,
+   * because that is the choice a client makes — the same colour at 60x30 and at 30x90 is two different kitchens.
+   */
+  backsplash: { colour: string; kind: 'wall' | 'plain' | 'tile'; tile?: TileSize };
   /** The inside and the edges of a cabinet: not the front, the box. */
   carcass: { colour: string };
   ceiling: { colour: string };
@@ -78,7 +113,7 @@ export const DEFAULT_FINISHES: Finishes = {
   // a colour the client never chose.
   worktop: { colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35 },
   floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600 },
-  backsplash: { colour: '#EDEAE4', kind: 'plain' },
+  backsplash: { colour: '#EDEAE4', kind: 'tile', tile: '600x300' },
   carcass: { colour: '#D9D4CB' },
   ceiling: { colour: '#F5F3EE' },
   appliance: { family: 'steel_light' },
