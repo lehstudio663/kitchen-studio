@@ -1,3 +1,12 @@
+## REQ-171 — the four tile details, and a warning the user can see
+
+Carried from PENDING_TASKS in builds 171-174. The floor is a 20 mm slab rather than a sheet, so a doorway shows a
+threshold instead of a line. The tiled band carries an end cap only where the neighbouring wall has no tiles (2 of 8
+ends on his kitchen). The trim is 8/10/12 mm in the project's aluminium or in white. `checkProject` returns a
+`TILE_MISMATCH` warning when the floor and the splashback are the same tile at two sizes or two joints, and the app's
+issues sheet shows it — verified on screen (`warn-issues.png`), not only in the test. Pinned by `test/floor-tile.test.ts`
+(seven tests). The owner's ruling on the caps: «كابين بس من أصل ٨ أطراف ده التفريق الصح. متبسّطهاش لخط على كل طرف».
+
 ## REQ-170 — the floor is tiled at the size he typed, and a joint is a choice
 
 Reported by the owner through the desk, 23 Dec 2026, carried in PENDING_TASKS from build 171. `finishes.floor` had
