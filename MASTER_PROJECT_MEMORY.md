@@ -1,3 +1,19 @@
+# THE MACHINE RAN OUT OF MEMORY, NOT THE APP (25 Dec 2026, not yet pushed)
+
+Seven consecutive smoke runs failed after four had passed, with three different errors that had nothing to do with the
+product: a 30 s navigation timeout, a `locator.click()` that never settled, and a browser launch timeout. The cause was
+the box: **267 chrome processes and 90 MB of free RAM out of 1992**. Every killed test run left its browser behind, and
+after enough of them the next launch could not get memory.
+
+Two things come out of it. First, a harness that fails three different ways in a row is usually one environmental cause,
+not three bugs — read `free -m` and `pgrep -x chrome | wc -l` before reading the stack trace. Second, the test harness
+must clean up after itself: kill the browser in a `finally`, and do not leave a profile directory behind per run.
+
+The fix that mattered in the checks themselves: **wait for the result, not for a number of seconds**. The PDF lands at
+4496 ms on this machine and the check waited 4000, so it failed one run in six with nothing wrong in the app. Sheet,
+JSON, plan drawing and canvas readiness all poll now, and `page.goto` uses `domcontentloaded` rather than
+`networkidle0`, which the dev server's HMR socket can hold open for the full 30 s.
+
 # A WARNING IN A TEST IS HALF A WARNING (build 175)
 
 `checkProject` returned the tile-mismatch warning and a test asserted it. Nothing showed it: the issues sheet renders
