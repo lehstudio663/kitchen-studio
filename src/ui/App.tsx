@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
+import { frontsOf } from '../core/fronts2';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { formatFrontProblem, formatIssue } from '../i18n/messages';
@@ -726,6 +727,10 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
         >{t.transparentOn}</button>
       </div>
       {view.transparent && !view.technical ? <p className="note">{t.transparentNeedsTechnical}</p> : null}
+      {/* A flap hangs on its top edge, and the 3D builds every surface from a plan polygon plus a height: a leaf that
+          lifts cannot be drawn there without a shape that reads as a shelf from the side. Saying so is cheaper than a
+          picture that looks open and is not. The owner's ruling, 25 Dec: honesty over a pretty wrong shape. */}
+      {view.swing !== 'closed' && hasFlap(p) ? <p className="note" data-testid="flap-note">{t.flapNote}</p> : null}
       {view.preset === 'top' ? <p className="note" data-testid="ceiling-top-off">{t.ceilingTopOff}</p> : null}
       {view.preset !== 'top' && view.technical ? <p className="note" data-testid="ceiling-tech-off">{t.ceilingTechOff}</p> : null}
       <button
@@ -881,6 +886,11 @@ function VersionsList({ store, t }: { store: Store; t: Strings }) {
       {used !== null && <div className="muted" style={{ marginTop: 8 }} data-testid="storage-line">{t.storageLine.replace('{mb}', (used / 1048576).toFixed(2))}</div>}
     </div>
   );
+}
+
+/** Does any unit in this kitchen have a top-hinged front? Those are the ones the 3D cannot open. */
+function hasFlap(p: Project): boolean {
+  return p.units.some((u) => u.shape === 'straight' && frontsOf(u).some((f) => f.hinge === 'top'));
 }
 
 function ExportTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
