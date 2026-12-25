@@ -1,3 +1,19 @@
+## REQ-169 — the wall behind the worktop is a tile he chooses (conformance item 64)
+
+Stated by the owner through the desk, 23 Dec 2026 (3:47pm) and ruled on 25 Dec 2026 (2:40am): «السيراميك: التلات
+مقاسات (٦٠×٣٠ · ٦٠×٦٠ · ٣٠×٩٠)». `finishes.backsplash` carries `{ colour, kind: 'tile' | 'plain' | 'wall', tile }`, and
+`tile` is one of the three sizes sold in Egypt. The 3D band reads it: a 3 mm joint drawn on the tile module through
+`splashTileRepeat()`, so the same band in 60x30 and in 30x90 is two different walls rather than one stretched photo.
+Built in `src/ui/ThreeView.tsx` (`tileTexture`, the `splash-*` mesh), `src/core/finish.ts`, `src/ui/App.tsx`. Pinned by
+`test/backsplash-tile.test.ts` (five tests). Measured on his kitchen, band 4100 x 570 mm, read from the mesh material:
+60x30 → 3.417 x 0.95 over a 384x192 canvas, 60x60 → 3.417 x 0.475 over 384x384, 30x90 → 6.833 x 0.317 over 384x1152,
+plain → no map. Frames at one camera inside the room, 360x800 CSS at DPR 2: `close-tile-600x300.png`,
+`close-tile-600x600.png`, `close-tile-300x900.png`, `close-plain.png`.
+
+**Also closed here:** the materials palette read `Object.values(DEFAULT_FINISHES)`, so every surface in the project
+appeared in the base-run palette as an unnamed colour and React keyed ten children on `undefined` (the "unique key
+prop" warning). It is `FINISH_PRESETS` now: three named finishes.
+
 ## REQ-168 — the worktop is chosen as a stone (conformance item 63)
 Stated by the owner through the desk, 23 Dec 2026 and ruled on 25 Dec 2026 (2:40am): «الخمسة كلهم يفضلوا … هو مصمم
 مطابخ وبيختار الخامة لكل مطبخ على حدة». `finishes.worktop.material` carries one of five stones; the preset decides
