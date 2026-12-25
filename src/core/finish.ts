@@ -50,6 +50,25 @@ export function splashTileRepeat(
   return { x: span(lenMm, t.w), y: span(heightMm, t.h) };
 }
 
+/** The three joints that are actually sold, in millimetres. */
+export const JOINT_SIZES = [2, 3, 5] as const;
+
+/** A stored joint is a number a file could have written wrong; the drawing needs one of the three. */
+export function jointMm(v: number | undefined): number {
+  return JOINT_SIZES.includes(v as 3) ? (v as number) : 3;
+}
+
+/**
+ * How many times the floor's texture repeats across the slab.
+ *
+ * Same shape as the splashback: the canvas carries two tiles each way, so a 4 m floor in 600 mm tiles repeats 3.33
+ * times. The floor's size was in the materials tab and reached nothing — the slab was one flat colour.
+ */
+export function floorTileRepeat(wMm: number, dMm: number, tileMm: number): { x: number; y: number } {
+  const t = Math.max(50, tileMm || 600);
+  return { x: Math.max(0.01, wMm / (2 * t)), y: Math.max(0.01, dMm / (2 * t)) };
+}
+
 export type WorktopMaterial = 'quartz_white' | 'granite_black' | 'marble_beige' | 'matte_black' | 'custom';
 
 /**
@@ -87,13 +106,16 @@ export interface Finishes {
    * cannot say which. `custom` is the top that is none of the five.
    */
   worktop: { colour: string; kind: 'plain' | 'veined'; veinColour: string; veinDensity: number; material?: WorktopMaterial };
-  /** The floor. `tileMm` is the joint spacing, which is what a renderer draws to make it a floor. */
-  floor: { colour: string; kind: 'tile' | 'plain'; tileMm: number };
+  /**
+   * The floor. `tileMm` is the tile, `jointMm` the gap between two of them: a 600 mm floor at a 2 mm joint and at a
+   * 5 mm joint are two different floors, and the renderer used to draw neither.
+   */
+  floor: { colour: string; kind: 'tile' | 'plain'; tileMm: number; jointMm: number };
   /**
    * Behind the worktop: tiles, one plain colour, or the wall itself. `tile` is the size of the tile in millimetres,
    * because that is the choice a client makes — the same colour at 60x30 and at 30x90 is two different kitchens.
    */
-  backsplash: { colour: string; kind: 'wall' | 'plain' | 'tile'; tile?: TileSize };
+  backsplash: { colour: string; kind: 'wall' | 'plain' | 'tile'; tile?: TileSize; jointMm: number };
   /** The inside and the edges of a cabinet: not the front, the box. */
   carcass: { colour: string };
   ceiling: { colour: string };
@@ -112,8 +134,8 @@ export const DEFAULT_FINISHES: Finishes = {
   // Everything below is today's drawing, written down: the renderer used to invent these, and every invention was
   // a colour the client never chose.
   worktop: { colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35 },
-  floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600 },
-  backsplash: { colour: '#EDEAE4', kind: 'tile', tile: '600x300' },
+  floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600, jointMm: 3 },
+  backsplash: { colour: '#EDEAE4', kind: 'tile', tile: '600x300', jointMm: 3 },
   carcass: { colour: '#D9D4CB' },
   ceiling: { colour: '#F5F3EE' },
   appliance: { family: 'steel_light' },
