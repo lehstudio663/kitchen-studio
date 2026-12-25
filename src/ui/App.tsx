@@ -1,0 +1,1311 @@
+import { useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { checkProject } from '../core/checks';
+import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
+import { frontsOf } from '../core/fronts2';
+import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
+import type { CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
+import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
+import {
+  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
+  rotateUnit, setCeilingHeight, updateOpening, updateUnit,
+} from '../model/commands';
+import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
+import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
+import { fmtMm } from '../core/format';
+import { backupFileName, isPrev, type VersionRow } from './store';
+import { sampleKitchen } from '../model/sample';
+import { sheetPdf, planPng } from '../export/sheet';
+import { elevationSvg } from '../render2d/elevationSvg';
+import { planSvg } from '../render2d/planSvg';
+import { PlanView } from './PlanView';
+import { BidiName } from './bidi';
+import { measure } from '../core/measure';
+import { worktopOf } from '../core/worktop';
+import { exportGlb } from '../render3d/glb';
+import { sceneJson } from '../render3d/sceneExport';
+import { ThreeView, type ViewPreset } from './ThreeView';
+import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
+import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
+import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
+import { DEFAULT_FINISHES, finishesOf, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
+import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
+import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
+import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
+import { Store, type Tab } from './store';
+import { strings, type Strings } from './strings';
+import { NumField, Select } from './widgets';
+
+export function useStore(store: Store): void {
+  useSyncExternalStore(store.subscribe, store.getVersion);
+}
+
+interface CapacitorLike { isNativePlatform?: () => boolean; Plugins?: { Filesystem?: { writeFile: (o: object) => Promise<{ uri: string }> }; Share?: { share: (o: object) => Promise<unknown> } } }
+const cap = (): CapacitorLike | undefined => (window as unknown as { Capacitor?: CapacitorLike }).Capacitor;
+const asciiName = (name: string): string => {
+  const dot = name.lastIndexOf('.');
+  const base = name.slice(0, dot).replace(/[^A-Za-z0-9-]+/g, '') || 'kitchen';
+  return `${base}-${new Date().toISOString().slice(0, 10)}${name.slice(dot)}`;
+};
+
+/** Browser: normal download. Inside the Android app (Capacitor): write to cache and open the share sheet. */
+function download(name: string, text: string, mime: string): void {
+  const c = cap();
+  if (c?.isNativePlatform?.() && c.Plugins?.Filesystem && c.Plugins.Share) {
+    const { Filesystem, Share } = c.Plugins;
+    const fname = asciiName(name);
+    const data = btoa(unescape(encodeURIComponent(text)));
+    void Filesystem.writeFile({ path: fname, data, directory: 'CACHE' })
+      .then((r) => Share.share({ title: fname, files: [r.uri] }))
+      .catch(() => undefined);
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+
+/** Same delivery path as download(), for binary results (PDF, PNG). */
+function downloadBytes(name: string, bytes: Uint8Array, mime: string): void {
+  const c = cap();
+  if (c?.isNativePlatform?.() && c.Plugins?.Filesystem && c.Plugins?.Share) {
+    const { Filesystem, Share } = c.Plugins;
+    const fname = asciiName(name);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    void Filesystem.writeFile({ path: fname, data: btoa(bin), directory: 'CACHE' })
+      .then((r) => Share.share({ title: fname, files: [r.uri] }))
+      .catch(() => undefined);
+    return;
+  }
+  const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+
+/* ---------------- Room ---------------- */
+function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
+  const dims = roomDimensions(p);
+  const rect = p.room.length === 4;
+  const [nw, setNw] = useState(1200), [nd, setNd] = useState(1000);
+  const frames = wallFrames(p.room);
+  const wallOpts: Array<[number, string]> = frames.map((_, i) => [i, `${t.wall} ${i}`]);
+  /** One rule for anything that would throw away placed work. */
+  const mayReplace = () => (p.units.length || p.openings.length) ? confirm(t.resetWarn) : true;
+  const preset = (kind: 'rect' | 'l' | 'u') => {
+    if (!mayReplace()) return;
+    const room = kind === 'rect' ? rectRoom(dims.width, dims.length)
+      : kind === 'l' ? lRoom(dims.width, dims.length, nw, nd)
+      : uRoom(dims.width, dims.length, nw, nd);
+    store.apply(replaceRoom(room));
+  };
+  return (
+    <>
+      <h3>{t.room}</h3>
+      {rect ? (
+        <div className="grid2">
+          <NumField testId="room-width" label={`${t.width} (mm)`} value={dims.width} min={500} onCommit={(n) => store.apply(resizeRoom(n, dims.length))} />
+          <NumField testId="room-length" label={`${t.length} (mm)`} value={dims.length} min={500} onCommit={(n) => store.apply(resizeRoom(dims.width, n))} />
+        </div>
+      ) : <div className="muted">{t.rectOnly}</div>}
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <NumField label={`${t.ceiling} (mm)`} value={p.ceilingHeight} min={2000} onCommit={(n) => store.apply(setCeilingHeight(n))} />
+      </div>
+      <h3>{t.settings}</h3>
+      <div className="grid2" data-testid="fill-settings">
+        <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
+        <NumField label={t.minUnit} value={settingsOf(p).minUnitWidth} min={0} onCommit={(n) => store.apply(setSettings({ minUnitWidth: n }))} />
+        <NumField label={t.worktopT} value={worktopOf(p).thickness} min={0} testId="worktop-thickness" onCommit={(n) => store.apply(setWorktopThickness(n))} />
+      </div>
+      <h3>{t.finishes}</h3>
+      <div className="grid2" data-testid="finishes">
+        {(['base', 'wall'] as const).map((layer) => {
+          const fin = finishesOf(p)[layer];
+          const label = layer === 'base' ? t.baseRun : t.upperRun;
+          return (
+            <div key={layer} className="card">
+              <div className="muted">{label}</div>
+              <input
+                type="color"
+                data-testid={`finish-colour-${layer}`}
+                value={fin.colour}
+                onChange={(e) => store.apply(setFinish(layer, { colour: e.target.value }))}
+                style={{ width: '100%', height: 34, border: '1px solid #cfc7b8', borderRadius: 6 }}
+              />
+              <input
+                className="inp"
+                data-testid={`finish-name-${layer}`}
+                value={fin.name}
+                onChange={(e) => store.apply(setFinish(layer, { name: e.target.value }))}
+                style={{ marginTop: 6, width: '100%' }}
+              />
+              <div className="grid2" style={{ marginTop: 6 }}>
+                <button className={`btn${fin.face === 'panel' ? ' pri' : ''}`} data-testid={`finish-panel-${layer}`}
+                  onClick={() => store.apply(setFinish(layer, { face: 'panel' }))}>{t.panelFace}</button>
+                <button className={`btn${fin.face === 'glass' ? ' pri' : ''}`} data-testid={`finish-glass-${layer}`}
+                  onClick={() => store.apply(setFinish(layer, { face: 'glass' }))}>{t.glassFace}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <h3>{t.template}</h3>
+      <div className="grid4">
+        {(['straight', 'l', 'u', 'galley'] as TemplateKind[]).map((k) => (
+          <button key={k} className="btn" data-testid={`tpl-${k}`} onClick={() => {
+            if (!mayReplace()) return;
+            store.apply((cur) => applyTemplate(k, cur, lang === 'ar' ? LABELS_AR : LABELS_EN));
+          }}>{k === 'straight' ? t.straight : k === 'l' ? t.lTpl : k === 'u' ? t.uTpl : t.galley}</button>
+        ))}
+      </div>
+      <h3>{t.rect} / L / U</h3>
+      <div className="grid2">
+        <NumField label={t.notchW} value={nw} min={100} onCommit={setNw} />
+        <NumField label={t.notchD} value={nd} min={100} onCommit={setNd} />
+      </div>
+      <div className="muted" style={{ marginTop: 4 }}>{t.shapeNote}</div>
+      <div className="grid3" style={{ marginTop: 6 }}>
+        <button className="btn pri" data-testid="preset-rect" onClick={() => preset('rect')}>{t.rect}</button>
+        <button className="btn" data-testid="preset-l" onClick={() => preset('l')}>{t.lShape}</button>
+        <button className="btn" data-testid="preset-u" onClick={() => preset('u')}>{t.uShape}</button>
+      </div>
+      <h3>{t.walls}</h3>
+      <div className="muted">{t.wallLenNote}</div>
+      <div className="grid2" style={{ marginTop: 6 }}>
+        {frames.map((f) => (
+          <NumField key={f.index} testId={`wall-${f.index}`} label={`${t.wall} ${f.index} (mm)`} value={f.length} min={100}
+            onCommit={(n) => store.apply(resizeWall(f.index, n))} />
+        ))}
+      </div>
+      <h3>{t.openings}</h3>
+      <div className="grid2">
+        <button className="btn" data-testid="add-door" onClick={() => { const o = newOpening(p, 'door', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addDoor}</button>
+        <button className="btn" data-testid="add-window" onClick={() => { const o = newOpening(p, 'window', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addWindow}</button>
+      </div>
+      {p.openings.map((o) => <OpeningCard key={o.id} store={store} o={o} t={t} wallOpts={wallOpts} ceiling={p.ceilingHeight} sel={store.ui.selOpening === o.id} />)}
+      <h3>{t.points}</h3>
+      <div className="grid3">
+        {POINT_KINDS.map((k) => (
+          <button key={k.key} className="btn" data-testid={`add-point-${k.key}`} onClick={() => {
+            // land the new point where it is visible: clear of the points already on that wall
+            const onWall = pointsOf(store.project).filter((x) => x.wall === 0);
+            let along = 600;
+            while (onWall.some((x) => Math.abs(x.along - along) < 500) && along < wallFrames(store.project.room)[0]!.length) along += 600;
+            const pt: ServicePoint = { id: newId('pt'), kind: k.key, wall: 0, along, height: k.key === 'electric' ? 1100 : 300 };
+            store.apply(addPoint(pt));
+          }}>{`＋ ${lang === 'ar' ? k.ar : k.en}`}</button>
+        ))}
+      </div>
+      <div className="muted" style={{ marginTop: 4 }}>{t.pointNote}</div>
+      {pointsOf(p).map((pt) => <PointCard key={pt.id} store={store} p={p} pt={pt} t={t} wallOpts={wallOpts} />)}
+    </>
+  );
+}
+
+/** Centimetres, the way he reads a window: 1500 mm is 150 سم, not 1.5 متر. */
+function cmLabel(mm: number): string {
+  const cm = mm / 10;
+  return Number.isInteger(cm) ? String(cm) : (Math.round(cm * 10) / 10).toFixed(1);
+}
+
+/** A quiet warning, never a block: a draft with an odd number is still his to keep. */
+function openWarn(o: Opening, t: Strings, ceiling: number): string {
+  const h = openingHeight(o);
+  if (h <= 0) return t.warnHead;
+  if (o.head > ceiling) return `${t.warnAboveCeiling} ${cmLabel(o.head - ceiling)} ${t.cm}`;
+  if (h < 400) return t.warnShort;
+  if (h > 2500) return t.warnTall;
+  return '';
+}
+
+function OpeningCard({ store, o, t, wallOpts, sel, ceiling }: { store: Store; o: Opening; t: Strings; wallOpts: Array<[number, string]>; sel: boolean; ceiling: number }) {
+  const [armedKey, confirmTap] = useConfirm();
+  const up = (patch: Partial<Opening>) => store.apply(updateOpening(o.id, patch));
+  const ends = openingEnds(store.project.room, o);
+  return (
+    <div className={'card' + (sel ? ' sel' : '')} onClick={() => store.setUi({ selOpening: o.id, selUnit: null })}>
+      <div className="cardh"><span>{o.kind === 'door' ? t.door : t.window}</span>
+        <button className="btn sm red" onClick={() => { if (!confirmTap('del-' + o.id)) return; store.apply(removeOpening(o.id)); }}>{armedKey === 'del-' + o.id ? t.confirmDelete : t.delete}</button></div>
+      <div className="grid2">
+        <Select label={t.wall} value={o.wall} options={wallOpts} onChange={(v) => up({ wall: v })} />
+        <NumField label={`${t.along}`} value={o.along} min={0} onCommit={(n) => up({ along: n })} />
+        <NumField label={t.width} value={o.width} min={100} onCommit={(n) => up({ width: n })} />
+        <NumField label={t.sill} value={o.sill} min={0} hint={t.sillHint} onCommit={(n) => up({ sill: n })} />
+        <NumField label={o.kind === 'door' ? t.heightDoor : t.heightWin} value={openingHeight(o)} min={100} hint={t.heightHint} onCommit={(n) => store.apply(updateOpening(o.id, withOpeningHeight(o, n)))} />
+        {o.kind === 'door' && <Select label={t.hinge} value={o.hinge ?? 'start'} options={[['start', t.start], ['end', t.end]]} onChange={(v) => up({ hinge: v })} />}
+        {o.kind === 'door' && <Select label={t.swing} value={o.swing ?? 'in'} options={[['in', t.inside], ['out', t.outside]]} onChange={(v) => up({ swing: v })} />}
+      </div>
+      <div className="opening-size" data-testid={`opening-ends-${o.id}`}>
+        {t.along}: {fmtMm(ends.fromStart)} مم · {t.fromEnd}: {fmtMm(ends.fromEnd)} مم
+      </div>
+      <div className="opening-size" data-testid={`opening-size-${o.id}`}>
+        {t.headReadOnly}: {cmLabel(o.head)} {t.cm}
+        {openWarn(o, t, ceiling) ? <span className="warn" data-testid={`opening-warn-${o.id}`}>{openWarn(o, t, ceiling)}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+function PointCard({ store, p, pt, t, wallOpts }: { store: Store; p: Project; pt: ServicePoint; t: Strings; wallOpts: Array<[number, string]> }) {
+  const [armedKey, confirmTap] = useConfirm();
+  const up = (patch: Partial<ServicePoint>) => store.apply(updatePoint(pt.id, patch));
+  const k = POINT_KINDS.find((x) => x.key === pt.kind);
+  const ends = pointEnds(p, pt);
+  return (
+    <div className="card">
+      <div className="cardh"><span>{k ? k.ar : pt.kind}</span>
+        <button className="btn sm red" onClick={() => { if (!confirmTap('del-' + pt.id)) return; store.apply(removePoint(pt.id)); }}>{armedKey === 'del-' + pt.id ? t.confirmDelete : t.delete}</button></div>
+      <div className="grid2">
+        <Select label={t.wall} value={pt.wall} options={wallOpts} onChange={(v) => up({ wall: v })} />
+        <NumField label={`${t.along} (مم)`} testId={`point-along-${pt.id}`} value={pt.along} min={0} onCommit={(n) => up({ along: n })} />
+        <NumField label={t.pointHeight} testId={`point-height-${pt.id}`} value={pt.height} min={0} onCommit={(n) => up({ height: n })} />
+      </div>
+      <div className="opening-size" data-testid={`point-ends-${pt.id}`}>
+        {t.along}: {fmtMm(ends.fromStart)} مم · {t.fromEnd}: {fmtMm(ends.fromEnd)} مم
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Units ---------------- */
+function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
+  const [refusal, setRefusal] = useState<{ id: string; name: string } | null>(null);
+  const frames = wallFrames(p.room);
+  const wall = Math.min(store.ui.wall, Math.max(0, frames.length - 1));
+  const setWall = (w: number) => store.setUi({ wall: w });
+  /** Fill says what it did, and says why when there is nothing to fill. */
+  const fill = (layer: 'floor' | 'wall') => {
+    const before = p.units.length;
+    const okRun = store.apply(fillWall(wall, layer, lang === 'ar' ? LABELS_AR : LABELS_EN));
+    if (!okRun) return;
+    const added = store.project.units.length - before;
+    if (added === 0) {
+      const free = freeIntervals(p, wall, layer).reduce((a, [x, y2]) => a + (y2 - x), 0);
+      store.setUi({ message: free < 300 ? t.fillFull : t.fillTight });
+    } else {
+      store.setUi({ message: '' });
+    }
+  };
+  const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
+  const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
+    const made = newUnitOr(p, key, wall, label);
+    if (!made.unit) {
+      // A refusal he can act on: it names the unit in the way, says how much of the wall is taken, and the
+      // "show me" button takes him straight to that unit so he can remove or narrow it.
+      const r = made.refusal;
+      const who = r.blocker ?? r.widest;
+      const corner = r.cornerTaker
+        ? t.cornerBy
+            .replace('{cw}', String(r.cornerTaker.width))
+            .replace('{cname}', r.cornerTaker.name)
+            .replace('{cn}', String(r.cornerTaker.wall))
+        : '';
+      const fill = (tpl: string): string =>
+        tpl
+          .replace('{n}', String(r.wall))
+          .replace('{w}', String(r.width))
+          .replace('{c}', String(r.count ?? 0))
+          .replace('{u}', String(r.used ?? 0))
+          .replace('{a}', String(r.available ?? 0))
+          .replace('{f}', String(r.largestGap ?? 0))
+          .replace('{corner}', corner)
+          .replace('{nw}', String(who?.width ?? r.width))
+          .replace('{name}', who?.name ?? '');
+      const tpl =
+        r.reason === 'wall-full'
+          ? r.widest
+            ? t.wallFull
+            : t.wallFullPlain
+          : r.reason === 'corner-short'
+            ? t.wallFullCorner
+            : r.reason === 'corner-taken'
+              ? r.blocker
+                ? t.cornerTaken
+                : t.cornerTakenPlain
+              : t.noRoomMiddle;
+      setRefusal(who ? { id: who.id, name: who.name } : null);
+      store.setUi({ message: fill(tpl) });
+      return;
+    }
+    setRefusal(null);
+    store.apply(addUnit(made.unit));
+    store.setUi({ selUnit: made.unit.id, selOpening: null });
+  };
+  return (
+    <>
+      {refusal && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 8 }} data-testid="message-actions">
+          <button className="btn pri" data-testid="jump-to-blocker" onClick={() => { store.setUi({ selUnit: refusal.id, tab: 'units', message: '' }); setRefusal(null); }}>{t.jumpTo}: {refusal.name}</button>
+          <button className="btn" data-testid="dismiss-message" onClick={() => { store.setUi({ message: '' }); setRefusal(null); }}>{t.clearMsg}</button>
+        </div>
+      )}
+      <h3>{t.catalogue} {t.onWall} {wall}</h3>
+      <div className="chips">
+        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} onClick={() => setWall(f.index)}>{t.wall} {f.index}</button>)}
+      </div>
+      <div className="muted" data-testid="wall-leftover" style={{ marginTop: 4 }}>
+        {`${t.leftover} ${wall}: ${Math.round(wallLeftover(p, wall, 'floor'))} مم سفلي · ${Math.round(wallLeftover(p, wall, 'wall'))} مم علوي`}
+      </div>
+      <div className="grid2" style={{ marginBottom: 8 }}>
+        <button className="btn" data-testid="fill-floor" disabled={Math.round(wallLeftover(p, wall, 'floor')) <= 0} onClick={() => fill('floor')}>{t.fillWall}</button>
+        <button className="btn" data-testid="fill-wall" disabled={Math.round(wallLeftover(p, wall, 'wall')) <= 0} onClick={() => fill('wall')}>{t.fillUpper}</button>
+      </div>
+      <div className="pal">
+        {CATALOGUE.map((c) => <button key={c.key} data-testid={`add-${c.key}`} onClick={() => add(c.key, lang === 'ar' ? c.ar : c.en)}><ApplianceGlyph kind={c.key} />{lang === 'ar' ? c.ar : c.en}</button>)}
+      </div>
+      {sel && <UnitEditor store={store} p={p} u={sel} t={t} lang={lang} />}
+      <h3>{t.units} ({p.units.length})</h3>
+      {p.units.length === 0 && <div className="muted">{t.none}</div>}
+      {p.units.map((u) => (
+        <div key={u.id} className={'card' + (u.id === store.ui.selUnit ? ' sel' : '')} onClick={() => store.setUi({ selUnit: u.id, selOpening: null })}>
+          <div className="cardh"><span>{u.name}</span>
+            <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall} · ${u.along}` : u.shape === 'corner' ? `${t.corner} ${u.vertex}` : `${u.rot}°`}</span></div>
+          <div className="muted">{u.shape === 'corner' ? `${u.legA}/${u.legB} · ${u.height}` : `${u.width}×${u.depth}×${u.height}`} · {u.elevation}</div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Unit; t: Strings; lang: 'ar' | 'en' }) {
+  const [armedKey, confirmTap] = useConfirm();
+  const up = (patch: Partial<Unit>) => store.apply(updateUnit(u.id, patch));
+  const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves', testId?: string) => (
+    <NumField label={label} testId={testId} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
+  );
+  const sink = hasSinkBase(u) ? u.sinkUnit : null;
+  const front = sink ? null : frontsProblemData(u);
+  return (
+    <div className="card sel" data-testid="unit-editor">
+      <div className="cardh"><span>{t.selected}</span>
+        <button className="btn sm red" data-testid="delete-unit" onClick={() => {
+          if (!confirmTap('del-unit')) return;
+          store.apply(removeUnit(u.id)); store.setUi({ selUnit: null });
+        }}>{armedKey === 'del-unit' ? t.confirmDelete : t.delete}</button></div>
+      <div className="muted" data-testid="unit-wall-span">
+        {u.shape === 'straight'
+          ? `${t.takesWall} ${u.width} ${t.takesWallEnd} ${u.wall}`
+          : u.shape === 'corner'
+            ? `${t.takesBoth}: ${u.legA} + ${u.legB}`
+            : `${t.takesWall} ${u.width} ${t.takesWallEnd}`}
+      </div>
+      <label className="f">{t.name}<input className="txt" value={u.name} onChange={(e) => up({ name: e.target.value })} /></label>
+      {canPlinth(u) && <fieldset data-testid="unit-plinth" className="card" style={{ marginTop: 8 }}>
+        <legend>{t.plinth}</legend>
+        {!u.plinth ? <button className="btn sm" data-testid="plinth-add" onClick={() => up({ plinth: {height:Math.min(PLINTH_HEIGHT,u.height-50),colour:finishesOf(p).base.colour} })}>{t.plinthAdd}</button> : <>
+          <div className="grid2">
+            <NumField testId="plinth-height" label={t.plinthHeight} value={plinthHeight(u)} min={1} onCommit={(n) => up({ plinth: { height: Math.min(Math.round(n), Math.max(1, u.height - (sink ? sinkBandHeight(u) + 60 : 50))), colour: plinthColour(u) } })} />
+            <label className="f">{t.plinthColour}<input data-testid="plinth-colour" type="color" value={plinthColour(u)} onChange={(e) => up({ plinth: { height:plinthHeight(u), colour:e.target.value } })} /></label>
+          </div>
+          <button className="btn sm" data-testid="plinth-remove" onClick={() => up({ plinth:undefined })}>{t.plinthRemove}</button>
+        </>}
+        <div className="muted">{t.plinthHint}</div>
+      </fieldset>}
+      {sink && <fieldset className="card" data-testid="sink-base-controls" style={{ marginTop: 8 }}>
+        <legend>{t.sinkBase}</legend>
+        <div className="grid2">
+          <NumField testId="sink-band-height" label={t.sinkBandHeight} value={sinkBandHeight(u)} min={1} onCommit={(n) => up({ sinkUnit: {...sink, bandHeight:Math.min(Math.round(n), u.height-plinthHeight(u)-55)} })} />
+          <label className="f">{t.sinkBowlColour}<input type="color" data-testid="sink-bowl-colour" value={hexColour(sink.colour,SINK_COLOUR)} onChange={(e) => up({ sinkUnit:{...sink,colour:e.target.value} })} /></label>
+        </div>
+        <div className="muted">{t.sinkUnitHint}</div>
+      </fieldset>}
+      {u.shape === 'straight' && u.category === 'appliance' && !u.panel && (
+        <div data-testid="separator-buttons" style={{ marginTop: 8 }}>
+          <div className="grid2">
+            <button className="btn sm" data-testid="sep-before" onClick={() => store.apply(addSeparator(u.id, 'before', newId('u')))}>{t.sepBefore}</button>
+            <button className="btn sm" data-testid="sep-after" onClick={() => store.apply(addSeparator(u.id, 'after', newId('u')))}>{t.sepAfter}</button>
+          </div>
+          <div className="muted" style={{ marginTop: 4 }}>{t.sepHint}</div>
+        </div>
+      )}
+      <div className="grid2" style={{ marginTop: 8 }}>
+        {u.shape === 'free' ? (
+          <>
+            <NumField label={`${t.pos} X`} value={u.pos.x} onCommit={(n) => up({ pos: { x: n, y: (u as typeof u & { pos: { x: number; y: number } }).pos.y } })} />
+            <NumField label={`${t.pos} Y`} value={u.pos.y} onCommit={(n) => up({ pos: { x: (u as typeof u & { pos: { x: number; y: number } }).pos.x, y: n } })} />
+            <NumField testId="unit-rot" label={t.rot} value={u.rot} onCommit={(n) => up({ rot: n })} />
+            <NumField testId="unit-width" label={t.width} value={u.width} min={sink ? 160 : 50} onCommit={(n) => up({ width: n })} />
+            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={sink ? 160 : 50} onCommit={(n) => up({ depth: n })} />
+          </>
+        ) : u.shape === 'straight' ? (
+          <>
+            <NumField testId="unit-width" label={t.width} value={u.width} min={sink ? 160 : 50} onCommit={(n) => up({ width: n })} />
+            <NumField testId="unit-depth" label={t.depth} value={u.depth} min={sink ? 160 : 50} onCommit={(n) => up({ depth: n })} />
+            <NumField testId="unit-along" label={t.along} value={u.along} min={0} onCommit={(n) => up({ along: n })} />
+            <Select label={t.wall} value={u.wall} options={wallFrames(p.room).map((f): [number, string] => [f.index, `${t.wall} ${f.index}`])} onChange={(v) => up({ wall: v, along: 0 })} />
+          </>
+        ) : (
+          <>
+            <NumField label={t.legA} value={(u as CornerUnit).legA} min={100} onCommit={(n) => up({ legA: n })} />
+            <NumField label={t.legB} value={(u as CornerUnit).legB} min={100} onCommit={(n) => up({ legB: n })} />
+            <NumField label={t.depthA} value={(u as CornerUnit).depthA} min={50} onCommit={(n) => up({ depthA: n })} />
+            <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
+          </>
+        )}
+      {isSinkUnit(u) && (
+        <fieldset className="card" data-testid="sink-top-controls" style={{ marginTop: 8 }}>
+          <legend>{t.sinkTopStrip}</legend>
+          <div className="grid2">
+            <Select label={t.sinkTopPresent} value={sinkTopHeight(u) > 0 ? 'yes' : 'no'} options={[['yes', t.yes], ['no', t.no]]} onChange={(v) => up({ sinkTop: { present: v === 'yes', height: sinkTopHeight(u) > 0 ? sinkTopHeight(u) : 200 } })} />
+            <NumField testId="sink-top-height" label={t.sinkTopHeight} value={sinkTopHeight(u)} min={0} onCommit={(n) => up({ sinkTop: { present: Math.round(n) > 0, height: Math.round(n) } })} />
+          </div>
+          <div className="muted">{t.sinkTopHint}</div>
+        </fieldset>
+      )}
+      {u.shape === 'straight' && !u.panel && !sink && (
+        <div data-testid="unit-radius" style={{ marginTop: 8 }}>
+          {(['start', 'end'] as const).map((end) => {
+            const r = u.endRadius?.[end] ?? 0;
+            const cap = Math.floor(u.width / 2);
+            const setR = (n: number) => {
+              const v = Math.max(0, Math.min(Math.round(n), cap));
+              up({ endRadius: end === 'start' ? { ...u.endRadius, start: v } : { ...u.endRadius, end: v } } as Partial<Unit>);
+            };
+            return (
+              <div key={end} style={{ marginTop: 6 }}>
+                <NumField testId={`unit-radius-${end}`} label={end === 'start' ? t.radiusStart : t.radiusEnd} value={r} min={0} onCommit={setR} />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginTop: 4 }}>
+                  {[0, 100, 150].map((v) => (
+                    <button key={v} className={`btn sm${r === Math.min(v, cap) ? ' pri' : ''}`} data-testid={`radius-${end}-${v}`} onClick={() => setR(v)}>
+                      {v === 0 ? t.squareEnd : String(v)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <div className="muted" style={{ marginTop: 6 }}>{t.radiusHint}</div>
+        </div>
+      )}
+        <NumField testId="unit-height" label={t.height} value={u.height} min={sink ? Math.max(160, plinthHeight(u) + 90) : 50} onCommit={(n) => up({ height: n })} />
+        {!sink && <NumField testId="unit-elevation" label={t.elevation} value={u.elevation} min={0} onCommit={(n) => up({ elevation: n })} />}
+        {!sink && optNum(t.drawers, 'drawers', 'unit-drawers')}{!sink && optNum(t.shelves, 'shelves')}
+        {!sink ? (
+          <>
+            {!u.flap && <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />}
+            <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
+              // A door type the front layout cannot see is a control that lies: choosing glass also sets the
+              // leaf, so the unit cannot end up stored as glass and drawn as a drawer.
+              ? { doorType: v, doors: 1, leaves: 1, drawers: 0 }
+              : { doorType: v })} />
+          </>
+        ) : null}
+        {!sink && u.category === 'wall' && (
+          // Uppers only, and it sets the leaf count with itself: a flap is one leaf by definition, so the field
+          // that would contradict it is not shown while it is on.
+          <button
+            className={`btn sm${u.flap ? ' pri' : ''}`}
+            data-testid="unit-flap"
+            style={{ marginTop: 8 }}
+            onClick={() => up(u.flap ? { flap: false } : { flap: true, leaves: 1, doors: 1, drawers: 0, leafWidths: undefined })}
+          >
+            {t.flap}
+          </button>
+        )}
+        {u.shape === 'corner' && u.cornerKind === 'lFold' ? (
+          <>
+            <Select label={`${t.doorType} — ${t.leafW} 1`} value={u.leafTypes?.[0] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [v, u.leafTypes?.[1] ?? doorFace(u)] })} />
+            <Select label={`${t.doorType} — ${t.leafW} 2`} value={u.leafTypes?.[1] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [u.leafTypes?.[0] ?? doorFace(u), v] })} />
+          </>
+        ) : null}
+        {(u.drawers ?? 0) > 0 ? (
+          <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
+        ) : null}
+      </div>
+      {!sink && (u.leaves ?? u.doors ?? 0) > 1 && (
+        <div className="grid3" style={{ marginTop: 8 }} data-testid="leaf-widths">
+          {frontLayout(u).filter((s2) => s2.kind === 'door').map((s2, i) => (
+            <NumField
+              key={i}
+              label={`${t.leafW} ${i + 1}`}
+              value={s2.w}
+              min={50}
+              onCommit={(n) => {
+                const cur = frontLayout(u).filter((s3) => s3.kind === 'door').map((s3) => s3.w);
+                cur[i] = n;
+                up({ leafWidths: cur });
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {(u.drawers ?? 0) > 0 && (
+        <div className="grid3" style={{ marginTop: 8 }} data-testid="drawer-heights">
+          {frontLayout(u).filter((s2) => s2.kind === 'drawer').map((s2, i) => (
+            <NumField
+              key={i}
+              label={`${t.drawerH} ${i + 1}`}
+              value={s2.h}
+              min={30}
+              onCommit={(n) => {
+                const cur = frontLayout(u).filter((s3) => s3.kind === 'drawer').map((s3) => s3.h);
+                cur[i] = n;
+                up({ drawerHeights: cur });
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {front && <div className="err" data-testid="front-problem" style={{ marginTop: 8 }}>{t.frontProblem}: {formatFrontProblem(front, lang)}</div>}
+      {u.shape === 'free' && (
+        <div className="grid4" style={{ marginTop: 8 }}>
+          <button className="btn sm" data-testid="rot-90" onClick={() => store.apply(rotateUnit(u.id, 90))}>+90°</button>
+          <button className="btn sm" onClick={() => store.apply(rotateUnit(u.id, 15))}>+15°</button>
+          <button className="btn sm" onClick={() => store.apply(rotateUnit(u.id, -15))}>-15°</button>
+          <button className="btn sm" data-testid="rot-45" onClick={() => store.apply(rotateUnit(u.id, 45))}>+45°</button>
+        </div>
+      )}
+      {u.shape === 'straight' && (
+        <div className="grid2" style={{ marginTop: 8 }}>
+          <button className="btn sm" onClick={() => up({ along: 0 })}>⇤</button>
+          <button className="btn sm" onClick={() => up({ along: snapAlong(p, u as StraightUnit, (wallFrames(p.room)[u.wall]?.length ?? 0) - u.width, 1) })}>⇥</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Elevations ---------------- */
+const WIDE_QUERY = '(min-width: 700px)';
+
+function useWide(): boolean {
+  const read = (): boolean => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_QUERY).matches : false);
+  const [wide, setWide] = useState<boolean>(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(WIDE_QUERY);
+    const on = (): void => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/* All four walls side by side, used on tablet-sized screens where the stage is free. */
+function ElevationsStage({ p, t }: { p: Project; t: Strings }) {
+  const frames = wallFrames(p.room);
+  return (
+    <div className="elev-grid" data-testid="elev-grid">
+      {frames.map((f) => (
+        <div key={f.index} className="elev-cell" data-testid={`elev-cell-${f.index}`}>
+          <div className="elev-cap">{t.wall} {f.index}</div>
+          <div className="elev" dangerouslySetInnerHTML={{ __html: elevationSvg(p, f.index, { fontScale: 2 }) }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'en' }) {
+  const [wall, setWall] = useState(0);
+  const wide = useWide();
+  const frames = wallFrames(p.room);
+  const svg = elevationSvg(p, wall, { fontScale: 2 });
+  if (wide) {
+    return (
+      <>
+        <div className="grid2" style={{ marginBottom: 8 }}>
+          {frames.map((f) => (
+            <button key={f.index} className="btn sm" data-testid={`elev-svg-${f.index}`} onClick={() => download(`wall-${f.index}.svg`, elevationSvg(p, f.index, { fontScale: 2 }), 'image/svg+xml')}>⬇ {t.wall} {f.index}</button>
+          ))}
+        </div>
+        <div className="muted">{t.elevNoteWide}</div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="chips">
+        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} data-testid={`elev-wall-${f.index}`} onClick={() => setWall(f.index)}>{t.wall} {f.index}</button>)}
+      </div>
+      <div className="elev" data-testid="elevation" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className="btn" data-testid="elev-svg" onClick={() => download(`wall-${wall}.svg`, svg, 'image/svg+xml')}>{t.exportSvg}</button>
+      </div>
+      <div className="muted" style={{ marginTop: 8 }}>{t.elevNote}</div>
+    </>
+  );
+}
+
+/** Two-tap delete: the first tap asks, the second one deletes. No dialog that can be missed on a phone. */
+function useConfirm(): [string, (key: string) => boolean] {
+  const [key, setKey] = useState('');
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(() => setKey(''), 4000);
+    return () => clearTimeout(timer);
+  }, [key]);
+  const tap = (k: string): boolean => {
+    if (key === k) { setKey(''); return true; }
+    setKey(k);
+    return false;
+  };
+  return [key, tap];
+}
+
+
+/** A small drawing of the appliance, so a washing machine reads as a washing machine at a glance. */
+function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
+  const box = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, 'aria-hidden': true } as const;
+  switch (kind) {
+    case 'washer':
+      return <svg {...box}><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="12" cy="13" r="5" /><line x1="6" y1="7" x2="9" y2="7" /></svg>;
+    case 'fridge':
+      return <svg {...box}><rect x="6" y="2" width="12" height="20" rx="2" /><line x1="6" y1="9" x2="18" y2="9" /><line x1="9" y1="5" x2="9" y2="7" /></svg>;
+    case 'cooker':
+      return <svg {...box}><rect x="3" y="4" width="18" height="17" rx="2" /><circle cx="8" cy="9" r="1.6" /><circle cx="16" cy="9" r="1.6" /><line x1="3" y1="13" x2="21" y2="13" /></svg>;
+    case 'hood':
+      return <svg {...box}><path d="M4 6h16l-3 6H7L4 6z" /><line x1="12" y1="12" x2="12" y2="18" /><line x1="7" y1="18" x2="17" y2="18" /></svg>;
+    case 'duct':
+      return <svg {...box}><rect x="7" y="2" width="10" height="20" rx="1" /><line x1="7" y1="7" x2="17" y2="7" /><line x1="7" y1="17" x2="17" y2="17" /></svg>;
+    case 'sinkUnit':
+    case 'sink':
+      return <svg {...box}><rect x="3" y="9" width="18" height="11" rx="2" /><path d="M12 9V5a2 2 0 0 1 4 0" /></svg>;
+    default:
+      return null;
+  }
+}
+
+/* ---------------- 3D ---------------- */
+function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }: {
+  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean };
+  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }) => void;
+  selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
+  /** The picked unit's drawn size, w x d x h in mm, from the 3D view itself. */
+  selSize: { w: number; d: number; h: number } | null;
+}) {
+  const [busy, setBusy] = useState('');
+  const preset = (k: ViewPreset): void => setView({ ...view, preset: k, signal: view.signal + 1 });
+  return (
+    <>
+      <h3>{t.threeD}</h3>
+      <div className="grid2" data-testid="three-presets">
+        <button className="btn" data-testid="view-corner" onClick={() => preset('corner')}>{t.viewCorner}</button>
+        <button className="btn" data-testid="view-top" onClick={() => preset('top')}>{t.viewTop}</button>
+        <button className="btn" data-testid="view-eye" onClick={() => preset('eye')}>{t.viewEye}</button>
+      </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        {[0, 1, 2, 3].map((w) => (
+          <button key={w} className="btn" data-testid={`view-front-${w}`} onClick={() => preset(('front' + w) as ViewPreset)}>{t.viewFront} {w + 1}</button>
+        ))}
+      </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button
+          className={'btn' + (view.ceiling ? ' pri' : '')}
+          data-testid="toggle-ceiling"
+          disabled={view.preset === 'top' || view.technical}
+          aria-disabled={view.preset === 'top' || view.technical}
+          onClick={() => setView({ ...view, ceiling: !view.ceiling })}
+        >{t.ceilingOn}</button>
+        {/* A display mode, not a replacement: the coloured view stays and this is switched on beside it. */}
+        <button
+          className={'btn' + (view.technical ? ' pri' : '')}
+          data-testid="toggle-technical"
+          onClick={() => setView({ ...view, technical: !view.technical })}
+        >{t.technicalView}</button>
+        <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
+      </div>
+      {/* How the fronts stand. A workshop asks for a particular shape of the same kitchen: all shut, all open, or
+          the one unit it is talking about — so it is a control, and the picked unit is what «الباب المحدد» opens. */}
+      <div className="grid2" style={{ marginTop: 8 }}>
+        {(['closed', 'all', 'one'] as const).map((m) => (
+          <button
+            key={m}
+            className={'btn' + (view.swing === m ? ' pri' : '')}
+            data-testid={`toggle-swing-${m}`}
+            onClick={() => setView({ ...view, swing: m })}
+          >{m === 'closed' ? t.swingClosed : m === 'all' ? t.swingAll : t.swingOne}</button>
+        ))}
+        <button
+          className={'btn' + (view.transparent ? ' pri' : '')}
+          data-testid="toggle-transparent"
+          disabled={!view.technical}
+          aria-disabled={!view.technical}
+          onClick={() => setView({ ...view, transparent: !view.transparent })}
+        >{t.transparentOn}</button>
+      </div>
+      {view.transparent && !view.technical ? <p className="note">{t.transparentNeedsTechnical}</p> : null}
+      {/* A flap hangs on its top edge, and the 3D builds every surface from a plan polygon plus a height: a leaf that
+          lifts cannot be drawn there without a shape that reads as a shelf from the side. Saying so is cheaper than a
+          picture that looks open and is not. The owner's ruling, 25 Dec: honesty over a pretty wrong shape. */}
+      {view.swing !== 'closed' && hasFlap(p) ? <p className="note" data-testid="flap-note">{t.flapNote}</p> : null}
+      {view.preset === 'top' ? <p className="note" data-testid="ceiling-top-off">{t.ceilingTopOff}</p> : null}
+      {view.preset !== 'top' && view.technical ? <p className="note" data-testid="ceiling-tech-off">{t.ceilingTechOff}</p> : null}
+      <button
+        className="btn pri"
+        style={{ marginTop: 8, width: '100%' }}
+        data-testid="render-still"
+        disabled={busy !== ''}
+        onClick={() => {
+          // The still is the view he is standing in: he picks the corner, the button pictures it. It used to
+          // force «مستوى العين» first, which threw away the angle he had chosen.
+          setBusy(t.rendering);
+          // 2000x1500 first; a phone that cannot allocate that canvas gets a second, smaller try before the app
+          // tells him rendering does not work. Null from the first size is memory, not a missing feature.
+          void saveStill(2000, 1500).then((r) => (r === 'fail' ? saveStill(1200, 900) : r)).then((r) => {
+            if (r === 'saved') setBusy(t.renderSaved);
+            else if (r === 'shared') setBusy(t.renderShareOnly);
+            else if (r === 'nosave') setBusy(t.renderNoSave);
+            else setBusy(t.renderFail);
+            // The label clears itself so the button can be pressed again: a stuck «مش شغال» reads as broken.
+            window.setTimeout(() => setBusy(''), r === 'saved' ? 2500 : 4500);
+          });
+        }}
+      >{busy || t.renderStill}</button>
+      {tapeText && <div className="card" style={{ marginTop: 8 }} data-testid="three-measure">{t.measureChip} {tapeText}</div>}
+      <div className="muted" style={{ marginTop: 8 }}>{t.threeDNote}</div>
+      <div className="muted" style={{ marginTop: 6 }} data-testid="three-selected">{selUnit
+        ? `${p.units.find((u) => u.id === selUnit)?.name ?? ''}${selSize ? ` · ${selSize.w}×${selSize.d}×${selSize.h} مم` : ''}`
+        : t.threeNoPick}</div>
+    </>
+  );
+}
+
+/* ---------------- Render a still ---------------- */
+
+/**
+ * Save a still of the 3D view as a real file on the phone. In the browser that is a download; in the Android
+ * build it is written to Documents and handed to the share sheet, so he can open it, send it, or print it. The
+ * picture is rendered by the same scene he is looking at, at print width rather than screen width.
+ */
+async function saveStill(width: number, height: number): Promise<'saved' | 'shared' | 'nosave' | 'fail'> {
+  const api = (window as unknown as { __three?: { still?: (w: number, h: number) => Promise<Blob | null> } }).__three;
+  const blob = (await api?.still?.(width, height)) ?? null;
+  if (!blob) return 'fail';
+  const name = `render-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+  const cap = (window as unknown as {
+    Capacitor?: { Plugins?: {
+      Filesystem?: { writeFile: (o: Record<string, unknown>) => Promise<{ uri: string }> };
+      Share?: { share: (o: Record<string, unknown>) => Promise<unknown> };
+    } };
+  }).Capacitor;
+  const fs = cap?.Plugins?.Filesystem;
+  const share = cap?.Plugins?.Share;
+  if (fs && share) {
+    // The blob goes to the file as a blob. Handing Filesystem a base64 string writes it as text, which is a
+    // PNG file full of base64 and will not open: this path had never run on a phone.
+    let uri = '';
+    // Two shapes, because the plugin's contract differs by version and by platform: some builds take the Blob,
+    // and the Android native side wants the same bytes as a base64 string. The first that answers with a uri
+    // wins. Handing it a Blob it cannot read threw, the catch left uri empty, and the share sheet was then asked
+    // to send nothing - which is the "rendering does not work on your phone" the user saw after the loading state.
+    const base64 = async (b: Blob): Promise<string> => {
+      const bytes = new Uint8Array(await b.arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(bin);
+    };
+    try {
+      const res = await fs.writeFile({ path: name, data: blob as unknown as string, directory: 'DOCUMENTS', recursive: true });
+      uri = res.uri;
+    } catch {
+      try {
+        const res = await fs.writeFile({ path: name, data: await base64(blob), directory: 'DOCUMENTS', recursive: true });
+        uri = res.uri;
+      } catch {
+        uri = '';
+      }
+    }
+    // The share sheet opens either way: if the write failed, sending it from here is the way he still gets it.
+    try {
+      await share.share(uri ? { title: name, files: [uri], url: uri } : { title: name });
+      return uri ? 'saved' : 'shared';
+    } catch {
+      // The picture was made and still could not leave the app: that is a save problem, not a render problem,
+      // and telling the user "rendering does not work" sent him looking at the wrong thing.
+      return uri ? 'saved' : 'nosave';
+    }
+  }
+  // Browser: a plain download, named the same way.
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return 'saved';
+}
+
+/* ---------------- Export / placeholders ---------------- */
+/**
+ * The last few saves of the open project, and a way back to one of them. A project that has been damaged - a bad
+ * drag, a wrong import - can be rolled back one step without a file on the phone.
+ */
+function VersionsList({ store, t }: { store: Store; t: Strings }) {
+  const [rows, setRows] = useState<VersionRow[]>([]);
+  const [used, setUsed] = useState<number | null>(null);
+  const load = async (): Promise<void> => {
+    setRows(await store.versions());
+    setUsed(await store.storageBytes());
+  };
+  useEffect(() => { void load(); }, [store, store.version]);
+  // To the second, not the minute: five saves inside one minute all read the same otherwise, and the whole point
+  // of the list is telling one save from another.
+  const when = (ts: number): string => {
+    const d = new Date(ts);
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  // What is in that version, so he can pick the one he wants without opening each: how many units and how big.
+  const contents = (json: string): string => {
+    let units = 0;
+    try {
+      const parsed = JSON.parse(json) as { units?: unknown[] };
+      units = Array.isArray(parsed.units) ? parsed.units.length : 0;
+    } catch { units = 0; }
+    const kb = Math.max(1, Math.round(json.length / 1024));
+    return `${units} وحدة · ${kb} كيلوبايت`;
+  };
+  return (
+    <div style={{ marginTop: 10 }} data-testid="versions">
+      <div className="muted">{t.versionsTitle}</div>
+      {rows.length === 0 && <div className="muted" data-testid="versions-empty">{t.versionsEmpty}</div>}
+      {rows.filter(isPrev).map((r) => (
+        <div key={r.key} className="row" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+          <span className="muted" data-testid="version-prev" style={{ flex: 1 }}>
+            <b>{t.versionsPrev}</b> · <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{when(r.ts)}</span> · {contents(r.json)}
+          </span>
+          <button className="btn sm" data-testid="restore-prev" onClick={() => { void store.restoreVersion(r.key).then(load); }}>{t.restore}</button>
+        </div>
+      ))}
+      {rows.filter((r) => !isPrev(r)).map((r) => (
+        <div key={r.key} className="row" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+          <span className="muted" data-testid={`version-${r.ts}`} style={{ flex: 1 }}>
+            <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{when(r.ts)}</span> · {contents(r.json)}
+          </span>
+          <button className="btn sm" data-testid={`restore-${r.ts}`} onClick={() => { void store.restoreVersion(r.key).then(load); }}>{t.restore}</button>
+        </div>
+      ))}
+      <div className="muted" style={{ marginTop: 8 }} data-testid="versions-note">{t.versionsNote}</div>
+      {used !== null && <div className="muted" style={{ marginTop: 8 }} data-testid="storage-line">{t.storageLine.replace('{mb}', (used / 1048576).toFixed(2))}</div>}
+    </div>
+  );
+}
+
+/** Does any unit in this kitchen have a top-hinged front? Those are the ones the 3D cannot open. */
+function hasFlap(p: Project): boolean {
+  return p.units.some((u) => u.shape === 'straight' && frontsOf(u).some((f) => f.hinge === 'top'));
+}
+
+function ExportTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+  const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
+  const exportSheet = async (): Promise<void> => {
+    setBusy('pdf');
+    try {
+      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p), 'application/pdf');
+    } finally {
+      setBusy('');
+    }
+  };
+  const exportSceneGlb = async (): Promise<void> => {
+    setBusy('glb');
+    try {
+      const buf = await exportGlb(p);
+      downloadBytes(`${p.name}-scene.glb`, new Uint8Array(buf), 'model/gltf-binary');
+    } finally {
+      setBusy('');
+    }
+  };
+  const exportPlanPng = async (): Promise<void> => {
+    setBusy('png');
+    try {
+      const png = await planPng(p);
+      downloadBytes(`${p.name}-plan.png`, png.bytes, 'image/png');
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <>
+      <h3>{t.export}</h3>
+      <div className="muted" data-testid="backup-real" style={{ marginBottom: 6 }}><b>{t.backupReal}</b></div>
+      <div className="grid2">
+        <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
+        <button className="btn pri tall" data-testid="backup-kcad" onClick={() => download(backupFileName(p.name), serializeProject(p), 'application/json')}>{t.backup}</button>
+        <button className="btn tall" data-testid="export-svg" onClick={() => download(`${p.name}-plan.svg`, planSvg(p, { legend: true }), 'image/svg+xml')}>{t.exportSvg}</button>
+      </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className="btn pri tall" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>
+        <button className="btn tall" data-testid="export-png" onClick={() => void exportPlanPng()}>{t.exportPng}</button>
+      </div>
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <button className="btn pri tall" data-testid="export-scene-json" onClick={() => download(`${p.name}-scene.json`, sceneJson(p), 'application/json')}>{t.exportSceneJson}</button>
+        <button className="btn tall" data-testid="export-glb" onClick={() => void exportSceneGlb()}>{t.exportGlb}</button>
+      </div>
+      <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
+      <VersionsList store={store} t={t} />
+      <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
+      <DesignTakeoffView p={p} t={t} />
+    </>
+  );
+}
+
+function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
+  const takeoff = designTakeoff(p);
+  const labels: TakeoffLabels = {
+    title: t.takeoff, disclaimer: t.takeoffDisclaimer, omitted: t.takeoffOmitted,
+    unit: t.takeoffUnit, part: t.takeoffPart, kind: t.takeoffKind, width: t.takeoffWidth,
+    height: t.takeoffHeight, thickness: t.takeoffThick, nominal: t.takeoffNominal, total: t.takeoffTotal,
+    kinds: { leaf: t.takeoffLeaf, drawer: t.takeoffDrawer, panel: t.takeoffPanel, separator: t.takeoffSeparator },
+  };
+  return (
+    <>
+      <h3>{labels.title}</h3>
+      <div className="card" data-testid="takeoff-disclaimer"><b>{labels.disclaimer}</b></div>
+      <div className="muted" style={{ marginTop: 8 }}>{t.takeoffIntro}</div>
+      {takeoff.omittedUnitNames.length > 0 && <div className="muted" data-testid="takeoff-omitted" style={{ marginTop: 8 }}>
+        {t.takeoffOmitted} {takeoff.omittedUnitNames.map((name, i) => <span key={i}>{i > 0 ? '، ' : ' '}<bdi>{name}</bdi></span>)}
+      </div>}
+      {takeoff.rows.length === 0 ? <div className="muted">{t.takeoffEmpty}</div> : <>
+        <div className="card" style={{ marginTop: 8 }} data-testid="takeoff-total">
+          {labels.total}: <bdi>{takeoffMm(takeoff.totalNominalMm)}</bdi>
+        </div>
+        <button className="btn pri tall" style={{ marginTop: 8 }} data-testid="takeoff-csv" onClick={() => download(`${p.name}-takeoff.csv`, designTakeoffCsv(p, labels), 'text/csv;charset=utf-8')}>{t.takeoffDownload}</button>
+        <ul className="takeoff-rows" data-testid="takeoff-rows">
+          {takeoff.rows.map((r) => <li className="card" key={`${r.unitId}:${r.part}`} data-testid="takeoff-row">
+            <b><bdi>{r.unitName}</bdi> · {labels.kinds[r.kind]} <bdi>{r.part}</bdi></b>
+            <div>{labels.width}: <bdi>{takeoffMm(r.width)}</bdi> · {labels.height}: <bdi>{takeoffMm(r.height)}</bdi></div>
+            {r.thickness !== null && <div>{labels.thickness}: <bdi>{takeoffMm(r.thickness)}</bdi></div>}
+            {r.nominalProfileMm !== null && <div>{labels.nominal}: <bdi>{takeoffMm(r.nominalProfileMm)}</bdi></div>}
+          </li>)}
+        </ul>
+      </>}
+    </>
+  );
+}
+
+/* The two finishes confirmed in the current design, plus custom finishes. */
+function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: Lang }) {
+  const fin = finishesOf(p);
+  return (
+    <>
+      <h3>{t.materials}</h3>
+      <div className="muted" data-testid="materials-intro">{t.materialsIntro}</div>
+      {(['base', 'wall'] as const).map((layer) => {
+        const cur = fin[layer];
+        const label = layer === 'base' ? t.baseRun : t.upperRun;
+        return (
+          <section key={layer} className="card finish-section" aria-labelledby={`finish-${layer}-heading`} data-testid={`materials-${layer}`}>
+            <h4 id={`finish-${layer}-heading`}>{label}</h4>
+            <div className="muted">{t.materialsCurrent}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+              <span style={{ width: 26, height: 26, borderRadius: 6, background: cur.colour, border: '1px solid #cfc7b8' }} />
+              <b data-testid={`materials-now-${layer}`}>{cur.name}</b>
+            </div>
+            <div className="muted" style={{ marginTop: 8 }}>{t.materialsLib}</div>
+            <div className="grid2" style={{ marginTop: 4 }}>
+              {Object.values(DEFAULT_FINISHES).map((preset) => (
+                <button
+                  key={preset.name}
+                  className={`btn${cur.name === preset.name && cur.colour.toLowerCase() === preset.colour.toLowerCase() ? ' pri' : ''}`}
+                  data-testid={`preset-${layer}-${preset.name}`}
+                  aria-pressed={cur.name === preset.name && cur.colour.toLowerCase() === preset.colour.toLowerCase()}
+                  onClick={() => store.apply(setFinish(layer, { name: preset.name, colour: preset.colour }))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
+                >
+                  <span style={{ width: 14, height: 14, borderRadius: 4, background: preset.colour, border: '1px solid #cfc7b8' }} />
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+            <div className="grid2 finish-custom">
+              <label className="btn finish-picker">
+                <span className="finish-picker-swatch" style={{ background: cur.colour }} aria-hidden="true" />
+                <span>{t.materialsChooseColour}</span>
+                <input type="color" data-testid={`materials-colour-${layer}`} value={cur.colour}
+                  onChange={(e) => store.apply(setFinish(layer, { colour: e.target.value }))} />
+              </label>
+              <label className="finish-custom-name">
+                <span>{t.materialsColourName}</span>
+                <input className="inp" data-testid={`materials-name-${layer}`} value={cur.name}
+                  onChange={(e) => store.apply(setFinish(layer, { name: e.target.value }))} />
+              </label>
+            </div>
+          </section>
+        );
+      })}
+      <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
+
+      {/* Every other surface the drawing has. Without these the app exported the defaults and the client could
+          not give a kitchen its own stone, floor or aluminium - the file was complete, the kitchen was not his. */}
+      <section className="card" data-testid="materials-surfaces">
+        <h4>{t.surfaces}</h4>
+        {([
+          ['worktop', t.surfWorktop],
+          ['floor', t.surfFloor],
+          ['backsplash', t.surfBacksplash],
+          ['carcass', t.surfCarcass],
+          ['ceiling', t.surfCeiling],
+          ['glassFrame', t.surfAluminium],
+        ] as const).map(([key, label]) => {
+          const surf = fin[key];
+          return (
+            <div key={key} style={{ marginTop: 10 }} data-testid={`surface-${key}`}>
+              <div className="muted">{label}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <span style={{ width: 26, height: 26, borderRadius: 6, background: surf.colour, border: '1px solid #cfc7b8' }} />
+                <label className="btn finish-picker" style={{ flex: 1 }}>
+                  <span>{t.colourLabel}</span>
+                  <input type="color" data-testid={`surface-colour-${key}`} value={surf.colour}
+                    onChange={(e) => store.apply(setFinishes({ [key]: key === 'worktop'
+                      ? { ...surf, colour: e.target.value, material: 'custom' as const }
+                      : { ...surf, colour: e.target.value } } as Partial<Finishes>))} />
+                </label>
+              </div>
+              {key === 'worktop' && (
+                <>
+                  {/* The stone first: a client picks quartz or granite before anything else about the top, and a
+                      colour alone cannot say which one it is. Picking one carries its colour, its veining and its
+                      gloss, because that is the whole surface, not a tint. */}
+                  <div className="muted" style={{ marginTop: 8 }}>{t.worktopMaterial}</div>
+                  <div className="grid2" style={{ marginTop: 4 }} data-testid="worktop-materials">
+                    {WORKTOP_MATERIALS.map((m) => {
+                      const on = fin.worktop.material === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          className={'btn sm' + (on ? ' pri' : '')}
+                          data-testid={`worktop-material-${m.id}`}
+                          aria-pressed={on}
+                          style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
+                          onClick={() => store.apply(setFinishes({
+                            worktop: { ...fin.worktop, material: m.id, colour: m.colour, kind: m.kind, veinColour: m.veinColour, veinDensity: m.veinDensity },
+                            gloss: { ...fin.gloss, worktop: m.gloss },
+                          } as Partial<Finishes>))}
+                        >
+                          <span style={{ width: 14, height: 14, borderRadius: 4, background: m.colour, border: '1px solid #cfc7b8' }} />
+                          {lang === 'ar' ? m.name : m.nameEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid2" style={{ marginTop: 6 }}>
+                    <button className={'btn sm' + (fin.worktop.kind === 'veined' ? ' pri' : '')} data-testid="worktop-veined"
+                      onClick={() => store.apply(setFinishes({ worktop: { ...fin.worktop, kind: 'veined' } }))}>{t.veined}</button>
+                    <button className={'btn sm' + (fin.worktop.kind === 'plain' ? ' pri' : '')} data-testid="worktop-plain"
+                      onClick={() => store.apply(setFinishes({ worktop: { ...fin.worktop, kind: 'plain' } }))}>{t.plainStone}</button>
+                  </div>
+                  {fin.worktop.kind === 'veined' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                      <span className="muted">{t.veinedColour}</span>
+                      <input type="color" data-testid="worktop-vein-colour" value={fin.worktop.veinColour}
+                        onChange={(e) => store.apply(setFinishes({ worktop: { ...fin.worktop, veinColour: e.target.value } }))} />
+                      <span className="muted">{t.veinDensity}</span>
+                      <input className="inp" style={{ width: 70 }} type="number" min={0} max={1} step={0.05}
+                        data-testid="worktop-vein-density" value={fin.worktop.veinDensity}
+                        onChange={(e) => store.apply(setFinishes({ worktop: { ...fin.worktop, veinDensity: Number(e.target.value) } }))} />
+                    </div>
+                  )}
+                </>
+              )}
+              {key === 'floor' && (
+                <div className="grid2" style={{ marginTop: 6 }}>
+                  <button className={'btn sm' + (fin.floor.kind === 'tile' ? ' pri' : '')} data-testid="floor-tile"
+                    onClick={() => store.apply(setFinishes({ floor: { ...fin.floor, kind: 'tile' } }))}>{t.tileFloor}</button>
+                  <button className={'btn sm' + (fin.floor.kind === 'plain' ? ' pri' : '')} data-testid="floor-plain"
+                    onClick={() => store.apply(setFinishes({ floor: { ...fin.floor, kind: 'plain' } }))}>{t.plainFloor}</button>
+                  <label className="finish-custom-name">
+                    <span>{t.tileMm}</span>
+                    <input className="inp" type="number" min={100} step={50} data-testid="floor-tile-mm" value={fin.floor.tileMm}
+                      onChange={(e) => store.apply(setFinishes({ floor: { ...fin.floor, tileMm: Number(e.target.value) } }))} />
+                  </label>
+                </div>
+              )}
+              {key === 'backsplash' && (
+                <button className={'btn sm' + (fin.backsplash.kind === 'wall' ? ' pri' : '')} style={{ marginTop: 6 }} data-testid="backsplash-wall"
+                  onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, kind: fin.backsplash.kind === 'wall' ? 'plain' : 'wall' } }))}>{t.sameAsWall}</button>
+              )}
+            </div>
+          );
+        })}
+
+        <div style={{ marginTop: 12 }} data-testid="surface-appliance">
+          <div className="muted">{t.surfAppliance}</div>
+          <div className="grid2" style={{ marginTop: 4 }}>
+            {([['steel_light', t.appSteelLight], ['steel_dark', t.appSteelDark], ['black', t.appBlack], ['white', t.appWhite]] as const).map(([fam, label]) => (
+              <button key={fam} className={'btn sm' + (fin.appliance.family === fam ? ' pri' : '')} data-testid={`appliance-${fam}`}
+                onClick={() => store.apply(setFinishes({ appliance: { family: fam } }))}>{label}</button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ marginTop: 12 }} data-testid="surface-gloss">
+          <div className="muted">{t.surfGloss}</div>
+          {(['fronts', 'worktop', 'floor', 'wall'] as const).map((k) => (
+            <div key={k} style={{ display: 'flex', gap: 6, marginTop: 4, alignItems: 'center' }}>
+              <span className="muted" style={{ width: 70 }}>{k === 'fronts' ? t.baseRun : k === 'worktop' ? t.surfWorktop : k === 'floor' ? t.surfFloor : t.walls}</span>
+              {(['matt', 'satin', 'gloss'] as const).map((g) => (
+                <button key={g} className={'btn sm' + (fin.gloss[k] === g ? ' pri' : '')} data-testid={`gloss-${k}-${g}`}
+                  onClick={() => store.apply(setFinishes({ gloss: { ...fin.gloss, [k]: g } }))}>{g === 'matt' ? t.glossMatt : g === 'satin' ? t.glossSatin : t.glossGloss}</button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+/* ---------------- sheets ---------------- */
+function Sheet({ onClose, children }: { onClose: () => void; children: React.ReactNode }) {
+  return <div className="sheetbg" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><div className="sheetbox">{children}</div></div>;
+}
+function ProjectsSheet({ store, t }: { store: Store; t: Strings }) {
+  const cur = store.history.present.id;
+  const [newName, setNewName] = useState('');
+  const [armedKey, confirmTap] = useConfirm();
+  return (
+    <Sheet onClose={() => store.setUi({ sheet: null })}>
+      <h3>{t.projects}</h3>
+      {store.projects.map((m) => (
+        <div key={m.id} className={'card' + (m.id === cur ? ' sel' : '')}>
+          <div className="cardh"><span><BidiName text={m.id === cur ? store.history.present.name : m.name} /></span></div>
+          <div className="grid3">
+            <button className="btn sm pri" onClick={() => void store.openById(m.id)}>{t.open}</button>
+            <button className="btn sm" disabled={m.id !== cur} onClick={() => { const n = prompt(t.rename, store.history.present.name); if (n) store.apply(renameProject(n)); }}>{t.rename}</button>
+            <button className="btn sm" data-testid="client-btn" disabled={m.id !== cur} onClick={() => { const c = prompt(t.client, store.history.present.client ?? ''); if (c !== null) store.apply(setClient(c)); }}>{t.client}</button>
+            <button className="btn sm red" onClick={() => { if (!confirmTap('del-prj-' + m.id)) return; void store.remove(m.id); }}>{armedKey === 'del-prj-' + m.id ? t.confirmDelete : t.delete}</button>
+          </div>
+        </div>
+      ))}
+      <div className="muted" style={{ marginTop: 10, textAlign: 'center' }} data-testid="build-stamp">{t.build} {typeof __BUILD__ === 'string' ? __BUILD__ : ''}</div>
+      <label className="f">{t.newProject}
+        <input className="txt" data-testid="new-project-name" value={newName} placeholder={t.newProjectPlaceholder}
+          onChange={(e) => setNewName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      </label>
+      <div className="grid2">
+        <button className="btn pri" data-testid="new-project" onClick={() => {
+          const n = newName.trim() || t.newProjectDefault;
+          setNewName('');
+          void store.newBlank(n).catch((e) => store.setUi({ message: String(e) }));
+        }}>{t.newProject}</button>
+        <button className="btn" onClick={() => void store.duplicate()}>{t.duplicate}</button>
+        <button className="btn" data-testid="load-sample" onClick={() => { const s = sampleKitchen(); void store.openProject({ ...s, id: 'prj_' + Math.random().toString(36).slice(2, 10) }); }}>{t.sample}</button>
+        <label className="btn" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t.importFile}
+          <input type="file" accept=".json,application/json" hidden data-testid="import-file" onChange={async (e) => {
+            const f = e.target.files?.[0]; if (!f) return;
+            try { await store.importText(await f.text()); } catch (err) { store.setUi({ message: err instanceof Error ? err.message : String(err) }); }
+          }} />
+        </label>
+      </div>
+    </Sheet>
+  );
+}
+function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+  const issues = checkProject(p);
+  return (
+    <Sheet onClose={() => store.setUi({ sheet: null })}>
+      <h3>{t.issues} ({issues.length})</h3>
+      {issues.length === 0 && <div className="muted">{t.noIssues}</div>}
+      {issues.map((i, k) => (
+        <div key={k} className={'card bad'} data-testid="issue" onClick={() => store.setUi({ selUnit: i.unitIds[0] ?? null, selOpening: null, tab: 'units', sheet: null })}>
+          <span style={{ color: i.severity === 'error' ? '#b42318' : '#b54708' }}>{i.severity === 'error' ? '⛔' : '⚠'} </span>
+          {formatIssue(i, store.ui.lang)}
+        </div>
+      ))}
+    </Sheet>
+  );
+}
+
+/**
+ * The one-time notice on first launch. It says where the work lives and how it can be lost - clearing the app data
+ * takes it - and points at the backup button. Dismissed once, then never again; the fact it carries stays true.
+ */
+function FirstRunNotice({ t }: { t: Strings }) {
+  const KEY = 'kcad-notice-1';
+  const [open, setOpen] = useState(() => {
+    try { return !localStorage.getItem(KEY); } catch { return true; }
+  });
+  if (!open) return null;
+  return (
+    <div className="sheetbg" data-testid="first-run-notice">
+      <div className="sheetbox">
+        <h3>{t.noticeTitle}</h3>
+        <p>{t.noticeBody}</p>
+        <button className="btn pri" data-testid="notice-ok" onClick={() => { try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } setOpen(false); }}>{t.noticeOk}</button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- app ---------------- */
+export function App({ store }: { store: Store }) {
+  // The camera controls fold away so the 3D drawing can take the whole screen.
+  const [panelClosed, setPanelClosed] = useState(false);
+  useStore(store);
+  const [fitSignal, setFit] = useState(0);
+  // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
+  // the top of the frame, and what he sees must not change without his word. The switch works in every preset; it
+  // is only unavailable in «من فوق», where the button says so.
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }>({ preset: 'corner', signal: 0, ceiling: false, walls: true, technical: false, swing: 'closed', transparent: false });
+  /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
+  const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
+  const wide = useWide();
+  const p = store.project;
+  const lang = store.ui.lang;
+  const t = strings(lang);
+  const issues = checkProject(p);
+  const tabs: Array<[Tab, string]> = [['room', t.room], ['units', t.units], ['elev', t.elev], ['materials', t.materials], ['3d', t.threeD], ['export', t.export]];
+  const mA = store.ui.measure.a, mB = store.ui.measure.b;
+  const tape = mA && mB ? measure(mA, mB) : null;
+  const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
+  return (
+    <div className={"app" + (panelClosed ? ' panel-closed' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <header>
+        <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}><BidiName text={p.name} /> ▾</button>
+        <span className="save">{save}</span>
+        <button className="hbtn" data-testid="undo" disabled={!store.history.canUndo} onClick={() => store.undo()} aria-label={t.undo}>↩</button>
+        <button className="hbtn" data-testid="redo" disabled={!store.history.canRedo} onClick={() => store.redo()} aria-label={t.redo}>↪</button>
+        <button className="hbtn" onClick={() => void store.setLang(lang === 'ar' ? 'en' : 'ar')}>{t.lang}</button>
+      </header>
+      <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
+        {store.ui.tab === '3d'
+          ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} technical={view3d.technical} swing={view3d.swing} transparent={view3d.transparent} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
+          : wide && store.ui.tab === 'elev'
+            ? <ElevationsStage p={p} t={t} />
+            : <PlanView store={store} project={p} fitSignal={fitSignal} />}
+        {!(wide && store.ui.tab === 'elev') && (
+          <button
+            className="fitbtn"
+            // «ملاءمة» reframed the plan and did nothing in the 3D tab, where the camera is the thing that needs
+            // fitting. It now reframes whichever view is on screen.
+            onClick={() => (store.ui.tab === '3d' ? setView3d({ ...view3d, signal: view3d.signal + 1 }) : setFit((n) => n + 1))}
+          >{t.fit}</button>
+        )}
+        {store.ui.tab === '3d' && (
+          <button
+            className="fitbtn"
+            style={{ left: 'auto', right: 8, insetInlineStart: 'auto', insetInlineEnd: 'auto' }}
+            data-testid="panel-toggle"
+            onClick={() => setPanelClosed((v: boolean) => !v)}
+          >{panelClosed ? '☰' : '⌄'}</button>
+        )}
+        <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
+          {issues.length ? `⚠ ${issues.length} ${t.issues}` : `✓ ${t.issuesOk}`}
+        </button>
+      </section>
+      <main className="panel">
+        {store.ui.message && <div className="err" data-testid="message">{store.ui.message}</div>}
+        {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} lang={lang} />}
+        {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
+        {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
+        {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} lang={lang} />}
+        {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
+        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} />}
+      </main>
+      <nav className="tabs">
+        {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}
+      </nav>
+      <FirstRunNotice t={t} />
+      {store.ui.sheet === 'projects' && <ProjectsSheet store={store} t={t} />}
+      {store.ui.sheet === 'issues' && <IssuesSheet store={store} p={p} t={t} />}
+    </div>
+  );
+}
