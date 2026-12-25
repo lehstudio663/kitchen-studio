@@ -1,3 +1,24 @@
+# THE BAND BEHIND THE WORKTOP IS A TILE (build 173)
+
+Item 64 was the same fault as item 63, one surface over: the splashback in the 3D was built once with a photo of long
+white tiles, and the tile row in the materials tab moved a label while the wall stayed the same. A finish that reaches
+the screen and a finish that reaches the model are two different things, and only the second one is a feature.
+
+The fix has two halves. The band reads `fin.backsplash` — tiles, one plain colour, or the wall itself — and when it is
+tiles the joint is drawn at the size he bought rather than at whatever the photo was shot at. The arithmetic that puts
+the joint on the module lives in `splashTileRepeat()` in `core/finish.ts`, not in the renderer, so it is checked by a
+test rather than by an eye: a 4100 x 570 mm band is 3.417 x 0.95 repeats of a two-tile 60x30 canvas, and the same band
+is 6.833 x 0.317 at 30x90. Measured off the mesh's own material in a live dev server, not off the picture.
+
+**What the frames can and cannot carry.** At the recorded camera (radius 5.9 m) the band is about twenty pixels tall
+and the joints do not read at all — four tile sizes look identical. The evidence had to be a camera inside the room at
+one metre, and that is a different frame, not the same frame closer. Saying which frame proves what is part of the
+report, not a caveat after it.
+
+**And a warning that was a real fault.** The "unique key prop" warning in the materials tab was the palette reading
+`Object.values(DEFAULT_FINISHES)` — every surface in the project, ten of them, unnamed, keyed on `undefined`. It is
+`FINISH_PRESETS` now. A development warning that names a component is a defect with a location, not noise.
+
 # «اترفع» مش «اتحفظ»: القراءة من origin هي الحكم (25 Dec 2026)
 
 دفعت ستة ملفات مصدرية ورا بعض في أمر واحد. الموقع رجّع `uploaded: true` لكل واحد، والكوميتات ما اتحفظتش — ولا واحد.
