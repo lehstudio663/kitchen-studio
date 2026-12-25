@@ -8,7 +8,7 @@ import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../ren
 import { frameToWorld } from '../core/room';
 import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
-import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, tileSize, type Finishes } from '../core/finish';
+import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, tileSize, trimMm as trimOf, type Finishes } from '../core/finish';
 import { wallFrames } from '../core/room';
 import { elevationChain } from '../render2d/elevationSvg';
 import { fmtMm } from '../core/format';
@@ -1154,6 +1154,18 @@ export function ThreeView({
     {
       const frames2 = wallFrames(project.room);
       const worktopTop = 900 + worktopOf(project).thickness;
+      // How tall the band is on a given wall, 0 when it has none. The end cap needs to know whether the wall beside
+      // this one carries tiles: a band that stops against bare plaster shows a raw tile edge at the corner.
+      const bandOn = (idx: number): number => {
+        const ff = frames2.find((x) => x.index === idx);
+        if (!ff) return 0;
+        const on = project.units.filter((u): u is Extract<typeof u, { shape: 'straight' }> => u.shape === 'straight' && u.wall === idx);
+        if (!on.some((u) => u.category === 'base' || (u.category === 'appliance' && u.elevation < 1000))) return 0;
+        const up = on.filter((u) => u.category === 'wall' && u.elevation > worktopTop);
+        const top2 = up.length ? Math.min(...up.map((u) => u.elevation)) : worktopTop + 500;
+        const h2 = Math.max(0, top2 - worktopTop);
+        return h2 >= 20 ? h2 : 0;
+      };
       for (const f of frames2) {
         // Corner units carry no `wall`/`along`; the band is built from the straight units on the wall.
         const onWall = project.units.filter((u): u is Extract<typeof u, { shape: 'straight' }> => u.shape === 'straight' && u.wall === f.index);
@@ -1239,13 +1251,46 @@ export function ThreeView({
             meshes.current.set(trimKey, trim);
           }
           const tm = trim.material as THREE.MeshStandardMaterial;
-          if (!technical) tm.color.setHex(colourHex(fin.glassFrame.colour));
-          const capH = 12;   // mm: the trim, not a picture frame
+          if (!technical) tm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
+          const capH = trimOf(bs.trimMm);
           // 14 mm off the wall, not 3: at the band's own depth the trim sat inside the tile and was never seen.
           const atTrim = frameToWorld(f, mid, 14);
           trim.scale.set(mm(along1 - along0), mm(capH), 0.012);
           trim.position.set(mm(atTrim.x), mm(worktopTop + height - capH / 2), planZ(atTrim.y));
           trim.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+        }
+        // The ends: a cap only where the wall beside this one carries no tiles, because there the cut edge is exposed.
+        // Wall to wall the band ends inside a corner and a cap there would be a line drawn on nothing.
+        {
+          const n = frames2.length;
+          const wanted: Array<{ end: 0 | 1; along: number }> = [];
+          if (bs.kind === 'tile' && height >= 40) {
+            if (!bandOn((f.index - 1 + n) % n)) wanted.push({ end: 0, along: along0 });
+            if (!bandOn((f.index + 1) % n)) wanted.push({ end: 1, along: along1 });
+          }
+          for (const end of [0, 1] as const) {
+            const capKey = `splash-cap-${f.index}-${end}`;
+            const want = wanted.find((w) => w.end === end);
+            let cap = meshes.current.get(capKey);
+            if (!want) {
+              if (cap) { s.remove(cap); cap.geometry.dispose(); (cap.material as THREE.Material).dispose(); meshes.current.delete(capKey); }
+              continue;
+            }
+            if (!cap) {
+              cap = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.72 }));
+              cap.name = capKey;
+              cap.castShadow = false;
+              cap.receiveShadow = false;
+              s.add(cap);
+              meshes.current.set(capKey, cap);
+            }
+            const cm = cap.material as THREE.MeshStandardMaterial;
+            if (!technical) cm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
+            const atCap = frameToWorld(f, want.along, 8);
+            cap.scale.set(0.012, mm(height), 0.026);
+            cap.position.set(mm(atCap.x), mm(worktopTop + height / 2), planZ(atCap.y));
+            cap.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+          }
         }
       }
     }
