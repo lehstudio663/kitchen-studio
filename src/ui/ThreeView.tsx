@@ -8,7 +8,7 @@ import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../ren
 import { frameToWorld } from '../core/room';
 import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
-import { colourHex, finishesOf, splashTileRepeat, tileSize, type Finishes } from '../core/finish';
+import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, tileSize, type Finishes } from '../core/finish';
 import { wallFrames } from '../core/room';
 import { elevationChain } from '../render2d/elevationSvg';
 import { fmtMm } from '../core/format';
@@ -132,13 +132,13 @@ function stoneTexture(): THREE.Texture {
  * 2h) lands a joint on every tile module; one cell per canvas would make every tile identical and read as a printed
  * sheet rather than a wall.
  */
-function tileTexture(wMm: number, hMm: number, colour: string): THREE.Texture {
+function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3): THREE.Texture {
   const cellPx = 192;
   const c = document.createElement('canvas');
   c.width = cellPx * 2;
   c.height = Math.max(16, Math.round((cellPx * 2 * hMm) / wMm));
   const g = c.getContext('2d')!;
-  const joint = Math.max(1.5, (3 * cellPx) / wMm); // a 3 mm joint at this canvas's scale
+  const joint = Math.max(1.5, (jointWanted * cellPx) / wMm); // the joint he picked, at this canvas's scale
   const cw = c.width / 2, ch = c.height / 2;
   g.fillStyle = '#B4AFA5';
   g.fillRect(0, 0, c.width, c.height);
@@ -1160,7 +1160,14 @@ export function ThreeView({
         const base = onWall.filter((u) => u.category === 'base' || (u.category === 'appliance' && u.elevation < 1000));
         const uppers = onWall.filter((u) => u.category === 'wall' && u.elevation > worktopTop);
         const key = `splash-${f.index}`;
-        if (!base.length) { const old3 = meshes.current.get(key); if (old3) { s.remove(old3); meshes.current.delete(key); } continue; }
+        const trimKey = `splash-trim-${f.index}`;
+        if (!base.length) {
+          for (const k of [key, trimKey]) {
+            const gone = meshes.current.get(k);
+            if (gone) { s.remove(gone); gone.geometry.dispose(); (gone.material as THREE.Material).dispose(); meshes.current.delete(k); }
+          }
+          continue;
+        }
         // The band runs the whole wall, not just the stretch that carries base units: it stopped mid-wall and left
         // bare plaster above and beside it, which he read as a strip cut in half.
         const along0 = 0;
@@ -1170,7 +1177,7 @@ export function ThreeView({
         if (height < 20) continue;
         const bs = fin.backsplash;
         const ts = tileSize(bs.tile);
-        const sig = `${bs.kind}|${bs.tile ?? ''}|${bs.colour}`;
+        const sig = `${bs.kind}|${bs.tile ?? ''}|${bs.colour}|${bs.jointMm ?? 3}`;
         let mesh = meshes.current.get(key);
         if (!mesh) {
           mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff }));
@@ -1188,7 +1195,7 @@ export function ThreeView({
           const gloss = fin.gloss.wall === 'gloss' ? 0.14 : fin.gloss.wall === 'satin' ? 0.34 : 0.62;
           let mat: THREE.MeshStandardMaterial;
           if (bs.kind === 'tile') {
-            mat = new THREE.MeshStandardMaterial({ map: tileTexture(ts.w, ts.h, bs.colour), roughness: gloss, metalness: 0.02 });
+            mat = new THREE.MeshStandardMaterial({ map: tileTexture(ts.w, ts.h, bs.colour, jointOf(bs.jointMm)), roughness: gloss, metalness: 0.02 });
           } else if (bs.kind === 'wall') {
             const map = pbr.current.wall?.[0]?.clone() ?? null;
             if (map) map.needsUpdate = true;
@@ -1214,6 +1221,32 @@ export function ThreeView({
         mesh.scale.set(mm(along1 - along0), mm(height), 0.02);
         mesh.position.set(mm(at.x), mm(worktopTop + height / 2), planZ(at.y));
         mesh.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+
+        // The top edge of a tiled band is a cut tile, and every install he has seen covers it with an aluminium trim.
+        // Without it the band ends in a raw line at the underside of the wall units. Only tiles get one: a painted
+        // band and the bare wall have no edge to cap.
+        let trim = meshes.current.get(trimKey);
+        const wantsTrim = bs.kind === 'tile' && height >= 40;
+        if (!wantsTrim) {
+          if (trim) { s.remove(trim); trim.geometry.dispose(); (trim.material as THREE.Material).dispose(); meshes.current.delete(trimKey); }
+        } else {
+          if (!trim) {
+            trim = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.72 }));
+            trim.name = trimKey;
+            trim.castShadow = false;
+            trim.receiveShadow = false;
+            s.add(trim);
+            meshes.current.set(trimKey, trim);
+          }
+          const tm = trim.material as THREE.MeshStandardMaterial;
+          if (!technical) tm.color.setHex(colourHex(fin.glassFrame.colour));
+          const capH = 12;   // mm: the trim, not a picture frame
+          // 14 mm off the wall, not 3: at the band's own depth the trim sat inside the tile and was never seen.
+          const atTrim = frameToWorld(f, mid, 14);
+          trim.scale.set(mm(along1 - along0), mm(capH), 0.012);
+          trim.position.set(mm(atTrim.x), mm(worktopTop + height - capH / 2), planZ(atTrim.y));
+          trim.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+        }
       }
     }
     // corner units as extruded footprints
@@ -1262,6 +1295,30 @@ export function ThreeView({
       if (!technical) material.color.setHex(polygonColour(poly, fin));
       material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.88 : 0.9);
       material.metalness = poly.metal ?? 0.02;
+      // The floor is a polygon, not a box, so the tile he picked is dressed here. It was one flat colour, and the
+      // tile size in the materials tab changed a number and nothing on the floor. The extrusion's UVs are the plan
+      // in metres, so the repeat is 1 / (2 x the tile in metres) rather than a count per slab.
+      if (poly.kind === 'floor' && !technical) {
+        const fsig = `${fin.floor.kind}|${fin.floor.colour}|${fin.floor.tileMm}|${fin.floor.jointMm}`;
+        if (mesh.userData.fsig !== fsig) {
+          const old = mesh.material as THREE.MeshStandardMaterial;
+          const tile = Math.max(0.05, (fin.floor.tileMm || 600) / 1000);
+          mesh.material = new THREE.MeshStandardMaterial({
+            map: fin.floor.kind === 'tile'
+              ? tileTexture(fin.floor.tileMm, fin.floor.tileMm, fin.floor.colour, jointOf(fin.floor.jointMm))
+              : null,
+            color: colourHex(fin.floor.colour),
+            roughness: fin.gloss.floor === 'gloss' ? 0.12 : fin.gloss.floor === 'satin' ? 0.3 : 0.6,
+            metalness: 0.02,
+            side: THREE.DoubleSide,
+          });
+          const fm = mesh.material as THREE.MeshStandardMaterial;
+          if (fm.map) fm.map.repeat.set(1 / (2 * tile), 1 / (2 * tile));
+          mesh.userData.fsig = fsig;
+          if (old?.userData?.shared !== true) { old.map?.dispose(); old.dispose(); }
+        }
+      }
+
       // These write the material's colour, so they must never reach the technical view's shared grey: one sink body
       // and one LED strip multiplied onto it darkened every surface in the room until it rendered black.
       if (!technical && poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
