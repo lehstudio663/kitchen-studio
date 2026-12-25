@@ -1,3 +1,12 @@
+# A WARNING IN A TEST IS HALF A WARNING (build 175)
+
+`checkProject` returned the tile-mismatch warning and a test asserted it. Nothing showed it: the issues sheet renders
+whatever `checkProject` returns, so the wiring was there, but nobody had looked at the screen with a project that
+trips it. The owner's words: «المستخدم مش هيقرا الاختبارات، هو هيبص على الشاشة».
+
+So the rule for anything the user is meant to see: the proof is a frame of the screen showing it, with the state that
+causes it set through the controls a user would use — not a green unit test, and not a fixture that bypasses the UI.
+
 # THE FLOOR WAS A POLYGON, AND NOBODY HAD LOOKED (build 174)
 
 The floor's tile size sat in the materials tab for two builds while the slab in the 3D stayed one flat colour. The
