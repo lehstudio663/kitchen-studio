@@ -50,6 +50,13 @@ export function splashTileRepeat(
   return { x: span(lenMm, t.w), y: span(heightMm, t.h) };
 }
 
+/** The trims that are actually sold, in millimetres. */
+export const TRIM_SIZES = [8, 10, 12] as const;
+
+export function trimMm(v: number | undefined): number {
+  return TRIM_SIZES.includes(v as 12) ? (v as number) : 12;
+}
+
 /** The three joints that are actually sold, in millimetres. */
 export const JOINT_SIZES = [2, 3, 5] as const;
 
@@ -115,7 +122,11 @@ export interface Finishes {
    * Behind the worktop: tiles, one plain colour, or the wall itself. `tile` is the size of the tile in millimetres,
    * because that is the choice a client makes — the same colour at 60x30 and at 30x90 is two different kitchens.
    */
-  backsplash: { colour: string; kind: 'wall' | 'plain' | 'tile'; tile?: TileSize; jointMm: number };
+  backsplash: {
+    colour: string; kind: 'wall' | 'plain' | 'tile'; tile?: TileSize; jointMm: number;
+    /** The strip over the top edge of a tiled band: 8, 10 or 12 mm, in the project's aluminium or in white. */
+    trimMm: number; trimColour: 'aluminium' | 'white';
+  };
   /** The inside and the edges of a cabinet: not the front, the box. */
   carcass: { colour: string };
   ceiling: { colour: string };
@@ -135,7 +146,7 @@ export const DEFAULT_FINISHES: Finishes = {
   // a colour the client never chose.
   worktop: { colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35 },
   floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600, jointMm: 3 },
-  backsplash: { colour: '#EDEAE4', kind: 'tile', tile: '600x300', jointMm: 3 },
+  backsplash: { colour: '#EDEAE4', kind: 'tile', tile: '600x300', jointMm: 3, trimMm: 12, trimColour: 'aluminium' },
   carcass: { colour: '#D9D4CB' },
   ceiling: { colour: '#F5F3EE' },
   appliance: { family: 'steel_light' },
