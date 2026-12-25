@@ -8,7 +8,7 @@ import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../ren
 import { frameToWorld } from '../core/room';
 import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
-import { colourHex, finishesOf, type Finishes } from '../core/finish';
+import { colourHex, finishesOf, splashTileRepeat, tileSize, type Finishes } from '../core/finish';
 import { wallFrames } from '../core/room';
 import { elevationChain } from '../render2d/elevationSvg';
 import { fmtMm } from '../core/format';
@@ -122,6 +122,46 @@ function stoneTexture(): THREE.Texture {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(2, 2);
   return t;
+}
+
+/**
+ * A splashback tile, drawn at the size the client bought.
+ *
+ * The band wore one photo of long white tiles whatever the finish said, so 60x30 and 30x90 were the same wall and a
+ * grey tile came out cream. The canvas holds two tiles across and two down, so a repeat of (length / 2w, height /
+ * 2h) lands a joint on every tile module; one cell per canvas would make every tile identical and read as a printed
+ * sheet rather than a wall.
+ */
+function tileTexture(wMm: number, hMm: number, colour: string): THREE.Texture {
+  const cellPx = 192;
+  const c = document.createElement('canvas');
+  c.width = cellPx * 2;
+  c.height = Math.max(16, Math.round((cellPx * 2 * hMm) / wMm));
+  const g = c.getContext('2d')!;
+  const joint = Math.max(1.5, (3 * cellPx) / wMm); // a 3 mm joint at this canvas's scale
+  const cw = c.width / 2, ch = c.height / 2;
+  g.fillStyle = '#B4AFA5';
+  g.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 2; i += 1) {
+    for (let j = 0; j < 2; j += 1) {
+      g.fillStyle = shadeHex(colour, 0.95 + ((i * 7 + j * 13) % 9) / 100);
+      g.fillRect(i * cw + joint / 2, j * ch + joint / 2, cw - joint, ch - joint);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** A colour multiplied, kept in its own hue: no two tiles in a real wall carry the same value. */
+function shadeHex(hex: string, k: number): string {
+  const n = colourHex(hex);
+  const r = Math.min(255, Math.round(((n >> 16) & 255) * k));
+  const g = Math.min(255, Math.round(((n >> 8) & 255) * k));
+  const b = Math.min(255, Math.round((n & 255) * k));
+  return `rgb(${r},${g},${b})`;
 }
 
 /**
@@ -1128,18 +1168,46 @@ export function ThreeView({
         const top = uppers.length ? Math.min(...uppers.map((u) => u.elevation)) : worktopTop + 500;
         const height = Math.max(0, top - worktopTop);
         if (height < 20) continue;
+        const bs = fin.backsplash;
+        const ts = tileSize(bs.tile);
+        const sig = `${bs.kind}|${bs.tile ?? ''}|${bs.colour}`;
         let mesh = meshes.current.get(key);
         if (!mesh) {
-          const geo = new THREE.BoxGeometry(1, 1, 1);
-          const mat = new THREE.MeshStandardMaterial({
-            color: 0xffffff, roughness: 0.25, metalness: 0.04,
-            map: pbr.current.tile?.[0] ?? null, roughnessMap: pbr.current.tile?.[1] ?? null, normalMap: pbr.current.tile?.[2] ?? null,
-          });
-          mesh = new THREE.Mesh(geo, mat);
+          mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+          mesh.name = key;
           mesh.castShadow = false;
           mesh.receiveShadow = true;
           s.add(mesh);
           meshes.current.set(key, mesh);
+        }
+        // The band wears the finish he picked. It was built once with one photo of long white tiles, so the tile row
+        // in the materials tab changed nothing on screen — the same fault the worktop slab had. The technical view
+        // puts every mesh on one shared grey, so nothing here may touch a material while that mode is on.
+        if (!technical && mesh.userData.sig !== sig) {
+          const old = mesh.material as THREE.MeshStandardMaterial;
+          const gloss = fin.gloss.wall === 'gloss' ? 0.14 : fin.gloss.wall === 'satin' ? 0.34 : 0.62;
+          let mat: THREE.MeshStandardMaterial;
+          if (bs.kind === 'tile') {
+            mat = new THREE.MeshStandardMaterial({ map: tileTexture(ts.w, ts.h, bs.colour), roughness: gloss, metalness: 0.02 });
+          } else if (bs.kind === 'wall') {
+            const map = pbr.current.wall?.[0]?.clone() ?? null;
+            if (map) map.needsUpdate = true;
+            mat = new THREE.MeshStandardMaterial({ color: colourHex(bs.colour), map, roughness: 0.88, metalness: 0.01 });
+          } else {
+            mat = new THREE.MeshStandardMaterial({ color: colourHex(bs.colour), roughness: gloss, metalness: 0.02 });
+          }
+          mesh.material = mat;
+          mesh.userData.sig = sig;
+          if (old?.userData?.shared !== true) {
+            old.map?.dispose();
+            old.dispose();
+          }
+        }
+        // The joint sits on the tile module, so the band is counted in tiles rather than one stretched photo.
+        if (!technical) {
+          const m = mesh.material as THREE.MeshStandardMaterial;
+          const rep = splashTileRepeat(along1 - along0, height, bs);
+          if (m.map) m.map.repeat.set(rep.x, rep.y);
         }
         const mid = (along0 + along1) / 2;
         const at = frameToWorld(f, mid, 3);
