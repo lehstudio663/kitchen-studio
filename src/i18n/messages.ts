@@ -16,6 +16,7 @@ const templates: Record<Lang, Record<IssueCode, string>> = {
     BAD_CORNER_UNIT: '{name}: invalid corner unit ({reason})',
     FRONT_PROBLEM: '{name}: the fronts do not fit — {detail}',
     OPENING_OUT_OF_WALL: 'The {kind} on wall {wall} does not fit inside the wall',
+    TILE_MISMATCH: 'The floor and the splashback are the same tile in two sizes: floor {floorTile} mm at a {floorJoint} mm joint, wall {wallTile} mm at {wallJoint} mm',
   },
   ar: {
     RUN_OVERRUN: 'الحيطة {wall} ({layer}): الوحدات {used} مم والمتاح {available} مم، زيادة {overrun} مم',
@@ -28,6 +29,7 @@ const templates: Record<Lang, Record<IssueCode, string>> = {
     BAD_CORNER_UNIT: '{name}: وحدة ركنة غير صالحة ({reason})',
     FRONT_PROBLEM: '{name}: الواجهة مش مظبوطة — {detail}',
     OPENING_OUT_OF_WALL: '{kind} على الحيطة {wall} مش داخل في طول الحيطة',
+    TILE_MISMATCH: 'الأرضية والسيراميك نفس البلاطة بمقاسين: الأرضية {floorTile} مم بفاصل {floorJoint} مم، والحيطة {wallTile} مم بفاصل {wallJoint} مم',
   },
 };
 
