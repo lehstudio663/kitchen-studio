@@ -5,6 +5,7 @@ import type { Layer, Project, Unit } from './types';
 import { cornerProblem, layerOf, stripFor, unitFootprint, unitFootprintParts, unitSpans, unitZ, wallStripSpans } from './units';
 import { STD } from './standards';
 import { frontProblems } from './fronts2';
+import { finishesOf, tileSize } from './finish';
 
 export type IssueCode =
   | 'RUN_OVERRUN'
@@ -16,7 +17,8 @@ export type IssueCode =
   | 'UNIT_BLOCKS_WINDOW'
   | 'BAD_CORNER_UNIT'
   | 'OPENING_OUT_OF_WALL'
-  | 'FRONT_PROBLEM';
+  | 'FRONT_PROBLEM'
+  | 'TILE_MISMATCH';
 
 export interface Issue {
   code: IssueCode;
@@ -147,6 +149,22 @@ function traceSpans(): boolean {
 
 export function checkProject(p: Project): Issue[] {
   const issues: Issue[] = [];
+  // A floor and a splashback in the same tile but at two sizes is almost always one of the two typed wrong: the
+  // client picks a tile, not a colour. Same colour, different module or joint, is worth saying out loud once.
+  {
+    const f = finishesOf(p);
+    const floorTile = Math.max(0, Math.round(f.floor.tileMm || 0));
+    const wall = tileSize(f.backsplash.tile);
+    const wallTile = Math.min(wall.w, wall.h);
+    const sameColour = f.floor.colour.trim().toLowerCase() === f.backsplash.colour.trim().toLowerCase();
+    if (f.floor.kind === 'tile' && f.backsplash.kind === 'tile' && sameColour
+      && (floorTile !== wallTile || (f.floor.jointMm ?? 3) !== (f.backsplash.jointMm ?? 3))) {
+      issues.push({
+        code: 'TILE_MISMATCH', severity: 'warning', unitIds: [],
+        data: { floorTile, wallTile, floorJoint: f.floor.jointMm ?? 3, wallJoint: f.backsplash.jointMm ?? 3 },
+      });
+    }
+  }
   const frames = wallFrames(p.room);
   const footprints = new Map(p.units.map((u) => [u.id, unitFootprint(p.room, u)] as const));
   const partsOf = new Map(p.units.map((u) => [u.id, unitFootprintParts(p.room, u)] as const));
