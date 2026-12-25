@@ -1,3 +1,32 @@
+# THE FLOOR WAS A POLYGON, AND NOBODY HAD LOOKED (build 174)
+
+The floor's tile size sat in the materials tab for two builds while the slab in the 3D stayed one flat colour. The
+first fix went into the box loop, where every wall, the ceiling and every carcass is built — and it did nothing,
+because the floor is a polygon (`polygons.push({ id: 'floor', ... })`), not a box. A frame showed it: the floor was
+still flat after the code was "done".
+
+The lesson is not "read the scene" — it is that a change which compiles, passes its tests and runs can still be in the
+wrong place, and the only instrument that catches it is the frame of the thing itself. The unit test proved the
+arithmetic; the picture proved the wiring.
+
+# A BUILD IS ONLY AS GOOD AS THE TREE IT WAS BUILT ON (build 174)
+
+Two builds failed with `Property 'surfTile' does not exist on type 'Strings'` while `tsc --noEmit` was clean on the
+machine that pushed them. The cause was not the type: a string key had been added to `src/ui/strings.ts` locally and
+never pushed, so the local tree and origin disagreed about what `Strings` was. The local check passed because it was
+checking a different program from the one CI built.
+
+This is the same family as the "uploaded is not committed" lesson at the top of this file: both are a claim about a
+state nobody read back. The rule that comes out of it:
+
+**Before trusting a local green, prove the local tree is the tree that will be built.** `git diff --stat origin/main --
+src test` names every file that differs, and it is one command. A file that is newer than origin and part of the build
+is either pushed or the local run means nothing.
+
+**And the second half, from the same night:** a delete-then-upload leaves a commit with the file missing. CI builds on
+that commit too, so a red run right after a push can be a red run on a tree that never existed as a product. Read the
+commit the run was built from before reading the failure.
+
 # THE BAND BEHIND THE WORKTOP IS A TILE (build 173)
 
 Item 64 was the same fault as item 63, one surface over: the splashback in the 3D was built once with a photo of long
