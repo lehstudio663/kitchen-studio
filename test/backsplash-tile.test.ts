@@ -35,8 +35,8 @@ test('a 2400 x 600 band is counted in tiles, so the size moves the joint', () =>
 });
 
 test('a plain band and a bare wall stay off the tile grid', () => {
-  const plain = splashTileRepeat(2400, 600, { colour: '#EDEAE4', kind: 'plain' });
-  const wall = splashTileRepeat(2400, 600, { colour: '#EDEAE4', kind: 'wall' });
+  const plain = splashTileRepeat(2400, 600, { colour: '#EDEAE4', kind: 'plain', jointMm: 3 });
+  const wall = splashTileRepeat(2400, 600, { colour: '#EDEAE4', kind: 'wall', jointMm: 3 });
   assert.deepEqual(plain, wall);
   assert.ok(Math.abs(plain.x - 2) < 1e-9);
   assert.ok(Math.abs(plain.y - 0.5) < 1e-9);
@@ -50,5 +50,5 @@ test('an old project opens on tiles at 60x30 rather than nothing', () => {
 
 test('a chosen size and colour survive a read', () => {
   const fin = finishesOf({ finishes: { backsplash: { colour: '#C9CDD2', kind: 'tile', tile: '300x900' } } } as never);
-  assert.deepEqual(fin.backsplash, { colour: '#C9CDD2', kind: 'tile', tile: '300x900' });
+  assert.deepEqual(fin.backsplash, { colour: '#C9CDD2', kind: 'tile', tile: '300x900', jointMm: 3 });
 });
