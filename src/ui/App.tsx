@@ -27,7 +27,7 @@ import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
-import { FINISH_PRESETS, finishesOf, JOINT_SIZES, TILE_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
+import { FINISH_PRESETS, finishesOf, JOINT_SIZES, TILE_SIZES, TRIM_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
 import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
@@ -1165,6 +1165,25 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                           onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, jointMm: j } }))}>{j} {lang === 'ar' ? 'مم' : 'mm'}</button>
                       ))}
                     </div>
+                  )}
+                  {fin.backsplash.kind === 'tile' && (
+                    <>
+                      {/* The strip over the top edge: 8, 10 or 12 mm, and the two finishes an install offers. */}
+                      <div className="grid2" style={{ marginTop: 6 }} data-testid="backsplash-trim-sizes">
+                        {TRIM_SIZES.map((v) => (
+                          <button key={v} className={'btn sm' + ((fin.backsplash.trimMm ?? 12) === v ? ' pri' : '')} data-testid={`backsplash-trim-${v}`}
+                            aria-pressed={(fin.backsplash.trimMm ?? 12) === v}
+                            onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, trimMm: v } }))}>{v} {lang === 'ar' ? 'مم' : 'mm'}</button>
+                        ))}
+                      </div>
+                      <div className="grid2" style={{ marginTop: 6 }} data-testid="backsplash-trim-colours">
+                        {(['aluminium', 'white'] as const).map((c) => (
+                          <button key={c} className={'btn sm' + ((fin.backsplash.trimColour ?? 'aluminium') === c ? ' pri' : '')} data-testid={`backsplash-trim-${c}`}
+                            aria-pressed={(fin.backsplash.trimColour ?? 'aluminium') === c}
+                            onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, trimColour: c } }))}>{c === 'white' ? (lang === 'ar' ? 'أبيض' : 'White') : (lang === 'ar' ? 'ألومنيوم' : 'Aluminium')}</button>
+                        ))}
+                      </div>
+                    </>
                   )}
                 </>
               )}
