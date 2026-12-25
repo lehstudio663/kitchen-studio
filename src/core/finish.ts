@@ -1,0 +1,189 @@
+import type { Layer, Project } from './types';
+
+/**
+ * Two-tone cabinetry: the base run and the upper run can be different finishes, which is what two of his
+ * reference kitchens do. This is the one reader every drawing and export goes through, so the elevations, the
+ * 3D and the exported GLB cannot show three different colours for the same run. The plan stays schematic: it is
+ * read for measurements, and colour there fights the dimension lines.
+ */
+export interface Finish {
+  /** What he calls it, so a named aluminium is not "colour 3". */
+  name: string;
+  /** Any CSS colour; the 3D and the GLB convert it to a hex number. */
+  colour: string;
+  /** Panel or glass fronts for this run. */
+  face: 'panel' | 'glass';
+}
+
+/** How a surface answers the light. One word per surface, so a render reads gloss instead of guessing. */
+export type Gloss = 'matt' | 'satin' | 'gloss';
+
+export type WorktopMaterial = 'quartz_white' | 'granite_black' | 'marble_beige' | 'matte_black' | 'custom';
+
+/**
+ * The five tops a kitchen is quoted in. Each one carries the whole surface — colour, veining, gloss — because that
+ * is what the client is choosing: «جرانيت أسود» is not a colour with a pattern bolted on, it is a stone.
+ */
+export const WORKTOP_MATERIALS: Array<{
+  id: WorktopMaterial; name: string; nameEn: string; colour: string;
+  kind: 'plain' | 'veined'; veinColour: string; veinDensity: number; gloss: Gloss;
+}> = [
+  { id: 'quartz_white', name: 'كوارتز أبيض', nameEn: 'White quartz', colour: '#F2F1EC', kind: 'veined', veinColour: '#D8D6CE', veinDensity: 0.18, gloss: 'satin' },
+  { id: 'granite_black', name: 'جرانيت أسود', nameEn: 'Black granite', colour: '#2A2B2E', kind: 'veined', veinColour: '#55585E', veinDensity: 0.45, gloss: 'gloss' },
+  { id: 'marble_beige', name: 'رخام بيج', nameEn: 'Beige marble', colour: '#E3D8C4', kind: 'veined', veinColour: '#B9A88C', veinDensity: 0.35, gloss: 'gloss' },
+  { id: 'matte_black', name: 'أسود مط', nameEn: 'Matte black', colour: '#232323', kind: 'plain', veinColour: '#232323', veinDensity: 0, gloss: 'matt' },
+  { id: 'custom', name: 'حسب الطلب', nameEn: 'Custom', colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35, gloss: 'satin' },
+];
+
+export function worktopPreset(id: WorktopMaterial | undefined): (typeof WORKTOP_MATERIALS)[number] | undefined {
+  return WORKTOP_MATERIALS.find((m) => m.id === id);
+}
+
+/** A surface with its own colour: the marble, the floor, the splashback, the carcass, the ceiling. */
+export interface Surface {
+  colour: string;
+  /** What the surface is, beyond its colour: plain stone, a tile with a joint, the wall itself. */
+  kind?: string;
+}
+
+export interface Finishes {
+  base: Finish;
+  wall: Finish;
+  /**
+   * The marble slab. `veined` is what makes it read as stone rather than as a painted board, and `material` is the
+   * stone itself: a client picks quartz or granite before they pick anything else about the top, and a colour alone
+   * cannot say which. `custom` is the top that is none of the five.
+   */
+  worktop: { colour: string; kind: 'plain' | 'veined'; veinColour: string; veinDensity: number; material?: WorktopMaterial };
+  /** The floor. `tileMm` is the joint spacing, which is what a renderer draws to make it a floor. */
+  floor: { colour: string; kind: 'tile' | 'plain'; tileMm: number };
+  /** Behind the worktop: a colour, or `wall` for "same as the wall". */
+  backsplash: { colour: string; kind: 'wall' | 'plain' };
+  /** The inside and the edges of a cabinet: not the front, the box. */
+  carcass: { colour: string };
+  ceiling: { colour: string };
+  /** The appliance family the client picked; the kind of appliance still comes from each unit. */
+  appliance: { family: 'steel_dark' | 'steel_light' | 'black' | 'white' };
+  /** The aluminium the glass doors are framed in. */
+  glassFrame: { colour: string };
+  /** One gloss per surface: a matt lacquer front and a polished top are not the same answer. */
+  gloss: { fronts: Gloss; worktop: Gloss; floor: Gloss; wall: Gloss };
+}
+
+/** Today's colours exactly, so every project written before this feature opens looking identical. */
+export const DEFAULT_FINISHES: Finishes = {
+  base: { name: 'بنّي', colour: '#8C7A55', face: 'panel' },
+  wall: { name: 'أوف وايت', colour: '#FFFDF6', face: 'panel' },
+  // Everything below is today's drawing, written down: the renderer used to invent these, and every invention was
+  // a colour the client never chose.
+  worktop: { colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35 },
+  floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600 },
+  backsplash: { colour: '#EDEAE4', kind: 'plain' },
+  carcass: { colour: '#D9D4CB' },
+  ceiling: { colour: '#F5F3EE' },
+  appliance: { family: 'steel_light' },
+  glassFrame: { colour: '#3C4043' },
+  gloss: { fronts: 'matt', worktop: 'satin', floor: 'satin', wall: 'matt' },
+};
+
+/** The presets he starts from; a custom colour with its own name is always allowed on top. */
+export const FINISH_PRESETS: Finish[] = [
+  { name: 'بنّي', colour: '#8C7A55', face: 'panel' },
+  { name: 'أوف وايت', colour: '#FFFDF6', face: 'panel' },
+  { name: 'رمادي مطفي', colour: '#9AA0A6', face: 'panel' },
+  { name: 'أخضر زيتي', colour: '#5B6B4F', face: 'panel' },
+  { name: 'أزرق كحلي', colour: '#2F3E52', face: 'panel' },
+  { name: 'خشب فاتح', colour: '#C9A876', face: 'panel' },
+  { name: 'ألومنيوم وزجاج', colour: '#3C4043', face: 'glass' },
+];
+
+export const CUSTOM_FINISH_NAME = 'لون مخصص';
+
+const presetByName = (name: string): Finish | undefined => FINISH_PRESETS.find((p) => p.name === name.trim());
+const presetByColour = (colour: string): Finish | undefined => {
+  const c = colour.trim().toLowerCase();
+  return FINISH_PRESETS.find((p) => p.colour.toLowerCase() === c);
+};
+
+/**
+ * One edit to a finish, with the name and the colour kept honest to each other. Naming a finish after a
+ * palette colour adopts that colour; picking a palette colour gives it the palette's name; and a palette
+ * name with a hand-picked colour becomes a custom finish instead of a label that lies. The colour he sees
+ * is the colour he named.
+ */
+export function nextFinish(cur: Finish, patch: Partial<Finish>): Finish {
+  const next = { ...cur, ...patch };
+  if (patch.name !== undefined) {
+    const byName = presetByName(next.name);
+    return byName ? { ...next, name: byName.name, colour: byName.colour } : next;
+  }
+  if (patch.colour !== undefined) {
+    const byColour = presetByColour(next.colour);
+    if (byColour) return { ...next, name: byColour.name };
+    if (presetByName(cur.name)) return { ...next, name: CUSTOM_FINISH_NAME };
+  }
+  return next;
+}
+
+/** Loading repairs a stored pair the way an edit would: the name he gave decides the colour. */
+export function reconcileFinish(f: Partial<Finish> | undefined, fallback: Finish): Finish {
+  const cur: Finish = { ...fallback, ...(f ?? {}) };
+  if (typeof cur.name !== 'string' || !cur.name.trim()) cur.name = fallback.name;
+  if (typeof cur.colour !== 'string' || !cur.colour.trim()) cur.colour = fallback.colour;
+  const byName = presetByName(cur.name);
+  if (byName && byName.colour.toLowerCase() !== cur.colour.trim().toLowerCase()) return { ...cur, colour: byName.colour };
+  return cur;
+}
+
+/** A surface with a colour and its own extras, falling back to the default for anything a file leaves out. */
+function reconcileSurface<T extends Surface>(s: Partial<T> | undefined, fallback: T): T {
+  const out = { ...fallback, ...(s ?? {}) } as T;
+  if (typeof out.colour !== 'string' || !/^#?[0-9a-f]{6}$/i.test(out.colour.trim())) out.colour = fallback.colour;
+  return out;
+}
+
+/**
+ * The top, reconciled the way the named finishes are: a stone the client picked decides its own colour, veining and
+ * gloss, so a file that stores «جرانيت أسود» with a cream colour is a file every other reader draws wrong. `custom`
+ * owns nothing and keeps whatever colour it was given.
+ */
+function reconcileWorktop(w: Partial<Finishes['worktop']> | undefined): Finishes['worktop'] {
+  const base = reconcileSurface(w, DEFAULT_FINISHES.worktop);
+  const preset = worktopPreset(w?.material);
+  if (!preset || preset.id === 'custom') return base;
+  return { ...base, colour: preset.colour, kind: preset.kind, veinColour: preset.veinColour, veinDensity: preset.veinDensity };
+}
+
+export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
+  return {
+    base: reconcileFinish(f?.base, DEFAULT_FINISHES.base),
+    wall: reconcileFinish(f?.wall, DEFAULT_FINISHES.wall),
+    worktop: reconcileWorktop(f?.worktop),
+    floor: reconcileSurface(f?.floor, DEFAULT_FINISHES.floor),
+    backsplash: reconcileSurface(f?.backsplash, DEFAULT_FINISHES.backsplash),
+    carcass: reconcileSurface(f?.carcass, DEFAULT_FINISHES.carcass),
+    ceiling: reconcileSurface(f?.ceiling, DEFAULT_FINISHES.ceiling),
+    appliance: { family: (f?.appliance?.family ?? DEFAULT_FINISHES.appliance.family) },
+    glassFrame: reconcileSurface(f?.glassFrame, DEFAULT_FINISHES.glassFrame),
+    gloss: { ...DEFAULT_FINISHES.gloss, ...(f?.gloss ?? {}) },
+  };
+}
+
+export function finishesOf(p: Project): Finishes {
+  // Reconciled, not merely merged: his own file stores base «بنّي» with #757575 and wall «أوف وايت» with
+  // #a6a6a6 — the name he chose and a grey. A preset name always wins over a stored colour that disagrees
+  // with it, so the colour he reads is the colour he named. A hand-typed name keeps its own colour.
+  return reconcileFinishes(p.finishes);
+}
+
+/** The finish a unit of this layer wears. */
+export function finishFor(p: Project, layer: Layer): Finish {
+  return finishesOf(p)[layer === 'floor' ? 'base' : 'wall'];
+}
+
+/** The same colour as a number, for three.js materials and the GLB. */
+export function colourHex(colour: string): number {
+  const m = /^#?([0-9a-f]{6})$/i.exec(colour.trim());
+  if (m) return parseInt(m[1]!, 16);
+  return 0x8c7a55;
+}
