@@ -27,7 +27,7 @@ import { ThreeView, type ViewPreset } from './ThreeView';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
-import { FINISH_PRESETS, finishesOf, TILE_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
+import { FINISH_PRESETS, finishesOf, JOINT_SIZES, TILE_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
 import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
@@ -1118,6 +1118,17 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                     <input className="inp" type="number" min={100} step={50} data-testid="floor-tile-mm" value={fin.floor.tileMm}
                       onChange={(e) => store.apply(setFinishes({ floor: { ...fin.floor, tileMm: Number(e.target.value) } }))} />
                   </label>
+                  {/* The joint is the other half of a tiled floor: 2, 3 and 5 mm are what is sold, and a wide joint
+                      reads as a different floor at the same tile size. */}
+                  {fin.floor.kind === 'tile' && (
+                    <div className="grid2" style={{ marginTop: 6 }} data-testid="floor-joints">
+                      {JOINT_SIZES.map((j) => (
+                        <button key={j} className={'btn sm' + (fin.floor.jointMm === j ? ' pri' : '')} data-testid={`floor-joint-${j}`}
+                          aria-pressed={fin.floor.jointMm === j}
+                          onClick={() => store.apply(setFinishes({ floor: { ...fin.floor, jointMm: j } }))}>{j} {lang === 'ar' ? 'مم' : 'mm'}</button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               {key === 'backsplash' && (
@@ -1144,6 +1155,15 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                           </button>
                         );
                       })}
+                    </div>
+                  )}
+                  {fin.backsplash.kind === 'tile' && (
+                    <div className="grid2" style={{ marginTop: 6 }} data-testid="backsplash-joints">
+                      {JOINT_SIZES.map((j) => (
+                        <button key={j} className={'btn sm' + ((fin.backsplash.jointMm ?? 3) === j ? ' pri' : '')} data-testid={`backsplash-joint-${j}`}
+                          aria-pressed={(fin.backsplash.jointMm ?? 3) === j}
+                          onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, jointMm: j } }))}>{j} {lang === 'ar' ? 'مم' : 'mm'}</button>
+                      ))}
                     </div>
                   )}
                 </>
