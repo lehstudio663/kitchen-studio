@@ -52,3 +52,30 @@ test('one picked unit opens alone', () => {
   assert.ok(changed.length > 0);
   for (const q of changed) assert.equal(q.unitId, unit.id, 'only that unit moved');
 });
+
+test('every drawer in a bank comes out a different distance, so each inside is visible', () => {
+  // Pulled the same distance, the front above hides the inside of the drawer below: the bank reads as a stack of
+  // planks with one drawer open. The owner's words, 25 Dec: «مسافات مختلفة … اللي جوّه مختفي، وده عيب عرض».
+  const closed = buildScene(project, { swing: { mode: 'closed' } });
+  const open = buildScene(project, { swing: { mode: 'all' }, internals: true });
+  const byId = new Map(closed.polygons.filter((q) => q.cue === 'front').map((q) => [q.id, q]));
+  const pulls = new Map<string, number[]>();
+  for (const q of open.polygons) {
+    if (q.cue !== 'front' || !q.unitId) continue;
+    const before = byId.get(q.id);
+    if (!before || before.points.length !== q.points.length) continue;
+    const deltas = q.points.map((p, k) => ({ x: p.x - before.points[k]!.x, y: p.y - before.points[k]!.y }));
+    // A drawer translates as one piece; a hinged leaf turns, so its corners move by different amounts.
+    const same = deltas.every((d) => Math.hypot(d.x - deltas[0]!.x, d.y - deltas[0]!.y) < 0.5);
+    if (!same) continue;
+    const dist = Math.hypot(deltas[0]!.x, deltas[0]!.y);
+    if (dist < 1) continue;
+    pulls.set(q.unitId, [...(pulls.get(q.unitId) ?? []), dist]);
+  }
+  const banks = [...pulls.entries()].filter(([, v]) => v.length >= 2);
+  assert.ok(banks.length > 0, 'the fixture has a bank of at least two drawers');
+  for (const [id, list] of banks) {
+    const uniq = new Set(list.map((n) => n.toFixed(1)));
+    assert.equal(uniq.size, list.length, `unit ${id} pulls its drawers the same distance: ${list.map((n) => n.toFixed(0)).join(', ')}`);
+  }
+});
