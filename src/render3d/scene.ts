@@ -237,8 +237,10 @@ export function buildScene(
           let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
           if (openThis) {
             if (fr.kind === 'drawer') {
-              // A drawer front comes straight out: the same plate, further into the room.
-              const pull = Math.min(420, u.depth * 0.7);
+              // A drawer front comes straight out: the same plate, further into the room. Each drawer in the bank
+              // comes out a little less than the one above it: pulled the same distance, the front above hides the
+              // inside of the drawer below and the bank reads as a stack of planks with one open drawer in it.
+              const pull = Math.min(420, u.depth * 0.7) * (1 - 0.22 * Math.min(i, 3));
               pts = pts.map((q) => ({ x: q.x + f.n.x * pull, y: q.y + f.n.y * pull }));
               // A pulled drawer is a box, not a plate: the bottom and the two sides come out with the front, or the
               // eye reads a row of thin boards stacked like a ladder instead of a drawer with something inside it.
