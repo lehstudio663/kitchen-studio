@@ -1,3 +1,121 @@
+## Open in build 173
+
+- **The floor's tile size still does not reach the 3D.** `finishes.floor.tileMm` is a number in the materials tab and
+  the floor in the 3D wears one photo at a fixed repeat, so a 300 mm floor and a 900 mm floor are the same floor. The
+  splashback now counts its tiles; the floor is the same job and is not done.
+- **The splashback joint is 3 mm, fixed.** Real joints come in 2 mm, 3 mm and 5 mm, and a wide joint reads as a
+  different wall. It is one number in `tileTexture()` until he asks for the choice.
+- **The splashback has no end trim or skirting.** The band stops where the wall stops; a real kitchen has a chrome or
+  aluminium end cap and a skirting tile at the bottom. Not modelled, not claimed.
+- **Correcting an earlier note.** The workspace headless browser was never without network: it renders the dev
+  server at `http://localhost:8099` and produced every frame in build 173. The earlier failure was `npx vite` started
+  from the wrong directory (`/downloads`, where `vite.config.ts` cannot resolve `@vitejs/plugin-react`), not the
+  browser.
+
+## Open in build 172
+
+- **The headless browser in the workspace has no network.** Measured 25 Dec: `about:blank` and `data:` URLs load,
+  `http://127.0.0.1` and `https://lehstudio663.github.io` both time out, while `curl` reaches the same server with a
+  200. Visual checks therefore run on the cloud browser until the local one is fixed; the app is not at fault and
+  nothing in the build depends on it.
+
+## Open in build 171
+
+- **Item 64 — the wall tile — is next and is not built.** `finishes.backsplash` is a colour with a kind of 'wall' or
+  'plain': no tile, no size, no joint. The floor already carries `tileMm`; the wall behind the worktop is the one
+  surface in a kitchen that is almost always tiled and the model cannot say so.
+- **The veining is a colour and a density, not a pattern.** The 3D shows the stone's colour and gloss; the veins
+  themselves are drawn only where the renderer uses `veinColour` and `veinDensity`, which the real-time view does not.
+
+## Open in build 170
+
+- **The light gain reads the base finish only.** The wall colour, the floor and the number of windows do not feed it
+  yet: a kitchen with one small window and a wall of glass will not be lit the same. The curve is fitted through
+  three measured finishes, and a fourth would have to be measured before it is claimed.
+- **The light kitchen's blue sits on the edge of tolerance.** `#D8CBB4` reads (208,203,195) against (216,203,180):
+  red −8, green 0, blue +15 — inside the ±15 rule and at its boundary. A cooler fill would fix it and cool the walls.
+
+## Open in build 169
+
+- **A flap stays shut in the 3D and the interface says so.** Opening it needs a tilted surface, which this view
+  cannot build from plan polygons. The owner's ruling: say it in one line rather than draw a shelf and call it open.
+  If an elevation or section view is the right home for it later, that is where it opens.
+- **The light levels are still one fixed set.** They were tuned against his kitchen (build 167); a dark kitchen or
+  one with a single window may want different numbers, and nothing adapts them per project yet.
+
+## Open in build 167
+
+- **Closed: one face reads short in blue, and that is the answer.** In «زاوية العين» the base front reads
+  (128,106,64) against (140,122,85). The owner ruled on 23 Dec 2026 (5:52pm): accepted, and the cream walls are not
+  to be cooled for 21 degrees of blue. Kept here so it is not reopened as a bug.
+- **The light levels were tuned by measurement, not by a model.** They are five numbers chosen by iterating against
+  the frame. A different project (a dark kitchen, one window) may want different ones; nothing adapts them yet.
+
+## Open in build 165
+
+- **Files saved before build 166 still hold the greys until they are saved again.** The repair happens on save, not
+  on load, so an untouched backup from before today still renders grey outside the app. Opening and saving it once
+  fixes it; nothing rewrites old files behind his back.
+- **The worktop has a colour and no material; the wall has no tile.** Conformance items 63 and 64, written up in
+  `REQUIREMENTS_REGISTRY.md`. Nothing built.
+
+
+- **The frame rate is a software renderer's.** The 15.7 → 16.5 fps pair was measured in headless Chrome on
+  SwiftShader, not on his Realme C65. It is a delta, not his number. If the LED or the shadow makes his phone
+  struggle, the next step is the «الليد» toggle the measurement said was not needed yet.
+- **The strips read from eye level, not from above.** From the recorded camera the under-unit strips are hidden by
+  the worktop; they are visible in «زاوية العين». That is the geometry, not a bug.
+
+## Open in build 164
+
+- **The floor shadow is verified on a software renderer, not on his GPU.** The matched pair was shot in headless
+  Chrome at DPR 2 (SwiftShader), which is the same WebGL path but not his Realme C65's Mali driver. If the floor
+  goes dark on the device, the next step is a smaller shadow camera fitted to the base run only, not switching the
+  floor off again.
+- **A stack of equally pulled drawers hides its own insides.** All four fronts come out the same distance, so from
+  above only the top drawer's inside is visible and the rest are behind the front above them. That is what the
+  geometry is; whether the open state should stagger the pulls is a question for the owner.
+
+
+- **The collision test does not see same-wall neighbours.** It tests a leaf against units on other walls and against
+  the leaves already open; a unit beside it on the same wall touches the leaf's own hinge line by construction, so it
+  was left out rather than made to fire on every door. A door that would hit the unit next to it is caught only when
+  the neighbour's own leaf is in the way.
+- **A leaf is still 20 mm of board.** It now reads as a panel because of its tone, not because it has an edge: a real
+  door edge shows the board and the hinge.
+- **The flap does not open.** Side-hinged leaves and drawers only.
+
+- **The flap does not open.** A flap is hinged on its top edge and lifts; the swing moves side-hinged leaves and
+  drawers only, so a flap stays shut. It needs its own rotation about the top edge, which the plan-space swing cannot
+  express as a 2D turn.
+- **The opened leaf is a plate with no thickness on its edge.** At 20 mm it reads as a thin sheet when open; a real
+  door edge shows the board and the hinge. Not started.
+- **Doors and drawers are drawn in every view, not only the technical one.** They work in the coloured view too; the
+  question is whether the default there should stay shut. Left as it is until he says.
+- **The chains cover the widths only.** The reference also carries the overall length under each wall and the heights
+  up the sides; the sheet already prints those numbers, so it is the same reuse, not new work.
+
+
+- **Nothing new outside KitchenDraw until the owner answers** (REQ-154, 23 Dec 2026). The dimension chains are done;
+  the open doors and the internal partitions are the next two steps of the engineering view and both exist in
+  KitchenDraw, so they stay in scope. Anything that is ours rather than its waits.
+- **The chains cover the widths only.** The reference also carries the overall length under each wall and the heights
+  up the sides; the sheet already prints those numbers, so they are the same reuse, not new work.
+
+- **Doors and drawers open, internals visible.** The second half of the engineering view: the reference shows the
+  leaves open and the partitions and shelves inside the carcasses. Not started; it needs a door-swing state in the
+  scene, not a new drawing.
+- **Compare the corner frame to the reference line for line.** The recorded camera looks steeply down; a third frame
+  from «زاوية» is shot in the same run because that is the perspective the reference uses. What is still missing
+  from it is the dimensions and the open doors, not the look.
+- **Item 10, materials short of bump maps.** Two photoreal targets now, not one: the cream high-gloss kitchen and the
+  dark matte one (black and dark timber, glass, warm LED, daylight through a window, a pendant over the island). A
+  renderer tuned to the cream one will fail the dark one.
+- **The aluminium questions still open** (asked, not answered): a surface-state field in the model (powder coat /
+  anodised), powder-coat roughness 0.44 preview vs 0.38 Cycles, and reading the glass-frame and backsplash colours
+  from the model in all three renderers.
+- **Roadmap items 4 and 5 stay blocked** on the owner's answer to the three conflicting cabinet placements.
+
 ## Open in build 157
 
 - **A real PDF from his 3000x2400 project, opened and looked at** — the page-centring test is in, the rendered
