@@ -1,3 +1,13 @@
+## REQ-170 — the floor is tiled at the size he typed, and a joint is a choice
+
+Reported by the owner through the desk, 23 Dec 2026, carried in PENDING_TASKS from build 171. `finishes.floor` had
+`tileMm` since the beginning and the 3D floor was one flat colour, so a 300 mm floor and a 900 mm floor were the same
+floor. The slab now takes the tile, the joint and the floor's own colour; `floorTileRepeat(wMm, dMm, tileMm)` counts
+the tiles and is tested. The joint became a choice (2/3/5 mm) for the floor and the splashback, and a stored value
+outside the three reads as 3 mm. The tiled band also got its top edge: a 12 mm aluminium trim, tiles only. Built in
+`src/core/finish.ts` and `src/ui/ThreeView.tsx`; pinned by `test/floor-tile.test.ts`. Frames: `floor-4.png`,
+`j-3.png`, `j-5.png`, `j-plain.png`, `j-300x900.png`.
+
 ## REQ-169 — the wall behind the worktop is a tile he chooses (conformance item 64)
 
 Stated by the owner through the desk, 23 Dec 2026 (3:47pm) and ruled on 25 Dec 2026 (2:40am): «السيراميك: التلات
