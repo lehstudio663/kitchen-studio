@@ -1,0 +1,127 @@
+/* The Arabic face travels with the app. A phone that lacks it falls back to a system font that draws the letters
+   disconnected and, on a browser with no Arabic at all, as garbage — which is what a screenshot of the header showed.
+   Embedded, not fetched from a CDN: the app has to look the same offline, in an APK, on a device with no network. */
+@font-face{font-family:"Noto Sans Arabic";font-style:normal;font-weight:400;font-display:swap;src:url('./noto-sans-arabic-arabic-400-normal.woff2') format('woff2')}
+@font-face{font-family:"Noto Sans Arabic";font-style:normal;font-weight:700;font-display:swap;src:url('./noto-sans-arabic-arabic-700-normal.woff2') format('woff2')}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,#root{margin:0;height:100%;overflow:hidden;background:#f3efe8;color:#1f2933;font-family:"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;font-size:15px;overscroll-behavior:none}
+.app{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;background:#1f2933;color:#fff;flex:none}
+.hbtn{background:#33414f;color:#fff;border:0;border-radius:10px;height:34px;min-width:40px;font-size:17px;font-family:inherit}
+.hbtn.name{flex:1;text-align:start;font-size:15px;padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hbtn:disabled{opacity:.35}
+.save{font-size:11px;color:#9fb0c0;min-width:44px}
+.stage{position:relative;flex:0 0 44%;min-height:220px;background:#fff;border-bottom:2px solid #1f2933}
+/* The 3D tab gives the view most of the screen: a 44% slot on a phone is what made it feel cramped. */
+/* The 3D view takes every pixel the screen can give it: a fixed 58% slot left a band of empty canvas on a phone
+   and made the kitchen read small. The panel below keeps its own scroll, so the stage can take what is left. */
+.stage.three-mode{flex:1 1 auto;min-height:220px}
+/* The controls under the 3D view keep a capped height and scroll inside it, so the drawing takes the rest of the
+   screen instead of splitting it. */
+/* The controls under the 3D view keep a capped height and scroll inside it, and the stage can be opened to the
+   whole screen with the collapse button, so the drawing is never left small in the middle of an empty canvas. */
+.stage.three-mode + .panel{flex:0 1 auto;max-height:28dvh;min-height:96px;overflow-y:auto}
+.app.panel-closed .stage{flex:1 1 auto}
+.app.panel-closed .panel{display:none}
+.plan{position:absolute;inset:0;overflow:hidden}
+.plan-base,.plan-base svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.plan-over{position:absolute;inset:0;width:100%;height:100%;touch-action:none;direction:ltr}
+.zoom{position:absolute;inset-inline-start:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+.plan-legend{position:absolute;inset-inline-end:8px;bottom:52px;z-index:6;display:flex;align-items:center;gap:12px;background:#fffdf8f5;border:1px solid #b9b2a3;border-radius:10px;padding:5px 10px;font-size:12px;color:#1f2933;pointer-events:none}
+.plan-legend span{display:inline-flex;align-items:center;gap:5px}
+.plan-legend i{width:14px;height:14px;display:inline-block;border-radius:2px}
+.plan-legend .lg-b{background:#8C7A55;border:2px solid #1f2933}
+.plan-legend .lg-u{background:#FFFDF6;border:2px dashed #B4552A}
+.zoom button,.fitbtn,.issuebtn{border:1px solid #b9b2a3;background:#fffdf8ee;border-radius:10px;font-family:inherit;font-size:16px;height:36px;min-width:36px}
+.fitbtn{position:absolute;inset-inline-end:8px;top:8px;padding:0 10px;font-size:13px}
+.issuebtn{position:absolute;inset-inline-end:8px;bottom:8px;padding:0 12px;font-size:14px;color:#067647}
+.issuebtn.has{color:#b42318;border-color:#b42318}
+.panel{flex:1;overflow-y:auto;padding:10px 12px 26px;scroll-padding-bottom:26px}
+.tabs{display:flex;flex:none;background:#fff;border-top:1px solid #d8d2c4;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;border:0;background:none;height:54px;font-family:inherit;font-size:13px;color:#6b7280}
+.tabs button.on{color:#1f2933;font-weight:700;box-shadow:inset 0 3px 0 #c8963e}
+h3{margin:14px 0 8px;font-size:15px}
+h3:first-child{margin-top:2px}
+label.f{display:block;font-size:12px;color:#5b6572;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+label.f .hint{display:block;font-size:11px;color:#8a8f98;margin-top:3px;line-height:1.35}
+.opening-size{margin-top:8px;font-size:13px;color:#1f2933}
+.opening-size .warn{display:block;color:#b4552a;font-size:12px;margin-top:3px}
+label.f input,label.f select{display:block;width:100%;margin-top:3px;height:44px;border:1px solid #c9c2b2;border-radius:10px;background:#fff;font-family:'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace;font-size:17px;padding:0 8px;text-align:center;direction:ltr;color:#1f2933}
+label.f select{direction:inherit;font-family:inherit}
+label.f input.txt{direction:inherit;text-align:start}
+.btn{height:44px;border-radius:10px;border:1px solid #1f2933;background:#fff;font-family:inherit;font-size:14px;padding:0 10px;color:#1f2933}
+.btn.pri{background:#1f2933;color:#fff}
+.btn.sm{height:34px;font-size:13px;padding:0 8px}
+.btn.tall{height:auto;min-height:44px;padding:9px 10px;line-height:1.35;white-space:normal}
+.btn.red{border-color:#b42318;color:#b42318}
+.btn:disabled{opacity:.4}
+.card{background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:10px;margin:8px 0}
+.card.sel{border-color:#c8963e;box-shadow:0 0 0 2px #c8963e55}
+.card.bad{border-color:#e4b2ad}
+.cardh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700;gap:8px}
+.muted{color:#6b7280;font-size:12px}
+.err{background:#fff3f1;color:#b42318;border:1px solid #f1b5ae;border-radius:10px;padding:8px;margin-bottom:8px;font-size:13px}
+.pal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pal button{height:48px;border-radius:10px;border:1px solid #b9b2a3;background:#efe6d0;font-family:inherit;font-size:13px;color:#1f2933;line-height:1.15}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.chips{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
+.chip{border:1px solid #b9b2a3;background:#fffdf8;border-radius:16px;padding:5px 12px;font-family:inherit;font-size:14px;min-height:40px}
+.chip.on{background:#1f2933;color:#fff;border-color:#1f2933}
+.sheetbg{position:fixed;inset:0;background:#0007;z-index:20;display:flex;align-items:flex-end}
+.sheetbox{background:#f3efe8;width:100%;max-height:85dvh;overflow-y:auto;border-radius:18px 18px 0 0;padding:14px 12px calc(14px + env(safe-area-inset-bottom))}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.elev{background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:4px;margin-top:6px}
+.elev svg{width:100%;height:auto;display:block}
+
+/* ---- tablet and wider: the drawing takes the room, the tools sit beside it ---- */
+@media (min-width: 700px){
+  .app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:46px minmax(0,1fr) auto;height:auto}
+  header{grid-column:1/-1;grid-row:1}
+  .stage{grid-column:1;grid-row:2/4;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
+  .app{background:#e7e1d4}
+  .panel{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;align-self:start;max-height:100%;border-bottom:1px solid #d8d2c4}
+  .tabs{grid-column:2;grid-row:3}
+  .elev-grid{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:8px;background:#f3efe8;overflow:auto}
+  .elev-cell{display:flex;flex-direction:column;gap:4px;min-height:0;background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:6px}
+  .elev-cap{font-size:13px;font-weight:700;color:#1f2933;flex:none}
+  .elev-cell .elev{flex:1;min-height:0;margin:0;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center}
+  .elev-cell .elev svg{width:100%;height:100%;max-height:100%}
+}
+@media (min-width: 1000px){
+  .app{grid-template-columns:minmax(0,1fr) 380px}
+}
+
+/* ---- phone held sideways (844x390 and the like): the same two-column shell, tighter ----
+   The width rule above already fires at 844 wide, but it leaves a 340 px panel and a 46 px header on a 390 px
+   tall screen. Sideways the drawing gets the height, the tools sit in a narrower column, and the tab bar stays
+   reachable at the bottom of that column. */
+@media (orientation: landscape) and (max-height: 560px){
+  .app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:40px minmax(0,1fr) auto;height:auto;background:#e7e1d4}
+  header{grid-column:1/-1;grid-row:1;padding-block:2px}
+  header .hbtn,header .btn{height:34px;font-size:13px}
+  .stage{grid-column:1;grid-row:2/4;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
+  .panel{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;align-self:stretch;max-height:100%;border-bottom:1px solid #d8d2c4;padding:8px}
+  .tabs{grid-column:2;grid-row:3;overflow-x:auto;flex-wrap:nowrap}
+  .tabs button{font-size:12px;padding-inline:8px;white-space:nowrap}
+  .sheetbox{max-height:100dvh}
+  .elev-grid{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;padding:6px;background:#f3efe8;overflow:auto}
+  .elev-cell{display:flex;flex-direction:column;gap:2px;min-height:0;background:#fff;border:1px solid #ded8c9;border-radius:10px;padding:4px}
+  .elev-cell .elev{flex:1;min-height:0;margin:0;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center}
+  .elev-cell .elev svg{width:100%;height:100%;max-height:100%}
+}
+
+.takeoff-rows { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.takeoff-rows li { overflow-wrap: anywhere; }
+
+.finish-section { margin-block: 12px 18px; border-block-start: 3px solid #a28346; }
+.finish-section h4 { margin: 0 0 8px; font-size: 15px; }
+.finish-custom { align-items: end; margin-block-start: 12px; }
+.finish-custom-name { display: grid; gap: 2px; font-size: 12px; min-width: 0; }
+.finish-custom-name input { min-width: 0; width: 100%; }
+.finish-picker { position: relative; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.finish-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.finish-picker:focus-within { outline: 2px solid #345eaa; outline-offset: 2px; }
+.finish-picker-swatch { width: 15px; height: 15px; flex: none; border: 1px solid #a39a89; border-radius: 4px; }
+
+.note{margin:6px 0 0;font-size:12px;line-height:1.5;opacity:.72}
