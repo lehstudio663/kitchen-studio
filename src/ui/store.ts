@@ -123,6 +123,18 @@ export class Store {
       const all = (await this.db.getAll('projects')) as Array<{ id: string; json: string; updated: number }>;
       const cur = (await this.db.get('meta', 'current')) as string | undefined;
       this.projects = all.map((r) => ({ id: r.id, name: this.nameOf(r.json), updated: r.updated }));
+      // Every saved project is repaired on the way in, and written back if the repair changed it. Reconciling on
+      // read alone fixes the screen and leaves the file wrong: a backup taken from it carried the old colours, and
+      // anything reading it from outside the app drew them. The owner's ruling, 25 Dec: repair the saved files, not
+      // only the next save.
+      let repaired = 0;
+      for (const row of all) {
+        try {
+          const fixed = serializeProject(deserializeProject(row.json));
+          if (fixed !== row.json) { await this.db.put('projects', { ...row, json: fixed }); repaired += 1; }
+        } catch { /* a row that will not parse is left exactly as it is */ }
+      }
+      if (repaired) console.info(`repaired ${repaired} saved project(s)`);
       const hit = all.find((r) => r.id === cur) ?? all.sort((a, b) => b.updated - a.updated)[0];
       if (hit) this.history = new History(deserializeProject(hit.json));
       const lang = (await this.db.get('meta', 'lang')) as Lang | undefined;
