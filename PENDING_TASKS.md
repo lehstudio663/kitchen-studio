@@ -1,3 +1,14 @@
+## Open in build 176
+
+- **The paper frame in the PDF is the last one the screen drew.** If he never opens the 3D tab in technical mode, the
+  sheet has no engineering page rather than a wrong one — but the page is a screen frame, not a rendered sheet at
+  2400 px like the plan and the elevations, so it prints softer than the rest.
+- **The chains are drawn per wall, not as a ring.** From the corner camera the far wall's chain is in frame and the
+  side walls' are above it; the drawing reads, but a real sheet puts the four chains around the plan.
+- **No hidden-line removal.** Edges behind a white face still draw, so a carcass seen from outside shows the shelves'
+  lines through it at low opacity rather than being clipped.
+- **The PNG is the canvas at screen size** (720 x 946 on his phone), not a larger export.
+
 ## Open in build 175
 
 - **The floor's thickness is one number, 20 mm.** A tile bed is 10-20 mm depending on the tile and the screed, and a
