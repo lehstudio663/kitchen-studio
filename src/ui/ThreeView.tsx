@@ -292,10 +292,25 @@ export function isNearWall(centre: { x: number; y: number }, roomMid: { x: numbe
  * outlined — reads as geometry that failed to load over a view that is read from above. The walls stay solid: what
  * lets you see inside is the cutaway that already hides the near wall, not a transparency scheme.
  */
+/**
+ * The last engineering frame, as a JPEG data URL.
+ *
+ * The sheet is built from SVG at export time, when the 3D tab is unmounted and there is no renderer left to ask. So
+ * the paper view keeps its own last frame here and the PDF takes it as a page. `preserveDrawingBuffer` is on, which
+ * is what makes reading the canvas back possible at all.
+ */
+let paperShot: { dataUrl: string; width: number; height: number } | null = null;
+export function lastPaperShot(): { dataUrl: string; width: number; height: number } | null {
+  return paperShot;
+}
+
 export type TechnicalSurface = 'keep' | 'solid' | 'hide';
 
 export function technicalSurface(kind: SceneKind, isAppliance: boolean): TechnicalSurface {
-  if (isAppliance || kind === 'opening') return 'keep';
+  // Paper: an appliance is white with black lines like everything else. Only glass keeps its own material, because
+  // a pane with nothing in it stops reading as a pane.
+  if (kind === 'opening') return 'keep';
+  if (isAppliance) return 'solid';
   if (kind === 'ceiling') return 'hide';
   return 'solid';
 }
@@ -428,7 +443,7 @@ export function ThreeView({
    * to be using them: a disposed shared material renders black, and one rebuild of the scene turned the whole
    * kitchen black.
    */
-  const techMats = useRef<{ solid: THREE.MeshLambertMaterial; ghost: THREE.MeshLambertMaterial; door: THREE.MeshLambertMaterial } | null>(null);
+  const techMats = useRef<{ solid: THREE.MeshBasicMaterial; ghost: THREE.MeshBasicMaterial; door: THREE.MeshBasicMaterial } | null>(null);
   /** The dimension chains of the technical view: one group per wall, so a cut-away wall takes its chain with it. */
   const chain = useRef<THREE.Group | null>(null);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
@@ -469,10 +484,15 @@ export function ThreeView({
   const [, force] = useState(0);
 
   // The inside of a carcass only exists when the view can show it: an open door or a see-through unit.
-  const showsInside = swing !== 'closed' || transparent === true;
+  // The sheet always shows the inside: doors and drawers open, shelves in place. A technical drawing of a closed
+  // kitchen says nothing about how it is made, and that is the one thing this view is for.
+  const showsInside = swing !== 'closed' || transparent === true || technical === true;
   const data = useMemo(
-    () => buildScene(project, { internals: showsInside, swing: { mode: swing, unitId: selected } }),
-    [project, showsInside, swing, selected],
+    () => buildScene(project, {
+      internals: showsInside,
+      swing: { mode: technical && swing === 'closed' ? 'all' : swing, unitId: selected },
+    }),
+    [project, showsInside, swing, selected, technical],
   );
   // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
   // himself survives an edit that does not move a unit.
@@ -1117,7 +1137,8 @@ export function ThreeView({
       }
       mesh.userData.unitId = b.unitId ?? null;
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
-      mat.emissive.setHex(0x000000);
+      // A basic material has no emissive: the paper view would throw here on every mesh.
+      if ('emissive' in mat) (mat as THREE.MeshStandardMaterial).emissive.setHex(0x000000);
       const roomCentre = new THREE.Vector3(
         mm((data.bounds.minX + data.bounds.maxX) / 2),
         0,
@@ -1367,7 +1388,7 @@ export function ThreeView({
       // These write the material's colour, so they must never reach the technical view's shared grey: one sink body
       // and one LED strip multiplied onto it darkened every surface in the room until it rendered black.
       if (!technical && poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
-      material.emissive.setHex(0x000000);
+      if ('emissive' in material) material.emissive.setHex(0x000000);
       // The floor and the shell were drawn as flat colour with a roughness number, which is what made the view
       // read as a sketch whatever the lights did: a surface needs something in it. The PBR sets were loaded all
       // along and only ever reached the tile band. The texture is the surface, so the tint goes white on these
@@ -1462,32 +1483,41 @@ export function ThreeView({
       });
       chain.current = null;
     }
+    // Paper: the technical view is a sheet, so the room's cream background and its filmic tone curve come off while
+    // it is on. ACES on a white background lands it on light grey, which is exactly the "dim render" look.
+    {
+      const rr = renderer.current;
+      if (rr) {
+        rr.toneMapping = technical ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+        rr.toneMappingExposure = technical ? 1 : 1.18;
+      }
+      const ss = scene.current;
+      if (ss) ss.background = technical ? new THREE.Color(1, 1, 1) : new THREE.Color(1.55, 1.47, 1.33);
+    }
     if (technical) {
       // One grey for every surface, walls included: his reference has solid grey walls, and a wall drawn as a
       // see-through plane shows its own back face through its front and reads as two planes instead of a room.
       if (!techMats.current) {
         // Lambert, not Standard: a standard material puts a broad specular highlight on the floor and it read as a
         // white pool of light in the middle of a drawing that has no lighting in it. A drawing is shaded, not lit.
-        const mk = (o: THREE.MeshLambertMaterialParameters): THREE.MeshLambertMaterial => {
-          const m = new THREE.MeshLambertMaterial(o);
+        // Basic, not Lambert: a drawing has no light in it. White faces and black edges is the whole idea — the
+        // Lambert version carried a grey wash that made the view read as a dim render of a kitchen rather than a
+        // sheet, and he judges this view against a paper drawing.
+        const mk = (o: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial => {
+          const m = new THREE.MeshBasicMaterial(o);
           m.userData.shared = true;
           return m;
         };
         techMats.current = {
-          solid: mk({ color: 0xEFF3F6, side: THREE.DoubleSide }),
-          // See-through carcasses: the same grey, thin enough to read the shelf behind it, with the edges left solid
-          // so the unit still has a shape. A front stays opaque: a glass door is the glass unit's job, not this switch.
-          ghost: mk({
-            color: 0xEFF3F6, side: THREE.DoubleSide,
-            transparent: true, opacity: 0.28, depthWrite: false,
-          }),
-          // A front is its own panel, a shade off the carcass: the same value for both made an open door read as a
-          // sheet of paper, because a 20 mm edge at phone size is one pixel and nothing separated it from the box.
-          door: mk({ color: 0xDDE4EA, side: THREE.DoubleSide }),
+          solid: mk({ color: 0xffffff, side: THREE.DoubleSide }),
+          // See-through carcasses: white at low opacity, so a shelf behind it still reads and the unit keeps its
+          // shape. A front stays opaque: a glass door is the glass unit's job, not this switch.
+          ghost: mk({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.18, depthWrite: false }),
+          door: mk({ color: 0xffffff, side: THREE.DoubleSide }),
         };
       }
       const { solid, ghost, door } = techMats.current;
-      const edge = new THREE.LineBasicMaterial({ color: 0x39434D, transparent: true, opacity: 0.85 });
+      const edge = new THREE.LineBasicMaterial({ color: 0x111111 });
       for (const [, m] of meshes.current) {
         const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;
         if (surface === 'keep') continue;
@@ -1594,6 +1624,16 @@ export function ThreeView({
         if (m.userData.tech !== 'keep') continue;
         const mat = m.material as THREE.MeshPhysicalMaterial;
         if (mat.transparent === true && mat.opacity < 0.5) mat.color.setHex(0xC6D6DE);
+      }
+    }
+    // Keep the sheet's own frame for the PDF. Captured here, after the drawing is complete, and only when the paper
+    // view is the one on screen.
+    if (technical) {
+      const rr = renderer.current;
+      if (rr) {
+        try {
+          paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.92), width: rr.domElement.width, height: rr.domElement.height };
+        } catch { /* a canvas that cannot be read back is not worth failing the frame for */ }
       }
     }
     // The selection outline: one box round everything the picked unit is made of. A sink base has no single mesh
