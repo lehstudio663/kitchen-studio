@@ -1,3 +1,18 @@
+## Build 176 — 27 Dec 2026, 18:30
+- **The engineering view is paper.** The technical mode was grey faces under a filmic tone curve, which read as a dim
+  render. It is unlit white faces, black edges, no tone mapping, white background — a sheet. Only glass keeps a pale
+  tint, because a pane with nothing in it stops reading as a pane. The appliance rule changed with it: a steel fridge
+  on a white drawing was the one coloured thing in the frame, and it read as a fault.
+- **The sheet opens the kitchen by itself.** Doors and drawers were only open when he turned «افتح الكل» on; the
+  drawing now builds with the fronts open and the interiors in, because a closed kitchen says nothing about how it is
+  made. Drawer boxes and carcass shelves come from the same `buildScene` internals the coloured view uses.
+- **Dimension chains on every wall that has units.** They already stood outside each wall; verified on two camera
+  angles (`tech-on.png`, `tech-side.png`) rather than assumed from one frame.
+- **The frame leaves the app.** A «صورة PNG للشاشة» button saves the view at the canvas's own size
+  (`Kitchen-3d.png`), and the PDF sheet now carries the engineering view as a page: 5 pages became 6, with the paper
+  frame taken from the last technical draw (`sheetPdf(p, lastPaperShot())`).
+- Tests: 360 pass, 0 fail. tsc clean. The technical-view test that pinned "an appliance keeps its own face" now pins
+  the paper rule, with the reason written beside it.
 ## Build 175 — 25 Dec 2026, 05:25
 - **The floor has a thickness.** It was a polygon from -1 mm to 0: a sheet. At a doorway the tiles stopped in a line
   with nothing under them. The slab is 20 mm now, the walking surface still at 0 (`FLOOR_SLAB_MM` in `render3d/scene`).
