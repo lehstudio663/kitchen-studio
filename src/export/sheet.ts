@@ -1,0 +1,122 @@
+/**
+ * Browser side of the sheet export: rasterise the same SVG the app draws, then hand the pages to
+ * the PDF writer. Nothing here invents geometry — every page is a picture of the real renderer.
+ */
+import type { Project } from '../core/types';
+import { wallFrames } from '../core/room';
+import { planSvg } from '../render2d/planSvg';
+import { elevationSvg } from '../render2d/elevationSvg';
+import { buildPdf, type PdfImagePage } from './pdf';
+import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
+import { entryById, sizeLabel } from '../core/catalogue';
+
+const b64 = (s: string): Uint8Array => {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+
+/**
+ * The page a sheet declares for itself, in points.
+ *
+ * A scaled sheet states its scale and its own width in millimetres; the PDF page is sized to that, so printing it
+ * at 100% gives the scale printed on the drawing. A sheet with no scale keeps the A4 page.
+ */
+function pageOf(svg: string): { pageW: number; pageH: number } | undefined {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  const sc = /data-scale="(\d+)"/.exec(svg);
+  if (!m || !sc) return undefined;
+  const mmPerPoint = 25.4 / 72;
+  const scale = Number(sc[1]);
+  return { pageW: Number(m[3]) / scale / mmPerPoint, pageH: Number(m[4]) / scale / mmPerPoint };
+}
+
+function viewBoxOf(svg: string): { w: number; h: number } {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) throw new Error('svg has no viewBox');
+  return { w: Number(m[3]), h: Number(m[4]) };
+}
+
+/** Put a heading inside the drawing's own coordinates, so it scales with the page. */
+function withHeading(svg: string, text: string): string {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) return svg;
+  const x = Number(m[1]), y = Number(m[2]), w = Number(m[3]);
+  const fs = w / 38;
+  const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const node = `<text x="${(x + fs * 0.5).toFixed(1)}" y="${(y + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
+  // Appended last: the plan paints a white sheet first, so anything before it would be covered.
+  return svg.replace(/<\/svg>\s*$/, node + '</svg>');
+}
+
+async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  const { w, h } = viewBoxOf(svg);
+  const k = targetWidthPx / w;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * k));
+  canvas.height = Math.max(1, Math.round(h * k));
+  const img = new Image();
+  await new Promise<void>((res, rej) => {
+    img.onload = () => res();
+    img.onerror = () => rej(new Error('svg could not be rendered'));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no 2d context');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const url = canvas.toDataURL(type, 0.92);
+  return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
+}
+
+/** Plan PNG: the same drawing, one image. */
+export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  return raster(planSvg(p, { fontScale: 2, legend: true }), 2400, 'image/png');
+}
+
+/** Sheet PDF: page 1 the plan with its dimensions, then one page per wall with that wall's elevation. */
+/**
+ * The surfaces he sold, named on the sheet: a plan that says «بورسلين ستاتواريو 60.5×121» on the floor is a drawing a
+ * client can be quoted from. Only the surfaces that carry a catalogue entry are named.
+ */
+function surfacesLine(p: Project): string {
+  const f = finishesOf(p);
+  const names: string[] = [];
+  const floor = entryById(f.floor.catalogueId);
+  if (floor) names.push(`أرضية: ${floor.nameAr}${floor.sizeMm ? ` ${sizeLabel(floor.sizeMm)}` : ''}`);
+  const wall = entryById(f.backsplash.catalogueId);
+  if (wall) names.push(`سيراميك: ${wall.nameAr}${wall.sizeMm ? ` ${sizeLabel(wall.sizeMm)}` : ''}`);
+  const top = entryById(f.worktop.catalogueId);
+  if (top) names.push(`رخامة: ${top.nameAr}`);
+  // The three channels he sets by hand, named on the sheet: a workshop that receives «الضلفة بنّي والعلبة أبيض»
+  // cannot build the kitchen from a drawing that does not say it.
+  const hex = (c: string) => c.toUpperCase();
+  const changed = f.door.colour !== DEFAULT_FINISHES.door.colour
+    || f.carcass.colour !== DEFAULT_FINISHES.carcass.colour
+    || f.sides.colour !== DEFAULT_FINISHES.sides.colour;
+  if (changed) names.push(`ضلفة ${hex(f.door.colour)} · علبة ${hex(f.carcass.colour)} · أجناب ${hex(f.sides.colour)}`);
+  return names.join('  ·  ');
+}
+
+export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; width: number; height: number } | null): Promise<Uint8Array> {
+  const pages: PdfImagePage[] = [];
+  const surfaces = surfacesLine(p);
+  const plan = await raster(withHeading(planSvg(p, { fontScale: 2, legend: true }), surfaces ? `${p.name} — ${surfaces}` : p.name), 2400, 'image/jpeg');
+  pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
+  // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
+  // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
+  if (technicalShot) {
+    const bin = atob(technicalShot.dataUrl.split(',')[1] ?? '');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    pages.push({ jpeg: bytes, width: technicalShot.width, height: technicalShot.height });
+  }
+  for (const f of wallFrames(p.room)) {
+    const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
+    const el = await raster(svg, 2400, 'image/jpeg');
+    pages.push({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) });
+  }
+  return buildPdf(pages, p.name);
+}
