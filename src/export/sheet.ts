@@ -75,10 +75,18 @@ export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: n
 }
 
 /** Sheet PDF: page 1 the plan with its dimensions, then one page per wall with that wall's elevation. */
-export async function sheetPdf(p: Project): Promise<Uint8Array> {
+export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; width: number; height: number } | null): Promise<Uint8Array> {
   const pages: PdfImagePage[] = [];
   const plan = await raster(withHeading(planSvg(p, { fontScale: 2, legend: true }), p.name), 2400, 'image/jpeg');
   pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
+  // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
+  // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
+  if (technicalShot) {
+    const bin = atob(technicalShot.dataUrl.split(',')[1] ?? '');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    pages.push({ jpeg: bytes, width: technicalShot.width, height: technicalShot.height });
+  }
   for (const f of wallFrames(p.room)) {
     const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
     const el = await raster(svg, 2400, 'image/jpeg');
