@@ -1,3 +1,11 @@
+## REQ-172 — the engineering 3D view, as a sheet (owner, 27 Dec 2026)
+
+He sent an engineering image (white line work, dimension chains, doors and drawers open, interiors visible) and said
+that is what he wants. The view is now unlit white with black edges and no tone curve; it opens the fronts and builds
+the interiors itself; it draws a dimension chain outside every wall that carries units; and it leaves the app as a PNG
+(`shot-png`) and as a page in the PDF (6 pages instead of 5). Verified on frames at 360x800 CSS / DPR 2
+(`tech-on.png`, `tech-side.png`, `tech-open.png`), the PNG download (`Kitchen-3d.png`) and the PDF page count.
+
 ## REQ-171 — the four tile details, and a warning the user can see
 
 Carried from PENDING_TASKS in builds 171-174. The floor is a 20 mm slab rather than a sheet, so a doorway shows a
