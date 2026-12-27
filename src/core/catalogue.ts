@@ -1,0 +1,179 @@
+/**
+ * The surfaces he sells with, by name.
+ *
+ * A client does not pick «رخام بيج» off a colour wheel: he says «ستاتواريو» or «فيناتو», and the showroom knows the
+ * board. So this is a catalogue of names, not a palette — the way KitchenDraw presents its materials.
+ *
+ * Where the names and sizes come from matters. The porcelain and crystal entries are Ceramica Cleopatra's own 2024
+ * collections, taken from their published catalogue: the product name as they print it, and the size when the size
+ * is part of the product (60.5x121, 60x120, 60x60). Nothing here is invented from memory.
+ *
+ * The surface each entry draws is generated from `look`, never a photograph lifted from another program: the
+ * textures inside a commercial CAD package are licensed to that package, and copying them into an app he installs
+ * is redistribution. A generated surface has no such question, and it can be re-tuned when he sends the real board.
+ *
+ * `nameAr` is his to rename. It is the only field a showroom's vocabulary touches, so renaming an entry never
+ * touches `look` or `id`.
+ */
+
+export type SurfaceKind = 'marble' | 'granite' | 'porcelain' | 'stone' | 'wood' | 'other';
+
+export interface SurfaceLook {
+  /** The face colour. */
+  base: string;
+  /** The vein or grain colour, and how much of it. */
+  vein: string;
+  /** 0 = flat, 1 = a busy stone. */
+  veins: number;
+  /** Speckle for a granite, bands for a wood. */
+  speckle?: number;
+  bands?: number;
+  /** What the surface answers the light with. */
+  finish: 'gloss' | 'satin' | 'matt';
+}
+
+export interface CatalogueEntry {
+  /** Stable. Renaming an entry never changes this. */
+  id: string;
+  kind: SurfaceKind;
+  /** What he calls it on the shop floor. The field a rename touches. */
+  nameAr: string;
+  /** The manufacturer's name, as printed. */
+  nameEn: string;
+  /** Who makes it, so a name is never floating free of its catalogue. */
+  brand: string;
+  /** Only when the size is part of the product: porcelain and ceramic tiles. */
+  sizeMm?: [number, number];
+  look: SurfaceLook;
+}
+
+export const SURFACE_KINDS: Array<{ id: SurfaceKind; nameAr: string; nameEn: string }> = [
+  { id: 'marble', nameAr: 'رخام', nameEn: 'Marble' },
+  { id: 'granite', nameAr: 'جرانيت', nameEn: 'Granite' },
+  { id: 'porcelain', nameAr: 'بورسلين وسيراميك', nameEn: 'Porcelain and ceramic' },
+  { id: 'stone', nameAr: 'حجر', nameEn: 'Stone' },
+  { id: 'wood', nameAr: 'خشب وباركيه', nameEn: 'Wood and parquet' },
+  { id: 'other', nameAr: 'غيرها', nameEn: 'Other' },
+];
+
+const CLEO = 'Cleopatra';
+
+/** A porcelain entry: Cleopatra prints the name and the size together, so both are carried. */
+const porcelain = (
+  nameEn: string,
+  nameAr: string,
+  size: [number, number],
+  look: SurfaceLook,
+): CatalogueEntry => ({
+  id: `cleo-${nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${size[0]}x${size[1]}`,
+  kind: 'porcelain', nameAr, nameEn, brand: CLEO, sizeMm: size, look,
+});
+
+const marble = (nameEn: string, nameAr: string, look: SurfaceLook): CatalogueEntry => ({
+  id: `marble-${nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+  kind: 'marble', nameAr, nameEn, brand: CLEO, look,
+});
+
+/** The 60.5x121 Crystal series: the marble-look porcelain a kitchen floor or wall is usually quoted in. */
+const CRYSTAL_60x121: Array<[string, string, string, string]> = [
+  ['Agatha', 'أجاتا', '#EDE7DE', '#B9A98F'],
+  ['Alaska', 'ألاسكا', '#F3F1EC', '#C9C4B8'],
+  ['Calcatta Gold', 'كالاكاتا جولد', '#F4F0E7', '#C2A97E'],
+  ['Eldorado Ivory', 'إلدورادو عاجي', '#EFE6D6', '#C7B291'],
+  ['Eldorado White', 'إلدورادو أبيض', '#F6F4EF', '#D2CCC0'],
+  ['Levante Beige', 'ليفانتي بيج', '#E9DFCE', '#BFA98A'],
+  ['Mansour', 'منصور', '#EDE8DF', '#A79C8B'],
+  ['Marmo', 'مارمو', '#F1EEE8', '#B7B0A4'],
+  ['Opal Blue', 'أوبال أزرق', '#E4E8EA', '#9FB0B8'],
+  ['Real', 'ريال', '#F0EDE6', '#C0B7A6'],
+  ['Statuario', 'ستاتواريو', '#F7F6F2', '#9E9C96'],
+  ['Tacos Onix', 'تاكوس أونيكس', '#EFEAE2', '#8C8478'],
+  ['Venato', 'فيناتو', '#F2EFE8', '#B3A894'],
+  ['Venus White', 'فينوس أبيض', '#F6F5F1', '#C6C1B6'],
+];
+
+/** The matt 60.5x121 series. */
+const MATT_60x121: Array<[string, string, string, string]> = [
+  ['New Joplin', 'نيو جوبلين', '#E8E3DA', '#C2B9AA'],
+  ['New Panama Beige', 'نيو بنما بيج', '#E7DCC8', '#BFAE8E'],
+  ['New Panama Grey', 'نيو بنما رمادي', '#DDDBD6', '#B3B0A9'],
+  ['New Panama Light Grey', 'نيو بنما رمادي فاتح', '#E6E4DF', '#BFBCB4'],
+  ['New Perla', 'نيو بيرلا', '#F1EEE7', '#CFC8BA'],
+  ['New Scass Antracite', 'نيو سكاس أنتراسيت', '#4B4C4E', '#6E7073'],
+  ['New Scass Beige', 'نيو سكاس بيج', '#E2D7C4', '#B8A886'],
+  ['New Scass Grey', 'نيو سكاس رمادي', '#A9A9A7', '#8C8C8A'],
+  ['New Scass Smoke', 'نيو سكاس سموك', '#8E8A85', '#726E69'],
+  ['New Terrazio Beige', 'نيو تيرازيو بيج', '#E5DCCB', '#B5A78C'],
+  ['New Terrazio Grey', 'نيو تيرازيو رمادي', '#D6D4CF', '#A8A6A1'],
+];
+
+/** The polished 60x120 porcelain. */
+const POLISHED_60x120: Array<[string, string, string, string]> = [
+  ['Contessa Tortora', 'كونتيسا تورتورا', '#E4DCCD', '#B6A98F'],
+  ['Marqinia', 'ماركينيا', '#EDE9E1', '#C3BCAD'],
+  ['Norman', 'نورمان', '#EFEBE3', '#C8C1B3'],
+  ['Onix', 'أونيكس', '#3F4042', '#6A6C6F'],
+  ['Ultra', 'ألترا', '#F5F3EE', '#D0CABD'],
+];
+
+/** The 60x60 crystal floor tile. */
+const CRYSTAL_60x60: Array<[string, string, string, string]> = [
+  ['Antalya', 'أنطاليا', '#EFE9DE', '#C0B49B'],
+  ['Chennai', 'تشيناي', '#E9E4DA', '#B7AE9E'],
+  ['Mobica Beige', 'موبيكا بيج', '#E6DBC6', '#BCA98A'],
+  ['Mobica Grey', 'موبيكا رمادي', '#D9D7D2', '#ADA9A2'],
+  ['Montana', 'مونتانا', '#EDEAE3', '#C2BCAF'],
+  ['Mumbai', 'مومباي', '#E7E2D8', '#B4AB9A'],
+  ['Oslo', 'أوسلو', '#EEECE6', '#C6C0B4'],
+];
+
+const MARBLE_SURFACES: Array<[string, string, string, string]> = [
+  ['Astra White', 'أسترا أبيض', '#F6F5F1', '#B9B4AA'],
+  ['Bianco Radiante', 'بيانكو راديانتي', '#F7F6F2', '#A9A49B'],
+  ['Carrara', 'كارارا', '#F2F2EF', '#9FA0A0'],
+  ['Seline Beige', 'سيلين بيج', '#EFE6D5', '#C0AC8B'],
+  ['Calacatta Black', 'كالاكاتا أسود', '#2E2F31', '#8A8C8F'],
+  ['Coffee Brown', 'كوفي براون', '#6A4E3A', '#8E6B50'],
+];
+
+export const CATALOGUE: CatalogueEntry[] = [
+  ...CRYSTAL_60x121.map(([en, ar, base, vein]) => porcelain(en, ar, [605, 1210], { base, vein, veins: 0.45, finish: 'gloss' })),
+  ...MATT_60x121.map(([en, ar, base, vein]) => porcelain(en, ar, [605, 1210], { base, vein, veins: 0.35, finish: 'matt' })),
+  ...POLISHED_60x120.map(([en, ar, base, vein]) => porcelain(en, ar, [600, 1200], { base, vein, veins: 0.4, finish: 'gloss' })),
+  ...CRYSTAL_60x60.map(([en, ar, base, vein]) => porcelain(en, ar, [600, 600], { base, vein, veins: 0.4, finish: 'gloss' })),
+  ...MARBLE_SURFACES.map(([en, ar, base, vein]) => marble(en, ar, { base, vein, veins: 0.55, finish: 'gloss' })),
+  // The stones a worktop is quoted in, the five he ruled on. These are not tiles and carry no size.
+  { id: 'stone-quartz-white', kind: 'stone', nameAr: 'كوارتز أبيض', nameEn: 'White quartz', brand: '—', look: { base: '#F2F1EC', vein: '#D8D6CE', veins: 0.18, finish: 'satin' } },
+  { id: 'stone-granite-black', kind: 'granite', nameAr: 'جرانيت أسود', nameEn: 'Black granite', brand: '—', look: { base: '#2A2B2E', vein: '#55585E', veins: 0.45, speckle: 0.6, finish: 'gloss' } },
+  { id: 'stone-marble-beige', kind: 'marble', nameAr: 'رخام بيج', nameEn: 'Beige marble', brand: '—', look: { base: '#E3D8C4', vein: '#B9A88C', veins: 0.35, finish: 'gloss' } },
+  { id: 'stone-matte-black', kind: 'granite', nameAr: 'أسود مط', nameEn: 'Matte black', brand: '—', look: { base: '#232323', vein: '#232323', veins: 0, finish: 'matt' } },
+];
+
+export function catalogueOf(kind: SurfaceKind): CatalogueEntry[] {
+  return CATALOGUE.filter((e) => e.kind === kind);
+}
+
+export function entryById(id: string | undefined): CatalogueEntry | undefined {
+  return CATALOGUE.find((e) => e.id === id);
+}
+
+/** A size as a shop writes it: 605 x 1210 mm is «60.5×121». */
+export function sizeLabel(size: [number, number] | undefined): string {
+  if (!size) return '';
+  const one = (v: number): string => (v % 10 === 0 ? String(v / 10) : (v / 10).toFixed(1));
+  return `${one(size[0])}×${one(size[1])}`;
+}
+
+/** The patch that puts a catalogue entry on a surface: its colour, its size where it has one, and its name. */
+export function applyEntry(id: string): { colour: string; catalogueId: string; tileMm?: number; tile?: string } | null {
+  const e = entryById(id);
+  if (!e) return null;
+  const out: { colour: string; catalogueId: string; tileMm?: number; tile?: string } = { colour: e.look.base, catalogueId: e.id };
+  if (e.sizeMm) {
+    out.tileMm = Math.min(e.sizeMm[0], e.sizeMm[1]);
+    // The three sizes the app draws; a 605x1210 board is a 600x1200 module for the joint grid.
+    const key = `${Math.round(e.sizeMm[0] / 5) * 5}x${Math.round(e.sizeMm[1] / 5) * 5}`;
+    out.tile = key;
+  }
+  return out;
+}
