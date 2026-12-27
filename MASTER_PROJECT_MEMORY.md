@@ -1,3 +1,16 @@
+# A DRAWING HAS NO LIGHT IN IT (build 176)
+
+The technical view had been a grey wash under a filmic tone curve for a dozen builds, and every frame of it looked
+like a dim render of a kitchen rather than a sheet. The fix was not a better grey: it was removing the light. Unlit
+white faces, black edges, no tone mapping, white background. The same geometry, and it reads as paper.
+
+Two smaller versions of the same mistake went with it: appliances kept their own materials (one steel fridge in an
+otherwise white drawing, which reads as a fault rather than as detail), and the interiors only existed when the owner
+toggled «افتح الكل» — so the view built to explain how a kitchen is made showed it closed.
+
+**The rule:** a display mode is a claim about what the thing is. If the claim is "this is a drawing", then nothing in
+the frame may be lit, tinted or closed for a reason that belongs to the other mode.
+
 # THE MACHINE RAN OUT OF MEMORY, NOT THE APP (25 Dec 2026, not yet pushed)
 
 Seven consecutive smoke runs failed after four had passed, with three different errors that had nothing to do with the
