@@ -15,6 +15,7 @@ import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
+import { lastPaperShot } from './ThreeView';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
@@ -691,6 +692,16 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
           <button key={w} className="btn" data-testid={`view-front-${w}`} onClick={() => preset(('front' + w) as ViewPreset)}>{t.viewFront} {w + 1}</button>
         ))}
       </div>
+      {/* The frame on the screen, saved as a picture: the 3D is the one thing a client asks to see, and asking him to
+          screenshot his own phone is not a feature. The canvas is readable because the renderer keeps its buffer. */}
+      <button className="btn" style={{ marginTop: 8, width: '100%' }} data-testid="shot-png" onClick={() => {
+        const c = document.querySelector('.stage canvas') as HTMLCanvasElement | null;
+        if (!c) return;
+        const a = document.createElement('a');
+        a.href = c.toDataURL('image/png');
+        a.download = `${p.name}-3d.png`;
+        a.click();
+      }}>{t.shotPng}</button>
       <div className="grid2" style={{ marginTop: 8 }}>
         <button
           className={'btn' + (view.ceiling ? ' pri' : '')}
@@ -898,7 +909,7 @@ function ExportTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
   const exportSheet = async (): Promise<void> => {
     setBusy('pdf');
     try {
-      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p), 'application/pdf');
+      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p, lastPaperShot()), 'application/pdf');
     } finally {
       setBusy('');
     }
