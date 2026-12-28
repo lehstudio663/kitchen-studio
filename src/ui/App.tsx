@@ -24,6 +24,7 @@ import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
+import { byFamily, catalogueSummary, isUsable, priceRange, widthRange } from '../core/accessories';
 import { centroid } from '../core/geometry';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
@@ -1245,6 +1246,47 @@ function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
 }
 
 /* The two finishes confirmed in the current design, plus custom finishes. */
+
+/**
+ * The accessories catalogue, as the supplier's report has it.
+ *
+ * A pending row is shown and disabled: the motion is known and the numbers are not, so it is listed (nobody types it
+ * again) and it can never be picked, counted or quoted. The badge says which, on the row itself.
+ */
+function AccessoriesCatalogue({ t }: { t: Strings }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const s = catalogueSummary();
+  return (
+    <div data-testid="accessories">
+      <h3>{t.accTitle}</h3>
+      <div className="muted" data-testid="acc-summary">{t.accSummary.replace('{total}', String(s.total)).replace('{usable}', String(s.usable)).replace('{pending}', String(s.pending))}</div>
+      <button className="btn" data-testid="acc-toggle" onClick={() => setOpen((v) => !v)}>{open ? t.accHide : t.accShow}</button>
+      {open && byFamily().map((g) => (
+        <div key={g.family} className="card" data-testid="acc-family">
+          <b>{g.family}</b>
+          <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
+            {g.items.map((a) => {
+              const ok = isUsable(a);
+              const w = widthRange(a);
+              const price = priceRange(a);
+              return (
+                <li key={a.id} data-testid={`acc-${a.id}`} style={{ opacity: ok ? 1 : 0.55, padding: '4px 0' }}>
+                  <div>{a.name}{a.code ? <span className="muted" dir="ltr"> · {a.code}</span> : null}</div>
+                  <div className="muted" dir="ltr" style={{ fontSize: 12 }}>{a.motionType}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    {t.accWidth}: {w ? `${w.min}–${w.max}` : '—'} · {t.accPrice}: {price ? `${price.min}–${price.max}` : '—'}
+                  </div>
+                  {!ok && <div className="err" data-testid={`acc-pending-${a.id}`} style={{ fontSize: 12 }}>{t.accPending}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: Lang }) {
   const fin = finishesOf(p);
   /**
@@ -1377,6 +1419,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
         );
       })}
       <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
+      <AccessoriesCatalogue t={t} />
 
       {/* A catalogue of names, not a colour wheel: a client asks for «جلالة فص» أو «ستاتواريو 60.5×121», and the name
           is the product. The names are the market's own, read off factory and yard catalogues (docs/materials-sources.md),

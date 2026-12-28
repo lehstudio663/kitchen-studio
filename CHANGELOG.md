@@ -1,3 +1,12 @@
+## Build 192 — 29 Dec 2026, 00:12
+- **The accessories catalogue is in the app, as the supplier's report has it.** 56 rows, 18 fields each, kept exactly
+  as written (a price stays «420-535», never averaged). `src/core/accessories.ts` + the data file.
+- **The 29 rows marked «مش متأكد» are catalogued and switched off.** They are listed so nobody retypes them, they say
+  «أبعاد غير مؤكدة» on their own row, and `isUsable()` is false: no width, no load, no price, and nothing that counts
+  or quotes can reach them.
+- **No number was invented.** 8 rows have a documented width, 6 have an Egyptian price, and the rest print «—».
+- Tests: 439 pass, 0 fail (6 new on the catalogue's own fence). tsc clean, local build green, phone screenshot at
+  390×844 shows the summary «56 بند · 27 شغال · 29 قيد التأكيد».
 ## Build 191 — 29 Dec 2026, 00:10
 - **A pillar in the room.** `columns` on the project (centre, section, rotation), drawn hatched like the wall and
   labelled «عمود» on the plan, so a run of units that meets one is seen meeting it. Room tab: add, move, size, turn,
