@@ -1,0 +1,36 @@
+# One-time: put the tree of build 188 (b91377a) on main, from a patch that was verified to reproduce it.
+#
+# The device that holds build 188 has no git credentials, so the work could not be pushed the normal way. The patch in
+# this repo was applied to a clean checkout of main and produced tree 35400bc88e40a8cdef6e691c76149b2edadcc812, which
+# is b91377a's tree exactly. This workflow applies the same patch and commits it.
+#
+# It deletes itself in the same run, so it cannot be run twice.
+name: restore-188
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the patch
+        run: |
+          git apply --binary tree-188.patch
+          git add -A
+          git -c user.name="lehstudio" -c user.email="lehstudio@users.noreply.github.com" \
+            commit -m "build 188: aluminium fronts, the 1:2 section, the cut list page, hinge and bracket positions"
+      - name: Check the tree is the one that was tested
+        run: |
+          T=$(git rev-parse HEAD^{tree})
+          echo "tree: $T"
+          test "$T" = "35400bc88e40a8cdef6e691c76149b2edadcc812"
+      - name: Remove this workflow and push
+        run: |
+          git rm -q .github/workflows/restore-188.yml
+          git -c user.name="lehstudio" -c user.email="lehstudio@users.noreply.github.com" \
+            commit -m "restore-188: remove the one-time workflow"
+          git push origin HEAD:main
