@@ -1300,8 +1300,8 @@ function MaterialsCatalogue({ t, lang }: { t: Strings; lang: Lang }): ReactEleme
                       }}
                       aria-hidden="true"
                     />
-                    <div style={{ minWidth: 0 }}>
-                      <div>{materialLabel(row)}</div>
+                    <div style={{ minWidth: 0, opacity: row.confirmed ? 1 : 0.7 }}>
+                      <div>{materialLabel(row)}{row.confirmed ? null : <span className="muted" style={{ fontSize: 11 }}> · {t.matCatUnconfirmed}</span>}</div>
                       <div className="muted" dir="ltr" style={{ fontSize: 12 }}>
                         {row.code || t.matCatMissing} · {row.finish || t.matCatMissing}
                         {row.size ? ` · ${row.size}` : ''}

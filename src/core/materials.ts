@@ -3,8 +3,9 @@ import raw from './materials.data.json' with { type: 'json' };
 /**
  * The material catalogue: what the Egyptian suppliers actually sell, by company.
  *
- * 281 rows from five suppliers' own catalogues (UV lacquer, cladding, aluminium sheet, handles). Every row is
- * `confirmed` because every row came off a published catalogue — nothing here was typed from memory.
+ * 386 rows from the suppliers' own catalogues (UV lacquer, cladding, aluminium sheet, handles). A row is `confirmed`
+ * when it came off a supplier's catalogue; three Dolphin handles came off shop product pages instead and are marked
+ * unconfirmed: they are listed and pickable in the design, and they never enter a count or a price.
  *
  * Two rules the owner set for these rows, and the app keeps them:
  *  - `nameAr` is empty on every row, because no supplier published an Arabic name. No translation is invented and
@@ -27,6 +28,8 @@ export interface MaterialRow {
   size: string;
   source: string;
   status: string;
+  /** False for a row that came off a shop's product page rather than a supplier's catalogue. */
+  confirmed: boolean;
   swatch: string;
   swatchApprox: boolean;
 }
@@ -73,6 +76,7 @@ export interface MaterialsSummary {
   total: number;
   bySection: Array<{ id: MaterialCategory; count: number }>;
   approximateSwatches: number;
+  unconfirmed: number;
 }
 
 export function materialsSummary(): MaterialsSummary {
@@ -80,5 +84,6 @@ export function materialsSummary(): MaterialsSummary {
     total: MATERIALS.length,
     bySection: MATERIAL_SECTIONS.map((s) => ({ id: s.id, count: materialsOf(s.id).length })),
     approximateSwatches: MATERIALS.filter((m) => m.swatchApprox).length,
+    unconfirmed: MATERIALS.filter((m) => !m.confirmed).length,
   };
 }

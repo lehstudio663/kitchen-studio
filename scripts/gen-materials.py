@@ -9,7 +9,7 @@ the catalogue never claims to show a manufacturer's own colour card.
 """
 import json, re, sys, unicodedata
 
-SRC = '/downloads/kitchen-materials-catalog-c3f2f08b.json'
+SRC = '/downloads/kitchen-materials-catalog-0ba51f9b.json'
 OUT = '/workspace/kitchen-studio/src/core/materials.data.json'
 
 # Ordered: the first rule that matches wins, so the specific tones come before the general ones.
@@ -71,7 +71,7 @@ for r in rows:
         'finish': (r['finish'] or '').strip(),
         'size': (r['size_or_spec'] or '').strip(),
         'source': (r['source_url'] or '').strip(),
-        'status': r['status'],
+        'status': r['status'], 'confirmed': r['status'] == 'confirmed',
         'swatch': hexv, 'swatchApprox': not matched,
     })
 

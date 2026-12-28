@@ -1,3 +1,13 @@
+## Build 196 — 29 Dec 2026, 00:56
+- **The catalogue is the new export: 398 published rows, 386 after de-duplication.** UV 150, كلادينج 152, شيت ألومنيوم
+  32, مقابض 52 — including أبو خالد (49 UV) and the three Dolphin handles. The 12 rows still dropped are Light Star
+  printing one colour twice (G25138 and 25138); Wellbond's repeated codes are left exactly as the file has them.
+- **The three Dolphin handles are listed and marked «غير مؤكد»**, because their source is a shop's product page and not
+  a supplier catalogue: `confirmed: false`, dimmed on the row, and they never enter a count or a price.
+- A diagnostic helper on the 3D (`__three.near(x,y,z,r)`) names the meshes around a point in metres, for pinning down
+  the piece a render is showing. Written for the corner work, kept because the corner's white slabs are still unnamed.
+- Tests: 448 pass, 0 fail. tsc clean, local build green. Summary line in the app: «386 صف · 150 UV · 152 كلادينج ·
+  32 شيت ألومنيوم · 52 مقابض».
 ## Build 195 — 29 Dec 2026, 00:52
 - **The suppliers' material catalogue is in the app: 281 rows, four sections, grouped by company.** «ضيف كله» — UV
   (81), كلادينج (119), شيت ألومنيوم (32), مقابض (49). `src/core/materials.ts` + `src/core/materials.data.json`, built

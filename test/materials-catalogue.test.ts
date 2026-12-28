@@ -13,14 +13,14 @@ import {
 test('every published row is in the catalogue, in the four sections the suppliers sell in', () => {
   const s = materialsSummary();
   assert.equal(s.total, MATERIALS.length);
-  assert.equal(s.total, 281, '293 published rows, 12 of them a second printing of the same colour');
+  assert.equal(s.total, 386, '398 published rows, 12 of them a second printing of the same colour');
   assert.deepEqual(MATERIAL_SECTIONS.map((x) => x.id), ['uv', 'cladding', 'aluminium_sheet', 'handle']);
   const sum = s.bySection.reduce((n, b) => n + b.count, 0);
   assert.equal(sum, s.total, 'the sections add up to the whole catalogue');
-  assert.equal(materialsOf('uv').length, 81);
-  assert.equal(materialsOf('cladding').length, 119);
+  assert.equal(materialsOf('uv').length, 150);
+  assert.equal(materialsOf('cladding').length, 152);
   assert.equal(materialsOf('aluminium_sheet').length, 32);
-  assert.equal(materialsOf('handle').length, 49);
+  assert.equal(materialsOf('handle').length, 52);
   // Fibre is absent, not empty: no supplier published a colour card for it, so no section was invented for it.
   assert.equal(MATERIAL_SECTIONS.some((x) => (x.id as string) === 'fiber'), false);
 });
@@ -37,7 +37,8 @@ test('no Arabic name is invented for a supplier colour', () => {
 
 test('every row came off a published catalogue and keeps its source', () => {
   for (const row of MATERIALS) {
-    assert.equal(row.status, 'confirmed');
+    assert.ok(row.status === 'confirmed' || row.status === 'unconfirmed');
+    assert.equal(row.confirmed, row.status === 'confirmed');
     assert.ok(row.source.startsWith('http'), `${row.company} ${row.code}: a row without a source is a rumour`);
     assert.match(row.swatch, /^#[0-9A-Fa-f]{6}$/);
   }
@@ -53,7 +54,7 @@ test('rows are grouped by company inside each section, and nothing is lost in th
   }
   assert.deepEqual(
     materialsByCompany('uv').map((g) => g.company),
-    ['لايت ستار — Light Star', 'إيجيبت وود — Egypt Wood', 'برايم وود — Prime Wood'],
+    ['لايت ستار — Light Star', 'برايم وود — Prime Wood', 'إيجيبت وود — Egypt Wood', 'أبو خالد للأخشاب — Abo Khaled (Yıldız UV Lac)'],
   );
 });
 
@@ -67,4 +68,17 @@ test('a colour the supplier did not name is flagged as an approximation, not pas
   assert.equal(black.swatch, '#1C1C1E');
   const bare = MATERIALS.find((m) => m.category === 'aluminium_sheet' && !m.nameEn)!;
   assert.equal(bare.swatchApprox, true);
+});
+
+test('the three Dolphin handles are listed, marked unconfirmed, and never counted as a supplier number', () => {
+  const s = materialsSummary();
+  assert.equal(s.unconfirmed, 3);
+  const dolphin = MATERIALS.filter((m) => !m.confirmed);
+  assert.equal(dolphin.length, 3);
+  for (const row of dolphin) {
+    assert.equal(row.company, 'دولفين لاستيراد مستلزمات الأثاث — Dolphin');
+    assert.equal(row.category, 'handle');
+    assert.match(row.source, /^https?:\/\//);
+    assert.notEqual(materialLabel(row), '—', 'it is still named, so the row reads as a product');
+  }
 });

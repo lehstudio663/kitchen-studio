@@ -2631,6 +2631,22 @@ export function ThreeView({
         const secs = (performance.now() - t0) / 1000;
         return { calls, tris, frames: n, fps: Math.round((n / secs) * 10) / 10 };
       },
+      /** Every mesh whose box comes within `r` of a point in metres, for naming the piece a render is showing. */
+      near: (x: number, y: number, z: number, r = 0.3): unknown => {
+        const ss = scene.current;
+        if (!ss) return null;
+        const pt = new THREE.Vector3(x, y, z);
+        const out: Array<{ name: string; dist: number; size: number[] }> = [];
+        ss.traverse((ob) => {
+          if (!(ob as THREE.Mesh).isMesh) return;
+          const box = new THREE.Box3().setFromObject(ob as THREE.Mesh);
+          const d = box.distanceToPoint(pt);
+          if (d > r) return;
+          const size = box.getSize(new THREE.Vector3());
+          out.push({ name: ob.name || '(unnamed)', dist: Math.round(d * 1000) / 1000, size: [size.x, size.y, size.z].map((v) => Math.round(v * 1000) / 1000) });
+        });
+        return out.sort((a, b) => a.dist - b.dist).slice(0, 12);
+      },
       /** What is actually in the scene: how many solids and outlines, and in which material colours. */
       probe: (): unknown => {
         const ss = scene.current;
