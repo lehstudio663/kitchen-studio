@@ -44,6 +44,25 @@ export function rectRoom(width: number, depth: number): Vec[] {
   ];
 }
 
+/**
+ * A room with one wall that is not square to the others.
+ *
+ * Real rooms are not always rectangles: a chimney breast, a splayed corner, a room that meets the stair. The corner at
+ * (width, depth) is cut off with a straight wall between (width - cutW, depth) and (width, depth - cutD), so the wall
+ * that replaces it runs at an angle and every length on it is its true length, not the bounding box's.
+ */
+export function slantedRoom(width: number, depth: number, cutW: number, cutD: number): Vec[] {
+  const cw = Math.max(1, Math.min(cutW, width - 100));
+  const cd = Math.max(1, Math.min(cutD, depth - 100));
+  return [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: depth - cd },
+    { x: width - cw, y: depth },
+    { x: 0, y: depth },
+  ];
+}
+
 /** L-shaped room: bounding box width x depth with the bottom-right cutW x cutD removed. */
 export function lRoom(width: number, depth: number, cutW: number, cutD: number): Vec[] {
   return [

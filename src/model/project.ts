@@ -25,6 +25,7 @@ export function createProject(opts: {
     wallThickness: opts.wallThickness ?? 100,
     room: normalizeRoom(rectRoom(opts.width, opts.length)),
     openings: [],
+    columns: [],
     settings: { ...DEFAULT_SETTINGS },
     units: [],
     worktop: { thickness: 30, frontOverhang: 20, sideOverhang: 0 },
@@ -140,4 +141,13 @@ export function serializeProject(p: Project): string {
 
 export function deserializeProject(text: string): Project {
   return migrateProject(JSON.parse(text));
+}
+
+/**
+ * The pillars in a room. A file written before columns existed has none, and every reader goes through here, so no
+ * caller has to remember which fields are optional. Kept out of deserialize on purpose: adding a field on the way in
+ * changes the key order of a saved file, and a save that is not a fixed point makes a backup of a backup differ.
+ */
+export function columnsOf(p: Project): import('../core/types').Column[] {
+  return Array.isArray(p.columns) ? p.columns : [];
 }

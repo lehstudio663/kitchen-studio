@@ -206,6 +206,25 @@ export interface ProjectSettings {
 
 export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200 };
 
+/**
+ * A pillar standing in the room, mm in the room's own coordinates.
+ *
+ * Kitchens are measured round what is already built, and a column is the thing that eats the run: it takes the wall
+ * a unit would have stood on, and a drawing without it is a drawing the workshop builds into a pillar. It is drawn
+ * hatched like the wall, so it reads as structure and not as a cabinet.
+ */
+export interface Column {
+  id: string;
+  /** Centre of the pillar, in the room's own millimetres. */
+  x: number;
+  y: number;
+  /** Section: across and deep, mm. */
+  w: number;
+  d: number;
+  /** Turn about its centre, degrees clockwise on screen. A square pillar turned 45° is the common case. */
+  rot?: number;
+}
+
 export interface Project {
   schemaVersion: number;
   /** Drawing revision, shown in the title block of every sheet. Absent means the first issue, «أ». */
@@ -220,6 +239,8 @@ export interface Project {
   wallThickness: number;
   /** CLEAR interior polygon in mm, clockwise on screen. Wall i runs room[i] -> room[i+1]. */
   room: Vec[];
+  /** Pillars standing in the room. Absent in old files: none. */
+  columns?: Column[];
   openings: Opening[];
   units: Unit[];
   settings?: ProjectSettings;

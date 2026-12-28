@@ -1,3 +1,11 @@
+## Build 191 — 29 Dec 2026, 00:10
+- **A pillar in the room.** `columns` on the project (centre, section, rotation), drawn hatched like the wall and
+  labelled «عمود» on the plan, so a run of units that meets one is seen meeting it. Room tab: add, move, size, turn,
+  delete. Old files read as a room with no columns.
+- **A wall that is not square.** `slantedRoom()` cuts one corner with a straight wall, and the plan and the elevation
+  both carry its true length: on a 4000×3000 room with an 800×800 cut the slanted wall reads 1562 mm, not the 800 of
+  the box it spans.
+- Tests: 433 pass, 0 fail (8 new). tsc clean, local build green, checked on the phone screenshot at 390×844.
 ## Build 189 — 28 Dec 2026, 23:40
 - **The sheet prints at the scale it says.** `fit()` kept a 22 pt printer margin on every page, including the pages the
   sheet sizes for itself from its own scale, so the drawing shrank by that fraction: 1:50 printed as 1:53 on his

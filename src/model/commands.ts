@@ -1,7 +1,7 @@
 import { finishesOf, nextFinish, type Finishes } from '../core/finish';
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
-import type { Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
+import type { Column, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { checkProject } from '../core/checks';
 import { normalizeFrontCounts } from '../core/fronts';
 import { layerOf } from '../core/units';
@@ -134,6 +134,18 @@ export const removePoint =
 export const addOpening =
   (o: Opening) =>
   (p: Project): Project => ({ ...p, openings: [...p.openings, o] });
+
+export const addColumn =
+  (c: Column) =>
+  (p: Project): Project => ({ ...p, columns: [...(p.columns ?? []), c] });
+
+export const updateColumn =
+  (id: string, patch: Partial<Column>) =>
+  (p: Project): Project => ({ ...p, columns: (p.columns ?? []).map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+
+export const removeColumn =
+  (id: string) =>
+  (p: Project): Project => ({ ...p, columns: (p.columns ?? []).filter((c) => c.id !== id) });
 
 export const removeOpening =
   (id: string) =>

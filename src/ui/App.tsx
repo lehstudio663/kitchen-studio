@@ -2,16 +2,16 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement ,
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { frontsOf } from '../core/fronts2';
-import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
+import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
 import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
 import {
-  addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
-  rotateUnit, setCeilingHeight, updateOpening, updateUnit,
+  addColumn, addOpening, addSeparator, addUnit, removeColumn, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
+  rotateUnit, setCeilingHeight, updateColumn, updateOpening, updateUnit,
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
-import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
+import { columnsOf, newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
 import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
@@ -24,6 +24,7 @@ import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
+import { centroid } from '../core/geometry';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
@@ -109,10 +110,11 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
   const wallOpts: Array<[number, string]> = frames.map((_, i) => [i, `${t.wall} ${i}`]);
   /** One rule for anything that would throw away placed work. */
   const mayReplace = () => (p.units.length || p.openings.length) ? confirm(t.resetWarn) : true;
-  const preset = (kind: 'rect' | 'l' | 'u') => {
+  const preset = (kind: 'rect' | 'l' | 'u' | 'slant') => {
     if (!mayReplace()) return;
     const room = kind === 'rect' ? rectRoom(dims.width, dims.length)
       : kind === 'l' ? lRoom(dims.width, dims.length, nw, nd)
+      : kind === 'slant' ? slantedRoom(dims.width, dims.length, nw, nd)
       : uRoom(dims.width, dims.length, nw, nd);
     store.apply(replaceRoom(room));
   };
@@ -185,6 +187,7 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         <button className="btn pri" data-testid="preset-rect" onClick={() => preset('rect')}>{t.rect}</button>
         <button className="btn" data-testid="preset-l" onClick={() => preset('l')}>{t.lShape}</button>
         <button className="btn" data-testid="preset-u" onClick={() => preset('u')}>{t.uShape}</button>
+        <button className="btn" data-testid="preset-slant" onClick={() => preset('slant')}>{t.slantShape}</button>
       </div>
       <h3>{t.walls}</h3>
       <div className="muted">{t.wallLenNote}</div>
@@ -200,6 +203,27 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         <button className="btn" data-testid="add-window" onClick={() => { const o = newOpening(p, 'window', 0); store.apply(addOpening(o)); store.setUi({ selOpening: o.id, selUnit: null }); }}>{t.addWindow}</button>
       </div>
       {p.openings.map((o) => <OpeningCard key={o.id} store={store} o={o} t={t} wallOpts={wallOpts} ceiling={p.ceilingHeight} sel={store.ui.selOpening === o.id} />)}
+      <h3>{t.columns}</h3>
+      <div className="row" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn" data-testid="add-column" onClick={() => {
+          // Placed at the room's centre, so a new column lands where it can be seen and dragged from there.
+          const c = centroid(p.room);
+          const col = { id: newId('col'), x: Math.round(c.x), y: Math.round(c.y), w: 300, d: 300 };
+          store.apply(addColumn(col));
+        }}>{t.addColumn}</button>
+      </div>
+      {columnsOf(p).map((c) => (
+        <div className="card" key={c.id} data-testid="column-card">
+          <div className="grid2">
+            <NumField label={`${t.colX} (mm)`} value={c.x} onCommit={(n) => store.apply(updateColumn(c.id, { x: n }))} />
+            <NumField label={`${t.colY} (mm)`} value={c.y} onCommit={(n) => store.apply(updateColumn(c.id, { y: n }))} />
+            <NumField label={`${t.colW} (mm)`} value={c.w} min={50} onCommit={(n) => store.apply(updateColumn(c.id, { w: n }))} />
+            <NumField label={`${t.colD} (mm)`} value={c.d} min={50} onCommit={(n) => store.apply(updateColumn(c.id, { d: n }))} />
+            <NumField label={`${t.colRot} (°)`} value={c.rot ?? 0} onCommit={(n) => store.apply(updateColumn(c.id, { rot: n }))} />
+          </div>
+          <button className="btn sm" data-testid="del-column" onClick={() => store.apply(removeColumn(c.id))}>{t.delete}</button>
+        </div>
+      ))}
       <h3>{t.points}</h3>
       <div className="grid3">
         {POINT_KINDS.map((k) => (

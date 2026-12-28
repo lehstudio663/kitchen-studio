@@ -2,6 +2,7 @@ import { fmtMm } from '../core/format';
 import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
+import { columnsOf } from '../model/project';
 import type { Project } from '../core/types';
 import { plinthPlan, sinkPlan } from './baseDetailsSvg';
 import { applianceSymbol, cabinetFrontSymbol, escapeSvg as esc, planAppliance } from './unitSymbols';
@@ -240,6 +241,21 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     }
   }
   out.push(...frontPass, ...symbolPass);
+  // Pillars stand on top of whatever is drawn: a column is structure, and a run of units that runs into one has to be
+  // seen running into it. Hatched like the wall so it never reads as a cabinet, and translucent so the clash shows.
+  for (const c of columnsOf(p)) {
+    const hw = Math.abs(c.w) / 2, hd = Math.abs(c.d) / 2;
+    const a = ((c.rot ?? 0) * Math.PI) / 180;
+    const cos = Math.cos(a), sin = Math.sin(a);
+    const poly = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([dx, dy]) => ({
+      x: c.x + dx! * cos - dy! * sin,
+      y: c.y + dx! * sin + dy! * cos,
+    }));
+    out.push(`<polygon points="${pts(poly)}" fill="url(#hatch)" fill-opacity="0.85" stroke="#222" stroke-width="10" data-kind="column" data-id="${esc(c.id)}"/>`);
+    const mid = centroid(poly);
+    const label = 'عمود';
+    out.push(`<text x="${mid.x.toFixed(1)}" y="${mid.y.toFixed(1)}" font-size="${Math.min(90, Math.max(48, Math.min(c.w, c.d) * 0.42))}" text-anchor="middle" fill="#111" stroke="#ffffff" stroke-width="10" paint-order="stroke" data-kind="column-label" data-id="${esc(c.id)}">${label}</text>`);
+  }
   // The marble: one dashed line round each slab, so the worktop's own reach shows on the plan.
   for (const slab of worktopSlabs(p)) {
     const pts = slab.points.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
