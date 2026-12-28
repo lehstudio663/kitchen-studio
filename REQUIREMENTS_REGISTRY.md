@@ -1325,3 +1325,26 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Rule: `DESIGN_ONLY_AR` on every elevation sheet (`data-kind="sheet-band"`), on the cut list page above its table,
   as the first line of the CSV, and as a column of every piece row and of the total row.
 - Verification: `test/design-only.test.ts` (3 tests) across all four walls, the cut list page and the CSV.
+
+### REQ-136: a pillar in the room, and a wall that is not square
+- Wording/date: 28 Dec 2026, 23:22, batch 3: «المسقط بالأعمدة والحيطان مش ٩٠°».
+- Status: IMPLEMENTED AND VERIFIED locally (build 191). Open: a unit standing inside a column is not flagged yet.
+- Rule: `columns` on the project (centre, section, rotation), drawn hatched and labelled on the plan; `slantedRoom()`
+  cuts a corner with a straight wall, and every length on a slanted wall is its true length, not the bounding box's.
+- Verification: `test/columns.test.ts` (5), `test/slanted-room.test.ts` (3). On a 4100×3600 room with a 1200×1000 cut
+  the slanted wall reads 1562 mm. Phone screenshot at 390×844.
+
+### REQ-137: the accessories catalogue, with the unconfirmed rows switched off
+- Wording/date: 29 Dec 2026, 00:08: «ضيف كل الإكسسوارات اللي هنا وكل حاجة», 56 rows, 18 fields each.
+- Status: IMPLEMENTED AND VERIFIED locally (build 192).
+- Rule: every row stored exactly as the report writes it; `status: مؤكد` is the only usable state; a pending row is
+  listed, badged «أبعاد غير مؤكدة», and answers no width, load or price; no number is invented.
+- Verification: `test/accessories.test.ts` (6): 56 rows, 27 usable, 29 pending, 8 with a width, 6 with a price (as a
+  range), the enum equals the data's own set. Phone screenshot at 390×844.
+
+### REQ-138: the flap keeps his design and gains two options
+- Wording/date: 29 Dec 2026, 00:08, item 4 of the accessories brief.
+- Status: IMPLEMENTED AND VERIFIED locally (build 193).
+- Rule: `flapMechanism` is `lift` by default (his own: a lift-up flap on a pair of stays), with `stay` (one Lift-Up
+  Stay per leaf) and `biFold` (two leaves) beside it. The hardware line names what is ordered.
+- Verification: `test/flap.test.ts` (3 new).

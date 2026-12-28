@@ -1,3 +1,14 @@
+# WHAT IS NOT KNOWN DOES NOT GET A NUMBER (build 192, local)
+
+Fifty-six accessories arrived with a status on every row: twenty-seven confirmed, twenty-nine «مش متأكد». The easy
+thing is to fill the gaps so the list looks complete; the expensive thing is a kitchen built on a width that came from
+nowhere. So the twenty-nine are in the app, named, and switched off: they answer no width, no load and no price, they
+never enter a count, and the row itself says «أبعاد غير مؤكدة». A test is the fence: if a pending row ever reaches a
+count, a width or a price, it fails.
+
+The same rule held for the prices the report does write: «420-535» is a range, and it stays a range. Nothing averaged
+it into a number the owner never said.
+
 # A DRAWING THAT PRINTS WRONG IS A WRONG DRAWING (build 189, local)
 
 The sheet declared its scale and the page was sized from it, and then the PDF writer took a 22 pt printer margin off
