@@ -142,7 +142,11 @@ test('the grip sits where the mechanism puts it: one on the folding leaf, a vert
   assert.equal(fold.side, 'B', 'the leaf that is not on the carcass hinge');
   assert.ok(fold.alongMm > 200, 'at its free end');
   assert.equal(fold.vertical, true);
-  assert.ok(fold.heightMm > 700, 'a base front is grabbed near its top edge');
+  // A base front is grabbed near its top edge - but the grip is 160 mm of bar, and its TOP has to stay inside the
+  // leaf. Measured with the bar's thickness instead of its length, the grip ended 82 mm above the door.
+  const foldLeaf = cornerLeaves(lCorner()).find((l) => l.side === fold.side)!;
+  assert.ok(fold.heightMm > 500, 'a base front is grabbed near its top edge');
+  assert.ok(fold.heightMm + fold.bar.w <= foldLeaf.height - 55, 'and the whole bar stays on the leaf');
   const foldSwapped = cornerGrip(lCorner({ doorSide: 'B' }))!;
   assert.equal(foldSwapped.side, 'A', 'swap the carcass hinge and the grip moves to the other leaf');
 

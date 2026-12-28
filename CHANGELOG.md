@@ -1,3 +1,15 @@
+## Build 199 — 29 Dec 2026, 01:51
+- **The corner's grip sat above the top edge of its own door.** A vertical grip is `bar.w` (160 mm) tall, but its
+  height on a base corner was worked out from `bar.h` (18 mm, the bar's thickness), so the grip ended **82 mm above
+  the top of the leaf** — a bar floating over the door instead of on it. `cornerGrip` now reserves the bar's length,
+  and the grip sits 60 mm below the top edge, 70 mm from the free end, on a 397 mm leaf.
+- Pinned by `test/corner-grip-3d.test.ts` (3 tests): the grip is on the leaf whichever way its quad is listed, every
+  corner in his kitchen carries its grip on its own open leaf, and no grip reaches past the free end or the top edge.
+- Still not shown: a close-up picture that makes the grip obvious. Cameras placed along the leaf's outward normal at
+  1.15 m and 2.2 m land on a neighbouring door or inside the oven, so the shots taken are not evidence and were not
+  sent as if they were. The next attempt goes through the 2D elevation, which draws the leaf and the grip as a bar
+  on it at the same numbers.
+- Tests: 451 pass, 0 fail. tsc clean, local build green.
 ## Build 198 — 29 Dec 2026, 01:40
 - **The corner's grip sits on the corner's leaf.** It was measured along `points[0]→points[1]` of the leaf quad as if
   that edge were the leaf's length. On a mirrored corner that edge is the leaf's 20 mm thickness, so the bar landed

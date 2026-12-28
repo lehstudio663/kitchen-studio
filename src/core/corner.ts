@@ -379,7 +379,9 @@ export function cornerGrip(u: CornerUnit): CornerGrip | null {
     return {
       side: folding.side,
       alongMm: Math.max(30, folding.width - 70),
-      heightMm: base ? nearTop(folding.height, GRIP_BAR.h) : 60,
+      // A vertical grip runs bar.w UP the leaf, so that is the height it needs above its bottom, not bar.h (its
+      // thickness). Measured with the thickness, a base corner's grip ended 82 mm ABOVE the top edge of its own door.
+      heightMm: base ? nearTop(folding.height, GRIP_BAR.w) : 60,
       vertical: true,
       bar: GRIP_BAR,
       whyAr: 'مقبض واحد على الضلفة اللي مش متوصلة بالجسم، عند طرفها الحر — هو الحرف اللي بيتشد فيفتح الضلفتين مع بعض.',

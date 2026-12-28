@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gripSpotOnLeaf } from '../src/render3d/scene';
 import type { Vec } from '../src/core/geometry';
-import { cornerGrip, cornerOpen } from '../src/core/corner';
+import { cornerGrip, cornerLeaves, cornerOpen } from '../src/core/corner';
 import { migrateProject } from '../src/model/project';
 
 /** On the leaf, allowing for a point that sits exactly on its edge: the bar is centred on that line by design. */
@@ -51,4 +51,27 @@ test('every corner in his kitchen carries its grip on its own open leaf', () => 
     checked += 1;
   }
   assert.equal(checked, 4, 'all four corner units in his kitchen');
+});
+
+test('a corner grip stays inside its own leaf: never past the free end, never above the top edge', () => {
+  const p = migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
+  let checked = 0;
+  for (const u of p.units) {
+    if (u.shape !== 'corner') continue;
+    const grip = cornerGrip(u);
+    const leaf = cornerLeaves(u).find((l) => l.side === grip?.side);
+    const pose = cornerOpen(p.room, u).leaves.find((q) => q.side === grip?.side);
+    if (!grip || !leaf || !pose) continue;
+    // Along the leaf: the grip is measured from the hinge end and is 18 mm thick, so it must end inside the width.
+    assert.ok(grip.alongMm > 0 && grip.alongMm < leaf.width, `${u.id}: along ${grip.alongMm} inside ${leaf.width}`);
+    // Up the leaf: a vertical grip runs bar.w tall. Measured with its thickness instead, a base corner's grip ended
+    // 82 mm ABOVE the top edge of its own door.
+    const barHeight = grip.vertical ? grip.bar.w : grip.bar.h;
+    const z0 = pose.z0 + grip.heightMm;
+    const z1 = z0 + barHeight;
+    assert.ok(z0 >= pose.z0 - 0.5, `${u.id}: grip bottom ${Math.round(z0)} not below the leaf bottom ${Math.round(pose.z0)}`);
+    assert.ok(z1 <= pose.z1 + 0.5, `${u.id}: grip top ${Math.round(z1)} inside the leaf top ${Math.round(pose.z1)}`);
+    checked += 1;
+  }
+  assert.equal(checked, 4);
 });
