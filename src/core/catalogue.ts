@@ -177,3 +177,50 @@ export function applyEntry(id: string): { colour: string; catalogueId: string; t
   }
   return out;
 }
+
+/**
+ * The leaf's own finishes, the way the trade sells them: خشابي (wood-look), شيت ألومنيوم, فيبر, UV, كيلادينج. Each is a
+ * family with its own colours, because a client does not ask for «brown» — he asks for a wood-look leaf in a colour,
+ * or an aluminium sheet in a colour, and the two are different products at different prices.
+ */
+export type DoorFamily = 'wood' | 'alu' | 'fiber' | 'uv' | 'cladding';
+
+export const DOOR_FAMILIES: Array<{ id: DoorFamily; nameAr: string }> = [
+  { id: 'wood', nameAr: 'خشابي' },
+  { id: 'alu', nameAr: 'شيت ألومنيوم' },
+  { id: 'fiber', nameAr: 'فيبر' },
+  { id: 'uv', nameAr: 'UV' },
+  { id: 'cladding', nameAr: 'كيلادينج' },
+];
+
+export interface DoorFinish {
+  id: string;
+  nameAr: string;
+  family: DoorFamily;
+  colour: string;
+  /** What the surface answers the light with: a lacquer, a metal sheet, a printed film. */
+  gloss: 'matt' | 'satin' | 'gloss';
+}
+
+export const DOOR_FINISHES: DoorFinish[] = [
+  { id: 'wood-walnut', nameAr: 'خشابي جوز', family: 'wood', colour: '#8B6A45', gloss: 'satin' },
+  { id: 'wood-oak', nameAr: 'خشابي بلوط فاتح', family: 'wood', colour: '#C9A876', gloss: 'satin' },
+  { id: 'wood-ash', nameAr: 'خشابي لسان', family: 'wood', colour: '#B9A88F', gloss: 'matt' },
+  { id: 'wood-ebony', nameAr: 'خشابي إيبوني', family: 'wood', colour: '#3A2E27', gloss: 'satin' },
+  { id: 'alu-white', nameAr: 'شيت ألومنيوم أبيض', family: 'alu', colour: '#EDEDE9', gloss: 'satin' },
+  { id: 'alu-silver', nameAr: 'شيت ألومنيوم فضي', family: 'alu', colour: '#B9BEC2', gloss: 'gloss' },
+  { id: 'alu-champagne', nameAr: 'شيت ألومنيوم شامبانيا', family: 'alu', colour: '#C9B79A', gloss: 'gloss' },
+  { id: 'alu-black', nameAr: 'شيت ألومنيوم أسود', family: 'alu', colour: '#2A2C2E', gloss: 'gloss' },
+  { id: 'fiber-white', nameAr: 'فيبر أبيض', family: 'fiber', colour: '#F2F1EC', gloss: 'matt' },
+  { id: 'fiber-beige', nameAr: 'فيبر بيج', family: 'fiber', colour: '#D8CBB4', gloss: 'matt' },
+  { id: 'fiber-grey', nameAr: 'فيبر رمادي', family: 'fiber', colour: '#9AA0A6', gloss: 'matt' },
+  { id: 'uv-white', nameAr: 'UV أبيض', family: 'uv', colour: '#F7F7F4', gloss: 'gloss' },
+  { id: 'uv-cream', nameAr: 'UV كريمي', family: 'uv', colour: '#EDE3D2', gloss: 'gloss' },
+  { id: 'uv-navy', nameAr: 'UV كحلي', family: 'uv', colour: '#2F3E52', gloss: 'gloss' },
+  { id: 'uv-green', nameAr: 'UV أخضر زيتي', family: 'uv', colour: '#5B6B4F', gloss: 'gloss' },
+  { id: 'clad-wood', nameAr: 'كيلادينج خشبي', family: 'cladding', colour: '#A9855F', gloss: 'matt' },
+  { id: 'clad-grey', nameAr: 'كيلادينج رمادي', family: 'cladding', colour: '#8E9296', gloss: 'matt' },
+  { id: 'clad-terra', nameAr: 'كيلادينج تيراكوتا', family: 'cladding', colour: '#A85A3C', gloss: 'matt' },
+];
+
+export const doorFinishById = (id: string | undefined): DoorFinish | undefined => DOOR_FINISHES.find((d) => d.id === id);

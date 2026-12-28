@@ -39,12 +39,19 @@ export function tileSize(id: TileSize | undefined): { w: number; h: number } {
  * repeats twice. This lives here rather than in the 3D so the count can be checked without a renderer: the size he
  * bought has to move the joint, not just the label.
  */
+/**
+ * How many tiles the procedural wall tile texture holds across and up. Sixteen, not four: a 2x2 canvas repeats its
+ * four values over the whole wall and the eye finds the repeat at once. Everything that turns a tile size into a
+ * texture repeat counts from this number, so the tile he bought is still the tile on the wall.
+ */
+export const TILE_CELLS = 4;
+
 export function splashTileRepeat(
   lenMm: number,
   heightMm: number,
   bs: Finishes['backsplash'],
 ): { x: number; y: number } {
-  const span = (v: number, unit: number): number => Math.max(0.01, v / (2 * unit));
+  const span = (v: number, unit: number): number => Math.max(0.01, v / (TILE_CELLS * unit));
   if (bs.kind !== 'tile') return { x: span(lenMm, 600), y: span(heightMm, 600) };
   const t = tileSize(bs.tile);
   return { x: span(lenMm, t.w), y: span(heightMm, t.h) };
@@ -135,7 +142,7 @@ export interface Finishes {
    * The leaf itself: what the door is made of and what colour it is. Its own channel, because a kitchen with an
    * oak leaf and a white box is an ordinary kitchen and one colour for both cannot draw it.
    */
-  door: Finish;
+  door: Finish & { /** The leaf's own product: خشابي، شيت ألومنيوم، فيبر، UV، كيلادينج. */ finishId?: string };
   /**
    * The exposed ends of a run. A side panel is a board the joiner buys, and it is often not the door's colour and
    * not the box's either, so it gets a channel of its own.
@@ -247,7 +254,11 @@ export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
     backsplash: reconcileSurface(f?.backsplash, DEFAULT_FINISHES.backsplash),
     carcass: reconcileSurface(f?.carcass, DEFAULT_FINISHES.carcass),
     // A file written before the leaf had its own channel stored the leaf as `base`: it opens with the same colour.
-    door: reconcileFinish(f?.door ?? f?.base, DEFAULT_FINISHES.door),
+    // `finishId` is only written when the file has one: a project that never picked a leaf product must still
+    // reconcile to exactly the default finishes, key for key.
+    door: f?.door?.finishId
+      ? { ...reconcileFinish(f.door, DEFAULT_FINISHES.door), finishId: f.door.finishId }
+      : reconcileFinish(f?.door ?? f?.base, DEFAULT_FINISHES.door),
     sides: reconcileSurface(f?.sides, DEFAULT_FINISHES.sides),
     ceiling: reconcileSurface(f?.ceiling, DEFAULT_FINISHES.ceiling),
     appliance: { family: (f?.appliance?.family ?? DEFAULT_FINISHES.appliance.family) },

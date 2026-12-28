@@ -27,12 +27,18 @@
 
 ## Open in build 176
 
+- **Aluminium: bars, grip, the 1:2 section, and the cut list as its own page with panes (build 186).** Still missing
+  from a workshop's set: the hardware schedule (hinges per leaf, runners per drawer, brackets) and the hinge/bracket
+  positions on the elevation. Held on purpose until it is known whether he orders from cut lists and pricing — a
+  table he never reads is a table that goes stale.
+- **CLOSED — the 3D page has no dimensions (build 183).** His decision on 28 Dec: a sheet puts its measurements on
+  the flat pages, the plan and the elevations; the 3D page is the picture the client is shown. The chains, their
+  per-wall culling and the de-collision pass are out of `ThreeView.tsx`. `test/dimensions-live-in-flat-pages.test.ts`
+  pins that every chain figure is printed on its wall's elevation and that the view builds no chain. Not re-openable
+  by a camera or an offset: the page was the wrong place for a measurement.
 - **The paper frame in the PDF is the last one the screen drew.** If he never opens the 3D tab in technical mode, the
   sheet has no engineering page rather than a wrong one — but the page is a screen frame, not a rendered sheet at
   2400 px like the plan and the elevations, so it prints softer than the rest.
-- **The chains are drawn per wall, not as a ring.** From the corner camera the far wall's chain is in frame and the
-  side walls' are above it; the drawing reads, but a real sheet puts the four chains around the plan.
-- **No hidden-line removal.** Edges behind a white face still draw, so a carcass seen from outside shows the shelves'
   lines through it at low opacity rather than being clipped.
 - **The PNG is the canvas at screen size** (720 x 946 on his phone), not a larger export.
 
@@ -44,6 +50,12 @@
   flat strip.
 - **The tile warning names the numbers but does not take you to them.** Tapping the row opens the units tab, not the
   two colour and size controls it is about.
+- **الرسم الهندسي (next item, owner's ask, ~4–6 h).** The drawings must read as an engineering drawing, not a
+  white diagram: a grey shading mode over the same geometry (walls, units, worktop, floor) instead of flat white, and
+  the dimension chains tuned against the reference sheet he judges by eye. It is 2–3 before/after rounds at the same
+  camera, not one edit. Nothing here changes a measurement.
+- **The elevation's opening zoom is per panel and is not remembered.** Leaving the الواجهات tab and coming back
+  re-measures; a level chosen with + or − is not kept for the next wall or the next session.
 - **The end cap has one size and follows the trim's colour only.** An 8 mm trim with a 12 mm cap would be wrong; the
   cap uses the trim's colour but its own fixed width.
 

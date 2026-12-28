@@ -5,6 +5,7 @@ import type { Vec } from '../core/geometry';
 import { mm } from './units';
 import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
 import { applianceParts } from '../core/applianceParts';
+import { applianceKindOf } from '../core/applianceNames';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
@@ -230,7 +231,13 @@ export function buildScene(
     // The fronts, as plates on the face that looks into the room: the 3D view drew carcasses and no doors,
     // so a unit with a fixed strip at the top of it (every sink unit he builds) showed nothing there, and the
     // run read as a row of plain boxes. A glass leaf is left to glassFrontParts, which draws its frame and pane.
-    if (u.shape === 'straight') {
+    // An appliance has no cabinet leaves. A fridge with two doors of the kitchen's own wood in front of its steel
+    // face is a cupboard with a fridge behind it, and that is exactly what he saw. The elevation has drawn an
+    // appliance as an appliance since build 151 (`drawsAsAppliance`); the 3D drew leaves over it. Explicit fronts
+    // still win: a unit the owner gave doors to keeps them.
+    const applianceKind = applianceKindOf(u);
+    const bareAppliance = applianceKind !== null && applianceKind !== 'sink' && !u.fronts;
+    if (u.shape === 'straight' && !bareAppliance) {
       const f = frames[u.wall];
       if (f) {
         const at = (x: number, y: number) => frameToWorld(f, u.along + x, y);

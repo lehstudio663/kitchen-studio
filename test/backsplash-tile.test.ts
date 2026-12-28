@@ -22,13 +22,13 @@ test('a 2400 x 600 band is counted in tiles, so the size moves the joint', () =>
   const small = splashTileRepeat(band.lenMm, band.heightMm, { ...bs, tile: '600x300' });
   const square = splashTileRepeat(band.lenMm, band.heightMm, { ...bs, tile: '600x600' });
   const tall = splashTileRepeat(band.lenMm, band.heightMm, { ...bs, tile: '300x900' });
-  // Four 600 mm tiles across is two repeats of a two-tile canvas; the same band in 300 mm tiles is eight.
-  assert.ok(Math.abs(small.x - 2) < 1e-9, `600x300 x ${small.x}`);
-  assert.ok(Math.abs(small.y - 1) < 1e-9, `600x300 y ${small.y}`);
-  assert.ok(Math.abs(square.x - 2) < 1e-9, `600x600 x ${square.x}`);
-  assert.ok(Math.abs(square.y - 0.5) < 1e-9, `600x600 y ${square.y}`);
-  assert.ok(Math.abs(tall.x - 4) < 1e-9, `300x900 x ${tall.x}`);
-  assert.ok(Math.abs(tall.y - 1 / 3) < 1e-9, `300x900 y ${tall.y}`);
+  // Four 600 mm tiles across is one repeat of a four-tile canvas; the same band in 300 mm tiles is two.
+  assert.ok(Math.abs(small.x - 1) < 1e-9, `600x300 x ${small.x}`);
+  assert.ok(Math.abs(small.y - 0.5) < 1e-9, `600x300 y ${small.y}`);
+  assert.ok(Math.abs(square.x - 1) < 1e-9, `600x600 x ${square.x}`);
+  assert.ok(Math.abs(square.y - 0.25) < 1e-9, `600x600 y ${square.y}`);
+  assert.ok(Math.abs(tall.x - 2) < 1e-9, `300x900 x ${tall.x}`);
+  assert.ok(Math.abs(tall.y - 1 / 6) < 1e-9, `300x900 y ${tall.y}`);
   // A 60x30 and a 60x60 share their width and differ in height; a 30x90 differs in both. All three are distinct walls.
   const pairs = [small, square, tall].map((r) => `${r.x.toFixed(4)}x${r.y.toFixed(4)}`);
   assert.equal(new Set(pairs).size, 3, pairs.join(' '));
@@ -38,8 +38,8 @@ test('a plain band and a bare wall stay off the tile grid', () => {
   const plain = splashTileRepeat(2400, 600, { colour: '#EDEAE4', kind: 'plain', jointMm: 3, trimMm: 12, trimColour: 'aluminium' });
   const wall = splashTileRepeat(2400, 600, { colour: '#EDEAE4', kind: 'wall', jointMm: 3, trimMm: 12, trimColour: 'aluminium' });
   assert.deepEqual(plain, wall);
-  assert.ok(Math.abs(plain.x - 2) < 1e-9);
-  assert.ok(Math.abs(plain.y - 0.5) < 1e-9);
+  assert.ok(Math.abs(plain.x - 1) < 1e-9);
+  assert.ok(Math.abs(plain.y - 0.25) < 1e-9);
 });
 
 test('an old project opens on tiles at 60x30 rather than nothing', () => {

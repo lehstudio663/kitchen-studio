@@ -290,15 +290,46 @@ path ran and left the old materials in place: the frame came out identical to th
 The mode now clears `meshes.current` when it changes and the build recreates them. Any future display mode that
 changes a material rather than a transform has the same problem.
 
-**The dimension chains are the sheet's own numbers.** They are drawn along the top of each wall, outside the room,
-as one line with a tick at every break and the width of each piece on it (build 161), one row per tier, every figure
-the same size. The numbers come from `elevationChain()` — the same function the printed elevations use — and
-`frameToWorld()` maps them onto the wall, so a width on the sheet and a width in the view cannot disagree. A chain
-belongs to its wall and disappears when the cutaway takes that wall. The chains in his reference are the next slice, and they will not fork:
-`elevationChain(project, wall)` in `src/render2d/elevationSvg.ts` is already pure data — segments in millimetres
-along a wall, per layer and tier, with the gaps filled so each band adds up to the wall — and `frameToWorld()` in
-`src/core/room.ts` already maps wall coordinates into the 3D scene. The technical view calls those two, so a chain
-number on the sheet and a chain number in the drawing come from the same function.
+**A detail is sized from the sheet's scale, and the cut list comes from the same function as the drawing (build 185).**
+The profile section and the cut list are what a workshop works from: the elevation says how wide a leaf is, the
+section says what it is made of, the cut list says how many bars to cut and how long. Both are printed on the
+elevation page. The section is at 1:2 and that 1:2 is real: it is drawn at `scale / 2` sheet-millimetres per real
+millimetre, and because adding the section can drop the sheet a scale step, the scale and the detail size are solved
+together (three passes on the ladder) before anything is emitted. The cut list is `cutRows()`, built from the same
+`leafSash()` the wall is drawn with, so the table cannot disagree with the drawing.
+Two traps worth remembering: the elevation body is **mirrored** (along=0 is on his right as he stands in the room),
+so anything without a side — a section, a table — has to be emitted outside the mirrored group, or the profile's face
+lands on the wrong side with every dimension on it; and a width printed to a tenth of a millimetre has a tolerance in
+**paper** units, `scale / 10` drawing units, not a fixed number that happens to work at one scale.
+
+**A front is a sash, and the sheet has to state the section it was drawn with (build 184).** Every leaf used to be
+drawn as one rectangle with a second rectangle inside it at a made-up 45 mm inset — a picture frame, identical whether
+the front was aluminium, MDF or cardboard. It now comes from `leafSash()` (`src/core/aluminium.ts`): 50 mm bar, 45 mm
+deep, 12 mm rebate, 1.4 mm wall, four separate bars with the pane behind them, and the grip — a 12 × 10 mm groove in
+the top rail, because this kitchen has no handles and the edge is what you take hold of. A small front narrows its
+bar: 50 mm bars on a 300 mm drawer front leave a 200 mm face and a mitre nobody can cut.
+The lesson worth keeping: **a detail has to be sized from the sheet's own scale.** The profile section was written at
+a fixed 20× multiplier and would have printed at 1:2.5 on a 1:50 sheet while claiming 1:2 — a printed scale that
+lies is worse than no detail, so it was removed rather than shipped. The fix is a second pass: build the body, take
+the scale `pickScale` chose, then size the detail from it.
+
+**Where a measurement lives is a decision, not a rendering problem (build 183).** The 3D view carried dimension
+chains for six builds, drawn from `elevationChain()` so the numbers could not disagree with the printed elevations.
+They never read well, and three rounds went into the wrong fault: the chains were moved outside the room, then inside
+on the wall's own face, then given constant-size figures and a de-collision pass. Each round fixed what it measured
+and the page still had figures on top of each other, because a slanted view is the wrong place for a measurement: a
+figure beside its piece on the page is not beside it on screen, and the projection changes with the camera.
+His call ended it: **the sheet's measurements live on the flat pages — the plan and the elevations — and the 3D page
+is the picture the client is shown.** The chain group, its per-wall culling and the de-collision pass are gone from
+`ThreeView.tsx`, so the page and the interactive technical view are the same drawing.
+`test/dimensions-live-in-flat-pages.test.ts` holds the line: every figure a wall's chain produces is printed on that
+wall's elevation page, the plan prints every wall length, and the 3D view builds no chain at all. If a measurement
+looks missing from the sheet, the answer is a flat page, never a number on the picture.
+
+**A capture block is a write, and deleting around it deletes the write.** Removing the de-collision pass from the
+sheet's capture also took the `rr.render()` and the `paperShot = …toDataURL()` lines between it and the restore
+loop, because the block was deleted by its two ends. tsc was clean and the tests passed: the only symptom was the
+sheet coming out with five pages instead of six, no 3D page at all. The artifact caught it, not the compiler.
 
 # A LEAF THAT FILLS ITS OPENING IS NOT A BROKEN FRONT (build 156)
 
@@ -959,3 +990,27 @@ Each entry stays open until a test proves it works, not until it is coded.
   name on the face, and no fronts. `!u.fronts` is the guard: a unit the user gave explicit fronts keeps them.
 - Drawer fronts take `faceFill` (base colour, or `#EDE7DA` on a wall unit) instead of white. Corner legs get
   `corner-front` + `corner-split`; without them a corner read as a filled panel or a void.
+
+## Build 180 (28 Dec 2026, 10:22)
+- The elevation zoom level is measured from the wall's own rect (`[data-kind="wall"]`) against the panel, never from
+  the sheet's declared width: the sheet carries a level column on one side and a schedule on the other, so the wall is
+  a fraction of the page only the DOM knows. `fit` (the «ملء الحيطة» level) is the width fit; the opening zoom is
+  `min(width fit, whole-sheet height fit)`, because a width fit on a phone cut the chain rows above the wall.
+- The scroll position is the top of the drawing's ink above the wall over the wall's width, with the page blocks
+  (`elevation-facing`, `title-block`, `legend`, `legend-glass`, `sheet-scale`, `elevation-unit-schedule`) excluded.
+  The whole drawing sits inside one mirrored `<g>`, so a scan of the svg's direct children finds nothing; it must be
+  `text,line` inside the sheet.
+- `.app.elev-big` hides `.stage` and gives `.elev-scroll.tall` `calc(100dvh - 250px)`; `elev-big` lives in `App.tsx`
+  and the button is `data-testid="elev-big"`. Zoom controls are `-out / -in / -fit / -reset / -level`.
+
+## Build 181 (28 Dec 2026, 14:01)
+- The engineering frame for the PDF is captured in the frame loop right after `r.render(s, c)`, never inside the
+  scene-contents effect: that effect runs once, before the camera preset has placed the camera, and a capture there
+  is a white page that never corrects itself. The drawing buffer is readable only in the same tick as the render.
+- `paperFrameFor(p, render, stored)` (`src/export/paperFrame.ts`) is the only place that decides which frame the
+  sheet gets: a freshly rendered one, the stored one, or none. `paperShotNow` in `App.tsx` switches to the 3D tab in
+  technical mode for the capture and restores the tab afterwards; a detached mount of the same view renders white
+  (the camera never lands on the room), which is why it is not used.
+- Appliances: `scene.ts` draws no cabinet leaves on a bare appliance (`applianceKindOf` + `!u.fronts`), and
+  `ThreeView` tests an appliance by kind OR name, so a «تلاجة» stored as a tall unit is steel. `washerKind` is a unit
+  field: `front` (porthole) or `top` (lid + controls across the back), chosen in the units tab.

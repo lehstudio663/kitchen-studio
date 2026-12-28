@@ -1,6 +1,8 @@
 import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel } from '../core/baseDetails';
 import { applianceKindOf } from '../core/applianceNames';
 import { fmtMm } from '../core/format';
+import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
+import { hardwareRows, hingeHeights } from '../core/hardware';
 import { cornerFronts } from '../core/fronts';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
@@ -156,6 +158,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // that runs off the sheet is a level that does not exist on the printed page, which is the whole point of it.
   let extraLeft = 0;
   const out: string[] = [];
+  /**
+   * Parts of the sheet that must NOT be mirrored.
+   *
+   * The elevation body is mirrored, because along=0 is on his right as he stands in the room. A section and a table
+   * have no such side: inside the mirror the profile's face landed on the wrong side and every dimension with it.
+   */
+  const secOut: string[] = [];
   // SVG y grows down: floor is at H, ceiling at 0.
   const y = (mm: number) => H - mm;
   const rect = (x: number, yb: number, w: number, h: number, cls: string, extra = '') =>
@@ -173,14 +182,20 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" fill="${fill}" text-anchor="middle" direction="rtl">${esc(s)}</text>`;
 
   out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
+    // The sheet says how big it is and how big the wall inside it is, so the screen can fit the WALL into the panel
+    // instead of the sheet. On a phone the sheet is mostly dimension margin, and 1:1 put the drawing at half width.
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" data-wall-w="${L.toFixed(1)}" data-wall-h="${H.toFixed(1)}" data-sheet-w="${vb.w.toFixed(1)}" data-sheet-h="${vb.h.toFixed(1)}" data-sheet-x="${vb.x.toFixed(1)}" data-sheet-y="${vb.y.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.app{fill:#DCE3E6;stroke:#35444c;stroke-width:9}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.bar{fill:#E7EAEC;stroke:#1f2933;stroke-width:5}.grip{fill:#6b7280;stroke:#1f2933;stroke-width:3}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.app{fill:#DCE3E6;stroke:#35444c;stroke-width:9}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
   const openingOut: string[] = [];
   const schedule: string[] = [];
+  /** The bars this wall's fronts need, in the order the fronts are drawn. */
+  const cut: ReturnType<typeof cutRows> = [];
+  /** The fronts this wall carries, for the hardware count. */
+  const hw: Array<{ kind: 'leaf' | 'drawer'; height: number; elevation: number; flap: boolean }> = [];
   const faces: Box[] = [];
   const recordFace = (x0: number, y0: number, width: number, height: number): void => { faces.push({x0, y0, x1:x0+width, y1:y0+height}); };
   const overlapsFace = (box: Box): boolean => faces.some(f => boxesOverlap(box, f));
@@ -278,7 +293,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(`<line x1="${mid.toFixed(1)}" y1="${y(u.elevation + 40).toFixed(1)}" x2="${mid.toFixed(1)}" y2="${y(u.elevation + u.height - 40).toFixed(1)}" stroke="#35444c" stroke-width="6" data-kind="appliance-split" data-id="${esc(u.id)}"/>`);
       out.push(note(u.along + u.width / 2, u.elevation + u.height / 2, u.name || 'جهاز', 44, '#24303a'));
     }
-    for (const s of (isAppliance ? [] : fronts)) {
+    for (const [frontIndex, s] of (isAppliance ? [] : fronts).entries()) {
       const x = u.along + s.x;
       const yb = u.elevation + s.y;
       if (s.kind === 'drawer') {
@@ -288,14 +303,40 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
           const hw = Math.min(s.width - 60, 160);
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
         }
+        cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}درج ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
+        hw.push({ kind: 'drawer', height: s.height, elevation: u.elevation, flap: false });
+        // Handleless: the drawer is pulled by the grip groove along its top edge, the same groove the doors carry.
+        // A screwed-on bar was never on this kitchen; the groove is what the workshop cuts in the rail.
+        if (s.handle === 'none') {
+          const gH = Math.min(ALU_SECTION.grip.height, Math.max(6, s.height / 6));
+          out.push(rect(x + 40, yb + s.height - 40 - gH, Math.max(0, s.width - 80), gH, 'grip', `data-kind="alu-grip" data-h="${Math.round(gH)}"`));
+        }
       } else if (s.kind === 'panel') {
         out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="${isSinkUnit(u) ? 'sink-fixed-panel' : 'frontpanel'}" data-id="${esc(u.id)}"`));
       } else {
-        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
-        const inset = Math.min(frame, s.width / 4, s.height / 4);
+        // A leaf is an aluminium sash: four bars around a pane, with the grip cut into the top rail. Drawn from
+        // `leafSash()`, which is the same section the profile detail states, so the leaf on the wall and the section
+        // cannot disagree. It used to be one rectangle with a second rectangle inside it at a made-up 45 mm inset,
+        // which is a picture frame, not a sash a workshop can cut.
         const face = s.face ?? u.doorType ?? (u.glass ? 'glass' : 'panel');
-        out.push(rect(x + inset, yb + inset, s.width - inset * 2, s.height - inset * 2, face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
-        if (face === 'glass') out.push(glint(x + inset, yb + inset, s.width - inset * 2, s.height - inset * 2));
+        const sash = leafSash(s.width, s.height, { ...ALU_SECTION, bar: frame });
+        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
+        // The pane first and the bars over it: the glass is held in the rebate, so its edge runs BEHIND the bars.
+        if (sash.pane.w > 0 && sash.pane.h > 0) {
+          out.push(rect(x + sash.pane.x, yb + sash.pane.y, sash.pane.w, sash.pane.h, face === 'glass' ? 'glass' : 'leaf', `data-kind="infill"`));
+          if (face === 'glass') out.push(glint(x + sash.pane.x, yb + sash.pane.y, sash.pane.w, sash.pane.h));
+        }
+        for (const b of sash.bars) {
+          if (b.w <= 0 || b.h <= 0) continue;
+          out.push(rect(x + b.x, yb + b.y, b.w, b.h, 'bar', `data-kind="alu-bar" data-bar="${b.edge}" data-w="${Math.round(b.edge === 'top' || b.edge === 'bottom' ? b.h : b.w)}"`));
+        }
+        if (sash.grip) {
+          out.push(rect(x + sash.grip.x, yb + sash.grip.y, sash.grip.w, sash.grip.h, 'grip', `data-kind="alu-grip" data-h="${Math.round(sash.grip.h)}"`));
+        }
+        // The cut list is built from the same leaf the drawing just made: the bars a workshop cuts are the bars on
+        // the wall, not a second count worked out somewhere else.
+        cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}ضلفة ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
+        hw.push({ kind: 'leaf', height: s.height, elevation: u.elevation, flap: s.hinge === 'top' });
         // The hinge mark says which edge the leaf turns on: a short line down the hinge jamb for a side-hinged
         // door, and the same line turned across the top edge for a flap. Same stroke, same weight — the workshop
         // reads the direction, and nothing new is invented for the sheet.
@@ -307,7 +348,22 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         } else if (s.hinge) {
           const hx = s.hinge === 'left' ? x + 6 : x + s.width - 6;
           out.push(`<line x1="${hx.toFixed(1)}" y1="${y(yb + 10).toFixed(1)}" x2="${hx.toFixed(1)}" y2="${y(yb + Math.min(220, s.height * 0.3)).toFixed(1)}" stroke="#222" stroke-width="9" data-kind="hinge"/>`);
+          // Where the hinges go, at the heights the hardware count is worked out for: a fitter hangs the leaf from
+          // these, and «مفصلة كام» without «فين» is half an instruction.
+          const side = s.hinge === 'left' ? 1 : -1;
+          for (const hh of hingeHeights(s.height)) {
+            const cx = hx + side * 18;
+            out.push(`<rect x="${(cx - 16).toFixed(1)}" y="${y(yb + hh + 16).toFixed(1)}" width="32" height="32" fill="#222" data-kind="hinge-pos" data-at="${Math.round(hh)}"/>`);
+          }
         }
+      }
+    }
+    // A wall unit hangs on two brackets, and the fitter needs to know where: one in from each end, under the top
+    // edge. Drawn as a filled tick on the carcass, the same mark the hinge positions use on a leaf.
+    if (u.elevation > 0 && !isAppliance && u.height > 200) {
+      for (const k of [0.25, 0.75]) {
+        const bx = u.along + u.width * k;
+        out.push(`<rect x="${(bx - 18).toFixed(1)}" y="${y(u.elevation + u.height - 70).toFixed(1)}" width="36" height="36" fill="#24303a" data-kind="bracket-pos"/>`);
       }
     }
     const radii = [rStart ? `بداية R${rStart}` : '', rEnd ? `نهاية R${rEnd}` : ''].filter(Boolean).join('، ');
@@ -825,6 +881,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     'اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها',
   ];
   let vbBottom = H + pad;
+  /** Where the unit table finished, so the cut list can stand under it instead of on top of it. */
+  let tableEnd = 0;
   if (schedule.length) {
     // The table reads in the same order as the numbers on the drawing: the rows used to come out in the order the
     // units happened to be drawn (base run, then uppers), so the column started at 3 and jumped back to 1. A row
@@ -850,6 +908,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const rows = Math.ceil(schedule.length/cols);
     // The sheet has to end below the table, not on its last row: printed at A3 the last row was sliced by the edge.
     vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 520);
+    tableEnd = start + (rows+1)*rowH + 520;
     const width = Math.max(L,cols*colW);
     out.push(`<g data-kind="elevation-unit-schedule"><rect x="0" y="${start-90}" width="${width}" height="${(rows+1)*rowH}" fill="#f6f1e7" stroke="#928878" stroke-width="6"/>`);
     out.push(`<text x="${width/2}" y="${start}" text-anchor="middle" font-size="86" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
@@ -875,19 +934,109 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push(`<text x="${(L / 2).toFixed(1)}" y="${(noteTop + 150 + i * 150).toFixed(1)}" font-size="${58 * fontScale}" fill="#24303a" text-anchor="middle" direction="rtl" data-kind="elevation-facing">${esc(line)}</text>`);
   });
 
+  // The hardware, as one line per item under the unit table: three or four lines, not a schedule. A workshop reads
+  // «مفصلة 18» and orders; the full schedule waits until it is known whether he orders from these sheets at all.
+  {
+    const rows = hardwareRows(hw);
+    if (rows.length) {
+      const start = (tableEnd || H + pad + 300) + 240;
+      const rowH = 120;
+      const width = Math.max(L, 2400);
+      vbBottom = Math.max(vbBottom, start + (rows.length + 1) * rowH + 320);
+      tableEnd = start + (rows.length + 1) * rowH + 320;
+      out.push(`<g data-kind="hardware"><rect x="0" y="${start - 100}" width="${width}" height="${(rows.length + 1) * rowH + 40}" fill="#eef2f5" stroke="#7c8794" stroke-width="6"/>`);
+      out.push(`<text x="${width / 2}" y="${start}" text-anchor="middle" font-size="82" font-weight="700" fill="#24303a">الهاردوير</text>`);
+      rows.forEach((r, i) => {
+        const yy = start + (i + 1) * rowH;
+        out.push(`<text x="${width * 0.86}" y="${yy}" text-anchor="middle" direction="rtl" font-size="62" fill="#24303a">${esc(r.item)}</text>`);
+        out.push(`<text x="${width * 0.55}" y="${yy}" text-anchor="middle" direction="rtl" font-size="54" fill="#3b4652">${esc(r.spec)}</text>`);
+        out.push(`<text x="${width * 0.18}" y="${yy}" text-anchor="middle" direction="ltr" font-size="62" fill="#24303a">${r.count}</text>`);
+      });
+      out.push('</g>');
+    }
+  }
+
   const height = vbBottom - noteTop;
   // The title block sits to the right of the wall, so the sheet is wider than the elevation by its own width.
   const sheetW = vb.w + 2700;
   // What this sheet is printed at. Chosen from the standard ladder so the whole thing fits an A3 page.
-  const scale = opt.scale ?? pickScale(sheetW + extraLeft, height);
+  let scale = opt.scale ?? pickScale(sheetW + extraLeft, height);
+
+  /**
+   * The profile, at 1:2, under the unit table.
+   *
+   * An elevation shows a leaf's face and cannot say what it is made of: 50 mm of bar is 50 mm whether it is aluminium
+   * or MDF. The workshop cuts from the section, so the sheet states the profile the leaves were drawn with — the same
+   * `ALU_SECTION` `leafSash()` used — at a scale big enough to see a 1.4 mm wall.
+   *
+   * The detail is drawn in the sheet's own millimetres, so its size has to come from the sheet's scale: at 1:50 one
+   * real millimetre prints as 1/50 mm, and the detail needs it at 1/2, so one real millimetre is drawn `scale / 2`
+   * sheet millimetres. A fixed multiplier is what printed a first attempt at 1:2.5 while its own label said 1:2, and a
+   * printed scale that lies is worse than no detail at all.
+   */
+  const S = ALU_SECTION;
+  const sectionExtra = (sc: number): number => S.depth * (sc / 2) + 760;
+  if (!opt.scale) {
+    // The section grows the sheet, and a bigger sheet can drop a scale step, which makes the section bigger. Three
+    // passes settle it: the ladder is coarse, so this lands on a fixed point rather than oscillating.
+    for (let i = 0; i < 3; i += 1) {
+      const next = pickScale(sheetW + extraLeft, height + sectionExtra(scale));
+      if (next === scale) break;
+      scale = next;
+    }
+  }
+  {
+    const K = scale / 2;                 // sheet millimetres per real millimetre: 1:2
+    const W = S.bar * K, D = S.depth * K, wall = S.wall * K, lip = S.rebate * K;
+    const gH = S.grip.height * K, gD = S.grip.depth * K;
+    const x0 = 200;
+    const y0 = height + noteTop + 320;   // raw svg y, below everything the page already carries
+    const fs = (mm: number): number => mm * scale;   // a caption `mm` millimetres tall on the paper
+    const R = (x: number, yy: number, w: number, h: number, fill: string, stroke = '#1f2933', sw = 4, extra = '') =>
+      `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${extra}/>`;
+    const L1 = (xa: number, ya: number, xb: number, yb2: number) =>
+      `<line x1="${xa.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${yb2.toFixed(1)}" stroke="#1565C0" stroke-width="${Math.max(2, scale / 12).toFixed(1)}"/>`;
+    const T = (x: number, yy: number, str: string, mm = 2.4, dir = 'ltr', fill = '#1565C0') =>
+      `<text x="${x.toFixed(1)}" y="${yy.toFixed(1)}" font-size="${fs(mm).toFixed(1)}" fill="${fill}" text-anchor="middle" direction="${dir}" data-kind="alu-section-text">${esc(str)}</text>`;
+    // The section is collected apart from the drawing: the elevation body is mirrored (along=0 is on his right as he
+    // stands in the room), and a section has no such side. Inside the mirror the face landed on the right and every
+    // dimension with it, so the detail is emitted outside the mirrored group and reads the way it is drawn.
+    secOut.push(`<g data-kind="alu-section">`);
+    secOut.push(T(x0 + W / 2, y0 - fs(5.2), 'قطاع الضلفة — 1:2', 3.2, 'rtl', '#24303a'));
+    // The bar in section: face on the left, depth to the right. The wall is the inner outline, the rebate is the lip
+    // that holds the pane, and the grip is the groove cut into the face.
+    secOut.push(R(x0, y0, W, D, '#E7EAEC'));
+    secOut.push(R(x0 + wall, y0 + wall, W - wall * 2, D - wall * 2, '#FBF9F5', '#1f2933', 3));
+    secOut.push(R(x0 + W - lip, y0 + wall, lip, D - wall * 2, '#CFE8F5', '#1565C0', 3));
+    secOut.push(R(x0, y0 + D / 2 - gH / 2, gD, gH, '#6b7280', '#1f2933', 3));
+    // Each dimension beside the thing it measures.
+    // face width, under the profile
+    secOut.push(L1(x0, y0 + D + 120, x0 + W, y0 + D + 120));
+    secOut.push(T(x0 + W / 2, y0 + D + 120 + fs(3.4), fmtMm(S.bar)));
+    // depth, beside the profile on the depth side
+    secOut.push(L1(x0 + W + 130, y0, x0 + W + 130, y0 + D));
+    secOut.push(T(x0 + W + 130 + fs(2.8), y0 + D / 2 + fs(1), fmtMm(S.depth)));
+    // the rebate, above the lip it holds the pane in
+    secOut.push(T(x0 + W - lip / 2, y0 - fs(1.6), fmtMm(S.rebate), 2.2));
+    // the profile's own wall, above the outline it belongs to
+    secOut.push(T(x0 + wall / 2, y0 - fs(1.6), fmtMm(S.wall), 2.0));
+    // the grip groove: its height and its depth, beside the notch they measure
+    secOut.push(T(x0 - fs(2.2), y0 + D / 2 - gH / 2 - fs(0.6), fmtMm(S.grip.height), 2.0));
+    secOut.push(T(x0 - fs(2.2), y0 + D / 2 + gH / 2 + fs(2.6), fmtMm(S.grip.depth), 2.0));
+    secOut.push(T(x0 - fs(9), y0 + D / 2 + fs(1.2), 'مجرى قبض', 2.6, 'rtl', '#24303a'));
+    secOut.push(`</g>`);
+    vbBottom = y0 + D + 420;
+  }
+
+  const height2 = vbBottom - noteTop;
   if (titleRows) {
     titleLines.push(
       `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(`المقياس: 1:${scale}`)}</text>`,
     );
   }
   const open = out.shift()!
-    .replace(` ${vb.h}" width=`, ` ${height}" width=`)
-    .replace(`height="${vb.h/4}"`, `height="${(height / scale).toFixed(1)}mm"`)
+    .replace(` ${vb.h}" width=`, ` ${height2}" width=`)
+    .replace(`height="${vb.h/4}"`, `height="${(height2 / scale).toFixed(1)}mm"`)
     .replace(`viewBox="${vb.x} ${vb.y} `, `viewBox="${vb.x - extraLeft} ${noteTop} `)
     .replace(`viewBox="${vb.x - extraLeft} ${noteTop} ${vb.w} `, `viewBox="${vb.x - extraLeft} ${noteTop} ${sheetW + extraLeft} `)
     .replace(`width="${vb.w/4}"`, `width="${((sheetW + extraLeft) / scale).toFixed(1)}mm" data-scale="${scale}"`);
@@ -896,7 +1045,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (x === undefined) return m;
     return `<text ${attrs} transform="translate(${(2 * Number(x)).toFixed(1)} 0) scale(-1 1)">`;
   });
-  return `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${titleLines.join('')}</svg>`;
+  return `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${secOut.join('')}${titleLines.join('')}</svg>`;
 }
 
 /** Elevations for every wall, in order. */

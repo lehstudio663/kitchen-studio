@@ -5,6 +5,7 @@
 import type { Project } from '../core/types';
 import { wallFrames } from '../core/room';
 import { planSvg } from '../render2d/planSvg';
+import { cutListRows, cutListSvg } from '../render2d/cutListSvg';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
@@ -117,6 +118,12 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
     const el = await raster(svg, 2400, 'image/jpeg');
     pages.push({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) });
+  }
+  // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
+  // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
+  if (cutListRows(p).length) {
+    const cut = await raster(cutListSvg(p), 2400, 'image/jpeg');
+    pages.push({ jpeg: cut.bytes, width: cut.width, height: cut.height });
   }
   return buildPdf(pages, p.name);
 }

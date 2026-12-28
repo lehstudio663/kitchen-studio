@@ -72,6 +72,12 @@ interface UnitBase {
   panel?: boolean;
   /** Which appliance this unit is: drives its plan symbol, its elevation front and its 3D body. */
   applianceKind?: ApplianceKind;
+  /**
+   * A washing machine's own type: a porthole on the front, or a lid on the top. Both exist in the same width and
+   * height, so the type is the only thing that tells them apart — and a front-load drum on a top-load machine is
+   * as wrong as an aluminium door on a washer. Front-load is the default: an older file has no field.
+   */
+  washerKind?: 'front' | 'top';
   /** Dedicated sink base. All values are optional on older projects; no automatic retrofit. */
   sinkUnit?: { bandHeight: number; colour: string };
   /**

@@ -7,6 +7,7 @@ function disposeMaterial(m: THREE.Material | THREE.Material[] | undefined): void
 }
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -16,11 +17,10 @@ import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../ren
 import { frameToWorld } from '../core/room';
 import { worktopOf } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
-import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, tileSize, trimMm as trimOf, type Finishes } from '../core/finish';
-import { entryById } from '../core/catalogue';
+import { applianceKindOf } from '../core/applianceNames';
+import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, TILE_CELLS, tileSize, trimMm as trimOf, type Finishes } from '../core/finish';
+import { doorFinishById, entryById } from '../core/catalogue';
 import { wallFrames } from '../core/room';
-import { elevationChain } from '../render2d/elevationSvg';
-import { fmtMm } from '../core/format';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
 import { unitFootprint, unitSizeMm } from '../core/units';
@@ -94,16 +94,40 @@ function brushedTexture(): THREE.Texture {
 
 function skyTexture(): THREE.Texture {
   const c = document.createElement('canvas');
-  c.width = 16; c.height = 128;
+  // 128 wide, not 16: a view is not only a gradient. A horizon and a few roofs behind it are what tell the eye the
+  // window opens onto something, and a bare blue gradient reads as a blue board hung in the opening.
+  c.width = 128; c.height = 256;
   const g = c.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, '#7fb3d9');
-  grad.addColorStop(0.55, '#cfe3ef');
-  grad.addColorStop(0.78, '#e8e2d4');
-  grad.addColorStop(1, '#b9b39f');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  // A sky with weight in it. The pale version was a card of near-white and every window in the room read as a
+  // blank panel: the eye needs the blue at the top and the warm ground line at the bottom to read "outside".
+  grad.addColorStop(0, '#5c9bcc');
+  grad.addColorStop(0.42, '#a7c8dd');
+  grad.addColorStop(0.74, '#dfe2d6');
+  grad.addColorStop(1, '#a8a294');
   g.fillStyle = grad;
-  g.fillRect(0, 0, 16, 128);
-  return new THREE.CanvasTexture(c);
+  g.fillRect(0, 0, 128, 256);
+  // Distant roofs, pale and low, sitting on the horizon at three quarters down the pane. Washed out on purpose:
+  // they are thirty metres away and seen through a window, not a city drawn in a poster.
+  const horizon = 152;
+  let x = -6;
+  let k = 0;
+  while (x < 134) {
+    const w = 14 + ((k * 37) % 26);
+    const h = 8 + ((k * 53) % 22);
+    g.fillStyle = `rgba(146,154,161,${0.40 + ((k * 17) % 14) / 100})`;
+    g.fillRect(x, horizon - h, w, h + 60);
+    x += w + 2 + ((k * 11) % 5);
+    k += 1;
+  }
+  // The ground line itself, a touch darker than the haze above it.
+  g.fillStyle = 'rgba(126,134,141,0.45)';
+  g.fillRect(0, horizon, 128, 60);
+  const t = new THREE.CanvasTexture(c);
+  // A canvas is authored in sRGB, and three reads a texture with no colour space as linear: the sky came out a
+  // washed-out near-white instead of blue, and the same fault flattened the marble's veins into nothing.
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function stoneTexture(): THREE.Texture {
@@ -118,16 +142,26 @@ function stoneTexture(): THREE.Texture {
     g.fillStyle = `rgba(${v},${v},${v},0.5)`;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
-  for (let i = 0; i < 5; i += 1) {
-    g.strokeStyle = 'rgba(120,120,120,0.18)';
-    g.lineWidth = 0.7 + Math.random() * 1.4;
+  // Veins with weight in them. Five hairlines at a fifth of an alpha read as nothing on a 40 mm top, which is what
+  // he saw: the stone was there and the eye could not find it. One wide soft vein carries the pattern, the thin
+  // ones give it company, and a pale halo either side of the wide one is what marble actually looks like.
+  for (let i = 0; i < 9; i += 1) {
+    const wide = i === 0;
+    g.strokeStyle = wide ? 'rgba(88,88,90,0.46)' : 'rgba(104,104,108,0.32)';
+    g.lineWidth = wide ? 4.0 : 0.8 + Math.random() * 1.4;
     g.beginPath();
-    let x = Math.random() * 256, y = 0;
+    let x = Math.random() * 256, y = -10;
     g.moveTo(x, y);
-    while (y < 256) { x += (Math.random() - 0.5) * 40; y += 12 + Math.random() * 20; g.lineTo(x, y); }
+    while (y < 266) { x += (Math.random() - 0.5) * (wide ? 26 : 46); y += 10 + Math.random() * 18; g.lineTo(x, y); }
     g.stroke();
+    if (wide) {
+      g.strokeStyle = 'rgba(255,255,255,0.30)';
+      g.lineWidth = 11;
+      g.stroke();
+    }
   }
   const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(2, 2);
   return t;
@@ -199,6 +233,22 @@ function boardTexture(wMm: number, hMm: number, look: { base: string; vein: stri
       g.fillRect(i * cw, j * ch, cw, joint / 2);
     }
   }
+  // The joint is a chamfered edge, not a drawn line: the light catches the top of the edge and the tile's own
+  // shoulder drops a shadow beside it. Without the pair a tiled wall is a flat grid of rectangles.
+  {
+    const bw = Math.max(2, joint * 1.4);
+    for (let i = 0; i < 2; i += 1) {
+      for (let j = 0; j < 2; j += 1) {
+        const x0 = i * cw + joint / 2, y0 = j * ch + joint / 2;
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.fillRect(x0, y0, cw - joint / 2, bw);
+        g.fillRect(x0, y0, bw, ch - joint / 2);
+        g.fillStyle = 'rgba(0,0,0,0.18)';
+        g.fillRect(x0, y0 + ch - joint - bw, cw - joint / 2, bw);
+        g.fillRect(x0 + cw - joint - bw, y0, bw, ch - joint / 2);
+      }
+    }
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -206,19 +256,113 @@ function boardTexture(wMm: number, hMm: number, look: { base: string; vein: stri
   return t;
 }
 
+/** One canvas of the walnut veneer's grain, made once, compressed toward white.
+ *
+ * The veneer's photograph used as the leaf's colour map turned every front near black: it is a dark walnut, and a
+ * map MULTIPLIES the colour he picked. Used as a modulation it is the opposite — his colour stays, and the grain is
+ * what the light breaks on. The photo is CC0 (Poly Haven), and it is the grain that is borrowed, not the wood.
+ */
+let grainTex: THREE.Texture | null = null;
+function leafGrain(): THREE.Texture {
+  if (grainTex) return grainTex;
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const g = cv.getContext('2d');
+  if (g) {
+    // Drawn, not photographed: the veneer's own photograph is a dark walnut, and multiplied into his colour it turned
+    // every front olive. These are the grain's lines at a veneer's pitch — dark, thin, wandering, and low enough in
+    // contrast to modulate his colour instead of replacing it. It is also synchronous, so a frame can never catch a
+    // half-loaded map and show a door with no grain at all.
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, 256, 256);
+    let seed = 7;
+    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    // Lines at a veneer's pitch, and deliberately uneven: equal, unbroken strokes are what made the first pass read as
+    // zebra. Each line has its own length, its own drift and its own weight, and some of them stop.
+    for (let i = 0; i < 260; i += 1) {
+      const x0 = rnd() * 256;
+      const w = 0.4 + rnd() * 1.9;
+      const a = 0.02 + rnd() * 0.07;
+      g.strokeStyle = `rgba(96,68,40,${a.toFixed(3)})`;
+      g.lineWidth = w;
+      let y = -10 - rnd() * 40;
+      let xx = x0;
+      const stop = 60 + rnd() * 220;
+      g.beginPath();
+      g.moveTo(xx, y);
+      while (y < stop) {
+        y += 8 + rnd() * 40;
+        xx += (rnd() - 0.5) * 9;
+        g.lineTo(xx, y);
+      }
+      g.stroke();
+      // A short second pass beside it: grain splits and fades, it does not run as one ruled line.
+      if (rnd() > 0.55) {
+        const off = (rnd() - 0.5) * 3;
+        g.strokeStyle = `rgba(96,68,40,${(a * 0.6).toFixed(3)})`;
+        g.lineWidth = w * 0.6;
+        g.beginPath();
+        let y2 = stop - 30 - rnd() * 60, x2 = xx + off;
+        g.moveTo(x2, y2);
+        while (y2 < stop + 40 + rnd() * 80) { y2 += 6 + rnd() * 22; x2 += (rnd() - 0.5) * 7; g.lineTo(x2, y2); }
+        g.stroke();
+      }
+    }
+    // A few lighter bands: a veneer's grain is not only dark lines.
+    for (let i = 0; i < 34; i += 1) {
+      const x0 = rnd() * 256;
+      g.strokeStyle = `rgba(255,250,240,${(0.04 + rnd() * 0.10).toFixed(3)})`;
+      g.lineWidth = 1 + rnd() * 5;
+      g.beginPath();
+      let y = -10, xx = x0;
+      const stop = 80 + rnd() * 200;
+      g.moveTo(xx, y);
+      while (y < stop) { y += 14 + rnd() * 52; xx += (rnd() - 0.5) * 5; g.lineTo(xx, y); }
+      g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  grainTex = tex;
+  return tex;
+}
+
 function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3): THREE.Texture {
   const cellPx = 192;
   const c = document.createElement('canvas');
-  c.width = cellPx * 2;
-  c.height = Math.max(16, Math.round((cellPx * 2 * hMm) / wMm));
+  // Four tiles across, not two: a 2x2 canvas repeats its four values over the whole wall and the eye finds the
+  // repeat in one glance. Sixteen tiles with a hash of their own reads as a wall.
+  c.width = cellPx * 4;
+  c.height = Math.max(16, Math.round((cellPx * 4 * hMm) / wMm));
   const g = c.getContext('2d')!;
   const joint = Math.max(1.5, (jointWanted * cellPx) / wMm); // the joint he picked, at this canvas's scale
-  const cw = c.width / 2, ch = c.height / 2;
+  const cw = c.width / 4, ch = c.height / 4;
   g.fillStyle = '#B4AFA5';
   g.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < 2; i += 1) {
-    for (let j = 0; j < 2; j += 1) {
-      g.fillStyle = shadeHex(colour, 0.95 + ((i * 7 + j * 13) % 9) / 100);
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 4; j += 1) {
+      const k = 0.94 + ((i * 7 + j * 13 + i * j * 3) % 11) / 100;
+      g.fillStyle = shadeHex(colour, k);
+      g.fillRect(i * cw + joint / 2, j * ch + joint / 2, cw - joint, ch - joint);
+      // A tile's edge is a chamfer, not a cut: the light catches one side of it and the other side drops a shadow
+      // into the joint. Without it a tiled wall is a grid of flat rectangles, which is exactly what it looked like.
+      {
+        const x0 = i * cw + joint / 2, y0 = j * ch + joint / 2, w0 = cw - joint, h0 = ch - joint;
+        const bw = Math.max(2, Math.min(5, joint * 1.6));
+        g.fillStyle = 'rgba(255,255,255,0.42)';
+        g.fillRect(x0, y0, w0, bw);
+        g.fillRect(x0, y0, bw, h0);
+        g.fillStyle = 'rgba(0,0,0,0.20)';
+        g.fillRect(x0, y0 + h0 - bw, w0, bw);
+        g.fillRect(x0 + w0 - bw, y0, bw, h0);
+      }
+      // A glazed tile is not one flat value inside its own edges either: a faint wash from one corner.
+      const grd = g.createLinearGradient(i * cw, j * ch, i * cw + cw, j * ch + ch);
+      grd.addColorStop(0, 'rgba(255,255,255,0.05)');
+      grd.addColorStop(0.55, 'rgba(255,255,255,0)');
+      grd.addColorStop(1, 'rgba(0,0,0,0.05)');
+      g.fillStyle = grd;
       g.fillRect(i * cw + joint / 2, j * ch + joint / 2, cw - joint, ch - joint);
     }
   }
@@ -236,6 +380,32 @@ function shadeHex(hex: string, k: number): string {
   const g = Math.min(255, Math.round(((n >> 8) & 255) * k));
   const b = Math.min(255, Math.round((n & 255) * k));
   return `rgb(${r},${g},${b})`;
+}
+
+/**
+ * A polygon pulled in by `d` along its own edges: the offset of a door's outline, so the chamfer below can grow
+ * back out to the size the model says and not a millimetre more. Each corner is the meeting point of the two
+ * offset edge lines; the winding comes from the signed area, so a shape mirrored into the y-up plane still
+ * insets inward instead of outward.
+ */
+function insetPolygon(pts: THREE.Vector2[], d: number): THREE.Vector2[] {
+  const n = pts.length;
+  if (n < 3 || d <= 0) return pts;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const a = pts[i]!, b = pts[(i + 1) % n]!; area += a.x * b.y - b.x * a.y; }
+  const s = area > 0 ? 1 : -1;
+  const lines = pts.map((a, i) => {
+    const b = pts[(i + 1) % n]!;
+    const ex = b.x - a.x, ey = b.y - a.y, len = Math.hypot(ex, ey) || 1;
+    return { p: new THREE.Vector2(a.x - (ey / len) * s * d, a.y + (ex / len) * s * d), d: new THREE.Vector2(ex, ey) };
+  });
+  return pts.map((_, i) => {
+    const l1 = lines[(i - 1 + n) % n]!, l2 = lines[i]!;
+    const den = l1.d.x * l2.d.y - l1.d.y * l2.d.x;
+    if (Math.abs(den) < 1e-9) return l2.p.clone();
+    const t = ((l2.p.x - l1.p.x) * l2.d.y - (l2.p.y - l1.p.y) * l2.d.x) / den;
+    return new THREE.Vector2(l1.p.x + l1.d.x * t, l1.p.y + l1.d.y * t);
+  });
 }
 
 /**
@@ -381,6 +551,78 @@ export function lastPaperShot(): { dataUrl: string; width: number; height: numbe
   return paperShot;
 }
 
+/**
+ * Render the engineering frame NOW, from the project as it stands, and hand it back.
+ *
+ * The frame used to be whatever the paper view last drew on screen. Export from a phone that never opened the 3D
+ * tab in technical mode and the sheet carried an old picture — a page the client is given. So the export renders its
+ * own frame: the same component, in the same technical mode, into a hidden host at print size, and the page takes
+ * that. One drawing code path, so the page cannot drift from the view.
+ */
+/** Dev-only handle for measuring this path from a browser session; never used by the app itself. */
+if (typeof window !== 'undefined' && import.meta.env?.DEV) {
+  (window as unknown as { __paperShot?: unknown }).__paperShot = renderPaperShot;
+}
+
+/**
+ * The paper view, mounted for one export.
+ *
+ * The preset is set twice on purpose: the view takes a preset when its signal CHANGES, so a fresh mount that asks
+ * for «زاوية» on the first frame can be left with the camera where it started — inside the room, looking at a white
+ * wall. A second signal a moment later puts the camera where the page needs it.
+ */
+function PaperMount({ project }: { project: Project }): ReactElement {
+  const [signal, setSignal] = useState(0);
+  useEffect(() => {
+    const t = setTimeout(() => setSignal(Date.now()), 500);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <ThreeView
+      project={project} selected={null} onSelect={() => {}} showCeiling={false} showWalls technical
+      swing="closed" transparent={false} preset="corner" presetSignal={signal} measure={null}
+    />
+  );
+}
+
+export async function renderPaperShot(p: Project): Promise<{ dataUrl: string; width: number; height: number } | null> {
+  if (typeof document === 'undefined') return null;
+  const host = document.createElement('div');
+  host.setAttribute('data-paper-host', '');
+  host.style.cssText = 'position:fixed;left:0;top:0;width:1200px;height:900px;pointer-events:none;z-index:-1';
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const before = paperShot;
+  paperShot = null;
+  lastPaperAt = 0;
+  try {
+    root.render(<PaperMount project={p} />);
+    // The first frame of a freshly mounted view is not the drawing: the scene is built inside the effect, the
+    // textures arrive a frame or two later, and a capture taken at mount is a white room with nothing in it — which
+    // is exactly what the first version of this put on the client's sheet. So a frame is only accepted once the
+    // view has had SETTLE_MS to draw, and the capture loop runs every 1.5 s after that.
+    const SETTLE_MS = 1600;
+    const shot = await new Promise<{ dataUrl: string; width: number; height: number } | null>((resolve) => {
+      const t0 = Date.now();
+      const tick = (): void => {
+        const settled = Date.now() - t0 >= SETTLE_MS;
+        if (settled && paperShot && paperShot !== before) { resolve(paperShot); return; }
+        if (Date.now() - t0 > 12000) { resolve(null); return; }
+        setTimeout(tick, 120);
+      };
+      setTimeout(tick, 120);
+    });
+    return shot;
+  } catch {
+    return null;
+  } finally {
+    // Unmount before the host goes: the renderer, its canvas and its textures are released in the component's own
+    // cleanup, and a host removed underneath them leaves a WebGL context behind.
+    try { root.unmount(); } catch { /* already gone */ }
+    host.remove();
+  }
+}
+
 export type TechnicalSurface = 'keep' | 'solid' | 'hide';
 
 export function technicalSurface(kind: SceneKind, isAppliance: boolean): TechnicalSurface {
@@ -459,6 +701,15 @@ export function drawsBox(
 }
 
 
+/** The ceiling vignette is on by default; `?ceil=0` draws the ceiling exactly as it was before it. */
+const ceilWanted = (): boolean => {
+  try {
+    return new URLSearchParams(window.location.search).get('ceil') !== '0';
+  } catch {
+    return true;
+  }
+};
+
 /** Contact shading is on by default; `?ao=0` draws the frame exactly as it was before it existed. */
 const contactWanted = (): boolean => {
   try {
@@ -525,8 +776,6 @@ export function ThreeView({
    * kitchen black.
    */
   const techMats = useRef<{ solid: THREE.MeshBasicMaterial; ghost: THREE.MeshBasicMaterial; door: THREE.MeshBasicMaterial } | null>(null);
-  /** The dimension chains of the technical view: one group per wall, so a cut-away wall takes its chain with it. */
-  const chain = useRef<THREE.Group | null>(null);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
   // back of a carcase reads worse than nothing at all.
   const boxCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
@@ -547,12 +796,20 @@ export function ThreeView({
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
   // door stood in front of the room as a pale slab lying across the floor.
   const contact = useRef<THREE.Mesh | null>(null);
+  /** Meshes that take the room's own cube map: the window lies across a door, a tile and a stone top the same way. */
+  const reflect = useRef<Array<{ mesh: THREE.Mesh; kind: 'front' | 'floor' | 'top' }>>([]);
+  const ceilGrad = useRef<THREE.Mesh | null>(null);
   const splashLine = useRef<THREE.Mesh | null>(null);
+  /** The warm wash under the wall units, on the wall it lights. */
+  const glow = useRef<THREE.Mesh | null>(null);
   const skyOut = useRef(new Map<string, { x: number; y: number }>());
   const skyNear = useRef(new Map<string, boolean>());
   const brushed = useRef<THREE.Texture | null>(null);
   const stone = useRef<THREE.Texture | null>(null);
   const skyTex = useRef<THREE.Texture | null>(null);
+  /** The room seen from the window, so the glass reflects the kitchen and not a studio. */
+  const cubeRT = useRef<THREE.WebGLCubeRenderTarget | null>(null);
+  const cubeCam = useRef<THREE.CubeCamera | null>(null);
   const pbr = useRef<{ metal?: THREE.Texture[]; stone?: THREE.Texture[]; wall?: THREE.Texture[]; floor?: THREE.Texture[]; tile?: THREE.Texture[]; leaf?: THREE.Texture[] }>({});
   const orbit = useRef({ theta: Math.PI / 4, phi: Math.PI / 3.2, radius: 8, target: new THREE.Vector3() });
   const tape = useRef<THREE.Line | null>(null);
@@ -587,10 +844,10 @@ export function ThreeView({
   const gainRef = useRef(gain);
   gainRef.current = gain;
   useEffect(() => {
-    if (skyLight.current) skyLight.current.intensity = 1.15 * gain;
-    if (shadowKey.current) shadowKey.current.intensity = 1.0 * gain;
-    if (fillLight.current) fillLight.current.intensity = 1.7 * gain;
-    if (windowLight.current) windowLight.current.intensity = 4.8 * gain;
+    if (skyLight.current) skyLight.current.intensity = 0.08 * gain;
+    if (shadowKey.current) shadowKey.current.intensity = 1.4 * gain;
+    if (fillLight.current) fillLight.current.intensity = 0.12 * gain;
+    if (windowLight.current) windowLight.current.intensity = 20 * gain;
     // No draw call here on purpose: this effect is declared before the scene effect, which re-runs whenever the
     // project does, so the levels are in place before that draw. Rendering on demand means a draw called here would
     // be thrown away by the one that follows it.
@@ -651,10 +908,10 @@ export function ThreeView({
     // A hard key drew a straight-edged diagonal across the base run and a crease across the floor. The light
     // that makes an interior read is the window, not the key: the key is now a soft top light and the fill is
     // raised so a face turned away from it keeps its shape instead of falling into a shadow with a cut edge.
-    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.52 * gainRef.current);
+    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.08 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
-    const dir = new THREE.DirectionalLight(0xfff4e2, 2.6 * gainRef.current);
+    const dir = new THREE.DirectionalLight(0xfff4e2, 1.4 * gainRef.current);
     dir.position.set(4, 8, 6);
     dir.castShadow = true;
     // 2048 cost four times the fill of 1024 and, on a phone, was the single most expensive thing per frame.
@@ -666,13 +923,13 @@ export function ThreeView({
     sc.near = 0.5; sc.far = 40;
     s.add(dir);
     shadowKey.current = dir;
-    const fill = new THREE.DirectionalLight(0xdce7ff, 0.7 * gainRef.current);
+    const fill = new THREE.DirectionalLight(0xdce7ff, 0.12 * gainRef.current);
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);
     // The light that makes an interior read: a rectangle area light the size of the window, just inside it,
     // pointed into the room. Uniform ambient fills shadows by definition; a big soft source does not.
-    const win = new THREE.RectAreaLight(0xfff6e8, 4.8 * gainRef.current, 1.6, 1.2);
+    const win = new THREE.RectAreaLight(0xfff6e8, 20 * gainRef.current, 1.6, 1.2);
     win.lookAt(0, 1.2, 0);
     s.add(win);
     windowLight.current = win;
@@ -716,6 +973,9 @@ export function ThreeView({
     skyTex.current = skyTexture();
     renderer.current = r;
     scene.current = s;
+    // Dev-only handle for the frames I measure: a render that does not show the sky has to be asked which mesh is
+    // missing rather than guessed at. Stripped from a production build by the import.meta.env guard.
+    if (import.meta.env.DEV) (window as unknown as { __scene?: THREE.Scene }).__scene = s;
     if (import.meta.env.DEV) {
       const dbg = window as unknown as Record<string, unknown>;
       dbg.__scene = s;
@@ -774,21 +1034,6 @@ export function ThreeView({
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
-    // Every wall that carries units keeps its chain, cut away or not: the drawing is read from one corner, but the
-    // numbers are the room's, not the camera's. A wall seen almost edge-on keeps its line and its witness lines but
-    // loses its figures: a wall running away from the camera projects its numbers on top of each other, and a row of
-    // overlapping figures is worse than a chain you can only read from the other corner.
-    if (chain.current) {
-      const right = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0).setY(0).normalize();
-      for (const wg of chain.current.children) {
-        const u = wg.userData.u as THREE.Vector3 | undefined;
-        if (!u) continue;
-        // A wall that runs away from the camera is drawn in its elevation, not here: its witness lines cross each
-        // other in projection and the chain reads as a scaffold of slanted lines. Either the whole chain is legible
-        // or it is not drawn at all — half a chain is worse than none.
-        wg.visible = Math.abs(u.dot(right)) >= 0.55;
-      }
-    }
     for (const [id, w] of boxCull.current) {
       const m = meshes.current.get(id);
       if (!m) continue;
@@ -806,6 +1051,33 @@ export function ThreeView({
     // One render per update. This used to render here AND schedule a second identical render on the next
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
     r.render(s, c);
+    // The sheet's engineering frame is read back HERE, after the frame is drawn and before this tick ends.
+    //
+    // It used to be read inside the effect that builds the scene, which runs once when the geometry changes — at
+    // that moment the camera had not been placed by the preset yet, so the page came out white and stayed white:
+    // the effect never ran again to correct it. The drawing buffer is only readable in the same tick as the render
+    // (`preserveDrawingBuffer` keeps it, but the camera has to be right first), so this is the one place it works.
+    if (technical) {
+      const rr = renderer.current;
+      const now = Date.now();
+      if (rr && now - lastPaperAt > 1500) {
+        lastPaperAt = now;
+        const w = rr.domElement.clientWidth, h = rr.domElement.clientHeight;
+        try {
+          rr.setSize(PAPER_PX.w, PAPER_PX.h, false);
+          const pageW = PAPER_PX.w, pageH = PAPER_PX.h;
+          c.aspect = pageW / pageH;
+          c.updateProjectionMatrix();
+          c.updateMatrixWorld(true);
+          rr.render(s, c);
+          paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.94), width: rr.domElement.width, height: rr.domElement.height };
+          rr.setSize(w, h, false);
+          c.aspect = w / h;
+          c.updateProjectionMatrix();
+          rr.render(s, c);
+        } catch { /* a canvas that cannot be read back is not worth failing the frame for */ }
+      }
+    }
   };
 
   // scene contents: added, updated and disposed by id, never rebuilt wholesale
@@ -889,9 +1161,14 @@ export function ThreeView({
         const px = mm((o.min.x + o.max.x) / 2), pz = planZ((o.min.y + o.max.y) / 2), py = mm((o.min.z + o.max.z) / 2);
         const m = sky.current.get(o.id);
         const geo = new THREE.PlaneGeometry(1, 1);
-        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
+        // Double-sided: the card is turned to face the room by a rotation about Y, and on a wall whose outward
+        // direction is the other way that rotation left its front pointing at the brickwork — an invisible sky, and
+        // a window with a flat pale panel in it instead.
+        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current, side: THREE.DoubleSide }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
-        mesh.visible = !nearOpening;
+        // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
+        // only colour on the page.
+        mesh.visible = !nearOpening && !technical;
         {
           const cx0 = (o.min.x + o.max.x) / 2, cy0 = (o.min.y + o.max.y) / 2;
           const vx = cx0 - roomMid.x, vy = cy0 - roomMid.y;
@@ -899,13 +1176,83 @@ export function ThreeView({
           skyOut.current.set(o.id, { x: vx / len, y: vy / len });
           skyNear.current.set(o.id, nearOpening);
         }
-        mesh.scale.set(Math.max(w, d) + 0.6, h + 0.6, 1);
+        // The card is the opening's own size, not 600 mm bigger: the extra was hidden behind the wall, so the pane
+        // showed the middle of the gradient and never the blue at the top of it.
+        mesh.scale.set(Math.max(w, d) + 0.02, h + 0.02, 1);
         // The pane belongs in the middle of the wall's thickness, not 450 mm outside it: proud of the wall it
         // floated in front of the room as a pale rectangle (his "window proud of the wall" and, from the corner
         // view, a slab lying outside the building).
-        if (thinX) { mesh.position.set(px, py, pz); mesh.rotation.set(0, Math.PI / 2, 0); }
-        else { mesh.position.set(px, py, pz); mesh.rotation.set(0, 0, 0); }
+        // …and OUTSIDE the wall, not in the middle of it: the wall is a solid slab around the opening, so a card
+        // sitting at the wall's centre line is buried inside the slab and the window shows the wall's own inner
+        // face — a flat pale rectangle with no sky in it, which is what he kept seeing.
+        const out = skyOut.current.get(o.id) ?? { x: 0, y: 0 };
+        const bx = px + mm(out.x * 150), bz = pz + planZ(out.y * 150);
+        if (thinX) { mesh.position.set(bx, py, bz); mesh.rotation.set(0, Math.PI / 2, 0); }
+        else { mesh.position.set(bx, py, bz); mesh.rotation.set(0, 0, 0); }
       }
+    }
+    // The light that makes an interior read was built at the origin of the scene — the middle of the floor — and
+    // pointed at the room's own centre, so nothing in the frame was lit from the window it was named for. It now
+    // stands in the biggest opening, just inside the room, facing in: the wall beside a cabinet goes bright and the
+    // cabinet's own face falls away, which is what a photograph of a kitchen looks like.
+    if (windowLight.current) {
+      const win = data.boxes
+        .filter((b) => b.kind === 'opening' && !isDoorway(b) && !cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2))
+        .sort((a, b) => (b.max.x - b.min.x) * (b.max.z - b.min.z) - (a.max.x - a.min.x) * (a.max.z - a.min.z))[0];
+      if (win) {
+        const cx = (win.min.x + win.max.x) / 2, cy = (win.min.y + win.max.y) / 2;
+        const cz = (win.min.z + win.max.z) / 2;
+        const vx = roomMid.x - cx, vy = roomMid.y - cy;
+        const len = Math.hypot(vx, vy) || 1;
+        const light = windowLight.current;
+        light.position.set(mm(cx) + mm(vx / len) * 0.12, mm(cz), planZ(cy) + planZ(vy / len) * 0.12);
+        light.width = Math.max(0.8, mm(Math.max(win.max.x - win.min.x, win.max.y - win.min.y)));
+        light.height = Math.max(0.6, mm(win.max.z - win.min.z));
+        light.lookAt(mm(roomMid.x), mm(cz) * 0.9, planZ(roomMid.y));
+        light.visible = true;
+      } else {
+        const light = windowLight.current;
+        light.position.set(0, 2.2, 0);
+        light.lookAt(0, 0, 0);
+      }
+    }
+    // Contact shading: the floor darkens where it meets a wall or a run. A photograph has this everywhere and a
+    // render without it reads as a diagram — it is the cheapest thing in the frame that says «this is a room».
+    // One plane with a soft edge, not a shadow per unit: a light per run is the frame rate on his phone.
+    {
+      const key = 'contact-ao';
+      let m = meshes.current.get(key);
+      if (!m) {
+        const size = 256;
+        const cv = document.createElement('canvas');
+        cv.width = size; cv.height = size;
+        const ctx = cv.getContext('2d')!;
+        const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.18, size / 2, size / 2, size * 0.52);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(0.55, 'rgba(0,0,0,0.02)');
+        g.addColorStop(0.85, 'rgba(0,0,0,0.14)');
+        g.addColorStop(1, 'rgba(0,0,0,0.4)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        m = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: technical ? 0 : 1 }),
+        );
+        m.name = key;
+        m.renderOrder = 2;
+        m.rotation.x = -Math.PI / 2;
+        s.add(m);
+        meshes.current.set(key, m);
+      }
+      const b = data.bounds;
+      // The plane is the room itself: the dark edge of the gradient has to land on the walls, where the floor meets
+      // them, not 300 mm outside the building where nothing can be seen.
+      const w = mm(b.maxX - b.minX), d = mm(b.maxY - b.minY);
+      m.scale.set(w, d, 1);
+      m.position.set(mm((b.minX + b.maxX) / 2), 0.004, planZ((b.minY + b.maxY) / 2));
+      m.visible = !technical;
     }
     const wanted = new Map<string, SceneBox>();
     // A window that is only a pale rectangle reads as a model, not as a window. Every opening gets a frame
@@ -959,6 +1306,53 @@ export function ThreeView({
     // value, which is what made the view read as a sketch. A screen-space AO pass would be the other route,
     // but SSAOPass and GTAOPass both render a blank canvas on the software GL this is checked on, and a
     // shading pass that cannot be seen in a frame is not a fix.
+    // A ceiling was one flat white value: a lid with no light in it, and it flattened the whole picture. A soft
+    // vignette drawn on the ceiling itself, darkest where it meets the walls, is the shadow a room's own ceiling
+    // always carries, and it is a card, not a light, so it cannot change the lighting he already approved.
+    {
+      const rb = project.room.length
+        ? {
+          minX: Math.min(...project.room.map((q) => q.x)), maxX: Math.max(...project.room.map((q) => q.x)),
+          minY: Math.min(...project.room.map((q) => q.y)), maxY: Math.max(...project.room.map((q) => q.y)),
+        }
+        : null;
+      if (!technical && showCeiling && rb && ceilWanted()) {
+        if (!ceilGrad.current) {
+          const cv = document.createElement('canvas');
+          cv.width = 64; cv.height = 64;
+          const g2 = cv.getContext('2d');
+          if (g2) {
+            const grd = g2.createRadialGradient(32, 32, 4, 32, 32, 46);
+            grd.addColorStop(0, 'rgba(0,0,0,0)');
+            grd.addColorStop(0.45, 'rgba(0,0,0,0.16)');
+            grd.addColorStop(0.8, 'rgba(0,0,0,0.42)');
+            grd.addColorStop(1, 'rgba(0,0,0,0.72)');
+            g2.fillStyle = grd;
+            g2.fillRect(0, 0, 64, 64);
+          }
+          const tex = new THREE.CanvasTexture(cv);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          const cmesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.9, side: THREE.DoubleSide }),
+          );
+          cmesh.renderOrder = 2;
+          s.add(cmesh);
+          ceilGrad.current = cmesh;
+        }
+        const cm = ceilGrad.current;
+        cm.scale.set(mm(rb.maxX - rb.minX), mm(rb.maxY - rb.minY), 1);
+        cm.rotation.x = Math.PI / 2;
+        cm.position.set(
+          mm((rb.minX + rb.maxX) / 2),
+          mm(project.ceilingHeight) - 0.004,
+          planZ((rb.minY + rb.maxY) / 2),
+        );
+        cm.visible = true;
+      } else if (ceilGrad.current) {
+        ceilGrad.current.visible = false;
+      }
+    }
     {
       const on = contactWanted();
       if (!on) {
@@ -966,7 +1360,7 @@ export function ThreeView({
       } else {
         const pos: number[] = [];
         const uv: number[] = [];
-        const band = 0.09;
+        const band = 0.14;
         const wallBand = 0.09;
         const y = 0.002;
         const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number): void => {
@@ -977,6 +1371,9 @@ export function ThreeView({
           uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
         };
         const walls = [...wanted.values()].filter((w) => w.kind === 'wall');
+        // The top of the tallest wall is the ceiling line: a piece that stops short of it (the strip above a window)
+        // is not a piece that meets the ceiling.
+        const maxWallTop = walls.reduce((m, w) => Math.max(m, w.max.z), 0);
         const againstWall = (x: number, y: number): boolean =>
           walls.some((w) => x >= w.min.x - 2 && x <= w.max.x + 2 && y >= w.min.y - 2 && y <= w.max.y + 2);
         for (const b of wanted.values()) {
@@ -1028,6 +1425,51 @@ export function ThreeView({
             }
           }
         }
+        // Wall corners and the ceiling line. A wall met its neighbour, and the ceiling, at one flat value: the room
+        // read as a set of planes with nothing in the corners, which is the last thing a photograph of a room has.
+        // The same fade as the floor's contact band, drawn on the wall's own inner face.
+        for (const w of walls) {
+          const dx = w.max.x - w.min.x, dy = w.max.y - w.min.y;
+          if (dx < 1 || dy < 1) continue;
+          const band = 0.14;
+          const top = mm(w.max.z);
+          const alongY = dy > dx;
+          // The face of the wall that looks into the room, and 3 mm in front of it so the band is never inside the wall.
+          if (alongY) {
+            const xf = (Math.abs(w.min.x - roomMid.x) <= Math.abs(w.max.x - roomMid.x) ? mm(w.min.x) : mm(w.max.x))
+              + Math.sign(mm(roomMid.x) - (Math.abs(w.min.x - roomMid.x) <= Math.abs(w.max.x - roomMid.x) ? mm(w.min.x) : mm(w.max.x))) * 0.003;
+            const z0 = mm(w.min.y), z1 = mm(w.max.y);
+            const quad = (za: number, zb: number, vA: number, vB: number, ya: number, yb: number): void => {
+              pos.push(xf, ya, za, xf, yb, za, xf, yb, zb, xf, ya, za, xf, yb, zb, xf, ya, zb);
+              uv.push(0, vA, 1, vA, 1, vB, 0, vA, 1, vB, 0, vB);
+            };
+            // Only a piece that really ends at a room corner gets the corner band; a piece that ends at a window
+            // jamb would otherwise draw a dark stripe down the side of the opening. The ceiling band is only for a
+            // piece that reaches the ceiling, for the same reason: above a window there is no ceiling to meet.
+            const atMinY = Math.abs(w.min.y - data.bounds.minY) < 20, atMaxY = Math.abs(w.max.y - data.bounds.maxY) < 20;
+            if (atMinY) quad(z0, z0 + band, 1, 0, 0, top);
+            if (atMaxY) quad(z1 - band, z1, 0, 1, 0, top);
+            if (w.max.z >= maxWallTop - 5) {
+              pos.push(xf, top, z0, xf, top, z1, xf, top - band, z1, xf, top, z0, xf, top - band, z1, xf, top - band, z0);
+              uv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
+            }
+          } else {
+            const x0 = mm(w.min.x), x1 = mm(w.max.x);
+            const yf = (Math.abs(w.min.y - roomMid.y) <= Math.abs(w.max.y - roomMid.y) ? mm(w.min.y) : mm(w.max.y))
+              + Math.sign(planZ(roomMid.y) - (Math.abs(w.min.y - roomMid.y) <= Math.abs(w.max.y - roomMid.y) ? mm(w.min.y) : mm(w.max.y))) * 0.003;
+            const quad = (xa: number, xb: number, vA: number, vB: number, ya: number, yb: number): void => {
+              pos.push(xa, ya, yf, xb, ya, yf, xb, yb, yf, xa, ya, yf, xb, yb, yf, xa, yb, yf);
+              uv.push(0, vA, 1, vA, 1, vB, 0, vA, 1, vB, 0, vB);
+            };
+            const atMinX = Math.abs(w.min.x - data.bounds.minX) < 20, atMaxX = Math.abs(w.max.x - data.bounds.maxX) < 20;
+            if (atMinX) quad(x0, x0 + band, 1, 0, 0, top);
+            if (atMaxX) quad(x1 - band, x1, 0, 1, 0, top);
+            if (w.max.z >= maxWallTop - 5) {
+              pos.push(x0, top, yf, x1, top, yf, x1, top - band, yf, x0, top, yf, x1, top - band, yf, x0, top - band, yf);
+              uv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
+            }
+          }
+        }
         if (!contact.current) {
           const cv = document.createElement('canvas');
           cv.width = 4; cv.height = 64;
@@ -1041,7 +1483,7 @@ export function ThreeView({
           }
           const tex = new THREE.CanvasTexture(cv);
           const mat = new THREE.MeshBasicMaterial({
-            map: tex, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+            map: tex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide,
           });
           const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
           mesh.renderOrder = 3;
@@ -1089,6 +1531,74 @@ export function ThreeView({
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
         contact.current.geometry.dispose();
         contact.current.geometry = geo;
+        // The light under a wall unit, on the wall it lights. The strips were drawn as an emissive line and lit
+        // nothing: a kitchen photograph is mostly that warm wash running down the tiles. A soft additive band, 340 mm
+        // tall under each wall unit, bright at the strip and gone by the bottom of it.
+        {
+          const gPos: number[] = [];
+          const gUv: number[] = [];
+          // One band per run, not one per unit: two units side by side would add their bands together and the join
+          // between them came out twice as bright as the rest of the run.
+          const spans = new Map<number, Array<{ a: number; b: number }>>();
+          for (const u of project.units) {
+            if (u.category !== 'wall' || u.shape !== 'straight' || u.panel) continue;
+            const wall = (u as { wall: number }).wall;
+            const list = spans.get(wall) ?? [];
+            list.push({ a: u.along + 10, b: u.along + u.width - 10 });
+            spans.set(wall, list);
+          }
+          const runs: Array<{ wall: number; a: number; b: number }> = [];
+          for (const [wall, list] of spans) {
+            list.sort((x, y) => x.a - y.a);
+            let cur = { ...list[0]! };
+            for (const it of list.slice(1)) {
+              if (it.a - cur.b < 60) cur.b = Math.max(cur.b, it.b);
+              else { runs.push({ wall, ...cur }); cur = { ...it }; }
+            }
+            runs.push({ wall, ...cur });
+          }
+          for (const run of runs) {
+            const wf = wallFrames(project.room)[run.wall];
+            if (!wf) continue;
+            const a0 = frameToWorld(wf, run.a, 18);
+            const a1 = frameToWorld(wf, run.b, 18);
+            const zTop = mm((project.units.find((u) => (u as { wall?: number }).wall === run.wall && u.category === 'wall')?.elevation ?? 1450) - 8);
+            const zBot = zTop - 0.45;
+            gPos.push(
+              mm(a0.x), zTop, planZ(a0.y), mm(a1.x), zTop, planZ(a1.y), mm(a1.x), zBot, planZ(a1.y),
+              mm(a0.x), zTop, planZ(a0.y), mm(a1.x), zBot, planZ(a1.y), mm(a0.x), zBot, planZ(a0.y),
+            );
+            gUv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
+          }
+          if (!glow.current) {
+            const cv = document.createElement('canvas');
+            cv.width = 4; cv.height = 64;
+            const g4 = cv.getContext('2d');
+            if (g4) {
+              const gr = g4.createLinearGradient(0, 0, 0, 64);
+              gr.addColorStop(0, 'rgba(255,214,150,0.95)');
+              gr.addColorStop(0.30, 'rgba(255,206,140,0.40)');
+              gr.addColorStop(1, 'rgba(255,200,132,0)');
+              g4.fillStyle = gr;
+              g4.fillRect(0, 0, 4, 64);
+            }
+            const tex = new THREE.CanvasTexture(cv);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+              map: tex, transparent: true, opacity: 0.62, depthWrite: false,
+              blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+            }));
+            m.renderOrder = 5;
+            s.add(m);
+            glow.current = m;
+          }
+          const gg = new THREE.BufferGeometry();
+          gg.setAttribute('position', new THREE.Float32BufferAttribute(gPos, 3));
+          gg.setAttribute('uv', new THREE.Float32BufferAttribute(gUv, 2));
+          glow.current.geometry.dispose();
+          glow.current.geometry = gg;
+          glow.current.visible = gPos.length > 0 && !technical;
+        }
       }
     }
     // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
@@ -1110,6 +1620,7 @@ export function ThreeView({
       meshes.current.clear();
       techMode.current = technical;
     }
+    reflect.current = [];
     // add or update
     for (const [id, b] of wanted) {
       const isWallUnit = b.layer === 'wall';
@@ -1117,17 +1628,23 @@ export function ThreeView({
       // design was drawn in brushed grey metal: the olive-brown / grey-blue / brown run he saw. A filler is
       // carcass, not an appliance, so it takes the unit's own finish.
       const owner = b.unitId !== undefined ? project.units.find((u) => u.id === b.unitId) : undefined;
-      const isAppliance = owner?.category === 'appliance' && owner.panel !== true
-        && !!owner.applianceKind && owner.applianceKind !== 'duct' && owner.applianceKind !== 'sink';
+      // The same test the elevation uses: an appliance is recognised by its kind OR by its name, so his «تلاجة»
+      // stored as a tall unit is steel in the render as well as on the sheet.
+      const ownKind = owner ? applianceKindOf(owner) : null;
+      const isAppliance = owner?.panel !== true && ownKind !== null && ownKind !== 'duct' && ownKind !== 'sink';
       // Each appliance reads as itself, not as the run it stands in: a fridge is steel, a hob is black glass, a
       // washer is white enamel. One steel colour for all of them made a brown tall unit look like a cabinet.
       const APPLIANCE_LOOK: Record<string, { colour: number; roughness: number; metalness: number }> = {
         fridge: { colour: 0xc8ced4, roughness: 0.22, metalness: 0.85 },
         hood: { colour: 0xc8ced4, roughness: 0.25, metalness: 0.8 },
-        washer: { colour: 0xf2f2f0, roughness: 0.35, metalness: 0.1 },
+        // A washer front is stainless, not white enamel: he asked for the steel face with the porthole in it.
+        washer: { colour: 0xc3c8cc, roughness: 0.24, metalness: 0.8 },
         cooker: { colour: 0x1b1b1d, roughness: 0.12, metalness: 0.2 },
+        oven: { colour: 0x1b1b1d, roughness: 0.16, metalness: 0.25 },
+        microwave: { colour: 0x1b1b1d, roughness: 0.18, metalness: 0.2 },
+        dishwasher: { colour: 0xc8ced4, roughness: 0.24, metalness: 0.8 },
       };
-      const look = owner?.applianceKind ? APPLIANCE_LOOK[owner.applianceKind] : undefined;
+      const look = ownKind ? APPLIANCE_LOOK[ownKind] : undefined;
       // The box behind the leaf is the carcass, and its two ends are the side panels: three colours he sets himself.
       const isBody = b.kind === 'unit' && !isAppliance;
       const colour = b.kind === 'unit'
@@ -1166,8 +1683,11 @@ export function ThreeView({
               // rectangle" - and the sky card behind it, the frame bars and the sill had nothing to be seen
               // through. Transparent, near-smooth, and not tinted by the finish colour.
               ? new THREE.MeshPhysicalMaterial({
-                  color: 0xffffff, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.22,
+                  color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.34,
                   side: THREE.DoubleSide, depthWrite: false,
+                  // A pane is a mirror with a view through it: the room's own reflection on the glass is what tells
+                  // the eye it is looking through something. Without it the window is a hole with a sky in it.
+                  envMapIntensity: 2.6, clearcoat: 1, clearcoatRoughness: 0.03,
                 })
               : new THREE.MeshStandardMaterial({
                   // Light plaster tone, flat. The relief maps darkened the live view on the phone (see the note
@@ -1475,9 +1995,17 @@ export function ThreeView({
       if (!mesh) {
         // The shape is drawn in a y-down plane, so it is mirrored in y to land on z = +plan y; reversing the
         // point order restores the winding the mirror would otherwise turn inside out.
-        const shape = new THREE.Shape(poly.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse());
+        const isLeafPlate = (poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front');
+        const outline = poly.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse();
+        // A chamfer on every door edge, 1.5 mm, and the outline pulled in by exactly that much so the leaf still
+        // covers the gap the model cut for it. Without it a front is a flat plate of colour: no highlight runs down
+        // the edge and the run reads as one painted surface instead of a row of doors.
+        const CHAMFER = 0.0015;
+        const shape = new THREE.Shape(isLeafPlate ? insetPolygon(outline, CHAMFER) : outline);
         for (const h of poly.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
+        const geo = new THREE.ExtrudeGeometry(shape, isLeafPlate
+          ? { depth: mm(poly.z1 - poly.z0), bevelEnabled: true, bevelThickness: CHAMFER, bevelSize: CHAMFER, bevelSegments: 1 }
+          : { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
         // Physical, not Standard: a lacquered door answers the room with a coat of its own, and that sheen along
         // the edge is most of what makes a door read as a door in a photograph.
         const isGlass = (poly.cue ?? '').includes('glass');
@@ -1511,19 +2039,59 @@ export function ThreeView({
       }
       // A leaf is lacquer: matt, satin or gloss, with a clear coat that catches the window. The flat 0.9 above is
       // chalk, and chalk is what made every door in the view read as painted cardboard.
+      // Black glass: a hob is a mirror with burners on it. Drawn as brushed metal it was a dark grey plate with four
+      // circles on it, and the one thing that says "glass" — the room lying across it — was missing.
+      if (!technical && (poly.id ?? '').includes('hob-plate')) {
+        const pm = mesh.material as THREE.MeshPhysicalMaterial;
+        // Black glass keeps the studio environment, not the room's cube map: reflecting the blue sky turned the hob
+        // into a blue plate. A narrow white highlight on black is what a hob actually looks like.
+        pm.roughness = 0.05;
+        pm.metalness = 0.0;
+        pm.clearcoat = 1;
+        pm.clearcoatRoughness = 0.03;
+        pm.envMapIntensity = 0.55;
+        pm.needsUpdate = true;
+      }
       if (!technical && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
         const pm = material as THREE.MeshPhysicalMaterial;
         pm.roughness = fin.gloss.fronts === 'gloss' ? 0.14 : fin.gloss.fronts === 'satin' ? 0.28 : 0.42;
         pm.metalness = 0;
         if ('clearcoat' in pm) {
           pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.3 : 0.75;
-          pm.clearcoatRoughness = fin.gloss.fronts === 'gloss' ? 0.06 : 0.22;
+          pm.clearcoatRoughness = fin.gloss.fronts === 'gloss' ? 0.04 : fin.gloss.fronts === 'satin' ? 0.1 : 0.14;
           pm.envMapIntensity = 1.35;
         }
         // The relief and the gloss variation of a real veneer, without its photograph: the colour stays his, the
         // surface stops being a flat fill. This is the difference between a painted board and a door.
         const leafSet = pbr.current?.leaf;
+        // A wood-look leaf carries the veneer's own grain as its colour map: relief alone reads as lacquer, and a
+        // wood front that is only a colour is the thing he keeps saying is not a material.
+        // The leaf's product decides its surface: a wood-look leaf wears the veneer's grain, an aluminium sheet wears
+        // the brushed metal, and fibre/UV/cladding are films with no grain at all. That difference is the whole
+        // reason the catalogue lists them separately.
+        const df = doorFinishById(fin.door.finishId);
+        // The base «بنّي» leaf is a panel, not a glass: it is the wood-look front every project starts on, so it takes
+        // the grain too. A catalogue product decides for itself — an aluminium sheet or a fibre film has none.
+        const woodLeaf = df ? df.family === 'wood' : fin.door.face !== 'glass';
+        // The veneer's photograph is not used as the leaf's colour: an extruded panel's UVs are in metres, so the map
+        // samples one corner of the sheet and the door comes out near black. The grain he sees comes from the veneer's
+        // relief and its gloss; the colour is the product he picked. A UV-mapped wood face is its own job.
+        if (df?.family === 'alu') {
+          // An aluminium sheet is a metal: the sheen comes from metalness and a low roughness, not from a photograph
+          // stretched over a panel whose UVs are in metres — the same reason the veneer's photograph is not used.
+          pm.metalness = 0.6;
+          pm.roughness = df.gloss === 'gloss' ? 0.18 : 0.32;
+          pm.envMapIntensity = 1.6;
+        }
         if (leafSet) {
+          // A wood leaf carries its grain; a lacquered film or an aluminium sheet does not. The map is the veneer's
+          // grain compressed toward white, so his colour survives it and only the surface changes.
+          if (woodLeaf) {
+            pm.map = leafGrain();
+            pm.map.repeat.set(1, 1);
+          } else if (pm.map) {
+            pm.map = null;
+          }
           pm.normalMap = leafSet[2] ?? null;
           pm.normalScale = new THREE.Vector2(0.18, 0.18);
           // No roughness map on the leaf: the veneer's map is dark, and multiplied into the base it turned a matt
@@ -1535,10 +2103,13 @@ export function ThreeView({
           pm.roughness = fin.gloss.fronts === 'gloss' ? 0.55 : fin.gloss.fronts === 'satin' ? 0.8 : 0.95;
           // A matt lacquer that mirrors the room reads as brushed metal, and a warm brown went grey under it. The
           // coat is what the gloss setting buys; on a matt front it is almost nothing.
-          pm.envMapIntensity = fin.gloss.fronts === 'gloss' ? 1.1 : fin.gloss.fronts === 'satin' ? 0.55 : 0.22;
-          pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.12 : 0.7;
+          pm.envMapIntensity = fin.gloss.fronts === 'gloss' ? 1.1 : fin.gloss.fronts === 'satin' ? 0.6 : 0.34;
+          pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.42 : 0.75;
           pm.needsUpdate = true;
         }
+      }
+      if (!technical && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
+        reflect.current.push({ mesh, kind: 'front' });
       }
       // The floor is a polygon, not a box, so the tile he picked is dressed here. It was one flat colour, and the
       // tile size in the materials tab changed a number and nothing on the floor. The extrusion's UVs are the plan
@@ -1548,7 +2119,12 @@ export function ThreeView({
         if (mesh.userData.fsig !== fsig) {
           const old = mesh.material as THREE.MeshStandardMaterial;
           const tile = Math.max(0.05, (fin.floor.tileMm || 600) / 1000);
-          mesh.material = new THREE.MeshStandardMaterial({
+          // A floor tile is glazed too. The coat is what carries the window across the floor as a soft bright patch
+          // rather than the whole floor reading as matte paper — and it is a coat over the joint map, not a colour.
+          mesh.material = new THREE.MeshPhysicalMaterial({
+            clearcoat: 1,
+            clearcoatRoughness: fin.gloss.floor === 'gloss' ? 0.05 : fin.gloss.floor === 'satin' ? 0.16 : 0.24,
+            envMapIntensity: fin.gloss.floor === 'gloss' ? 1.5 : 0.9,
             map: fin.floor.kind === 'tile'
               ? (() => {
                 const e = entryById(fin.floor.catalogueId);
@@ -1562,10 +2138,11 @@ export function ThreeView({
             metalness: 0.02,
             side: THREE.DoubleSide,
           });
-          const fm = mesh.material as THREE.MeshStandardMaterial;
-          if (fm.map) fm.map.repeat.set(1 / (2 * tile), 1 / (2 * tile));
+          const fm = mesh.material as THREE.MeshPhysicalMaterial;
+          if (fm.map) fm.map.repeat.set(1 / (TILE_CELLS * tile), 1 / (TILE_CELLS * tile));
           mesh.userData.fsig = fsig;
           if (old?.userData?.shared !== true) { old.map?.dispose(); old.dispose(); }
+          reflect.current.push({ mesh, kind: 'floor' });
         }
       }
 
@@ -1632,8 +2209,15 @@ export function ThreeView({
       if (!mesh) {
         const shape = new THREE.Shape(slab.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse());
         for (const h of slab.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: mm(slab.z1 - slab.z0), bevelEnabled: false });
-        mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcdbf9f, roughness: 0.3, metalness: 0.04, map: stone.current }));
+        // A stone top's edge is eased, never a razor: a 1.5 mm chamfer on the worktop's own edge is what the eye
+        // reads as a real slab instead of an extruded polygon.
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: mm(slab.z1 - slab.z0), bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1,
+        });
+        // Physical, not Standard: the polish below is written as a clear coat, and a Standard material has no
+        // clearcoat property at all — so the block that gives a stone top its sheen never ran, and marble came out
+        // as a flat board. A coat of its own is what a polished top actually is: a thin glossy layer over the stone.
+        mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xcdbf9f, roughness: 0.3, metalness: 0.04, map: stone.current, clearcoat: 1, clearcoatRoughness: 0.1 }));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(slab.z0), 0);
         mesh.userData.sig = sig;
@@ -1643,15 +2227,13 @@ export function ThreeView({
       // The slab wears the stone he picked. It was built with one fixed cream and a stone map, so the worktop
       // colour in the materials tab never reached the 3D: a client could choose black granite and see cream.
       if (!technical) {
-        const m = mesh.material as THREE.MeshStandardMaterial;
+        const m = mesh.material as THREE.MeshPhysicalMaterial;
         m.color.setHex(colourHex(fin.worktop.colour));
         m.roughness = fin.gloss.worktop === 'gloss' ? 0.1 : fin.gloss.worktop === 'satin' ? 0.26 : 0.62;
         m.metalness = fin.gloss.worktop === 'gloss' ? 0.08 : 0.03;
         // A stone top is polished: the reflection of the window in it is what separates marble from a white board.
-        if ('clearcoat' in m) {
-          (m as THREE.MeshPhysicalMaterial).clearcoat = 1;
-          (m as THREE.MeshPhysicalMaterial).clearcoatRoughness = fin.gloss.worktop === 'gloss' ? 0.04 : 0.2;
-        }
+        m.clearcoat = 1;
+        m.clearcoatRoughness = fin.gloss.worktop === 'gloss' ? 0.04 : 0.2;
         m.envMapIntensity = 1.6;
         // The stone's own relief and polish, from the CC0 marble set the view already loaded: veins you can see
         // because the light breaks on them, not because a colour was painted in.
@@ -1662,6 +2244,7 @@ export function ThreeView({
           m.roughnessMap = stoneSet[1] ?? null;
           m.needsUpdate = true;
         }
+        reflect.current.push({ mesh, kind: 'top' });
       }
     }
     // The technical view is a display mode, not a second drawing: the same geometry and the same camera, with the
@@ -1670,25 +2253,13 @@ export function ThreeView({
     // a box cut open and every partition inside it. It runs over every mesh the build made (boxes, extruded
     // footprints, worktop slabs, the splashback) so no surface is left in its finish colour, and it is applied
     // once per mesh: the effect also re-runs for selection and presets, which must not stack outlines.
-    // The last drawing's chains come out of the scene whatever this render is. This used to sit inside the technical
-    // block, so switching the drawing off left its dimensions hanging over a coloured kitchen: a switch that lies
-    // about what it switched. The numbers themselves are `elevationChain()` — the same function the printed
-    // elevations use — so a width on the sheet and a width in this view cannot disagree.
-    if (chain.current) {
-      s.remove(chain.current);
-      chain.current.traverse((ob) => {
-        const sp = ob as THREE.Sprite;
-        if (sp.isSprite) { sp.material.map?.dispose(); sp.material.dispose(); }
-      });
-      chain.current = null;
-    }
     // Paper: the technical view is a sheet, so the room's cream background and its filmic tone curve come off while
     // it is on. ACES on a white background lands it on light grey, which is exactly the "dim render" look.
     {
       const rr = renderer.current;
       if (rr) {
         rr.toneMapping = technical ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-        rr.toneMappingExposure = technical ? 1 : 1.0;
+        rr.toneMappingExposure = technical ? 1 : 0.86;
       }
       const ss = scene.current;
       if (ss) ss.background = technical ? new THREE.Color(1, 1, 1) : new THREE.Color(1.55, 1.47, 1.33);
@@ -1741,82 +2312,6 @@ export function ThreeView({
           m.add(lines);
         }
       }
-      // The chains belong to the drawing. Built only in the technical view, and the block above has already taken
-      // the last one out of the scene: turning the drawing off and finding its dimensions still hanging over a
-      // coloured kitchen is a switch that lies about what it switched.
-      if (technical) {
-        const g = new THREE.Group();
-        // A drawing puts the chains round the edge of the geometry: the first row just above the wall top, the rest
-        // above it at one equal spacing, and the most detailed row nearest the drawing with the totals outward.
-        const wallTop = mm(project.ceilingHeight);
-        const ROW = 0.22;
-        const rowY = (row: number): number => wallTop + 0.22 + row * ROW;
-        const lineMat = new THREE.LineBasicMaterial({ color: 0x39434D, transparent: true, opacity: 0.85 });
-        const frames3 = wallFrames(project.room);
-        const centre = project.room.reduce((a, q) => ({ x: a.x + q.x / project.room.length, y: a.y + q.y / project.room.length }), { x: 0, y: 0 });
-        for (const f of frames3) {
-          const segs = elevationChain(project, f.index);
-          if (!segs.length) continue;
-          const wg = new THREE.Group();
-          // The chain stands outside the room, on the far side of the wall from its own interior.
-          const inward = Math.sign((centre.x - f.a.x) * f.n.x + (centre.y - f.a.y) * f.n.y) || 1;
-          const out = -inward;
-          const at = (along: number, y: number): THREE.Vector3 => {
-            const p = frameToWorld(f, along, out * 120);
-            return new THREE.Vector3(mm(p.x), y, planZ(p.y));
-          };
-          // One row per height band, nearest the drawing first — the base run, then the wall units at each height
-          // they stand at — and the wall's own length as a single piece outermost. Three different subdivisions of
-          // the same wall with nothing to tell them apart is a drawing that cannot be read; a total is one piece
-          // that says what the rows above it add up to.
-          const tiers = [...new Set(segs.map((q) => q.tier))].sort((a, b) => a - b);
-          const rows: Array<{ own: Array<{ x0: number; x1: number }> }> = tiers.map((tier) => ({
-            own: segs.filter((q) => q.tier === tier).sort((a, b) => a.x0 - b.x0),
-          }));
-          rows.push({ own: [{ x0: 0, x1: f.length }] });
-          const breaks = new Set<number>();
-          rows.forEach((row, i) => {
-            const y = rowY(i);
-            const pts: THREE.Vector3[] = [];
-            for (const q of row.own) { pts.push(at(q.x0, y), at(q.x1, y)); breaks.add(q.x0); breaks.add(q.x1); }
-            wg.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
-            for (const q of row.own) {
-              const w = q.x1 - q.x0;
-              if (w < 40) continue;
-              const mid = at((q.x0 + q.x1) / 2, y + 0.075);
-              const cv = document.createElement('canvas');
-              cv.width = 128; cv.height = 64;
-              const c2 = cv.getContext('2d');
-              if (!c2) continue;
-              c2.fillStyle = '#39434D';
-              c2.font = 'bold 40px "Roboto Mono",monospace';
-              c2.textAlign = 'center';
-              c2.textBaseline = 'middle';
-              c2.fillText(fmtMm(w), 64, 34);
-              const tex = new THREE.CanvasTexture(cv);
-              tex.colorSpace = THREE.SRGBColorSpace;
-              const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-              // One size for every number, as on a drawing: a chain whose figures grow with the piece they measure
-              // reads as emphasis, and the width of a cabinet is not more important than the width beside it.
-              sp.scale.set(0.34, 0.17, 1);
-              sp.position.copy(mid);
-              wg.add(sp);
-            }
-          });
-          // Witness lines: one from every break down to the wall it measures, so the number is tied to the thing it
-          // measures instead of floating over the drawing. One line per break, crossing every row above it — that is
-          // how a multi-row chain is drawn.
-          const topY = rowY(Math.max(0, rows.length - 1)) + 0.05;
-          const wit: THREE.Vector3[] = [];
-          for (const x of breaks) wit.push(at(x, wallTop + 0.02), at(x, topY));
-          if (wit.length) wg.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wit), lineMat));
-          wg.userData.u = new THREE.Vector3(f.u.x, 0, planZ(f.u.y) - planZ(0)).normalize();
-          g.add(wg);
-        }
-        g.name = 'chains';
-        s.add(g);
-        chain.current = g;
-      }
       // A window keeps its glass, but glass on white paper is nothing: a light blue-grey tint is what makes the
       // pane read as a pane in his reference drawing instead of a blank panel in the wall.
       for (const [, m] of meshes.current) {
@@ -1827,29 +2322,6 @@ export function ThreeView({
     }
     // Keep the sheet's own frame for the PDF. Captured here, after the drawing is complete, and only when the paper
     // view is the one on screen.
-    if (technical) {
-      const rr = renderer.current;
-      // Once and a half a second, at print size: the sheet's engineering page used to be a copy of the screen frame
-      // (720x946 on his phone) and printed softer than the plan beside it. The renderer is resized for one render,
-      // the frame is read back, and the size he is looking at is restored — so the page in the PDF is 3200 px wide.
-      const cam = camera.current;
-      const now = Date.now();
-      if (rr && cam && now - lastPaperAt > 1500) {
-        lastPaperAt = now;
-        const w = rr.domElement.clientWidth, h = rr.domElement.clientHeight;
-        try {
-          rr.setSize(PAPER_PX.w, PAPER_PX.h, false);
-          cam.aspect = PAPER_PX.w / PAPER_PX.h;
-          cam.updateProjectionMatrix();
-          rr.render(s, cam);
-          paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.94), width: rr.domElement.width, height: rr.domElement.height };
-          rr.setSize(w, h, false);
-          cam.aspect = w / h;
-          cam.updateProjectionMatrix();
-          rr.render(s, cam);
-        } catch { /* a canvas that cannot be read back is not worth failing the frame for */ }
-      }
-    }
     // The selection outline: one box round everything the picked unit is made of. A sink base has no single mesh
     // of its own — it is drawn from its parts — so the box is the union of every mesh that carries its unit id.
     if (outline.current) {
@@ -1911,6 +2383,62 @@ export function ThreeView({
     // built. Without this the live view kept a map from before the meshes existed: everything sat in shadow and the
     // floor went near black, while the still - which forces its own update - came out light. That difference
     // between the phone's picture and the saved picture is this line.
+    // A window reflects the room it stands in. The pane had a studio environment and nothing else, so it came out a
+    // flat pale rectangle with no kitchen in it — the one detail that says "render" before anything else does. A cube
+    // camera standing at the window renders the room once, when the room changes, into a small cube map, and that
+    // becomes the glass's environment. The panes are hidden for that one render: a mirror in front of the mirror.
+    const rr0 = renderer.current;
+    if (rr0 && !technical) {
+      const win = data.boxes
+        .filter((b) => b.kind === 'opening' && !isDoorway(b))
+        .sort((a, b) => (b.max.x - b.min.x) * (b.max.z - b.min.z) - (a.max.x - a.min.x) * (a.max.z - a.min.z))[0];
+      const panes = [...meshes.current.values()].filter((m) => m.userData.tech === 'keep');
+      if (win && panes.length) {
+        const rt = cubeRT.current ?? (cubeRT.current = new THREE.WebGLCubeRenderTarget(256, {
+          generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+        }));
+        const cam = cubeCam.current ?? (cubeCam.current = new THREE.CubeCamera(0.05, 40, rt));
+        // Inside the room, 250 mm off the opening: in the opening itself the camera sees half a sky and the pane
+        // reflects the outside of the building.
+        const cx = (win.min.x + win.max.x) / 2, cy = (win.min.y + win.max.y) / 2;
+        const vx = roomMid.x - cx, vy = roomMid.y - cy;
+        const len = Math.hypot(vx, vy) || 1;
+        cam.position.set(
+          mm(cx) + mm(vx / len) * 0.25,
+          mm((win.min.z + win.max.z) / 2),
+          planZ(cy) + planZ(vy / len) * 0.25,
+        );
+        for (const p of panes) p.visible = false;
+        // A surface that reflects the room must not be in the room while the room is being rendered: with the coat
+        // on the floor, the tops and the leaves, the cube fed on its own reflection and the counter came out a
+        // blue speckled sheet instead of marble. Hidden for the one render, exactly like the panes.
+        const mirroredOut = reflect.current.map((r) => r.mesh);
+        for (const m of mirroredOut) m.visible = false;
+        cam.update(rr0, s);
+        for (const m of mirroredOut) m.visible = true;
+        for (const p of panes) p.visible = true;
+        // The glass and the hob share the room's own reflection: a hob reflecting a studio reads as plastic.
+        const mirrored = [...panes];
+        for (const p of mirrored) {
+          const mat = p.material as THREE.MeshPhysicalMaterial;
+          mat.envMap = rt.texture;
+          mat.envMapIntensity = 1.2;
+          mat.needsUpdate = true;
+        }
+        // The window lies across the room, not only across itself: a door, a floor tile and a polished top all carry
+        // it. Without this the coat on a leaf had nothing to reflect and every front stayed a flat fill.
+        for (const r of reflect.current) {
+          const mats = Array.isArray(r.mesh.material) ? r.mesh.material : [r.mesh.material];
+          for (const one of mats) {
+            const pm2 = one as THREE.MeshPhysicalMaterial;
+            if (!('envMap' in pm2)) continue;
+            pm2.envMap = rt.texture;
+            pm2.envMapIntensity = r.kind === 'front' ? 1.35 : r.kind === 'floor' ? 0.9 : 0.6;
+            pm2.needsUpdate = true;
+          }
+        }
+      }
+    }
     const rr = renderer.current;
     if (rr) rr.shadowMap.needsUpdate = true;
     draw();

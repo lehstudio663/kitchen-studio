@@ -133,5 +133,13 @@ label.f input.txt{direction:inherit;text-align:start}
    never changes size — so a zoomed wall cannot push the chips or the buttons off the screen. */
 .elev-scroll{direction:ltr;overflow:auto;background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:4px;min-height:0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .elev-scroll.tall{height:min(64vh,620px)}
+/* «بانل أكبر»: the drawing takes the screen the plan was using. The plan is one tap away and keeps its own state. */
+.app.elev-big .stage{display:none}
+.app.elev-big .panel{padding-top:6px}
+.app.elev-big .elev-scroll.tall{height:calc(100dvh - 250px)}
+.elev-head{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.elev-head .chips{flex:1;min-width:0;overflow-x:auto;flex-wrap:nowrap;margin:6px 0;padding-bottom:2px}
+.elev-head .chip{white-space:nowrap;flex:none}
+.elev-bigbtn{flex:none;white-space:nowrap}
 .elev-scroll .elev{border:0;padding:0;margin:0 auto;min-width:100%;display:flex;justify-content:center;align-items:flex-start}
 .elev-scroll .elev svg{width:100%;height:auto;display:block}

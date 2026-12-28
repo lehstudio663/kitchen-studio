@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { frontsOf } from '../core/fronts2';
@@ -15,7 +15,8 @@ import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
-import { lastPaperShot } from './ThreeView';
+import { paperFrameFor } from '../export/paperFrame';
+import { lastPaperShot, renderPaperShot } from './ThreeView';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
@@ -29,7 +30,8 @@ import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
 import { CUSTOM_FINISH_NAME, FINISH_PRESETS, finishesOf, JOINT_SIZES, TILE_SIZES, TRIM_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
-import { applyEntry, catalogueOf, entryById, sizeLabel, SURFACE_KINDS } from '../core/catalogue';
+import { applyEntry, catalogueOf, DOOR_FAMILIES, DOOR_FINISHES, entryById, sizeLabel, SURFACE_KINDS } from '../core/catalogue';
+import { applianceKindOf } from '../core/applianceNames';
 import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
 import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
@@ -446,6 +448,13 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
           </>
         )}
+      {applianceKindOf(u) === 'washer' && (
+        <fieldset className="card" data-testid="washer-kind" style={{ marginTop: 8 }}>
+          <legend>{t.washerKind}</legend>
+          <Select label={t.washerKind} value={u.washerKind === 'top' ? 'top' : 'front'} options={[['front', t.washerFront], ['top', t.washerTop]]} onChange={(v) => up({ washerKind: v === 'top' ? 'top' : 'front' })} />
+          <div className="muted">{t.washerHint}</div>
+        </fieldset>
+      )}
       {isSinkUnit(u) && (
         <fieldset className="card" data-testid="sink-top-controls" style={{ marginTop: 8 }}>
           <legend>{t.sinkTopStrip}</legend>
@@ -590,18 +599,93 @@ function useWide(): boolean {
  * phone width the whole wall in one screen is too small to read any of it. The buttons are the obvious path; two
  * fingers work too, because that is what a hand does on a drawing.
  */
-function ElevZoom({ svg, testId, tall }: { svg: string; testId: string; tall?: boolean }) {
+function ElevZoom({ svg, testId, tall, fitLabel }: { svg: string; testId: string; tall?: boolean; fitLabel: string }) {
+  // The panel shows the WALL, not the sheet. The sheet is mostly dimension margin and a schedule column, so 1:1 on a
+  // phone drew the kitchen at half the panel and the unit names were unreadable. «١:١» is still there for the page.
   const [zoom, setZoom] = useState(1);
+  const [fit, setFit] = useState(1);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const pinch = useRef<{ d: number; z: number } | null>(null);
-  // Zooming keeps the drawing in the middle of the panel instead of leaving the eye in its empty margin: the sheet
-  // is mostly margin, and a zoom that starts at the corner shows white.
+  const drag = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
+  // The fit is measured off the drawing, not read off its declared width: the sheet carries a level column on one
+  // side and a schedule on the other, so the wall is a fraction of the page that only the DOM knows. The wall's own
+  // rect is scaled to the panel, less a margin, and that level becomes the opening zoom for this wall.
+  useEffect(() => {
+    const el = box.current;
+    const sheetEl = sheetRef.current;
+    if (!el || !sheetEl) return;
+    const wall = sheetEl.querySelector('[data-kind="wall"]') as SVGGraphicsElement | null;
+    if (!wall) return;
+    const measure = (): void => {
+      const w = wall.getBoundingClientRect().width;
+      const sh = sheetEl.getBoundingClientRect().height;
+      if (!w || !sh || !el.clientWidth || !el.clientHeight) return;
+      const z = zoomRef.current;
+      // Two fits, and the opening view takes the smaller. The width fit is the wall filling the panel; the height fit
+      // is the whole sheet in the panel. On a phone the width fit alone cut the chains above the wall or the table
+      // under it, and a drawing that opens with a piece missing is worse than one a little smaller: nothing is lost,
+      // and «ملء الحيطة» is one tap away for the level that fills the width.
+      const widthFit = Math.min(4, Math.max(1, Math.round(z * ((el.clientWidth * 0.94) / w) * 100) / 100));
+      const heightFit = Math.min(4, Math.max(1, Math.round(z * ((el.clientHeight - 8) / sh) * 100) / 100));
+      setFit(widthFit);
+      setZoom(Math.min(widthFit, heightFit));
+    };
+    measure();
+    // The svg has no box on the first frame; the same measurement runs once more after layout.
+    const raf = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(raf);
+  }, [svg]);
+  // Zooming keeps the drawing in the middle of the panel instead of leaving the eye in its empty margin.
+  useEffect(() => {
+    const el = box.current;
+    const sheetEl = sheetRef.current;
+    if (!el || !sheetEl) return;
+    // The wall's top edge, not the middle of the page: a phone panel is shorter than the sheet, and the thing being
+    // read is the wall. Its top lands a few pixels down from the panel's top edge, and it stays centred across.
+    const put = (): void => {
+      const wall = sheetEl.querySelector('[data-kind="wall"]') as SVGGraphicsElement | null;
+      if (!wall) return;
+      const sr = sheetEl.getBoundingClientRect();
+      const wr = wall.getBoundingClientRect();
+      el.scrollLeft = Math.max(0, (wr.left - sr.left) + wr.width / 2 - el.clientWidth / 2);
+      // The chains above the wall are part of reading it — the overall width and the run under it — so the top of the
+      // panel is the top of the sheet's own ink over the wall, not the wall's top edge. Measured off the elements
+      // themselves: the sheet's margin is empty, and its ink above the wall is exactly the measurement chains.
+      let top = wr.top;
+      // Every mark above the wall that sits over it horizontally. The sheet's own header note is up there too, so the
+      // blocks that belong to the page (the facing note, the title block, the legend, the scale) are left out: what
+      // remains above the wall is its measurement chains, and the top of those is where the panel starts.
+      const pageBlocks = new Set(['elevation-facing', 'title-block', 'legend', 'legend-glass', 'sheet-scale', 'elevation-unit-schedule']);
+      const above = (r: DOMRect): boolean => r.height > 0 && r.bottom <= wr.top + 2 && r.left < wr.right && r.right > wr.left;
+      for (const node of Array.from(sheetEl.querySelectorAll('text,line'))) {
+        const kind = node.getAttribute('data-kind');
+        if (kind && pageBlocks.has(kind)) continue;
+        const r = node.getBoundingClientRect();
+        if (above(r) && r.top < top) top = r.top;
+      }
+      el.scrollTop = Math.max(0, top - sr.top - 4);
+    };
+    put();
+    const raf = requestAnimationFrame(put);
+    return () => cancelAnimationFrame(raf);
+  }, [zoom, svg]);
+
+  // A wheel is how a drawing is zoomed on a desk, and the browser's own ctrl+wheel page zoom would shrink the whole
+  // app instead. Registered by hand because React's wheel listener cannot cancel the default.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-    el.scrollTop = (el.scrollHeight - el.clientHeight) / 2;
-  }, [zoom]);
+    const onWheel = (e: WheelEvent): void => {
+      if (Math.abs(e.deltaY) < 1) return;
+      e.preventDefault();
+      setZoom((z) => Math.min(4, Math.max(1, Math.round(z * (e.deltaY < 0 ? 1.12 : 1 / 1.12) * 100) / 100)));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
   const clamp = (z: number): number => Math.min(4, Math.max(1, Math.round(z * 100) / 100));
   const dist = (t: { readonly [i: number]: { clientX: number; clientY: number }; length: number }): number =>
     Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
@@ -611,6 +695,7 @@ function ElevZoom({ svg, testId, tall }: { svg: string; testId: string; tall?: b
         <button className="btn sm" data-testid={`${testId}-out`} onClick={() => setZoom((z) => clamp(z / 1.4))} aria-label="−">−</button>
         <span className="elev-level" data-testid={`${testId}-level`}>×{zoom.toFixed(1)}</span>
         <button className="btn sm" data-testid={`${testId}-in`} onClick={() => setZoom((z) => clamp(z * 1.4))} aria-label="+">+</button>
+        <button className="btn sm" data-testid={`${testId}-fit`} onClick={() => setZoom(fit)}>{fitLabel}</button>
         <button className="btn sm" data-testid={`${testId}-reset`} onClick={() => setZoom(1)}>١:١</button>
       </div>
       <div
@@ -623,8 +708,22 @@ function ElevZoom({ svg, testId, tall }: { svg: string; testId: string; tall?: b
           setZoom(clamp((st.z * dist(e.touches)) / st.d));
         }}
         onTouchEnd={() => { pinch.current = null; }}
+        onPointerDown={(e) => {
+          const el = box.current;
+          if (!el || zoom <= 1 || e.pointerType === 'touch') return;
+          drag.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          const el = box.current;
+          if (!d || !el) return;
+          el.scrollLeft = d.l - (e.clientX - d.x);
+          el.scrollTop = d.t - (e.clientY - d.y);
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerLeave={() => { drag.current = null; }}
       >
-        <div className="elev" style={{ width: `${zoom * 100}%` }} dangerouslySetInnerHTML={{ __html: svg }} />
+        <div ref={sheetRef} className="elev" style={{ width: `${zoom * 100}%` }} dangerouslySetInnerHTML={{ __html: svg }} />
       </div>
     </div>
   );
@@ -638,14 +737,14 @@ function ElevationsStage({ p, t }: { p: Project; t: Strings }) {
       {frames.map((f) => (
         <div key={f.index} className="elev-cell" data-testid={`elev-cell-${f.index}`}>
           <div className="elev-cap">{t.wall} {f.index}</div>
-          <ElevZoom svg={elevationSvg(p, f.index, { fontScale: 2 })} testId={`elev-zoom-${f.index}`} />
+          <ElevZoom svg={elevationSvg(p, f.index, { fontScale: 2 })} testId={`elev-zoom-${f.index}`} fitLabel={t.fitWall} />
         </div>
       ))}
     </div>
   );
 }
 
-function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'en' }) {
+function ElevationsTab({ p, t, lang, big, setBig }: { p: Project; t: Strings; lang: 'ar' | 'en'; big: boolean; setBig: (v: boolean) => void }) {
   const [wall, setWall] = useState(0);
   const wide = useWide();
   const frames = wallFrames(p.room);
@@ -664,10 +763,17 @@ function ElevationsTab({ p, t, lang }: { p: Project; t: Strings; lang: 'ar' | 'e
   }
   return (
     <>
-      <div className="chips">
-        {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} data-testid={`elev-wall-${f.index}`} onClick={() => setWall(f.index)}>{t.wall} {f.index}</button>)}
+      <div className="elev-head">
+        <div className="chips">
+          {frames.map((f) => <button key={f.index} className={'chip' + (wall === f.index ? ' on' : '')} data-testid={`elev-wall-${f.index}`} onClick={() => setWall(f.index)}>{t.wall} {f.index}</button>)}
+        </div>
+        {/* The plan above the drawing takes half a phone screen, and the drawing is what this tab is for. One tap
+            gives the drawing the whole screen and the plan comes back with the same tap. */}
+        <button className={'btn sm elev-bigbtn' + (big ? ' pri' : '')} data-testid="elev-big" onClick={() => setBig(!big)}>
+          {big ? `⤡ ${t.elevSmall}` : `⤢ ${t.elevBig}`}
+        </button>
       </div>
-      <div data-testid="elevation"><ElevZoom svg={svg} testId="elev-zoom" tall /></div>
+      <div data-testid="elevation"><ElevZoom svg={svg} testId="elev-zoom" tall fitLabel={t.fitWall} /></div>
       <div className="grid2" style={{ marginTop: 8 }}>
         <button className="btn" data-testid="elev-svg" onClick={() => download(`wall-${wall}.svg`, svg, 'image/svg+xml')}>{t.exportSvg}</button>
       </div>
@@ -950,12 +1056,17 @@ function hasFlap(p: Project): boolean {
   return p.units.some((u) => u.shape === 'straight' && frontsOf(u).some((f) => f.hinge === 'top'));
 }
 
-function ExportTab({ store, p, t }: { store: Store; p: Project; t: Strings }) {
+function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strings; onShot: () => Promise<{ dataUrl: string; width: number; height: number } | null> }) {
   const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
   const exportSheet = async (): Promise<void> => {
     setBusy('pdf');
     try {
-      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p, lastPaperShot()), 'application/pdf');
+      // NOT YET: the page is still the frame the paper view last drew. The fresh-render path (paperFrameFor +
+      // onShot) is built and tested, but the 3200 px readback of the technical view comes back white on this build,
+      // so wiring it in would print a blank page instead of an old one. The frame must be re-checked with the view
+      // open before this goes back in. See PENDING_TASKS: «the sheet's 3D page».
+      const { shot } = await paperFrameFor(p, onShot, lastPaperShot);
+      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p, shot), 'application/pdf');
     } finally {
       setBusy('');
     }
@@ -1145,6 +1256,30 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                     boxShadow: e.look.speckle ? `inset 0 0 0 100px rgba(0,0,0,${0.02 + e.look.speckle * 0.05})` : undefined,
                   }} />
                   <span>{e.nameAr}{e.sizeMm ? ` · ${sizeLabel(e.sizeMm)}` : ''}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* The leaf's product, the way the trade sells it. A client asks for خشابي في لون, or شيت ألومنيوم, and the two
+          are different products at different prices — so the list is by family, each with its own colours. */}
+      <section className="card" data-testid="door-finishes">
+        <h4>{lang === 'ar' ? 'تشطيب الضلفة' : 'Door finish'}</h4>
+        <div className="muted">{lang === 'ar'
+          ? 'نوع الضلفة ولونها. اللي تختاره بيتغير في الـ3D والرسم، واسمه بيطلع في الـPDF.'
+          : 'The leaf type and its colour. It reaches the 3D and the sheet.'}</div>
+        {DOOR_FAMILIES.map((fam) => (
+          <div key={fam.id} style={{ marginTop: 8 }} data-testid={`door-family-${fam.id}`}>
+            <div className="muted">{fam.nameAr}</div>
+            <div className="grid2" style={{ marginTop: 4 }}>
+              {DOOR_FINISHES.filter((d) => d.family === fam.id).map((d) => (
+                <button key={d.id} className={'btn sm' + (fin.door.finishId === d.id ? ' pri' : '')} data-testid={`door-finish-${d.id}`}
+                  onClick={() => store.apply(setFinishes({ door: { name: d.nameAr, colour: d.colour, face: 'panel', finishId: d.id } }))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start' }}>
+                  <span style={{ width: 20, height: 20, borderRadius: 4, background: d.colour, border: '1px solid #cfc7b8', flex: '0 0 auto' }} />
+                  <span>{d.nameAr}</span>
                 </button>
               ))}
             </div>
@@ -1428,6 +1563,9 @@ function FirstRunNotice({ t }: { t: Strings }) {
 export function App({ store }: { store: Store }) {
   // The camera controls fold away so the 3D drawing can take the whole screen.
   const [panelClosed, setPanelClosed] = useState(false);
+  // The elevations tab can take the plan's half of the screen for the drawing. Phone only: on a wide screen the
+  // stage already shows all four walls.
+  const [elevBig, setElevBig] = useState(false);
   useStore(store);
   const [fitSignal, setFit] = useState(0);
   // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
@@ -1441,12 +1579,46 @@ export function App({ store }: { store: Store }) {
   const lang = store.ui.lang;
   const t = strings(lang);
   const issues = checkProject(p);
+  /**
+   * The engineering frame for the sheet, drawn by the app's own 3D view in technical mode for this export.
+   *
+   * A detached render of the same component came back white — with the canvas outside the page the camera never
+   * lands on the room — so the export shows the 3D tab for a couple of seconds and takes the frame the view itself
+   * captured. Two seconds slower, and the page carries the drawing the app can actually make.
+   */
+  const paperShotNow = async (): Promise<{ dataUrl: string; width: number; height: number } | null> => {
+    const before = lastPaperShot();
+    const prevTab = store.ui.tab;
+    const prevView = view3d;
+    store.setUi({ tab: '3d' });
+    setView3d((v) => ({ ...v, technical: true }));
+    const shot = await new Promise<{ dataUrl: string; width: number; height: number } | null>((resolve) => {
+      const t0 = Date.now();
+      const tick = (): void => {
+        const now = lastPaperShot();
+        // A freshly mounted view captures its first frame before the technical meshes exist, and that frame is a
+        // white sheet. Only a frame taken after the view has had time to draw is accepted.
+        if (Date.now() - t0 > 2600 && now && now !== before) { resolve(now); return; }
+        if (Date.now() - t0 > 11000) { resolve(null); return; }
+        setTimeout(tick, 150);
+      };
+      setTimeout(tick, 400);
+    });
+    setView3d(prevView);
+    store.setUi({ tab: prevTab });
+    return shot;
+  };
+  // Dev-only handle: a browser session renders the sheet's engineering frame from the project on screen, which is
+  // how the export path is measured without ever opening the 3D tab.
+  useEffect(() => {
+    if (import.meta.env?.DEV) (window as unknown as { __paperShotNow?: () => Promise<unknown> }).__paperShotNow = () => renderPaperShot(p);
+  }, [p]);
   const tabs: Array<[Tab, string]> = [['room', t.room], ['units', t.units], ['elev', t.elev], ['materials', t.materials], ['3d', t.threeD], ['export', t.export]];
   const mA = store.ui.measure.a, mB = store.ui.measure.b;
   const tape = mA && mB ? measure(mA, mB) : null;
   const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
   return (
-    <div className={"app" + (panelClosed ? ' panel-closed' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+    <div className={"app" + (panelClosed ? ' panel-closed' : '') + (elevBig && store.ui.tab === 'elev' ? ' elev-big' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <header>
         <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}><BidiName text={p.name} /> ▾</button>
         <span className="save">{save}</span>
@@ -1484,10 +1656,10 @@ export function App({ store }: { store: Store }) {
         {store.ui.message && <div className="err" data-testid="message">{store.ui.message}</div>}
         {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
-        {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} />}
+        {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} big={elevBig} setBig={setElevBig} />}
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
-        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} />}
+        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={paperShotNow} />}
       </main>
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}

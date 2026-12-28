@@ -77,7 +77,17 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     // A bar handle across the top of the oven door: a cooker without one reads as a box with a window.
     add('oven-handle', box(w * 0.1, face + 6, w * 0.9, face + 16), ovenTop - 60, ovenTop - 40, '#b9c0c6', 0.7);
   }
-  if (kind === 'washer' && u.height >= 300) {
+  if (kind === 'washer' && u.height >= 300 && u.washerKind === 'top') {
+    // A top-load machine is a different object: the controls run across the back of the TOP, the lid is a plate
+    // on the top face with a hinge line at its back edge, and there is no porthole anywhere. Drawn with the
+    // front-load parts it was the same machine with the drum moved, which is the thing he objected to.
+    add('washer-control-panel', box(0, 0, w, Math.min(120, d * 0.22)), top, top + 6, '#dfe3e6', 0.45);
+    const lidBack = Math.min(120, d * 0.22) + 6;
+    add('washer-lid', box(w * 0.05, lidBack, w * 0.95, d - 8), top, top + 5, '#cfd4d8', 0.55);
+    add('washer-lid-hinge', box(w * 0.05, lidBack, w * 0.95, lidBack + 14), top + 5, top + 9, '#8f979d', 0.6);
+    add('washer-lid-handle', box(w * 0.3, d - 26, w * 0.7, d - 14), top + 5, top + 10, '#8f979d', 0.6);
+  }
+  if (kind === 'washer' && u.height >= 300 && u.washerKind !== 'top') {
     add('control-strip', box(0, d - 25, w, d), top - 90, top - 40, '#e8e8e8', 0.1);
     // The round door is the thing that says "washing machine". It was left out because a prism cannot be round —
     // but a 16-sided disc is round enough at this size, and the drum behind it is a darker disc inside it.

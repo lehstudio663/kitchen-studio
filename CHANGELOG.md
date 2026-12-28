@@ -1,3 +1,128 @@
+## Build 188 — 28 Dec 2026, 14:32
+- **Bracket positions are on the elevation.** A wall unit hangs on two brackets, and the fitter needs where: one tick
+  in from each end under the top edge, the same mark the hinge positions use on a leaf. `data-kind="bracket-pos"`.
+- Proof the runner row appears where there are drawers: wall 1's hardware block reads مفصلة 36 · **مجرى درج 5** ·
+  كابولي 46 (`hw-wall1.png`), while wall 0 has no drawer front and correctly shows no runner row.
+- Tests: 387 pass, 0 fail. tsc clean, local build green.
+## Build 187 — 28 Dec 2026, 14:31
+- **The hardware is on the elevation, as three or four lines, not a schedule.** Hinges counted by the trade's rule
+  (two up to 900 mm, one more per 500 mm above that, never fewer than two), one pair of runners per drawer front, two
+  brackets per wall unit, a pair of stays per flap. `src/core/hardware.ts`.
+- **Where the hinges go is drawn, not just counted:** a filled tick on the hinge jamb at every hinge height, 80 mm in
+  from the leaf's ends and evenly spaced between. «مفصلة 18» without «فين» is half an instruction.
+- Deliberately small: the full hardware schedule waits until it is known whether he orders from these sheets at all.
+- Tests: 387 pass, 0 fail. tsc clean. Sheet still 1:50 on wall 0.
+## Build 186 — 28 Dec 2026, 14:29
+- **The cut list is a page of its own and the elevation is back to 1:50.** Under each wall it cost the drawing a scale
+  step: 44 rows pushed his kitchen's sheet from 1:50 to 1:75, and a workshop measures on the drawing. The sheet is now
+  7 pages — plan, technical view, four elevations, cut list — and wall 0 is 1:50 again (273.4 × 238.3 mm, A3).
+- **The list groups by size instead of listing every leaf.** A kitchen of thirty fronts has 177 pieces and 49 sizes,
+  and a workshop orders «18 قائمة 814», not thirty rows of two. Identical pieces are counted and a last column says how
+  many leaves need that size — one leaf's bars not adding up is what a drawing mistake looks like.
+- **The pane is on the list, cut to the rebate, not to the opening.** It is the first thing a workshop asks for and the
+  one size that cannot be measured off the elevation: a 220 × 740 opening takes a 244 × 764 pane, 12 mm of rebate on
+  every side. Eleven different pane sizes in his kitchen.
+- Proof on the artifact: exported the fixture; the sheet is 7 pages and page 7 is the cut list at 420 × 280.6 mm
+  (`cutpage-in-pdf.png`). 387 tests pass, 0 fail. tsc clean, local build green.
+- Not done yet: the hardware schedule (hinges, runners, brackets) and hinge/bracket positions on the elevation. Both
+  are waiting on whether he actually orders from cut lists and pricing — no point growing a table he never reads.
+## Build 185 — 28 Dec 2026, 14:26
+- **The profile section is on the sheet, at a scale it states: 1:2.** The elevation shows a leaf's face and cannot
+  say what it is made of — 50 mm of bar looks the same in aluminium or MDF. The section under the unit table states
+  the profile the leaves were drawn with, at 1:2: 50 face, 45 deep, 12 rebate, 1.4 wall, and the 12 × 10 grip groove.
+  **The scale is real, not a multiplier:** the detail is sized from the scale the sheet itself picked (`scale / 2`
+  sheet-millimetres per real millimetre), and because a bigger sheet can drop a scale step, the scale and the detail
+  size are solved together before anything is drawn. The first attempt used a fixed 20× and would have printed at
+  1:2.5 on a 1:50 sheet while claiming 1:2; it was removed rather than shipped, and this is the fix.
+- **The cut list is on the sheet: the bars a workshop orders.** One row per bar per front: which leaf, upright or
+  rail, the length to cut, how many, and the cut at each end (45° at every corner). The uprights run the leaf's full
+  height, the rails fit between them, and both come from the same `leafSash()` the drawing uses, so the table and the
+  wall cannot disagree. Drawer fronts are sashes too and are listed.
+- The section and the cut list are emitted outside the mirrored drawing group: the elevation is mirrored because
+  along=0 is on his right as he stands in the room, and inside the mirror the profile's face landed on the wrong side
+  with every dimension on it.
+- Proof: the full wall-0 sheet rendered from the app's own `elevationSvg()` at its declared size (182.3 × 247.1 mm,
+  1:75, A3): the section reads «قطاع الضلفة — 1:2» with its four dimensions, and the cut list prints 44 rows.
+  `test/aluminium-sash.test.ts` plus the sheet-scale test. 383 pass, 0 fail. tsc clean.
+- One test corrected, not weakened: the sheet's width-vs-scale tolerance was a fixed 2.5 drawing units, which is a
+  tenth of a millimetre at 1:40 but not at 1:75; it now allows a tenth of a millimetre on paper (`scale / 10`).
+## Build 184 — 28 Dec 2026, 14:19
+- **Every front is drawn as an aluminium sash.** Four bars — two uprights, a top rail and a bottom rail — around a
+  pane, from a stated section: 50 mm bar, 45 mm deep, 12 mm rebate, 1.4 mm profile wall (`src/core/aluminium.ts`).
+  The elevations used to draw a leaf as one rectangle with a second rectangle inside it at a made-up 45 mm inset,
+  which is a picture frame: the same drawing whether the front is aluminium, MDF or cardboard. The bars are drawn as
+  separate pieces with their own joints, so a workshop can see what it cuts.
+- **The front is pulled by a grip, not a handle.** This kitchen has no handles, so the grip is a groove cut into the
+  top rail of every door and along the top edge of every drawer front — the way an aluminium handleless kitchen opens.
+  A 12 × 10 mm groove, drawn on the leaf and on the drawer front.
+- **A small front narrows its bar instead of turning into a metal slab:** a 300 mm drawer front with 50 mm bars all
+  round has a 200 mm face, and the mitre cannot be cut that tight anyway.
+- Proof: same project, same camera, same 1:40 sheet scale, before `el-before-alu-big.png` and after
+  `el-after-alu2-big.png` (wall 0, big panel, ×2.0, 390×844 DPR 2). Before: solid leaves with one inset line.
+  After: a light aluminium bar down each edge of every door, bars round every glass pane, and a grip band along the
+  top of every drawer. `test/aluminium-sash.test.ts` (4 tests) pins the sash geometry and that the elevation emits
+  the bars and the grip. 383 pass, 0 fail. tsc clean.
+- **Not done yet, and it is the half that goes to the workshop: the section detail.** The elevation shows a leaf's
+  face and cannot say what it is made of — 50 mm of bar looks the same in aluminium or MDF. The profile needs to be
+  drawn at a stated scale (1:2) on the sheet, and the sheet's own scale is chosen from its final size, so the detail
+  has to be sized from that scale: it needs a second pass, not a guessed multiplier. A first attempt is in the
+  working history and was removed rather than shipped at a scale it could not state.
+## Build 183 — 28 Dec 2026, 14:15
+- **The 3D page carries no dimensions at all.** His decision, and he was right about the cause: a sheet puts its
+  measurements on the flat pages — the plan and the elevations, where a figure sits beside the piece it measures —
+  and the 3D page is the picture the client is shown. Chains had been squeezed into a slanted view for three rounds;
+  a figure beside its piece on the page is not beside it on screen, and no camera or offset fixes that. The chain
+  group, its per-wall culling and the de-collision pass are removed from the 3D view (146 lines), so the page and
+  the interactive technical view are both just the drawing.
+- **Proof the sheet loses nothing:** a new test (`test/dimensions-live-in-flat-pages.test.ts`) walks every wall's
+  chain and asserts each figure is printed on that wall's elevation page, that the plan prints every wall length,
+  and that the 3D view no longer builds a chain at all. 379 pass, 0 fail. tsc clean.
+- Proof on the artifact: exported the 4100x3600 fixture without opening the 3D tab; the sheet is 6 pages, page 2 is
+  the drawn technical view at 3200x2400 with the whole room in frame and no numbers (`frame-no-chains.png`).
+- **Build 182 is superseded.** Moving the chains inside the room fixed the framing and could not fix the overlaps;
+  the numbers that were on that page are on the elevations, which is where they were read from anyway.
+## Build 182 — 28 Dec 2026, 14:11
+- **The technical view's dimension chains moved inside the room**, onto the wall's own inner face and stacking down
+  from the ceiling line. Drawn outside the wall they sat beyond the room's own extent: a camera inside the room cut
+  them off at the frame edge and a camera outside had a wall between it and the kitchen. The whole drawing and its
+  measurements now fit one frame, which is how a kitchen drawing is read anyway.
+- **The chain figures are one size on the page** (`sizeAttenuation: false`): a world-sized number printed twice as
+  large on the near wall as on the far one.
+- **A figure that would land on another is moved up or down the page** before the sheet is captured, the same rule
+  the plan uses (`test/dim-collisions.test.ts`).
+- Still not right, and recorded as such: along the top edge the rows of two walls still crowd where they project onto
+  the same part of the page. The page is drawn and every figure is inside the frame; a few still touch.
+- Tests: 376 pass, 0 fail. tsc clean.
+## Build 181 — 28 Dec 2026, 14:01
+- **The sheet's 3D page is drawn from the design, and it is no longer blank.** Two faults, one behind the other:
+  the engineering frame was read back inside the effect that builds the scene — which runs once, before the camera
+  preset has placed the camera — so the page was white and stayed white; and the export took whatever that effect
+  last stored, so a phone that never opened the 3D tab in technical mode printed an old picture. The capture now
+  runs in the frame loop after the frame is drawn (the drawing buffer is readable in that same tick), and the export
+  asks the view for a fresh frame before it builds the PDF.
+- Proof: exported the 4100x3600 fixture after changing the door finish to UV navy **without opening the 3D tab**; the
+  sheet's page 2 now carries the drawn technical view (`pdf-page2-drawn.png`), where build 180 gave a blank white
+  3200x2400 JPEG.
+- Known and not fixed: at the sheet's 4:3 print aspect the right-hand wall's dimension chain crowds and is cut at the
+  frame edge, so the numbers overlap there. The page is drawn; the framing still needs a round.
+- Tests: 376 pass, 0 fail. tsc clean.
+## Build 180 — 28 Dec 2026, 10:22
+- **The elevation panel opens on the wall, not on the sheet's margin.** The zoom level is measured off the drawing
+  itself — the wall's own rect scaled to the panel — instead of read off a declared sheet width, and the opening view
+  takes the smaller of two fits: the wall filling the panel's width, and the whole sheet fitting its height. The first
+  fit alone cut the chain rows above the wall or the table under it on a phone; a drawing that opens with a piece
+  missing is worse than one a little smaller.
+- **«ملء الحيطة»** sets the width fit on demand, and «١:١» still gives the whole page. Measured at 390×844 and
+  360×800: wall 0 opens at ×2.0 with the whole sheet inside the panel, the fit button takes it to ×3.1 with the wall at
+  94 % of the panel width and all four chain rows still in view.
+- **«بانل أكبر»** hides the plan and gives the elevation the screen (`calc(100dvh - 250px)`), so a wall reads at phone
+  size without scrolling the page first. Tapping it again restores the plan.
+- **The panel scrolls to the wall's measurement chains, not to the wall's top edge.** The chains above the wall are
+  part of reading it — the overall width, the opening's own chain, the two height bands — so the scroll lands on the
+  top of that ink over the wall's width, skipping the sheet's header note, title block, legend and scale.
+- Tests: 368 pass, 0 fail. tsc clean. Browser checks at both sizes with `e2e/elevchk.mjs` (level, scroll offset, wall
+  width against the panel, no page errors).
+
 ## Build 179 — 28 Dec 2026, 03:00
 - **The elevation panel zooms.** A wall elevation is read for detail — a 600 door, a 20 gap, a drawer stack — and at
   phone width the whole wall in one screen is too small to read any of it. Each panel now carries − / + / ١:١ and a

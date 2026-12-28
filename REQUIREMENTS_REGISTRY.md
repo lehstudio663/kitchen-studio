@@ -1202,3 +1202,54 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Verification: wall 0 and wall 3 of the sample rendered at print size; the fridge reads steel with «تلاجة» on it,
   the corner upper reads as two doors, the drawer stack reads as fronts. Test `an appliance is not drawn as a
   cupboard` pins all three.
+
+### REQ-122: an elevation opens readable on a phone, and the panel can take the screen
+- Wording/date: 28 Dec 2026, 10:03, from the owner's «كمّل شغلك على الواجهات (زوم + بانل أكبر)».
+- Status: TESTED AND VERIFIED locally (build 180, not yet published).
+- Rule: the opening view of a wall shows the wall and its measurement chains with nothing cut; «ملء الحيطة» fills the
+  panel's width and scrolls; «بانل أكبر» gives the drawing the screen and hides the plan; «١:١» is the whole page.
+- Verification: 390×844 and 360×800, wall 0 of the 4100×3600 fixture: ×2.0 open (sheet height = panel height, scroll 0),
+  ×3.1 fit (wall 314 of 334 px, all four chain rows visible), ×4.0 with the scroll on the chains. Frames
+  `el-e-open.png`, `el-e-fit.png`, `el-e-zoom.png`. Test `elevation panel` (browser probe) and 368 unit tests.
+
+### REQ-123: the sheet's 3D page is drawn from the design at export time
+- Wording/date: 28 Dec 2026, 13:50, from the review: a PDF classified as working carried whatever the paper view
+  last drew, so exporting without opening the 3D tab printed an old scene to the client.
+- Status: TESTED AND VERIFIED locally (build 181, not yet published). The framing of that page is NOT verified.
+- Rule: the page is rendered from the project as it is when the export is pressed. A stored frame is a fallback only
+  when the device cannot render, and `paperFrameFor` says which of the two it used.
+- Verification: door finish changed to UV navy, then export **with the 3D tab never opened**; page 2 of the PDF is the
+  drawn technical view (`pdf-page2-drawn.png`). `test/paper-frame.test.ts` (4 tests) pins the rule: a fresh frame
+  wins, the render receives the edited project, a device that cannot render falls back, and with no frame at all the
+  sheet carries no 3D page rather than an empty one.
+
+### REQ-130: the sheet's 3D page carries no dimensions
+- Wording/date: 28 Dec 2026, 14:11, his decision after three rounds on the chains: «السلاسل مش لازم تكون في صفحة
+  الـ3D خالص… في أي ورقة تنفيذ حقيقية، المقاسات مكانها المسقط والواجهات. الـ3D صورة مرجعية.»
+- Status: TESTED AND VERIFIED locally (build 183, not yet published).
+- Rule: measurements live on the flat pages, the plan and the elevations. The 3D page is the picture the client is
+  shown: the whole room in frame, no figures. The chain group, the per-wall culling and the de-collision pass are out
+  of `ThreeView.tsx` (146 lines); the interactive technical view draws the same picture.
+- Verification: export of the 4100×3600 fixture without opening the 3D tab → 6 pages, page 2 is the drawn technical
+  view at 3200×2400, room in frame, no numbers (`frame-no-chains.png`). `test/dimensions-live-in-flat-pages.test.ts`
+  (3 tests): every figure a wall's chain produces is printed on that wall's elevation page, the plan prints every wall
+  length, and the 3D view builds no chain. 379 tests pass.
+
+### REQ-131: a front is an aluminium sash with a grip, not a framed panel
+- Wording/date: 28 Dec 2026, 13:48, from the review: «مفيش ولا سطر عن قطاعات الألومنيوم والمقابض والإطارات…
+  المطلوب: رسم الواجهات بشكل ألومنيال حقيقي — قطاع، مقبض، إطار — وسلاسل مقاسات صح.»
+- Status: IMPLEMENTED AND VERIFIED locally (build 185, not yet published). Bars, grip, the 1:2 section and the cut
+  list are all on the elevation page.
+- Rule: every leaf and drawer front is drawn from `leafSash()` in `src/core/aluminium.ts` — 50 mm bar, 45 mm deep,
+  12 mm rebate, 1.4 mm wall — as four separate bars with the pane behind them. Handleless: the grip is a 12 × 10 mm
+  groove in the top rail (doors) or along the top edge (drawers). A small front narrows its bar.
+- Verification: `test/aluminium-sash.test.ts` (4 tests): the bars tile the leaf, the rails run between the uprights,
+  the grip is inside the top rail and in the clear, a small front keeps a face, and the elevation emits
+  `alu-bar`/`alu-grip`. Frames `el-before-alu-big.png` → `el-after-alu2-big.png`, same camera and scale.
+- Section: `ALU_SECTION` drawn at 1:2 on the sheet, sized from the scale the sheet itself picks (`scale / 2`), with
+  the scale and the detail size solved together so a printed scale cannot lie.
+- Cut list: `cutRows()` — per front, uprights at the leaf's height, rails at the leaf's width less a bar each end,
+  mitred 45°/45°, and the pane cut to the rebate. Printed as its own page, `cutListSvg()`, grouped by size with a
+  quantity and the number of leaves that need it (build 186). The elevation is back at 1:50.
+- Open: the hardware schedule (hinges per leaf, runners per drawer, brackets) and hinge/bracket positions on the
+  elevation — held until it is known whether he orders from cut lists at all.

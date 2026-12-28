@@ -132,8 +132,12 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
     add('sink-body-bottom', body,u.elevation+plinthHeight(u),base);
     add('sink-body-ring', body,base,deck,undefined,undefined,[s.hole]);
   }
-  add('sink-basin-bottom',s.hole,base,base+4,s.colour,.72);
-  add('sink-basin-side',s.hole,base+4,top+3,s.colour,.72,[s.cavity]);
+  // The inside of the bowl is darker than the rim it is rolled from: a basin drawn in the rim's own light grey
+  // reads as a white hole in the counter, which is what he saw. Steel is a dark metal that reflects the room, not
+  // a pale plate, so the bowl keeps a deeper grey and the rim keeps the bright one.
+  const basin = '#8B959B';
+  add('sink-basin-bottom',s.hole,base,base+4,basin,.88);
+  add('sink-basin-side',s.hole,base+4,top+3,basin,.88,[s.cavity]);
   add('sink-rim',s.shell,top,top+6,s.colour,.75,[s.cavity]);
   add('sink-water',s.cavity,base+9,base+11,'#6EB4CF',.12);
   add('sink-tap-post',s.tapFoot,top,top+126,'#BFC9CF',.43);
