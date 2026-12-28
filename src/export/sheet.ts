@@ -55,8 +55,11 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
   const { w, h } = viewBoxOf(svg);
   const k = targetWidthPx / w;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(w * k));
-  canvas.height = Math.max(1, Math.round(h * k));
+  // Round the pixel size DOWN. Rounding up makes the image's aspect a hair taller than the page it prints on, the fit
+  // then binds on the height and the drawing shrinks: 1:50 came back as 1:50.06 on paper. Rounded down, the image is a
+  // fraction of a pixel wider than the page, the fit binds on the width, and the printed scale is exact.
+  canvas.width = Math.max(1, Math.floor(w * k));
+  canvas.height = Math.max(1, Math.floor(h * k));
   const img = new Image();
   await new Promise<void>((res, rej) => {
     img.onload = () => res();

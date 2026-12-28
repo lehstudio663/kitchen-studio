@@ -50,7 +50,7 @@ test('1000 mm on an elevation prints as 1000 mm at the scale the sheet states', 
   const scale = Number(/data-scale="(\d+)"/.exec(svg)![1]);
   const vb = viewBoxOf(svg);
   // The same raster the export makes: 2400 px wide, the drawing's own aspect ratio.
-  const w = 2400, h = Math.round((vb.h * w) / vb.w);
+  const w = 2400, h = Math.floor((vb.h * w) / vb.w); // the export rounds the pixel size down
   const box = fit(w, h, page!.pageW, page!.pageH, 0);
   const printedMmPerDrawingMm = (box.w * MM_PER_POINT) / vb.w;
   assert.ok(Math.abs(printedMmPerDrawingMm - 1 / scale) < 1e-6, `1 mm of drawing is ${printedMmPerDrawingMm} mm of paper at 1:${scale}`);
