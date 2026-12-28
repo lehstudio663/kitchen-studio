@@ -9,7 +9,7 @@ import {
 import { hardwareRows } from '../src/core/hardware';
 import { designTakeoff } from '../src/core/takeoff';
 import { frontsOf } from '../src/core/fronts2';
-import type { CornerUnit, FreeUnit, Project, Unit } from '../src/core/types';
+import type { CornerUnit, FreeUnit, Project, StraightUnit, Unit } from '../src/core/types';
 import { unitFootprint } from '../src/core/units';
 import { addUnit } from '../src/model/commands';
 import { createProject } from '../src/model/project';
@@ -233,12 +233,16 @@ test('the export tells the render desk the mechanism, the leaves, the grip and t
   assert.equal(out.corner!.interior.filter((q) => q.cue === 'corner-basket').length, 2);
 });
 
-test('the trolley is a free pull-out box that carries an appliance, placed wherever he puts it', () => {
+test('the trolley stands on the wall he names, beside the units, and carries an appliance', () => {
+  // His voice note, 29 Dec 00:22: «الترولي على الحيطة مش في نص المطبخ. هو بيحدده على حيطة ١ أو ٢ أو ٣ أو ٤ زي أي وحدة».
+  // It used to be a free-standing unit dropped in the middle of the room.
   const p = room();
-  const made = newUnitOr(p, 'trolley', 0, 'ترولي');
+  const made = newUnitOr(p, 'trolley', 1, 'ترولي');
   const u = made.unit as Unit;
   assert.ok(u, 'a trolley can be made');
-  assert.equal(u.shape, 'free', 'it is not tied to a wall or to a corner');
+  assert.equal(u.shape, 'straight', 'a wall unit, like any other base unit');
+  assert.equal((u as StraightUnit).wall, 1, 'on the wall he asked for');
+  assert.ok(typeof (u as StraightUnit).along === 'number', 'and set out along it');
   assert.ok(u.pullout, 'it is a pull-out box');
   assert.equal(u.width, 450);
   const fronts = frontsOf(u);
@@ -247,9 +251,7 @@ test('the trolley is a free pull-out box that carries an appliance, placed where
   assert.ok(Math.abs(fronts[0]!.height - (u.height - 4)) < 6, 'the whole front is the box');
 
   const placed = addUnit(u)(p);
-  // It can stand anywhere: a free unit's own position is its truth, and it has no wall span.
-  const moved = addUnit({ ...(u as FreeUnit), pos: { x: 2000, y: 1800 }, rot: 30 })(p);
-  assert.equal(unitFootprint(moved.room, moved.units[0]!).length, 4);
+  assert.equal(unitFootprint(placed.room, placed.units[0]!).length, 4);
   assert.equal(checkProject(placed).filter((i) => i.unitIds.includes(u.id) && i.severity === 'error').length, 0);
 });
 

@@ -1,3 +1,13 @@
+## Build 194 — 29 Dec 2026, 00:28
+- **The trolley stands on the wall he names.** His voice note: «الترولي على الحيطة مش في نص المطبخ. هو بيحدده على حيطة
+  ١ أو ٢ أو ٣ أو ٤ زي أي وحدة». It was created as a free-standing unit dropped in the middle of the room; it is now a
+  straight base unit on the wall asked for, taking the first free spot beside the other units, still a pull-out box
+  carrying an appliance. `test/corner-mechs.test.ts` updated to the new rule (the old test asserted the old one).
+- **The 3D stops paying for MSAA on a 2x screen** and asks for the high-performance GPU. Measured on the fixture at
+  360×800 DPR2: 316 draw calls, 12,962 triangles, 395 solids. The triangles are not the problem; the draw calls are,
+  and merging static meshes per material is the next step (it needs the selection and culling maps reworked).
+- Not done, needs his answer: the Justtop catalogue's public product list has no kitchen trolley with a published
+  width, so the trolley keeps 450 mm from his own file rather than a number invented here.
 ## Build 193 — 29 Dec 2026, 00:13
 - **The flap keeps his design and gains two options.** `flapMechanism` on a wall unit: `lift` (his own, a lift-up flap
   on a pair of stays, still the default), `stay` (one Lift-Up Stay per leaf) and `biFold` (two leaves that fold once as
