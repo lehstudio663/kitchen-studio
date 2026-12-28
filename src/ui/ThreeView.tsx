@@ -860,8 +860,11 @@ export function ThreeView({
   useEffect(() => {
     const el = host.current!;
     let r: THREE.WebGLRenderer;
+    // Antialiasing is off on a 2x screen. MSAA on 780x1688 of fragments costs more than the edges it smooths, and at
+    // DPR 2 the display already resolves them; the phone keeps the sharpness and loses the per-frame fill.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     try {
-      r = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+      r = new THREE.WebGLRenderer({ antialias: dpr < 2, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     } catch {
       // No WebGL on this device: say so plainly instead of leaving a dead screen.
       setFailed(true);
@@ -872,7 +875,7 @@ export function ThreeView({
     // A phone at DPR 3 was the single most expensive thing per frame, so the ratio was capped at 1.5 — which on his
     // 720x1600 phone drew the 3D at 540x693 and left it soft. The cap is 2: full sharpness on a 2x screen, and still
     // half the pixels of a 3x one.
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.setPixelRatio(dpr);
     r.setSize(el.clientWidth, el.clientHeight);
     // Film-like tone mapping with a fixed exposure: without it the bright cream walls blew out and the
     // shadows crushed to black, which is what made the view read as a flat sketch.
