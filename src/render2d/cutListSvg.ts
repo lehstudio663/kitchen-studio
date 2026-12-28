@@ -4,6 +4,7 @@ import { frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import { applianceKindOf } from '../core/applianceNames';
 import type { Project } from '../core/types';
+import { DESIGN_ONLY_AR } from '../core/takeoff';
 
 /**
  * The cut list, as its own sheet page.
@@ -68,7 +69,8 @@ export function cutListSvg(p: Project, opt: CutListOptions = {}): string {
   // A3 landscape, printed at 420 mm wide: the table is not a scaled drawing, so it is laid out in page millimetres
   // and the whole sheet fits one page with room to write on it.
   const rowH = 92;
-  const head = 300;
+  // Room for the mark under the title line: the page is a design takeoff, and the page itself has to say so.
+  const head = 380;
   const width = 3000;
   const COLS = 3;
   const perCol = Math.max(1, Math.ceil(rows.length / COLS));
@@ -81,6 +83,7 @@ export function cutListSvg(p: Project, opt: CutListOptions = {}): string {
   out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
   out.push(cell(0, 0.5 * COLS, 96, opt.title ?? 'قايمة قطع البارات', 84, 700));
   out.push(cell(0, 0.5 * COLS, 168, `${p.name} · ${stamp} · البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم`, 42, 400, '#3b4652'));
+  out.push(cell(0, 0.5 * COLS, 248, DESIGN_ONLY_AR, 52, 700, '#B4552A'));
   if (!rows.length) {
     out.push(cell(0, 0.5 * COLS, head + 80, 'مفيش ضلفات على المشروع ده', 60, 400, '#6b7280'));
     out.push('</svg>');

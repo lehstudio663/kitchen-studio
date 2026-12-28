@@ -14,16 +14,28 @@ export interface PdfImagePage {
 
 const PAGE_W = 842; // A4 landscape, points
 const PAGE_H = 595;
+/**
+ * The printer's margin, in points, kept clear on a page the sheet does not size for itself.
+ *
+ * A page the sheet DOES size is a measured sheet: its own width is the drawing's width divided by the printed
+ * scale, so any margin taken off it shrinks the drawing and the scale printed on it becomes a lie. On his own
+ * kitchen 1:50 printed as 1:53. Those pages are fitted edge to edge and get no margin at all.
+ */
 const MARGIN = 22;
 /** A4 landscape, the default page, in millimetres: what a sheet prints on when it does not state a scale. */
 export const MM_PER_POINT = 25.4 / 72;
 
 const ascii = (s: string): Uint8Array => new TextEncoder().encode(s);
 
-/** Place a width x height image inside the page box, keeping its aspect ratio, centred. */
-export function fit(w: number, h: number, pw = PAGE_W, ph = PAGE_H): { x: number; y: number; w: number; h: number } {
-  const boxW = pw - MARGIN * 2;
-  const boxH = ph - MARGIN * 2;
+/**
+ * Place a width x height image inside the page box, keeping its aspect ratio, centred.
+ *
+ * `margin` is the clear band left on every side. A scaled sheet passes 0: its page was derived from the drawing and
+ * the scale it prints, so the drawing must reach the page edge or the print measures short.
+ */
+export function fit(w: number, h: number, pw = PAGE_W, ph = PAGE_H, margin = MARGIN): { x: number; y: number; w: number; h: number } {
+  const boxW = Math.max(1, pw - margin * 2);
+  const boxH = Math.max(1, ph - margin * 2);
   const k = Math.min(boxW / w, boxH / h);
   const fw = w * k;
   const fh = h * k;
@@ -56,7 +68,8 @@ export function buildPdf(pages: PdfImagePage[], title = 'Kitchen sheet'): Uint8A
   pages.forEach((p, i) => {
     const pageNo = 3 + i * 3;
     const pw = p.pageW ?? PAGE_W, ph = p.pageH ?? PAGE_H;
-    const box = fit(p.width, p.height, pw, ph);
+    // A page the sheet sized for itself is printed at its stated scale, so it is fitted edge to edge.
+    const box = fit(p.width, p.height, pw, ph, p.pageW !== undefined && p.pageH !== undefined ? 0 : MARGIN);
     const content = `q ${box.w.toFixed(2)} 0 0 ${box.h.toFixed(2)} ${box.x.toFixed(2)} ${box.y.toFixed(2)} cm /Im0 Do Q`;
     obj(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] ` +

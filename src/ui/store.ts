@@ -154,6 +154,17 @@ export class Store {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.saveNow(), 400);
   }
+  /**
+   * Write the pending edit now, for the moment the page is hidden or closed.
+   *
+   * Every edit is saved through a 400 ms debounce, so the last drag before he switches app or closes the tab sat in a
+   * timer that never fired. Android kills a backgrounded page without a word, and that edit went with it.
+   */
+  flush(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (!this.db) return;
+    void this.saveNow();
+  }
   async saveNow(): Promise<void> {
     if (!this.db) return;
     const p = this.history.present;

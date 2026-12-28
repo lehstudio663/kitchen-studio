@@ -3,6 +3,15 @@ import { frontsOf } from './fronts2';
 import type { Project, Unit } from './types';
 
 export type TakeoffKind = 'leaf' | 'drawer' | 'panel' | 'separator';
+
+/**
+ * The mark a design takeoff carries, on every sheet and in every row of the file.
+ *
+ * He sells design, not fabrication. A list of sizes that leaves the app without this line gets read at a bench as a
+ * cut list, and the workshop cuts to numbers that were never meant to be cut to.
+ */
+export const DESIGN_ONLY_AR = 'استرشادي — مش للقص ولا للتنفيذ';
+export const DESIGN_ONLY_EN = 'INDICATIVE — NOT FOR CUTTING OR FABRICATION';
 export interface TakeoffRow {
   unitId: string;
   unitName: string;
@@ -54,6 +63,10 @@ export function designTakeoff(p: Project) {
 export interface TakeoffLabels {
   title: string; disclaimer: string; omitted: string; unit: string; part: string; kind: string;
   width: string; height: string; thickness: string; nominal: string; total: string;
+  /** The short mark: it is the first line of the file and a column of its own in every row. */
+  band: string;
+  /** The heading of that column. */
+  usage: string;
   kinds: Record<TakeoffKind, string>;
 }
 
@@ -65,12 +78,16 @@ export function designTakeoffCsv(p: Project, labels: TakeoffLabels): string {
     return `"${safe.replace(/"/g, '""')}"`;
   }).join(',');
   return '\ufeff' + [
-    csv([labels.title, '', '', '', '', '', '']),
-    csv([labels.disclaimer, '', '', '', '', '', '']),
-    ...omittedUnitNames.map((name) => csv([labels.omitted, name, '', '', '', '', ''])),
-    csv([labels.unit, labels.part, labels.kind, labels.width, labels.height, labels.thickness, labels.nominal]),
+    // The mark is the first line of the file: opened on its own, pasted into a sheet, or read off a phone, the file
+    // says what it is before it says anything else.
+    csv([labels.band, '', '', '', '', '', '', '']),
+    csv([labels.title, '', '', '', '', '', '', '']),
+    csv([labels.disclaimer, '', '', '', '', '', '', '']),
+    ...omittedUnitNames.map((name) => csv([labels.omitted, name, '', '', '', '', '', ''])),
+    csv([labels.unit, labels.part, labels.kind, labels.width, labels.height, labels.thickness, labels.nominal, labels.usage]),
+    // Every row carries the mark too: one copied row, on its own in another sheet, still says what it is.
     ...rows.map((r) => csv([r.unitName, r.part, labels.kinds[r.kind], takeoffMm(r.width), takeoffMm(r.height),
-      r.thickness === null ? '' : takeoffMm(r.thickness), r.nominalProfileMm === null ? '' : takeoffMm(r.nominalProfileMm)])),
-    csv([labels.total, '', '', '', '', '', takeoffMm(totalNominalMm)]),
+      r.thickness === null ? '' : takeoffMm(r.thickness), r.nominalProfileMm === null ? '' : takeoffMm(r.nominalProfileMm), labels.band])),
+    csv([labels.total, '', '', '', '', '', takeoffMm(totalNominalMm), labels.band]),
   ].join('\r\n') + '\r\n';
 }

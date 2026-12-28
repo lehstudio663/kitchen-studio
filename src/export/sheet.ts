@@ -6,7 +6,7 @@ import type { Project } from '../core/types';
 import { wallFrames } from '../core/room';
 import { planSvg } from '../render2d/planSvg';
 import { cutListRows, cutListSvg } from '../render2d/cutListSvg';
-import { elevationSvg } from '../render2d/elevationSvg';
+import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -24,7 +24,7 @@ const b64 = (s: string): Uint8Array => {
  * A scaled sheet states its scale and its own width in millimetres; the PDF page is sized to that, so printing it
  * at 100% gives the scale printed on the drawing. A sheet with no scale keeps the A4 page.
  */
-function pageOf(svg: string): { pageW: number; pageH: number } | undefined {
+export function pageOf(svg: string): { pageW: number; pageH: number } | undefined {
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
   const sc = /data-scale="(\d+)"/.exec(svg);
   if (!m || !sc) return undefined;
@@ -104,8 +104,14 @@ function surfacesLine(p: Project): string {
 export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; width: number; height: number } | null): Promise<Uint8Array> {
   const pages: PdfImagePage[] = [];
   const surfaces = surfacesLine(p);
-  const plan = await raster(withHeading(planSvg(p, { fontScale: 2, legend: true }), surfaces ? `${p.name} — ${surfaces}` : p.name), 2400, 'image/jpeg');
-  pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height });
+  // The plan is a drawing, not a picture: it declares a standard scale, prints it, and the PDF page is sized to it,
+  // so a 100% print measures what the dimensions say. The scale is picked from the drawing's own size, the same
+  // ladder and the same A3 box every elevation uses.
+  const planBox = viewBoxOf(planSvg(p, { fontScale: 2, legend: true }));
+  const planScale = pickScale(planBox.w, planBox.h);
+  const planPage = withHeading(planSvg(p, { fontScale: 2, legend: true, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
+  const plan = await raster(planPage, 2400, 'image/jpeg');
+  pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) });
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
   if (technicalShot) {

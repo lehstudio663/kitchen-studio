@@ -25,6 +25,12 @@ export interface PlanOptions {
   fontScale?: number;
   /** Draw the «سفلي / علوي» key inside the drawing. Exports want it; the pannable screen view does not. */
   legend?: boolean;
+  /**
+   * The print scale of the sheet, as the N of 1:N. Set, the svg states its own width in millimetres and prints the
+   * scale on the page, the same contract the elevation keeps. Left out, the drawing is a screen picture sized in
+   * pixels and printed at whatever size the paper happens to be.
+   */
+  scale?: number;
 }
 
 const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -460,7 +466,31 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   }
 
   out.push(`</svg>`);
-  return dropOverlappingText(out.join('\n'));
+  const svg = dropOverlappingText(out.join('\n'));
+  return opt.scale ? withSheetScale(svg, opt.scale, vb) : svg;
+}
+
+/**
+ * Mark the plan as a measured sheet: its own width in millimetres and the scale it prints at.
+ *
+ * A plan page with no scale is a picture: printed at any size, every number on it is wrong and nothing on the page
+ * says so. The label goes on after the overlap pass, so the one number that makes the sheet a drawing can never be
+ * the one the pass drops.
+ */
+function withSheetScale(svg: string, scale: number, vb: { x: number; y: number; w: number; h: number }): string {
+  const fs = 170;
+  const x = vb.x + vb.w - 120;
+  const y = vb.y + vb.h - 160;
+  const label =
+    `<g data-kind="sheet-scale">` +
+    `<rect x="${(x - fs * 10).toFixed(1)}" y="${(y - fs * 1.2).toFixed(1)}" width="${(fs * 10.4).toFixed(1)}" height="${(fs * 1.9).toFixed(1)}" fill="#ffffff" fill-opacity="0.94"/>` +
+    // RTL text anchored «start» begins at the right edge and runs left, into the white panel above. Anchored «end»
+    // it ran off the sheet, and the printed plan showed a corner of «1:30» at the page edge.
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs}" text-anchor="start" direction="rtl" fill="#111">${esc(`المقياس: 1:${scale}`)}</text>` +
+    `</g>`;
+  return svg
+    .replace('</svg>', label + '</svg>')
+    .replace(`width="${vb.w / 4}" height="${vb.h / 4}"`, `width="${(vb.w / scale).toFixed(1)}mm" height="${(vb.h / scale).toFixed(1)}mm" data-scale="${scale}"`);
 }
 
 /**

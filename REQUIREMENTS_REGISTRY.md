@@ -1253,3 +1253,41 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
   quantity and the number of leaves that need it (build 186). The elevation is back at 1:50.
 - Open: the hardware schedule (hinges per leaf, runners per drawer, brackets) and hinge/bracket positions on the
   elevation — held until it is known whether he orders from cut lists at all.
+
+### REQ-132: a sheet prints at the scale it states
+- Wording/date: 28 Dec 2026, 23:22, his batch 1: «إصلاح مقياس الـPDF: fit() بتطرح هامش من كل صفحة، فـ1:50 بتطبع
+  1:53. لازم المقياس يطلع مضبوط ومتحقق بتست آلي (1000مم = 1000مم).»
+- Status: IMPLEMENTED AND VERIFIED locally (build 189, not yet pushed).
+- Rule: a page the sheet sized for itself is fitted edge to edge; the printer margin stays only on pages whose size
+  the paper decides (A4 default, the 3D page, the cut list table).
+- Verification: `test/pdf-scale.test.ts` (4 tests): a scaled page is filled exactly, 1000 mm at 1:50 prints as
+  20.0 mm, the plan states and prints its scale, and the plan fits A3. On the downloaded sheet every wall page's
+  width equals its drawing width divided by its scale (267.6 / 202.7 / 288.5 mm), and the image placement fills it
+  to within 0.02 mm.
+
+### REQ-133: the plan page carries a scale
+- Wording/date: 28 Dec 2026, 23:22, same batch: «وصفحة المسقط لازم يبقى عليها مقياس.»
+- Status: IMPLEMENTED AND VERIFIED locally (build 189).
+- Rule: `planSvg(p, { scale })` picks a standard scale from the drawing's own size on the A3 ladder, prints
+  «المقياس: 1:N» in a white panel at the foot of the sheet, states its width and height in millimetres and carries
+  `data-scale`, so `pageOf()` sizes the PDF page to it. The screen view keeps its pixel width and no scale.
+- Verification: the 4100×3600 fixture prints the plan at 1:30, 291.3 mm wide, page 1 of the exported PDF 291.3 mm.
+
+### REQ-134: the work survives the app being taken away
+- Wording/date: 28 Dec 2026, 23:22: «إنقاذ الشغل: flush للحفظ عند pagehide وvisibilitychange، والنسخة الاحتياطية على
+  أندرويد تخرج من مجلد الكاش، والأخطاء متتبلعش بصمت، واسم الملف العربي ميتحولش لـ«-sheet.pdf».»
+- Status: IMPLEMENTED; the save flush and the browser download verified in a real Chrome; the Android folder and
+  share path could not be run here (no device) and needs one install to confirm.
+- Rule: `Store.flush()` cancels the debounce and writes at once, wired to `pagehide` and `visibilitychange` in
+  `main.tsx`. Android files are written to DOCUMENTS (`SAVE_DIRECTORY` in `src/ui/files.ts`) with the cache as a
+  fallback; a failure reaches the app's error line through `onFileError`. `safeFileName()` keeps Arabic and replaces
+  only characters a filesystem refuses.
+- Verification: browser run: edit, hide the page, reload, the edit is there. `test/files.test.ts` (5 tests) on the
+  name and the folder. Downloaded sheet from the app: «Kitchen-sheet.pdf», no error line, no page errors.
+
+### REQ-135: every takeoff says it is indicative
+- Wording/date: 28 Dec 2026, 23:22: «علامة «استرشادي» على صفحة الحصر والواجهات وأول سطر الـCSV وعمود في كل صف.»
+- Status: IMPLEMENTED AND VERIFIED locally (build 189).
+- Rule: `DESIGN_ONLY_AR` on every elevation sheet (`data-kind="sheet-band"`), on the cut list page above its table,
+  as the first line of the CSV, and as a column of every piece row and of the total row.
+- Verification: `test/design-only.test.ts` (3 tests) across all four walls, the cut list page and the CSV.

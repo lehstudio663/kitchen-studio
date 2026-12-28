@@ -1,3 +1,19 @@
+## Build 189 — 28 Dec 2026, 23:40
+- **The sheet prints at the scale it says.** `fit()` kept a 22 pt printer margin on every page, including the pages the
+  sheet sizes for itself from its own scale, so the drawing shrank by that fraction: 1:50 printed as 1:53 on his
+  kitchen. A scaled page is now fitted edge to edge, and the page width is exactly the drawing width divided by the
+  scale. On the 4100×3600 fixture: plan 1:30 (291.3 mm), wall 0 1:50 (267.6 mm), wall 1 1:75 (202.7 mm), wall 2 1:40
+  (288.5 mm), each equal to its own drawing divided by its own scale, so 1000 mm of kitchen prints as 20.0 mm at 1:50.
+- **The plan is a measured drawing too.** It picks a standard scale from its own size, prints «المقياس: 1:30», states
+  its width in millimetres, and the PDF page is sized to that. It used to be a picture on A4 with no scale at all.
+- **Work rescue.** `flush()` writes the pending edit on `pagehide` and on `visibilitychange`; the save is a 400 ms
+  debounce and Android kills a backgrounded page without warning. Android files are written to DOCUMENTS instead of
+  CACHE (Android empties the cache folder on its own), with the cache as a fallback so a device that refuses the
+  documents folder still shares. A write or share that fails now shows on the error line instead of being swallowed.
+  An Arabic project name stays in the file name: it used to arrive as «-sheet-2026-12-28.pdf».
+- **The takeoff says what it is.** «استرشادي — مش للقص ولا للتنفيذ» on every elevation sheet, on the cut list page, on
+  the first line of the CSV and in a column of every row.
+- Tests: 399 pass, 0 fail (12 new). tsc clean, local build green, the downloaded sheet inspected page by page.
 ## Build 188 — 28 Dec 2026, 14:32
 - **Bracket positions are on the elevation.** A wall unit hangs on two brackets, and the fitter needs where: one tick
   in from each end under the top edge, the same mark the hinge positions use on a leaf. `data-kind="bracket-pos"`.

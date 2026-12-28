@@ -13,6 +13,7 @@ import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS
 import { newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
 import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
+import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng } from '../export/sheet';
 import { paperFrameFor } from '../export/paperFrame';
@@ -45,22 +46,32 @@ export function useStore(store: Store): void {
 
 interface CapacitorLike { isNativePlatform?: () => boolean; Plugins?: { Filesystem?: { writeFile: (o: object) => Promise<{ uri: string }> }; Share?: { share: (o: object) => Promise<unknown> } } }
 const cap = (): CapacitorLike | undefined => (window as unknown as { Capacitor?: CapacitorLike }).Capacitor;
-const asciiName = (name: string): string => {
-  const dot = name.lastIndexOf('.');
-  const base = name.slice(0, dot).replace(/[^A-Za-z0-9-]+/g, '') || 'kitchen';
-  return `${base}-${new Date().toISOString().slice(0, 10)}${name.slice(dot)}`;
-};
 
-/** Browser: normal download. Inside the Android app (Capacitor): write to cache and open the share sheet. */
+/**
+ * Write the file and hand it to the share sheet.
+ *
+ * The documents folder first: the cache folder is Android's own scratch space and it empties it without asking, so a
+ * backup written there was gone the next day. A device that refuses the documents folder still gets the file, from
+ * the cache, and if both fail the error line says so instead of the tap doing nothing.
+ */
+function writeAndShare(fname: string, data: string): void {
+  const { Filesystem, Share } = cap()!.Plugins!;
+  const share = (uri: string): Promise<unknown> => Share!.share({ title: fname, files: [uri] });
+  void Filesystem!.writeFile({ path: fname, data, directory: SAVE_DIRECTORY })
+    .then((r) => share(r.uri))
+    .catch(() => Filesystem!.writeFile({ path: fname, data, directory: 'CACHE' })
+      .then((r) => share(r.uri))
+      .catch((e) => fileError(describeFileError(e))));
+}
+
+/**
+ * Browser: a normal download. Inside the Android app (Capacitor): write the file where it stays and open the share
+ * sheet. A failure goes to the app's error line: a save that did not happen must never look like one that did.
+ */
 function download(name: string, text: string, mime: string): void {
   const c = cap();
   if (c?.isNativePlatform?.() && c.Plugins?.Filesystem && c.Plugins.Share) {
-    const { Filesystem, Share } = c.Plugins;
-    const fname = asciiName(name);
-    const data = btoa(unescape(encodeURIComponent(text)));
-    void Filesystem.writeFile({ path: fname, data, directory: 'CACHE' })
-      .then((r) => Share.share({ title: fname, files: [r.uri] }))
-      .catch(() => undefined);
+    writeAndShare(safeFileName(name), btoa(unescape(encodeURIComponent(text))));
     return;
   }
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
@@ -73,13 +84,9 @@ function download(name: string, text: string, mime: string): void {
 function downloadBytes(name: string, bytes: Uint8Array, mime: string): void {
   const c = cap();
   if (c?.isNativePlatform?.() && c.Plugins?.Filesystem && c.Plugins?.Share) {
-    const { Filesystem, Share } = c.Plugins;
-    const fname = asciiName(name);
     let bin = '';
     for (const b of bytes) bin += String.fromCharCode(b);
-    void Filesystem.writeFile({ path: fname, data: btoa(bin), directory: 'CACHE' })
-      .then((r) => Share.share({ title: fname, files: [r.uri] }))
-      .catch(() => undefined);
+    writeAndShare(safeFileName(name), btoa(bin));
     return;
   }
   const blob = new Blob([bytes as unknown as BlobPart], { type: mime });
@@ -1067,6 +1074,8 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       // open before this goes back in. See PENDING_TASKS: «the sheet's 3D page».
       const { shot } = await paperFrameFor(p, onShot, lastPaperShot);
       downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p, shot), 'application/pdf');
+    } catch (e) {
+      store.setUi({ message: describeFileError(e) });
     } finally {
       setBusy('');
     }
@@ -1076,6 +1085,8 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
     try {
       const buf = await exportGlb(p);
       downloadBytes(`${p.name}-scene.glb`, new Uint8Array(buf), 'model/gltf-binary');
+    } catch (e) {
+      store.setUi({ message: describeFileError(e) });
     } finally {
       setBusy('');
     }
@@ -1085,6 +1096,8 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
     try {
       const png = await planPng(p);
       downloadBytes(`${p.name}-plan.png`, png.bytes, 'image/png');
+    } catch (e) {
+      store.setUi({ message: describeFileError(e) });
     } finally {
       setBusy('');
     }
@@ -1120,6 +1133,7 @@ function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
     title: t.takeoff, disclaimer: t.takeoffDisclaimer, omitted: t.takeoffOmitted,
     unit: t.takeoffUnit, part: t.takeoffPart, kind: t.takeoffKind, width: t.takeoffWidth,
     height: t.takeoffHeight, thickness: t.takeoffThick, nominal: t.takeoffNominal, total: t.takeoffTotal,
+    band: t.takeoffBand, usage: t.takeoffUsage,
     kinds: { leaf: t.takeoffLeaf, drawer: t.takeoffDrawer, panel: t.takeoffPanel, separator: t.takeoffSeparator },
   };
   return (
@@ -1608,6 +1622,12 @@ export function App({ store }: { store: Store }) {
     store.setUi({ tab: prevTab });
     return shot;
   };
+  // A file that fails to save or share shows up on the app's error line. Swallowing it left him with a backup he
+  // believed he had and a file that was never written.
+  useEffect(() => {
+    onFileError((message) => store.setUi({ message }));
+    return () => onFileError((m) => { console.warn(m); });
+  }, [store]);
   // Dev-only handle: a browser session renders the sheet's engineering frame from the project on screen, which is
   // how the export path is measured without ever opening the 3D tab.
   useEffect(() => {

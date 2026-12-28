@@ -1,3 +1,21 @@
+# A DRAWING THAT PRINTS WRONG IS A WRONG DRAWING (build 189, local)
+
+The sheet declared its scale and the page was sized from it, and then the PDF writer took a 22 pt printer margin off
+that page and shrank the drawing with it. On his kitchen 1:50 printed as 1:53. Nothing on the paper said so: the
+number printed on the sheet and the number a ruler found disagreed by 6 %, and a workshop measuring 1000 mm off the
+paper got 943 mm. A margin is right on a page whose size the paper decides; on a page the drawing decided, it is a
+silent error in every dimension at once. Scaled pages are fitted edge to edge now, and a test multiplies the printed
+width back out to prove 1000 mm of kitchen is 1000 mm of kitchen.
+
+The plan had the other half of the same problem: no scale at all, a picture sized in pixels, printed at whatever the
+paper happened to be. It picks a standard scale from its own size, prints it, and states its own width in millimetres.
+
+**And the work.** Every edit is saved through a 400 ms debounce, so the last drag before he switches app was sitting
+in a timer when Android took the page away. The save now runs on `pagehide` and when the page is hidden, the Android
+file goes to the documents folder instead of the cache folder Android clears on its own, and a failed write shows on
+the error line instead of a tap that appears to work. The file also keeps its Arabic name: «مطبخ-sheet.pdf» used to
+arrive as «-sheet-2026-12-28.pdf», a name that says nothing about which kitchen it is.
+
 # THREE COLOURS, AND A ROOM YOU STAND IN (build 178)
 
 A kitchen is not one colour. The box, the leaf and the side panel are bought separately and painted separately, and he

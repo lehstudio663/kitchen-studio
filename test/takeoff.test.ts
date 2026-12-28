@@ -57,14 +57,16 @@ test('CSV is UTF-8 with the warning, traceable parts, formula-safe names and the
   const labels: TakeoffLabels = {
     title: t.takeoff, disclaimer: t.takeoffDisclaimer, unit: t.takeoffUnit, part: t.takeoffPart, kind: t.takeoffKind,
     width: t.takeoffWidth, height: t.takeoffHeight, thickness: t.takeoffThick, nominal: t.takeoffNominal, total: t.takeoffTotal,
-    omitted: t.takeoffOmitted, kinds: { leaf: t.takeoffLeaf, drawer: t.takeoffDrawer, panel: t.takeoffPanel, separator: t.takeoffSeparator },
+    omitted: t.takeoffOmitted, band: t.takeoffBand, usage: t.takeoffUsage,
+    kinds: { leaf: t.takeoffLeaf, drawer: t.takeoffDrawer, panel: t.takeoffPanel, separator: t.takeoffSeparator },
   };
   const p = project(unit({ name: ' =1+2', endRadius: { end: 150 }, doors: 1 }));
   const csv = designTakeoffCsv(p, labels);
   assert.equal(csv.charCodeAt(0), 0xfeff);
   assert.ok(csv.includes(`"${t.takeoffDisclaimer}"`));
   assert.ok(csv.includes(`"' =1+2","1","ضلفة","446","896","","2684"`));
-  assert.ok(csv.endsWith('"2684"\r\n'));
+  // The mark is a column of its own now, so the total is no longer the last cell of the file.
+  assert.ok(csv.endsWith(`"2684","${t.takeoffBand}"\r\n`));
 });
 
 test('release UI has neither placeholder text nor a production-cut promise', () => {

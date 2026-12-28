@@ -1,4 +1,5 @@
 import type { Lang } from '../i18n/messages';
+import { DESIGN_ONLY_AR, DESIGN_ONLY_EN } from '../core/takeoff';
 
 const S = {
   ar: {
@@ -21,6 +22,7 @@ const S = {
     takeoff: 'حصر مبدئي', takeoffIntro: 'مقاسات الوشوش والفواصل من التصميم بالملّيمتر.', takeoffDisclaimer: 'دي مقاسات تصميم، مش مقاسات تنفيذ. طول القطاع اسمي: محيط الوش قبل أي خصم للوصلات أو ضبط حسب نوع القطاع. حصر الورشة محتاج قواعد القطاعات والوصلات اللي بتشتغل بيها.',
     takeoffUnit: 'الوحدة', takeoffPart: 'رقم القطعة', takeoffKind: 'النوع', takeoffWidth: 'العرض (مم)', takeoffHeight: 'الارتفاع (مم)', takeoffThick: 'السمك (مم)', takeoffNominal: 'المحيط الاسمي (مم)', takeoffTotal: 'إجمالي المحيط الاسمي (مم)', takeoffDownload: 'نزّل الحصر المبدئي CSV', takeoffEmpty: 'مفيش وشوش أو فواصل بمقاسات متاحة في التصميم.', takeoffOmitted: 'وحدات مش داخلة في الحصر لأن مقاسات وشوشها أو فواصلها مش متاحة أو مش صالحة:',
     takeoffLeaf: 'ضلفة', takeoffDrawer: 'وش درج', takeoffPanel: 'وش ثابت', takeoffSeparator: 'فاصل',
+    takeoffBand: DESIGN_ONLY_AR, takeoffUsage: 'الاستخدام',
     sinkBase: 'وحدة حوض', sinkBandHeight: 'ارتفاع الوش الثابت (مم)', sinkBowlColour: 'لون الحوض', sinkUnitHint: 'شريط ثابت فوق الضرفتين، حوالين الماسورة، وتحته ضرفتين. الحوض في الرخام؛ شكله في الرسم للتصميم مش للقص.',
     sinkTopStrip: 'الشريط الثابت فوق الضرفتين', sinkTopHeight: 'ارتفاعه (مم)', sinkTopPresent: 'فيه شريط ثابت؟', yes: 'آه', no: 'لأ', sinkTopHint: 'ده شغلك في كل وحدة حوض: 20 سم ثابت فوق، حوالين الماسورة، والضرفتين تحته. غيّر الرقم لو المقاس مختلف.',
     plinth: 'الثقل / السوكلو', plinthAdd: 'ضيف السوكلو', plinthRemove: 'شيل السوكلو', plinthHeight: 'ارتفاع السوكلو (مم)', plinthColour: 'لون السوكلو', plinthHint: 'السوكلو جزء من ارتفاع الوحدة، مش زيادة فوق الارتفاع. الرخام مكانه زي ما هو.',
@@ -53,6 +55,7 @@ const S = {
     takeoff: 'Design takeoff', takeoffIntro: 'Front and separator dimensions from the design, in millimetres.', takeoffDisclaimer: 'Design dimensions only, not fabrication sizes. Nominal profile length is the outside perimeter before any joint or profile adjustments. Workshop figures require your profile and joint rules.',
     takeoffUnit: 'Unit', takeoffPart: 'Part no.', takeoffKind: 'Type', takeoffWidth: 'Width (mm)', takeoffHeight: 'Height (mm)', takeoffThick: 'Thickness (mm)', takeoffNominal: 'Nominal perimeter (mm)', takeoffTotal: 'Total nominal perimeter (mm)', takeoffDownload: 'Download design takeoff CSV', takeoffEmpty: 'No front or separator dimensions are available in this design.', takeoffOmitted: 'Omitted units with missing or invalid front or separator dimensions:',
     takeoffLeaf: 'Door leaf', takeoffDrawer: 'Drawer front', takeoffPanel: 'Fixed front', takeoffSeparator: 'Separator',
+    takeoffBand: DESIGN_ONLY_EN, takeoffUsage: 'Use',
     sinkBase: 'Sink base', sinkBandHeight: 'Fixed panel height (mm)', sinkBowlColour: 'Bowl colour', sinkUnitHint: 'A fixed strip above the two doors, round the pipe. The sink drawing is for design, not a cutout template.',
     sinkTopStrip: 'Fixed strip above the doors', sinkTopHeight: 'Strip height (mm)', sinkTopPresent: 'Has a fixed strip?', yes: 'Yes', no: 'No', sinkTopHint: 'Your standard for every sink unit: 200 mm fixed at the top round the pipe, two doors below it. Change the number when a job differs.',
     plinth: 'Plinth / toe kick', plinthAdd: 'Add plinth', plinthRemove: 'Remove plinth', plinthHeight: 'Plinth height (mm)', plinthColour: 'Plinth colour', plinthHint: 'The plinth uses part of the existing cabinet height. The worktop height stays the same.',
