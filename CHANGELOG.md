@@ -1,3 +1,13 @@
+## Build 198 — 29 Dec 2026, 01:40
+- **The corner's grip sits on the corner's leaf.** It was measured along `points[0]→points[1]` of the leaf quad as if
+  that edge were the leaf's length. On a mirrored corner that edge is the leaf's 20 mm thickness, so the bar landed
+  327 mm past the door: a handle standing on its own in mid-air beside the cabinet. `gripSpotOnLeaf()` now measures
+  along the quad's LONGEST edge and places the grip from whichever end puts it on the leaf; the 3D uses it.
+- Pinned by `test/corner-grip-3d.test.ts`: a quad listed either way round gets its grip 70 mm from the far end on the
+  leaf, and all four corner units in his own kitchen carry their grip on their own open leaf.
+- Diagnosed in the same pass: the horizontal board seen at the base corner is a neighbouring unit's open drawer box
+  (`<unit>-dbox-410-b`), not a corner part — the drawer pulls out with `swing: all`.
+- Tests: 450 pass, 0 fail (2 new). tsc clean, local build green.
 ## Build 197 — 29 Dec 2026, 01:05
 - **A corner base unit stands on a plinth.** It had none: its body starts at 80 mm (the top of a plinth) and the
   80 mm under it was empty room, so the corner floated while the runs on both sides sat on theirs — the floor showed

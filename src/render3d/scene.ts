@@ -2,6 +2,7 @@ import type { Front, Project, Unit } from '../core/types';
 import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
+import { pointInPolygon } from '../core/geometry';
 import { mm } from './units';
 import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
 import { applianceParts } from '../core/applianceParts';
@@ -13,6 +14,31 @@ import {
   type CornerOpenLeaf,
 } from '../core/corner';
 import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
+
+/**
+ * Where the grip sits on a leaf, in plan mm: `alongMm` from the leaf's hinge end along its LENGTH, whichever pair of
+ * quad points carries the length. A leaf quad does not promise that points[0]→points[1] is the long edge - on a
+ * mirrored corner it lists the short edge first - and measuring along that edge put the bar 327 mm along a 20 mm
+ * edge: a grip standing on its own in mid-air beside the cabinet. Returns the point and the outward direction is
+ * taken from the quad, so the caller keeps drawing the same bar it always did.
+ */
+export function gripSpotOnLeaf(points: Vec[], alongMm: number): { at: Vec; along: Vec } | null {
+  if (points.length < 3) return null;
+  const edges = points.map((q, i) => {
+    const r = points[(i + 1) % points.length]!;
+    return { start: q, end: r, len: Math.hypot(r.x - q.x, r.y - q.y) };
+  });
+  const longest = edges.reduce((a, b) => (b.len > a.len ? b : a), edges[0]!);
+  if (!(longest.len > 0)) return null;
+  const axis = { x: (longest.end.x - longest.start.x) / longest.len, y: (longest.end.y - longest.start.y) / longest.len };
+  const ends = [
+    { start: longest.start, along: axis },
+    { start: longest.end, along: { x: -axis.x, y: -axis.y } },
+  ];
+  const spot = (e: { start: Vec; along: Vec }): Vec => ({ x: e.start.x + e.along.x * alongMm, y: e.start.y + e.along.y * alongMm });
+  const pick = pointInPolygon(spot(ends[0]!), points) || !pointInPolygon(spot(ends[1]!), points) ? ends[0]! : ends[1]!;
+  return { at: spot(pick), along: pick.along };
+}
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening' | 'frame' | 'sill';
 
@@ -242,11 +268,10 @@ export function buildScene(
       const grip = cornerGrip(u);
       const gripPose = poses.find((q) => q.side === grip?.side);
       if (grip && gripPose) {
-        const dir = { x: gripPose.points[1]!.x - gripPose.points[0]!.x, y: gripPose.points[1]!.y - gripPose.points[0]!.y };
-        const len = Math.hypot(dir.x, dir.y) || 1;
-        const along = { x: dir.x / len, y: dir.y / len };
+        const spotOn = gripSpotOnLeaf(gripPose.points, grip.alongMm);
+        const along = spotOn?.along ?? { x: 1, y: 0 };
+        const at0 = spotOn?.at ?? gripPose.points[0]!;
         const out = leafOutward(gripPose.points);
-        const at0 = { x: gripPose.points[0]!.x + along.x * grip.alongMm, y: gripPose.points[0]!.y + along.y * grip.alongMm };
         const half = grip.vertical ? grip.bar.h / 2 : grip.bar.w / 2;
         const p0 = { x: at0.x - along.x * half, y: at0.y - along.y * half };
         const p1 = { x: at0.x + along.x * half, y: at0.y + along.y * half };
