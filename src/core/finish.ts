@@ -151,8 +151,11 @@ export interface Finishes {
   ceiling: { colour: string };
   /** The appliance family the client picked; the kind of appliance still comes from each unit. */
   appliance: { family: 'steel_dark' | 'steel_light' | 'black' | 'white' };
-  /** The aluminium the glass doors are framed in. */
-  glassFrame: { colour: string };
+  /**
+   * The aluminium the glass doors are framed in. `kind` is the profile colour he picked off the aluminium chart;
+   * absent on every project written before that chart existed, which is what keeps their frame the same black.
+   */
+  glassFrame: { colour: string; kind?: string };
   /** One gloss per surface: a matt lacquer front and a polished top are not the same answer. */
   gloss: { fronts: Gloss; worktop: Gloss; floor: Gloss; wall: Gloss };
 }

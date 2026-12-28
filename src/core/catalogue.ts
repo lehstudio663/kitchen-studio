@@ -16,6 +16,9 @@
  * touches `look` or `id`.
  */
 
+import { GRANITE_ENTRIES, MARBLE_ENTRIES, type StoneUse } from './stone';
+import { GAWHARA_ENTRIES, LECICO_ENTRIES, type TileStyle } from './ceramic';
+
 export type SurfaceKind = 'marble' | 'granite' | 'porcelain' | 'stone' | 'wood' | 'other';
 
 export interface SurfaceLook {
@@ -45,6 +48,12 @@ export interface CatalogueEntry {
   /** Only when the size is part of the product: porcelain and ceramic tiles. */
   sizeMm?: [number, number];
   look: SurfaceLook;
+  /** Where a natural stone is normally used. Absent on a tile, which is used wherever it is laid. */
+  use?: StoneUse[];
+  /** The cuts a stone is sold in, mm. Absent on a tile. */
+  thicknesses?: number[];
+  /** What a tile looks like: plain, wood, stone, marble or a decor piece. */
+  style?: TileStyle;
 }
 
 export const SURFACE_KINDS: Array<{ id: SurfaceKind; nameAr: string; nameEn: string }> = [
@@ -142,11 +151,21 @@ export const CATALOGUE: CatalogueEntry[] = [
   ...POLISHED_60x120.map(([en, ar, base, vein]) => porcelain(en, ar, [600, 1200], { base, vein, veins: 0.4, finish: 'gloss' })),
   ...CRYSTAL_60x60.map(([en, ar, base, vein]) => porcelain(en, ar, [600, 600], { base, vein, veins: 0.4, finish: 'gloss' })),
   ...MARBLE_SURFACES.map(([en, ar, base, vein]) => marble(en, ar, { base, vein, veins: 0.55, finish: 'gloss' })),
+  // The factories whose catalogues publish the name with the size, product by product: Lecico Egypt and El Az /
+  // El Gawhara. Every colour here is the one the factory's own product page states.
+  ...LECICO_ENTRIES,
+  ...GAWHARA_ENTRIES,
+  // The stone the market in Egypt sells, under the names the yards use: Egyptian marble and granite first, then the
+  // imported boards a showroom keeps beside them. Each carries its use and the cuts it is sold in.
+  ...MARBLE_ENTRIES,
+  ...GRANITE_ENTRIES,
   // The stones a worktop is quoted in, the five he ruled on. These are not tiles and carry no size.
-  { id: 'stone-quartz-white', kind: 'stone', nameAr: 'كوارتز أبيض', nameEn: 'White quartz', brand: '—', look: { base: '#F2F1EC', vein: '#D8D6CE', veins: 0.18, finish: 'satin' } },
-  { id: 'stone-granite-black', kind: 'granite', nameAr: 'جرانيت أسود', nameEn: 'Black granite', brand: '—', look: { base: '#2A2B2E', vein: '#55585E', veins: 0.45, speckle: 0.6, finish: 'gloss' } },
-  { id: 'stone-marble-beige', kind: 'marble', nameAr: 'رخام بيج', nameEn: 'Beige marble', brand: '—', look: { base: '#E3D8C4', vein: '#B9A88C', veins: 0.35, finish: 'gloss' } },
-  { id: 'stone-matte-black', kind: 'granite', nameAr: 'أسود مط', nameEn: 'Matte black', brand: '—', look: { base: '#232323', vein: '#232323', veins: 0, finish: 'matt' } },
+  // The generic families, for the kitchen that is quoted «جرانيت أسود» without a yard's name on it. They carry the
+  // worktop use like the named stones; their brand says plainly that they are not a yard's product.
+  { id: 'stone-quartz-white', kind: 'stone', nameAr: 'كوارتز أبيض', nameEn: 'White quartz', brand: 'عام', use: ['worktop'], look: { base: '#F2F1EC', vein: '#D8D6CE', veins: 0.18, finish: 'satin' } },
+  { id: 'stone-granite-black', kind: 'granite', nameAr: 'جرانيت أسود', nameEn: 'Black granite', brand: 'عام', use: ['worktop'], look: { base: '#2A2B2E', vein: '#55585E', veins: 0.45, speckle: 0.6, finish: 'gloss' } },
+  { id: 'stone-marble-beige', kind: 'marble', nameAr: 'رخام بيج', nameEn: 'Beige marble', brand: 'عام', use: ['worktop'], look: { base: '#E3D8C4', vein: '#B9A88C', veins: 0.35, finish: 'gloss' } },
+  { id: 'stone-matte-black', kind: 'granite', nameAr: 'أسود مط', nameEn: 'Matte black', brand: 'عام', use: ['worktop'], look: { base: '#232323', vein: '#232323', veins: 0, finish: 'matt' } },
 ];
 
 export function catalogueOf(kind: SurfaceKind): CatalogueEntry[] {
@@ -183,14 +202,18 @@ export function applyEntry(id: string): { colour: string; catalogueId: string; t
  * family with its own colours, because a client does not ask for «brown» — he asks for a wood-look leaf in a colour,
  * or an aluminium sheet in a colour, and the two are different products at different prices.
  */
-export type DoorFamily = 'wood' | 'alu' | 'fiber' | 'uv' | 'cladding';
+export type DoorFamily = 'wood' | 'alu' | 'glass' | 'acrylic' | 'pvc' | 'hpl' | 'fiber' | 'uv' | 'cladding';
 
-export const DOOR_FAMILIES: Array<{ id: DoorFamily; nameAr: string }> = [
-  { id: 'wood', nameAr: 'خشابي' },
-  { id: 'alu', nameAr: 'شيت ألومنيوم' },
-  { id: 'fiber', nameAr: 'فيبر' },
-  { id: 'uv', nameAr: 'UV' },
-  { id: 'cladding', nameAr: 'كيلادينج' },
+export const DOOR_FAMILIES: Array<{ id: DoorFamily; nameAr: string; nameEn: string }> = [
+  { id: 'wood', nameAr: 'خشابي', nameEn: 'Wood look' },
+  { id: 'alu', nameAr: 'شيت ألومنيوم', nameEn: 'Aluminium sheet' },
+  { id: 'glass', nameAr: 'زجاج سيكوريت', nameEn: 'Tempered glass' },
+  { id: 'acrylic', nameAr: 'أكريليك', nameEn: 'Acrylic' },
+  { id: 'pvc', nameAr: 'PVC', nameEn: 'PVC' },
+  { id: 'hpl', nameAr: 'HPL', nameEn: 'HPL' },
+  { id: 'fiber', nameAr: 'فيبر', nameEn: 'Fibre' },
+  { id: 'uv', nameAr: 'UV', nameEn: 'UV' },
+  { id: 'cladding', nameAr: 'كيلادينج', nameEn: 'Cladding' },
 ];
 
 export interface DoorFinish {
@@ -218,9 +241,43 @@ export const DOOR_FINISHES: DoorFinish[] = [
   { id: 'uv-cream', nameAr: 'UV كريمي', family: 'uv', colour: '#EDE3D2', gloss: 'gloss' },
   { id: 'uv-navy', nameAr: 'UV كحلي', family: 'uv', colour: '#2F3E52', gloss: 'gloss' },
   { id: 'uv-green', nameAr: 'UV أخضر زيتي', family: 'uv', colour: '#5B6B4F', gloss: 'gloss' },
+  { id: 'glass-clear', nameAr: 'زجاج سيكوريت شفاف', family: 'glass', colour: '#DCE9EE', gloss: 'gloss' },
+  { id: 'glass-satin', nameAr: 'زجاج سيكوريت ساند بلاست', family: 'glass', colour: '#D8DEE0', gloss: 'satin' },
+  { id: 'glass-bronze', nameAr: 'زجاج برونزي', family: 'glass', colour: '#C9A66B', gloss: 'gloss' },
+  { id: 'glass-black', nameAr: 'زجاج أسود', family: 'glass', colour: '#2A2C2E', gloss: 'gloss' },
+  { id: 'acrylic-white', nameAr: 'أكريليك أبيض لامع', family: 'acrylic', colour: '#F7F7F4', gloss: 'gloss' },
+  { id: 'acrylic-cream', nameAr: 'أكريليك كريمي', family: 'acrylic', colour: '#EDE3D2', gloss: 'gloss' },
+  { id: 'acrylic-beige', nameAr: 'أكريليك بيج', family: 'acrylic', colour: '#D8CBB4', gloss: 'gloss' },
+  { id: 'acrylic-grey', nameAr: 'أكريليك رمادي', family: 'acrylic', colour: '#9AA0A6', gloss: 'gloss' },
+  { id: 'acrylic-navy', nameAr: 'أكريليك كحلي', family: 'acrylic', colour: '#2F3E52', gloss: 'gloss' },
+  { id: 'acrylic-olive', nameAr: 'أكريليك أخضر زيتي', family: 'acrylic', colour: '#5B6B4F', gloss: 'gloss' },
+  { id: 'pvc-white', nameAr: 'PVC أبيض', family: 'pvc', colour: '#F2F1EC', gloss: 'matt' },
+  { id: 'pvc-beige', nameAr: 'PVC بيج', family: 'pvc', colour: '#D8CBB4', gloss: 'matt' },
+  { id: 'pvc-grey', nameAr: 'PVC رمادي', family: 'pvc', colour: '#9AA0A6', gloss: 'matt' },
+  { id: 'pvc-wood-light', nameAr: 'PVC خشبي فاتح', family: 'pvc', colour: '#C9A876', gloss: 'satin' },
+  { id: 'pvc-wood-dark', nameAr: 'PVC خشبي غامق', family: 'pvc', colour: '#8B6A45', gloss: 'satin' },
+  { id: 'hpl-white', nameAr: 'HPL أبيض', family: 'hpl', colour: '#F4F3EF', gloss: 'matt' },
+  { id: 'hpl-beige', nameAr: 'HPL بيج', family: 'hpl', colour: '#DCCFB8', gloss: 'matt' },
+  { id: 'hpl-grey', nameAr: 'HPL رمادي', family: 'hpl', colour: '#8E9296', gloss: 'matt' },
+  { id: 'hpl-wood', nameAr: 'HPL خشبي', family: 'hpl', colour: '#A9855F', gloss: 'matt' },
+  { id: 'hpl-black', nameAr: 'HPL أسود', family: 'hpl', colour: '#2A2C2E', gloss: 'matt' },
+  { id: 'hpl-green', nameAr: 'HPL أخضر زيتي', family: 'hpl', colour: '#5B6B4F', gloss: 'matt' },
   { id: 'clad-wood', nameAr: 'كيلادينج خشبي', family: 'cladding', colour: '#A9855F', gloss: 'matt' },
   { id: 'clad-grey', nameAr: 'كيلادينج رمادي', family: 'cladding', colour: '#8E9296', gloss: 'matt' },
   { id: 'clad-terra', nameAr: 'كيلادينج تيراكوتا', family: 'cladding', colour: '#A85A3C', gloss: 'matt' },
 ];
 
 export const doorFinishById = (id: string | undefined): DoorFinish | undefined => DOOR_FINISHES.find((d) => d.id === id);
+
+/**
+ * The natural stone in the catalogue: the entries that carry the cuts a yard sells them in. A tile has no thickness
+ * of its own — it comes in the size printed on the box — so this is also how the two are told apart in the UI.
+ */
+export function stoneEntries(): CatalogueEntry[] {
+  return CATALOGUE.filter((e) => (e.thicknesses?.length ?? 0) > 0);
+}
+
+/** Everything that is laid as a tile: the porcelain and ceramic, and the marble-look boards sold as tiles. */
+export function tileEntries(): CatalogueEntry[] {
+  return CATALOGUE.filter((e) => !(e.thicknesses?.length) && (e.kind === 'porcelain' || e.kind === 'marble'));
+}

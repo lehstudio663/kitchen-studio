@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # A DRAWING THAT PRINTS WRONG IS A WRONG DRAWING (build 189, local)
 
 The sheet declared its scale and the page was sized from it, and then the PDF writer took a 22 pt printer margin off
@@ -16,7 +15,6 @@ in a timer when Android took the page away. The save now runs on `pagehide` and 
 file goes to the documents folder instead of the cache folder Android clears on its own, and a failed write shows on
 the error line instead of a tap that appears to work. The file also keeps its Arabic name: «مطبخ-sheet.pdf» used to
 arrive as «-sheet-2026-12-28.pdf», a name that says nothing about which kitchen it is.
-=======
 # THE CORNER IS A CABINET (build 189)
 
 A corner unit was a shape with a blank front. In the 3D it had no door; in the elevation it had no door unless it was
@@ -46,7 +44,22 @@ groove his handleless fronts already carry, so no bar handle has appeared anywhe
 «الترولي» is a pull-out box that carries an appliance: one full-height front, the box out with its bottom, sides and
 back, the appliance inside it. It is free-standing, because his answer to "beside the corner or in front of it" was
 that he moves it where he wants.
->>>>>>> build 189: corner units open as cabinets (six mechanisms, grip position, hardware, inside) and the trolley is a pull-out box that carries an appliance
+# THE CATALOGUE IS THE MARKET'S NAMES (build 189)
+
+He asked for the materials catalogue to be built by research, not by him: «دي مش بتاعتي، دي الحاجات دي كلها إنت اللي
+تضيفها». So the catalogue is no longer a colour wheel with five stones — it is 114 names read off Egyptian factory,
+yard and supplier catalogues, in four sections, each one wired to the surface it is actually sold for.
+
+**The rule that shapes it:** «لو مش متأكد من اسم، متضيفهوش — الأفضل قائمة أقصر وصح». So every entry has a source in
+`docs/materials-sources.md`, and the names that could not be confirmed are written down there with the reason
+(«إسكا» as a marble, زعفرانة and البستر with no colour, مصطفى and أوريكس with no confirmable factory page) instead of
+being guessed into the app.
+
+**Four channels, not one.** A marble floor, a granite top, an aluminium profile colour and a leaf product are four
+different fields in the model, so the catalogue is chosen for a target first: floor, splashback, worktop, doors,
+aluminium. A stone carries its use and its cuts (2 / 2.5 / 3 / 4 cm) and the worktop pick writes colour, veins and
+gloss into the slab. The aluminium colour reaches a glazed leaf's frame — and only when a profile was actually picked,
+so every project written before today opens with the frame it had.
 
 # THREE COLOURS, AND A ROOM YOU STAND IN (build 178)
 

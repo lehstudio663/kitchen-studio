@@ -24,7 +24,6 @@ import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
-import { worktopOf } from '../core/worktop';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
@@ -32,7 +31,11 @@ import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
 import { CUSTOM_FINISH_NAME, FINISH_PRESETS, finishesOf, JOINT_SIZES, TILE_SIZES, TRIM_SIZES, WORKTOP_MATERIALS, type Finishes } from '../core/finish';
-import { applyEntry, catalogueOf, DOOR_FAMILIES, DOOR_FINISHES, entryById, sizeLabel, SURFACE_KINDS } from '../core/catalogue';
+import { applyEntry, catalogueOf, DOOR_FAMILIES, DOOR_FINISHES, entryById, sizeLabel, stoneEntries, SURFACE_KINDS, tileEntries, type CatalogueEntry } from '../core/catalogue';
+import { STONE_THICKNESSES, useLabel } from '../core/stone';
+import { CERAMIC_BRANDS, COMMON_TILE_SIZES, ROYAL_COLLECTIONS, TILE_STYLES } from '../core/ceramic';
+import { ALUMINIUM_FINISHES } from '../core/aluminiumColours';
+import { worktopOf } from '../core/worktop';
 import { applianceKindOf } from '../core/applianceNames';
 import { canPlinth, hasSinkBase, hexColour, isSinkUnit, PLINTH_HEIGHT, plinthColour, plinthHeight, SINK_COLOUR, sinkBandHeight, sinkTopHeight } from '../core/baseDetails';
 import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '../core/takeoff';
@@ -1220,10 +1223,23 @@ function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
 /* The two finishes confirmed in the current design, plus custom finishes. */
 function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: Lang }) {
   const fin = finishesOf(p);
-  /** Which surface the catalogue is being picked for: the floor or the wall behind the worktop. */
-  const [catTarget, setCatTarget] = useState<'floor' | 'splash'>('floor');
-  const pick = (id: string): void => {
-    const patch = applyEntry(id);
+  /**
+   * Which surface the catalogue is being picked for. A catalogue that applies every name to the floor is not a
+   * catalogue: a stone is chosen for the worktop, a tile for the floor or the splashback, a colour for the aluminium
+   * and a product for the leaf — four different decisions, four different channels in the model.
+   */
+  const [catTarget, setCatTarget] = useState<'floor' | 'splash' | 'worktop' | 'alu' | 'door'>('floor');
+  const top = worktopOf(p);
+
+  /** The catalogue id the chosen surface already carries, so the list shows what is on the kitchen. */
+  const chosenId = catTarget === 'floor' ? fin.floor.catalogueId
+    : catTarget === 'splash' ? fin.backsplash.catalogueId
+      : catTarget === 'worktop' ? fin.worktop.catalogueId
+        : catTarget === 'door' ? fin.door.finishId
+          : fin.glassFrame.kind;
+
+  const pickTile = (e: CatalogueEntry): void => {
+    const patch = applyEntry(e.id);
     if (!patch) return;
     if (catTarget === 'floor') {
       store.apply(setFinishes({
@@ -1235,6 +1251,57 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
       }));
     }
   };
+
+  /**
+   * A stone on the worktop: the entry carries the whole surface (colour, vein, gloss) and the slab keeps the
+   * thickness already set, so choosing «جلالة فص» does not silently change a 3 cm top to something else.
+   */
+  const pickStone = (e: CatalogueEntry): void => {
+    if (catTarget !== 'worktop') { pickTile(e); return; }
+    store.apply((proj) => setFinishes({
+      worktop: {
+        ...fin.worktop, material: 'custom', catalogueId: e.id, colour: e.look.base,
+        kind: 'veined', veinColour: e.look.vein, veinDensity: e.look.veins,
+      },
+      gloss: { ...fin.gloss, worktop: e.look.finish },
+    } as Partial<Finishes>)(proj));
+  };
+
+  const pickDoor = (d: (typeof DOOR_FINISHES)[number]): void => {
+    store.apply(setFinishes({
+      door: { name: d.nameAr, colour: d.colour, face: d.family === 'glass' ? 'glass' : 'panel', finishId: d.id },
+    }));
+  };
+
+  /** The thumbnail of a surface, drawn from the entry's own look: a marble reads as a marble because of its veins. */
+  const swatch = (e: CatalogueEntry) => ({
+    width: 26, height: 26, borderRadius: 4, flex: '0 0 auto', border: '1px solid #cfc7b8',
+    background: `repeating-linear-gradient(${e.look.bands ? 90 : 118}deg, ${e.look.base} 0 6px, ${e.look.vein} 6px ${e.look.bands ? 8 : 7}px, ${e.look.base} ${e.look.bands ? 8 : 7}px 13px)`,
+    boxShadow: e.look.speckle ? `inset 0 0 0 100px rgba(0,0,0,${0.02 + e.look.speckle * 0.05})` : undefined,
+  });
+
+  // The name on one line and what it is for on the next: half a phone's width is not enough for «رخام جلالة فص ·
+  // أرضية» on one line, and a label that spills out of its own border is not a list you can read. `.tall` lets the
+  // row grow instead of clipping the second line.
+  const row = (e: CatalogueEntry, onPick: () => void, extra = '') => (
+    <button key={e.id} className={'btn sm tall' + (chosenId === e.id ? ' pri' : '')} data-testid={`catalogue-${e.id}`}
+      aria-pressed={chosenId === e.id} onClick={onPick}
+      style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start', textAlign: 'start' }}>
+      <span style={swatch(e)} />
+      <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
+        <span>{e.nameAr}{e.sizeMm ? ` · ${sizeLabel(e.sizeMm)}` : ''}</span>
+        {extra ? <span style={{ fontSize: 11, opacity: 0.7 }}>{extra}</span> : null}
+      </span>
+    </button>
+  );
+
+  const stones = stoneEntries();
+  const tiles = tileEntries();
+  const styleName = (e: CatalogueEntry): string => {
+    const s = TILE_STYLES.find((x) => x.id === e.style);
+    return s ? s.nameAr : '';
+  };
+
   return (
     <>
       <h3>{t.materials}</h3>
@@ -1287,73 +1354,133 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
       })}
       <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
 
-      {/* A catalogue of names, not a colour wheel: a client asks for «ستاتواريو 60.5×121», and the name and the size
-          are the product. The porcelain names and sizes are Ceramica Cleopatra's own published 2024 collections. */}
+      {/* A catalogue of names, not a colour wheel: a client asks for «جلالة فص» أو «ستاتواريو 60.5×121», and the name
+          is the product. The names are the market's own, read off factory and yard catalogues (docs/materials-sources.md),
+          and each one is applied to the surface it is actually sold for. */}
       <section className="card" data-testid="materials-catalogue">
         <h4>{lang === 'ar' ? 'كتالوج الخامات' : 'Materials catalogue'}</h4>
         <div className="muted">{lang === 'ar'
-          ? 'بورسلين وسيراميك كليوباترا بأسمائها ومقاساتها من كتالوج الشركة. اختار السطح الأول، وبعدين الخامة.'
-          : 'Cleopatra porcelain by its own name and size. Pick the surface first, then the material.'}</div>
+          ? 'أسماء السوق المصري: رخام وجرانيت بالمقاسات والاستخدام، سيراميك وبورسلين بأسماء المصانع، ألوان الألومنيوم، وأنواع الضلف. اختار السطح الأول، وبعدين الخامة.'
+          : 'Egyptian market names: marble and granite with uses and cuts, ceramic by factory, aluminium colours, door types. Pick the surface first, then the material.'}</div>
         <div className="grid2" style={{ marginTop: 6 }} data-testid="catalogue-target">
-          {(['floor', 'splash'] as const).map((k) => (
+          {([
+            ['floor', 'الأرضية', 'Floor'],
+            ['splash', 'السيراميك', 'Splashback'],
+            ['worktop', 'سطح العمل', 'Worktop'],
+            ['door', 'الضلف', 'Doors'],
+            ['alu', 'الألومنيوم', 'Aluminium'],
+          ] as const).map(([k, ar, en]) => (
             <button key={k} className={'btn sm' + (catTarget === k ? ' pri' : '')} data-testid={`catalogue-target-${k}`}
-              aria-pressed={catTarget === k} onClick={() => setCatTarget(k)}>
-              {k === 'floor' ? (lang === 'ar' ? 'الأرضية' : 'Floor') : (lang === 'ar' ? 'السيراميك' : 'Splashback')}
-            </button>
+              aria-pressed={catTarget === k} onClick={() => setCatTarget(k)}>{lang === 'ar' ? ar : en}</button>
           ))}
         </div>
-        {(catTarget === 'floor' ? entryById(fin.floor.catalogueId) : entryById(fin.backsplash.catalogueId)) && (
+        {chosenId && (
           <div className="muted" style={{ marginTop: 6 }} data-testid="catalogue-current">
             {lang === 'ar' ? 'المختار: ' : 'Chosen: '}
-            <b>{(catTarget === 'floor' ? entryById(fin.floor.catalogueId) : entryById(fin.backsplash.catalogueId))!.nameAr}</b>
-            {(() => { const e = (catTarget === 'floor' ? entryById(fin.floor.catalogueId) : entryById(fin.backsplash.catalogueId))!; return e.sizeMm ? ` · ${sizeLabel(e.sizeMm)}` : ''; })()}
+            <b>{entryById(chosenId)?.nameAr
+              ?? DOOR_FINISHES.find((d) => d.id === chosenId)?.nameAr
+              ?? ALUMINIUM_FINISHES.find((a) => a.id === chosenId)?.nameAr
+              ?? chosenId}</b>
           </div>
         )}
-        {SURFACE_KINDS.map((k) => (
-          <div key={k.id} style={{ marginTop: 8 }} data-testid={`catalogue-group-${k.id}`}>
-            <div className="muted">{k.nameAr}</div>
-            <div className="grid2" style={{ marginTop: 4 }}>
-              {catalogueOf(k.id).map((e) => (
-                <button key={e.id} className="btn sm" data-testid={`catalogue-${e.id}`} onClick={() => pick(e.id)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start' }}>
-                  {/* A thumbnail of the surface, not a chip of its colour: a marble reads as a marble because of its
-                      veins, and a flat square of beige cannot tell ستاتواريو from كريما. Drawn from the entry's own
-                      look, so the swatch and the board in the 3D are the same stone. */}
-                  <span style={{
-                    width: 26, height: 26, borderRadius: 4, flex: '0 0 auto', border: '1px solid #cfc7b8',
-                    background: `repeating-linear-gradient(${e.look.bands ? 90 : 118}deg, ${e.look.base} 0 6px, ${e.look.vein} 6px ${e.look.bands ? 8 : 7}px, ${e.look.base} ${e.look.bands ? 8 : 7}px 13px)`,
-                    boxShadow: e.look.speckle ? `inset 0 0 0 100px rgba(0,0,0,${0.02 + e.look.speckle * 0.05})` : undefined,
-                  }} />
-                  <span>{e.nameAr}{e.sizeMm ? ` · ${sizeLabel(e.sizeMm)}` : ''}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </section>
 
-      {/* The leaf's product, the way the trade sells it. A client asks for خشابي في لون, or شيت ألومنيوم, and the two
-          are different products at different prices — so the list is by family, each with its own colours. */}
-      <section className="card" data-testid="door-finishes">
-        <h4>{lang === 'ar' ? 'تشطيب الضلفة' : 'Door finish'}</h4>
-        <div className="muted">{lang === 'ar'
-          ? 'نوع الضلفة ولونها. اللي تختاره بيتغير في الـ3D والرسم، واسمه بيطلع في الـPDF.'
-          : 'The leaf type and its colour. It reaches the 3D and the sheet.'}</div>
-        {DOOR_FAMILIES.map((fam) => (
-          <div key={fam.id} style={{ marginTop: 8 }} data-testid={`door-family-${fam.id}`}>
-            <div className="muted">{fam.nameAr}</div>
+        {/* The slab's cut: 2, 2.5, 3 and 4 cm, the owner's own range. It sits under the stone because the two are
+            chosen together, and it is the number the sheet prints. */}
+        {catTarget === 'worktop' && (
+          <div style={{ marginTop: 8 }} data-testid="catalogue-thicknesses">
+            <div className="muted">{lang === 'ar' ? 'سُمك الرخامة' : 'Slab thickness'}</div>
             <div className="grid2" style={{ marginTop: 4 }}>
-              {DOOR_FINISHES.filter((d) => d.family === fam.id).map((d) => (
-                <button key={d.id} className={'btn sm' + (fin.door.finishId === d.id ? ' pri' : '')} data-testid={`door-finish-${d.id}`}
-                  onClick={() => store.apply(setFinishes({ door: { name: d.nameAr, colour: d.colour, face: 'panel', finishId: d.id } }))}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start' }}>
-                  <span style={{ width: 20, height: 20, borderRadius: 4, background: d.colour, border: '1px solid #cfc7b8', flex: '0 0 auto' }} />
-                  <span>{d.nameAr}</span>
+              {STONE_THICKNESSES.map((mm) => (
+                <button key={mm} className={'btn sm' + (top.thickness === mm ? ' pri' : '')} data-testid={`catalogue-thickness-${mm}`}
+                  aria-pressed={top.thickness === mm} onClick={() => store.apply(setWorktopThickness(mm))}>
+                  {mm / 10} {lang === 'ar' ? 'سم' : 'cm'}
                 </button>
               ))}
             </div>
           </div>
-        ))}
+        )}
+
+        {(catTarget === 'floor' || catTarget === 'splash') && (
+          <>
+            {['Cleopatra', 'Lecico', 'Gawhara'].map((brand) => (
+              <div key={brand} style={{ marginTop: 8 }} data-testid={`catalogue-group-${brand.toLowerCase()}`}>
+                <div className="muted">{brand === 'Cleopatra' ? 'كليوباترا' : brand === 'Lecico' ? 'ليسيكو' : 'الجوهرة'}</div>
+                <div className="grid2" style={{ marginTop: 4 }}>
+                  {tiles.filter((e) => e.brand === brand).map((e) => row(e, () => pickTile(e), styleName(e)))}
+                </div>
+              </div>
+            ))}
+            <div style={{ marginTop: 8 }} data-testid="catalogue-group-marble-floor">
+              <div className="muted">{lang === 'ar' ? 'رخام الأرضيات' : 'Marble floors'}</div>
+              <div className="grid2" style={{ marginTop: 4 }}>
+                {stones.filter((e) => e.use?.includes('floor') && e.kind === 'marble').map((e) => row(e, () => pickStone(e)))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {catTarget === 'worktop' && (
+          <>
+            {(['marble', 'granite'] as const).map((kind) => (
+              <div key={kind} style={{ marginTop: 8 }} data-testid={`catalogue-group-${kind}`}>
+                <div className="muted">{kind === 'marble' ? 'رخام' : 'جرانيت'}</div>
+                <div className="grid2" style={{ marginTop: 4 }}>
+                  {stones.filter((e) => e.kind === kind).map((e) => row(e, () => pickStone(e), useLabel([e.use?.includes('worktop') ? 'worktop' : (e.use?.[0] ?? 'floor')])))}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+
+        {catTarget === 'door' && (
+          <>
+            {DOOR_FAMILIES.map((fam) => (
+              <div key={fam.id} style={{ marginTop: 8 }} data-testid={`door-family-${fam.id}`}>
+                <div className="muted">{lang === 'ar' ? fam.nameAr : fam.nameEn}</div>
+                <div className="grid2" style={{ marginTop: 4 }}>
+                  {DOOR_FINISHES.filter((d) => d.family === fam.id).map((d) => (
+                    <button key={d.id} className={'btn sm tall' + (fin.door.finishId === d.id ? ' pri' : '')} data-testid={`door-finish-${d.id}`}
+                      aria-pressed={fin.door.finishId === d.id} onClick={() => pickDoor(d)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start', textAlign: 'start' }}>
+                      <span style={{ width: 20, height: 20, borderRadius: 4, background: d.colour, border: '1px solid #cfc7b8', flex: '0 0 auto' }} />
+                      <span style={{ lineHeight: 1.25 }}>{d.nameAr}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+
+        {catTarget === 'alu' && (
+          <div style={{ marginTop: 8 }} data-testid="catalogue-group-alu">
+            <div className="muted">{lang === 'ar' ? 'ألوان بروفيل الألومنيوم' : 'Aluminium profile colours'}</div>
+            <div className="grid2" style={{ marginTop: 4 }}>
+              {ALUMINIUM_FINISHES.map((a) => (
+                <button key={a.id} className={'btn sm' + (fin.glassFrame.kind === a.id ? ' pri' : '')} data-testid={`catalogue-${a.id}`}
+                  aria-pressed={fin.glassFrame.kind === a.id}
+                  onClick={() => store.apply(setFinishes({ glassFrame: { colour: a.colour, kind: a.id } }))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start' }}>
+                  <span style={{ width: 20, height: 20, borderRadius: 4, background: a.colour, border: '1px solid #cfc7b8', flex: '0 0 auto' }} />
+                  <span>{lang === 'ar' ? a.nameAr : a.nameEn}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* The factories and the sizes, so a name that is not in the list is still a name the market knows. Kept
+            folded: the catalogue above is what is chosen from, this is what it is chosen against. */}
+        <details style={{ marginTop: 10 }} data-testid="catalogue-brands">
+          <summary className="muted">{lang === 'ar' ? 'مصانع السيراميك والمقاسات المتداولة' : 'Ceramic factories and common sizes'}</summary>
+          <div className="muted" style={{ marginTop: 6 }}>{CERAMIC_BRANDS.map((b) => b.nameAr).join(' · ')}</div>
+          <div className="muted" style={{ marginTop: 6 }}>
+            {COMMON_TILE_SIZES.map((z) => `${z.w / 10}×${z.h / 10}`).join(' · ')}
+          </div>
+          <div className="muted" style={{ marginTop: 6 }}>
+            {ROYAL_COLLECTIONS.map((c) => `${c.nameAr} (${c.kindAr})`).join(' · ')}
+          </div>
+        </details>
       </section>
 
       {/* Every other surface the drawing has. Without these the app exported the defaults and the client could

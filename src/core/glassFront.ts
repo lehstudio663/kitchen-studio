@@ -1,7 +1,17 @@
 import { frameToWorld, wallFrames } from './room';
+import { finishesOf } from './finish';
 import { frontsOf } from './fronts2';
 import type { BasePart } from './baseDetails';
 import type { Project, Unit } from './types';
+
+/**
+ * The colour the project's aluminium channel names for a glazed frame, or nothing when he never picked one: a
+ * project written before the aluminium chart existed keeps the app's own dark frame.
+ */
+export function frameColourOf(p: Project): string | undefined {
+  const g = finishesOf(p).glassFrame;
+  return g.kind ? g.colour : undefined;
+}
 
 /**
  * A glazed front as real geometry: a dark frame around the glass, the glass itself, and the LED that lights the
@@ -16,7 +26,7 @@ export const GLASS_FRAME_COLOUR = '#141414';
 export const GLASS_COLOUR = '#CFE6EE';
 export const LED_COLOUR = '#FFF2B0';
 
-export function glassFrontParts(p: Project, u: Unit): BasePart[] {
+export function glassFrontParts(p: Project, u: Unit, frameColour?: string): BasePart[] {
   if (u.shape !== 'straight' || u.panel) return [];
   const wall = wallFrames(p.room)[u.wall];
   if (!wall) return [];
@@ -25,6 +35,9 @@ export function glassFrontParts(p: Project, u: Unit): BasePart[] {
   const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
   const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
   const out: BasePart[] = [];
+  // The frame is the project's aluminium when he picked a profile colour, and the dark frame every glazed kitchen in
+  // this app has drawn until now when he did not: an existing project opens exactly as it was.
+  const FRAME_COLOUR = frameColour ?? GLASS_FRAME_COLOUR;
   const push = (id: string, points: ReturnType<typeof rect>, z0: number, z1: number, colour: string, cue: string, metal = 0.35) => {
     if (z1 > z0) out.push({ id: `${u.id}-${id}`, unitId: u.id, points, z0, z1, colour, metal, cue });
   };
@@ -39,10 +52,10 @@ export function glassFrontParts(p: Project, u: Unit): BasePart[] {
     const x0 = f.x, x1 = f.x + f.width;
     const F = GLASS_FRAME;
     // the frame, four bars around the opening
-    push(`glass-frame-l${i}`, rect(x0, x0 + F, face + t0, face + t1), z0, z1, GLASS_FRAME_COLOUR, 'glass-frame');
-    push(`glass-frame-r${i}`, rect(x1 - F, x1, face + t0, face + t1), z0, z1, GLASS_FRAME_COLOUR, 'glass-frame');
-    push(`glass-frame-t${i}`, rect(x0 + F, x1 - F, face + t0, face + t1), z1 - F, z1, GLASS_FRAME_COLOUR, 'glass-frame');
-    push(`glass-frame-b${i}`, rect(x0 + F, x1 - F, face + t0, face + t1), z0, z0 + F, GLASS_FRAME_COLOUR, 'glass-frame');
+    push(`glass-frame-l${i}`, rect(x0, x0 + F, face + t0, face + t1), z0, z1, FRAME_COLOUR, 'glass-frame');
+    push(`glass-frame-r${i}`, rect(x1 - F, x1, face + t0, face + t1), z0, z1, FRAME_COLOUR, 'glass-frame');
+    push(`glass-frame-t${i}`, rect(x0 + F, x1 - F, face + t0, face + t1), z1 - F, z1, FRAME_COLOUR, 'glass-frame');
+    push(`glass-frame-b${i}`, rect(x0 + F, x1 - F, face + t0, face + t1), z0, z0 + F, FRAME_COLOUR, 'glass-frame');
     // the glass, a 6 mm pane inside the frame's band
     push(`glass-pane${i}`, rect(x0 + F, x1 - F, face + g0, face + g1), z0 + F, z1 - F, GLASS_COLOUR, 'glass-pane', 0.1);
     // the light inside the bay: a bright strip at the top of the opening, behind the glass line

@@ -12,7 +12,7 @@ import {
   cornerCarcassParts, cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerOpen, leafQuad, leafOutward,
   type CornerOpenLeaf,
 } from '../core/corner';
-import { carcassShelves, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
+import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening' | 'frame' | 'sill';
 
@@ -197,7 +197,7 @@ export function buildScene(
     if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
     const appliances = applianceParts(p,u);
     if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
-    const glazed = [...glassFrontParts(p,u), ...shelfParts(p,u), ...underUnitLedParts(p,u)];
+    const glazed = [...glassFrontParts(p, u, frameColourOf(p)), ...shelfParts(p,u), ...underUnitLedParts(p,u)];
     // A unit with no glass has no shelves in the scene at all. When the view can open it, the inside has to exist:
     // the same boards the glazed bay gets, so a door swung open shows a cabinet and not a hollow box.
     if (opt.internals && u.shape === 'straight' && !u.panel && !frontsOf(u).some((f) => f.face === 'glass')) {

@@ -45,6 +45,27 @@
   trolley keeps its worktop, because it is a unit under the counter.
 - Tests: 404 pass (17 new in `test/corner-mechs.test.ts`, one corrected in `test/takeoff.test.ts`), 0 fail. tsc clean,
   local build green.
+## Build 189 — 29 Dec 2026, 00:05
+- **The catalogue is the market's names, not six boards.** 114 entries in four sections, each one applied to the
+  surface it is sold for: 34 marble slabs and 16 granite (25 Egyptian marble, 13 Egyptian granite, 9 imported boards), 56
+  ceramic and porcelain (43 Cleopatra, 12 Lecico, 7 Gawhara), 10 aluminium profile colours, 9 door families with 39
+  colours. Sources, name by name, in `docs/materials-sources.md`; the names that could not be confirmed are listed
+  there with the reason rather than guessed into the app.
+- **A stone carries its use and its cuts.** Every natural stone says where the trade puts it (worktop, floor, wall,
+  stairs) and is sold in 2 / 2.5 / 3 / 4 cm — his own range. Choosing a stone for the worktop writes its colour, its
+  veins and its gloss into the slab and keeps the cut he chose; the slab is no longer one cream with a label on it.
+- **The picker is a target, then a name.** Five targets — floor, splashback, worktop, doors, aluminium — because a
+  marble floor, a granite top, a profile colour and a leaf are four different channels in the model. A row shows the
+  Arabic name, the size where the size is the product, and what the stone is for.
+- **An aluminium colour reaches the frame.** A glazed leaf's frame now takes the profile colour he picked; a project
+  that never picked one keeps the app's own dark frame exactly (the frame colour is only read when a profile is set).
+- Proof: 396 tests pass (9 new in `test/catalogue-egypt.test.ts`), 0 fail; tsc clean; build green. Screenshots at
+  390×844: `catalogue-top.png`, `catalogue-marble-worktop.png`, `catalogue-lecico-floor.png`,
+  `catalogue-aluminium.png`, `catalogue-doors.png`, and the same camera before/after the picks
+  (`3d-before-picks.png` / `3d-after-picks.png`).
+- Not done: the plan stays schematic (no fill colours by design — the material's name is printed on the sheet's
+  surfaces line instead); a glass leaf still gets its glazed front from the unit's own door type, the catalogue sets
+  the leaf's colour and the frame's colour.
 ## Build 188 — 28 Dec 2026, 14:32
 - **Bracket positions are on the elevation.** A wall unit hangs on two brackets, and the fitter needs where: one tick
   in from each end under the top edge, the same mark the hinge positions use on a leaf. `data-kind="bracket-pos"`.
