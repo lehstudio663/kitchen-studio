@@ -40,10 +40,14 @@ test('takes separator thickness from its model and excludes appliances and workt
   assert.equal(totalNominalMm, 0);
 });
 
-test('folding corner leaf dimensions match the elevation; chamfered corners are named as omitted', () => {
+test('folding corner leaf dimensions match the elevation; the 135° corner is counted, not omitted', () => {
+  // The owner's decision, 28 Dec 2026: a piece on the drawing and missing from the list is a list that is wrong.
+  // The chamfer's leaf was the one piece every takeoff left out, and this test used to pin that omission.
   const { rows, omittedUnitNames } = designTakeoff(project(corner, { ...corner, id: 'ch', name: 'Chamfer', cornerKind: 'chamfer135' }));
-  assert.deepEqual(rows.map(({ part, width, height }) => [part, width, height]), [['A', 447, 894], ['B', 347, 894]]);
-  assert.deepEqual(omittedUnitNames, ['Chamfer']);
+  assert.deepEqual(rows.map(({ part, width, height }) => [part, width, height]), [
+    ['A', 447, 894], ['B', 347, 894], ['A', Math.hypot(450, 350) - 6, 894],
+  ]);
+  assert.deepEqual(omittedUnitNames, [], 'the 135° corner has a leaf on its diagonal face');
 });
 
 test('missing and invalid dimensions are omitted explicitly; empty designs produce no pieces', () => {

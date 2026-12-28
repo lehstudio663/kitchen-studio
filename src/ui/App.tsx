@@ -3,7 +3,8 @@ import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { frontsOf } from '../core/fronts2';
 import { lRoom, rectRoom, uRoom, wallFrames } from '../core/room';
-import type { CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
+import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
+import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
 import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
 import {
   addOpening, addSeparator, addUnit, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
@@ -522,12 +523,64 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             {t.flap}
           </button>
         )}
-        {u.shape === 'corner' && u.cornerKind === 'lFold' ? (
-          <>
-            <Select label={`${t.doorType} — ${t.leafW} 1`} value={u.leafTypes?.[0] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [v, u.leafTypes?.[1] ?? doorFace(u)] })} />
-            <Select label={`${t.doorType} — ${t.leafW} 2`} value={u.leafTypes?.[1] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [u.leafTypes?.[0] ?? doorFace(u), v] })} />
-          </>
+        {u.shape === 'corner' ? (
+          <fieldset className="card" data-testid="corner-mech" style={{ marginTop: 8 }}>
+            <legend>{t.cornerMech}</legend>
+            <Select
+              label={t.cornerMech}
+              value={cornerMechOf(u)}
+              options={cornerMechsFor(u).map((m): [string, string] => [m.id, lang === 'ar' ? m.ar : m.en])}
+              onChange={(v) => up({ mech: v as CornerMech })}
+            />
+            <div className="muted" data-testid="corner-mech-how">{lang === 'ar' ? cornerMechInfo(cornerMechOf(u)).howAr : cornerMechInfo(cornerMechOf(u)).howEn}</div>
+            {cornerMechInfo(cornerMechOf(u)).door === 'two' ? (
+              <>
+                <Select label={`${t.doorType} — ${t.leafW} 1`} value={u.leafTypes?.[0] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [v, u.leafTypes?.[1] ?? doorFace(u)] })} />
+                <Select label={`${t.doorType} — ${t.leafW} 2`} value={u.leafTypes?.[1] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [u.leafTypes?.[0] ?? doorFace(u), v] })} />
+                <Select label={t.cornerDoorSide} value={u.doorSide ?? 'A'} options={[['A', t.legA], ['B', t.legB]]} onChange={(v) => up({ doorSide: v === 'B' ? 'B' : 'A' })} />
+              </>
+            ) : null}
+            {cornerMechInfo(cornerMechOf(u)).door === 'blind' ? (
+              <>
+                <Select label={t.cornerDoorSide} value={u.doorSide ?? 'A'} options={[['A', t.legA], ['B', t.legB]]} onChange={(v) => up({ doorSide: v === 'B' ? 'B' : 'A' })} />
+                <Select label={t.cornerHinge} value={u.hinge ?? 'corner'} options={[['corner', t.hingeCorner], ['end', t.hingeEnd]]} onChange={(v) => up({ hinge: v === 'end' ? 'end' : 'corner' })} />
+                <div className="muted">{t.cornerBlindNote}</div>
+              </>
+            ) : null}
+            {cornerMechInfo(cornerMechOf(u)).door === 'face' || cornerMechInfo(cornerMechOf(u)).door === 'drawers' ? (
+              <Select label={t.cornerHinge} value={u.hinge ?? 'corner'} options={[['corner', t.hingeCorner], ['end', t.hingeEnd]]} onChange={(v) => up({ hinge: v === 'end' ? 'end' : 'corner' })} />
+            ) : null}
+            <div className="muted" data-testid="corner-grip-note">
+              {(() => {
+                const g = cornerGrip(u);
+                return g
+                  ? `${t.cornerGrip}: ${g.side} · ${Math.round(g.alongMm)} ${t.mmFromLeafStart} · ${Math.round(g.heightMm)} ${t.mmFromBottom}`
+                  : t.cornerGripNone;
+              })()}
+            </div>
+            {cornerMechProblem(u) ? <div className="err" data-testid="corner-mech-problem">{t.cornerMechProblem}: {cornerMechProblem(u)}</div> : null}
+          </fieldset>
         ) : null}
+        {!sink && !u.panel && u.category === 'base' && u.shape !== 'corner' && (
+          <>
+            <button
+              className={`btn sm${u.pullout ? ' pri' : ''}`}
+              data-testid="unit-pullout"
+              style={{ marginTop: 8 }}
+              onClick={() => up(u.pullout
+                ? { pullout: undefined }
+                : { pullout: { appliance: 'generic' }, drawers: 1, leaves: 0, doors: 0, drawerHeights: undefined })}
+            >
+              {t.pullout}
+            </button>
+            {u.pullout ? (
+              <>
+                <Select label={t.pulloutAppliance} value={u.pullout.appliance ?? 'generic'} options={[['generic', t.applianceGeneric], ['none', t.applianceNone]]} onChange={(v) => up({ pullout: { appliance: v === 'none' ? 'none' : 'generic' } })} />
+                <div className="muted">{t.pulloutHint}</div>
+              </>
+            ) : null}
+          </>
+        )}
         {(u.drawers ?? 0) > 0 ? (
           <Select label={t.drawersAt} value={u.drawerAt ?? 'top'} options={[['top', t.topB], ['bottom', t.bottomB]]} onChange={(v) => up({ drawerAt: v })} />
         ) : null}

@@ -8,7 +8,10 @@ import { applianceParts } from '../core/applianceParts';
 import { applianceKindOf } from '../core/applianceNames';
 import { worktopOf } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
-import { cornerFronts } from '../core/fronts';
+import {
+  cornerCarcassParts, cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerOpen, leafQuad, leafOutward,
+  type CornerOpenLeaf,
+} from '../core/corner';
 import { carcassShelves, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 export type SceneKind = 'floor' | 'ceiling' | 'wall' | 'unit' | 'corner' | 'opening' | 'frame' | 'sill';
@@ -187,6 +190,7 @@ export function buildScene(
   const openLeaves: Vec[][] = [];
 
   for (const u of p.units) {
+    let hollowCorner = false;
     const [bottom, z1] = unitZ(u);
     const z0 = bottom + plinthHeight(u);
     const plinth = plinthPart(p,u);
@@ -214,19 +218,51 @@ export function buildScene(
     // A corner unit's two leaves, from cornerFronts — the same list the elevation draws. Without them his
     // corner was a blank carcass in the one view he designs in, while the render desk drew leaves on it.
     if (u.shape === 'corner') {
-      const n = p.room.length;
-      const prevWall = (u.vertex - 1 + n) % n;
-      cornerFronts(u).forEach((leaf, i) => {
-        const f = frames[leaf.side === 'A' ? u.vertex : prevWall];
-        if (!f) return;
-        const out = leaf.side === 'A' ? u.depthA : u.depthB;
-        const at = (along: number, y: number) => frameToWorld(f, along, y);
+      // The corner's own door, from the mechanism it is built with (core/corner). Closed, it is the leaves in their
+      // shut place; open, the leaves have turned on their hinges and the mechanism behind them is drawn.
+      const openThis = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
+      const g = cornerGeom(p.room, u);
+      const leaves = cornerLeaves(u);
+      const poses: CornerOpenLeaf[] = openThis
+        ? cornerOpen(p.room, u, { blocks: (poly) => obstacles.some((o) => o.id !== u.id && overlaps(poly, o.poly)) }).leaves
+        : leaves.map((l, i) => ({
+            id: `${u.id}-front${i}`, side: l.side, face: l.face, points: leafQuad(g, l),
+            z0: u.elevation + l.y, z1: u.elevation + l.y + l.height, open: false, turned: 0, drawer: l.drawer,
+          }));
+      for (const pose of poses) {
         polygons.push({
-          id: `${u.id}-front${i}`, kind: 'unit', layer,
-          points: [at(leaf.along, out), at(leaf.along + leaf.width, out), at(leaf.along + leaf.width, out + 20), at(leaf.along, out + 20)],
-          z0: u.elevation + 2, z1: u.elevation + 2 + leaf.height, unitId: u.id, cue: leaf.face === 'glass' ? 'front-glass' : 'front',
+          id: pose.id, kind: 'unit', layer, points: pose.points, z0: pose.z0, z1: pose.z1, unitId: u.id,
+          cue: pose.face === 'glass' ? 'front-glass' : 'front',
         });
-      });
+      }
+      // The grip: a corner has no screwed-on handle in his kitchens, so the leaf carries the same groove a straight
+      // sash does — a thin bar on its face at the spot the mechanism puts it, riding with the leaf when it opens.
+      const grip = cornerGrip(u);
+      const gripPose = poses.find((q) => q.side === grip?.side);
+      if (grip && gripPose) {
+        const dir = { x: gripPose.points[1]!.x - gripPose.points[0]!.x, y: gripPose.points[1]!.y - gripPose.points[0]!.y };
+        const len = Math.hypot(dir.x, dir.y) || 1;
+        const along = { x: dir.x / len, y: dir.y / len };
+        const out = leafOutward(gripPose.points);
+        const at0 = { x: gripPose.points[0]!.x + along.x * grip.alongMm, y: gripPose.points[0]!.y + along.y * grip.alongMm };
+        const half = grip.vertical ? grip.bar.h / 2 : grip.bar.w / 2;
+        const p0 = { x: at0.x - along.x * half, y: at0.y - along.y * half };
+        const p1 = { x: at0.x + along.x * half, y: at0.y + along.y * half };
+        const depth = 8;
+        polygons.push({
+          id: `${u.id}-grip-${grip.side}`, kind: 'unit', layer,
+          points: [p0, p1, { x: p1.x + out.x * depth, y: p1.y + out.y * depth }, { x: p0.x + out.x * depth, y: p0.y + out.y * depth }],
+          z0: gripPose.z0 + grip.heightMm, z1: gripPose.z0 + grip.heightMm + (grip.vertical ? grip.bar.w : grip.bar.h),
+          unitId: u.id, cue: 'grip', metal: 0.4,
+        });
+      }
+      // What is behind the door: trays, baskets, drawer boxes or shelves, from the same mechanism. The carcass turns
+      // from a solid prism into a shell so those parts can be seen, the same way a glazed bay is drawn open.
+      if (openThis || opt.internals) {
+        hollowCorner = true;
+        for (const part of cornerCarcassParts(p.room, u)) polygons.push({ ...part, kind: 'unit', layer });
+        for (const part of cornerInterior(p.room, u, { open: openThis })) polygons.push({ ...part, kind: 'unit', layer });
+      }
     }
     // The fronts, as plates on the face that looks into the room: the 3D view drew carcasses and no doors,
     // so a unit with a fixed strip at the top of it (every sink unit he builds) showed nothing there, and the
@@ -237,7 +273,7 @@ export function buildScene(
     // still win: a unit the owner gave doors to keeps them.
     const applianceKind = applianceKindOf(u);
     const bareAppliance = applianceKind !== null && applianceKind !== 'sink' && !u.fronts;
-    if (u.shape === 'straight' && !bareAppliance) {
+    if (u.shape === 'straight' && !bareAppliance && !u.pullout) {
       const f = frames[u.wall];
       if (f) {
         const at = (x: number, y: number) => frameToWorld(f, u.along + x, y);
@@ -296,6 +332,49 @@ export function buildScene(
         });
       }
     }
+    // «الترولي»: a box that opens like a drawer and carries an appliance inside it. The box comes out of the
+    // carcass with the appliance in it, because that is the point of the unit — a pull-out that shows an empty
+    // shell is a cupboard with a hole in it.
+    const pullOpen = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
+    if (u.pullout && (u.shape === 'straight' || u.shape === 'free')) {
+      const at = unitFace(p, u);
+      const w = u.shape === 'straight' || u.shape === 'free' ? u.width : 0;
+      const d = u.shape === 'straight' || u.shape === 'free' ? u.depth : 0;
+      if (at && w > 0 && d > 0) {
+        const rect = (x0: number, x1: number, y0: number, y1: number): Vec[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+        const z0 = bottom + plinthHeight(u);
+        const z1 = u.elevation + u.height;
+        const pull = pullOpen ? Math.min(560, d * 0.85) : 0;
+        const T = 20;
+        const board = '#E7E3D8';
+        const push = (id: string, points: Vec[], a: number, b: number, colour: string, metal: number, cue: string): void => {
+          if (b > a) polygons.push({ id: `${u.id}-${id}`, kind: 'unit', layer, points, z0: a, z1: b, colour, metal, cue, unitId: u.id });
+        };
+        // the front: one full-height plate, the box's own face
+        polygons.push({
+          id: `${u.id}-front0`, kind: 'unit', layer,
+          points: rect(2, w - 2, d + pull, d + T + pull), z0: z0 + 2, z1: z1 - 2, unitId: u.id, cue: 'front',
+        });
+        if (pullOpen) {
+          const side = 18;
+          // The box travels out with its front: it runs from the front plate back into the carcass by its own depth.
+          const backY = Math.max(20, d + pull - Math.min(d * 0.8, pull));
+          push('pull-bottom', rect(20, w - 20, backY, d + pull), z0 + 16, z0 + 34, board, 0.08, 'drawer-box');
+          push('pull-left', rect(20, 20 + side, backY, d + pull), z0 + 16, z1 - 16, board, 0.08, 'drawer-box');
+          push('pull-right', rect(w - 20 - side, w - 20, backY, d + pull), z0 + 16, z1 - 16, board, 0.08, 'drawer-box');
+          push('pull-back', rect(20, w - 20, backY, backY + 18), z0 + 16, z1 - 16, board, 0.08, 'drawer-box');
+          // the appliance the box carries
+          const ax0 = 46, ax1 = w - 46;
+          const ay0 = backY + 24, ay1 = d + pull - 60;
+          if (ax1 - ax0 > 120 && ay1 - ay0 > 120) {
+            // Steel with a dark glass face: the pale body of the first pass read as an empty white box.
+            push('pull-appliance', rect(ax0, ax1, ay0, ay1), z0 + 46, z1 - 60, '#9FA8AE', 0.5, 'appliance');
+            push('pull-appliance-face', rect(ax0 + 6, ax1 - 6, ay1 - 6, ay1 + 4), z0 + 70, z1 - 90, '#2A3036', 0.12, 'appliance');
+            push('pull-appliance-band', rect(ax0 + 6, ax1 - 6, ay1 + 4, ay1 + 8), z1 - 130, z1 - 90, '#3A4046', 0.3, 'appliance');
+          }
+        }
+      }
+    }
     // a glazed unit is drawn by its shell, so the bay stays open; a solid box would hide the shelves and the light
     if (bay.length) continue;
     if (u.shape === 'straight' && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {
@@ -304,7 +383,7 @@ export function buildScene(
         min: { x: b.minX, y: b.minY, z: z0 },
         max: { x: b.maxX, y: b.maxY, z: z1 },
       });
-    } else {
+    } else if (!hollowCorner) {
       polygons.push({ id: u.id, kind: u.shape === 'corner' ? 'corner' : 'unit', points: pts, z0, z1, unitId: u.id, layer });
     }
   }
@@ -332,6 +411,28 @@ export function buildScene(
   }
 
   return { boxes, polygons, bounds: bboxOf(p.room) };
+}
+
+/**
+ * A unit's own face frame: x across its width, y into its depth. Straight units are read from their wall, free
+ * units from their own position and rotation, so a free-standing box has a front and a back like any other.
+ */
+function unitFace(p: Project, u: Unit): ((x: number, y: number) => Vec) | null {
+  if (u.shape === 'straight') {
+    const f = wallFrames(p.room)[u.wall];
+    return f ? (x, y) => frameToWorld(f, u.along + x, y) : null;
+  }
+  if (u.shape === 'free') {
+    const r = (u.rot * Math.PI) / 180;
+    const ex = { x: Math.cos(r), y: Math.sin(r) };
+    const ey = { x: -Math.sin(r), y: Math.cos(r) };
+    const origin = {
+      x: u.pos.x - (ex.x * u.width) / 2 - (ey.x * u.depth) / 2,
+      y: u.pos.y - (ex.y * u.width) / 2 - (ey.y * u.depth) / 2,
+    };
+    return (x, y) => ({ x: origin.x + ex.x * x + ey.x * y, y: origin.y + ex.y * x + ey.y * y });
+  }
+  return null;
 }
 
 /** Everything the 3D draws for one unit, in metres, ready for the renderer. */

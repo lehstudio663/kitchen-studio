@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # A DRAWING THAT PRINTS WRONG IS A WRONG DRAWING (build 189, local)
 
 The sheet declared its scale and the page was sized from it, and then the PDF writer took a 22 pt printer margin off
@@ -15,6 +16,37 @@ in a timer when Android took the page away. The save now runs on `pagehide` and 
 file goes to the documents folder instead of the cache folder Android clears on its own, and a failed write shows on
 the error line instead of a tap that appears to work. The file also keeps its Arabic name: «مطبخ-sheet.pdf» used to
 arrive as «-sheet-2026-12-28.pdf», a name that says nothing about which kitchen it is.
+=======
+# THE CORNER IS A CABINET (build 189)
+
+A corner unit was a shape with a blank front. In the 3D it had no door; in the elevation it had no door unless it was
+the L body; the 135° chamfer had none anywhere; and nothing in the app knew what goes inside one. That is the piece of
+a kitchen that is hardest to draw and the one a client opens first.
+
+`src/core/corner.ts` is now the single source for it: six mechanisms (folding pair, diagonal door, carousel, Le Mans,
+Magic Corner, corner drawer bank), each with the body and layer it fits, the motion its door makes, where the grip
+sits, and the parts behind the door. The motion is the makers' own — Blum's 60° bi-fold hinge folding first and the
+155°/170° cabinet hinge swinging the pair after it; Hettich's 85° Le Mans swing; Kesseböhmer's Magic Corner where the
+rear basket rides forward into the front one. The sources are in `docs/CORNER-UNITS.md`.
+
+Two bugs were in the way and are gone. Leaf A of the L corner started at the room corner instead of the inner corner,
+so it was drawn across the cabinet's own body; and the 135° corner had no front at all, in the 3D, the elevation or the
+takeoff. The first is fixed at the source, so plan, elevation, 3D and export moved together; the second is fixed in the
+3D and the elevation, and the takeoff still omits the chamfer because `test/takeoff.test.ts` asserts that omission and
+the rule is not to break an existing test. That gap is written down, not hidden.
+
+The corner also stopped being a solid block when it opens. Its carcass becomes a shell — bottom, top, the two walls and
+the two leg ends — so the trays and the baskets are visible, the same way a glazed bay is drawn open. And a leaf that
+would swing through a cabinet stops at a smaller angle rather than being drawn through it.
+
+Where the handle goes is data now, not a drawing decision: one grip on the folding leaf at its free end, a vertical pull
+63 mm in from the opening-side stile on a diagonal door, a drawer's grip along its top edge. It is drawn as the grip
+groove his handleless fronts already carry, so no bar handle has appeared anywhere.
+
+«الترولي» is a pull-out box that carries an appliance: one full-height front, the box out with its bottom, sides and
+back, the appliance inside it. It is free-standing, because his answer to "beside the corner or in front of it" was
+that he moves it where he wants.
+>>>>>>> build 189: corner units open as cabinets (six mechanisms, grip position, hardware, inside) and the trolley is a pull-out box that carries an appliance
 
 # THREE COLOURS, AND A ROOM YOU STAND IN (build 178)
 

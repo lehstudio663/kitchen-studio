@@ -14,6 +14,37 @@
 - **The takeoff says what it is.** «استرشادي — مش للقص ولا للتنفيذ» on every elevation sheet, on the cut list page, on
   the first line of the CSV and in a column of every row.
 - Tests: 399 pass, 0 fail (12 new). tsc clean, local build green, the downloaded sheet inspected page by page.
+## Build 189 (corner desk) — 28 Dec 2026, 23:20
+- **A corner is a cabinet, not a pentagon.** Every corner unit was a filled shape with no door in the 3D and nothing
+  said about what goes inside it. `src/core/corner.ts` now carries the six mechanisms the trade builds — folding pair,
+  single diagonal door, carousel, Le Mans, Magic Corner, corner drawer bank — each with its opening motion, its grip
+  position and the parts behind the door, taken from the makers' literature (Blum, Hettich/Kesseböhmer, Vauth-Sagel;
+  sources in `docs/CORNER-UNITS.md`).
+- **The 135° corner had no door at all.** The chamfer body was drawn as a blank pentagon in the 3D and the elevation,
+  and the takeoff counted no front for it. It now carries its diagonal door; the takeoff is unchanged (it still omits
+  the chamfer, as `test/takeoff.test.ts` asserts — that is the one gap this build leaves open).
+- **Leaf A of the L corner stood inside leg B.** `cornerFronts` started leaf A at the corner instead of at the inner
+  corner (x = depthB), so the door was drawn over the cabinet's own body: a 900 leg got a 297 leaf at 3..300 instead of
+  603..900. Fixed at the source, so the plan, the elevation, the 3D and the export all move together.
+- **The corner opens as a cabinet.** The folding pair folds 60° on its own hinge and then swings out as one piece
+  (Blum's two-stage action); a diagonal door opens out on its stile; a drawer bank pulls straight out of the diagonal.
+  The carcass turns from a solid prism into a shell when it is open, so the trays, baskets and shelves can be seen.
+  A leaf that would swing through a cabinet stops at a smaller angle instead of being drawn through it.
+- **Where the handle goes is data.** `cornerGrip()` returns the leaf, the distance along it and the height, with the
+  reason: one grip on the folding leaf at its free end; a vertical pull 63 mm in from the opening-side stile on a
+  diagonal door; a drawer's grip along its top edge. Drawn as the grip groove his handleless fronts carry — no bar
+  handle is screwed on anywhere, so REQ-088 still holds.
+- **«الترولي» is a pull-out box that carries an appliance.** New catalogue row and a toggle on any base unit: one
+  full-height front that slides out like a drawer, with the appliance inside it, and the box travels out with its own
+  bottom, sides and back. It is a free-standing unit: he places it wherever he wants, with no rule tying it to a corner.
+- **His four decisions on the same day, applied:** the design takeoff now counts the 135° corner's leaf (the old
+  test that pinned the omission is corrected — he ruled it pinned a fault, not a behaviour); the folding pair's two
+  bi-fold hinges, its two 155°/170° wide-angle hinges, the blind corner's swivel arm and the carousel's post are in
+  the hardware count on the elevation; the carousel tray is one of the sizes the trade sells (24"/28"/32" — 610, 710,
+  810 mm: a 900 corner takes 810, an 800 corner 710, a 700 corner 610) instead of a fraction of the leg; and the
+  trolley keeps its worktop, because it is a unit under the counter.
+- Tests: 404 pass (17 new in `test/corner-mechs.test.ts`, one corrected in `test/takeoff.test.ts`), 0 fail. tsc clean,
+  local build green.
 ## Build 188 — 28 Dec 2026, 14:32
 - **Bracket positions are on the elevation.** A wall unit hangs on two brackets, and the fitter needs where: one tick
   in from each end under the top edge, the same mark the hinge positions use on a leaf. `data-kind="bracket-pos"`.

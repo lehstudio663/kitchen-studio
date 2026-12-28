@@ -2,8 +2,8 @@ import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel } from '
 import { applianceKindOf } from '../core/applianceNames';
 import { fmtMm } from '../core/format';
 import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
-import { hardwareRows, hingeHeights } from '../core/hardware';
-import { cornerFronts } from '../core/fronts';
+import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware';
+import { cornerGrip, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Layer, Project, StraightUnit } from '../core/types';
@@ -196,7 +196,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   /** The bars this wall's fronts need, in the order the fronts are drawn. */
   const cut: ReturnType<typeof cutRows> = [];
   /** The fronts this wall carries, for the hardware count. */
-  const hw: Array<{ kind: 'leaf' | 'drawer'; height: number; elevation: number; flap: boolean }> = [];
+  const hw: HardwareFront[] = [];
   const faces: Box[] = [];
   const recordFace = (x0: number, y0: number, width: number, height: number): void => { faces.push({x0, y0, x1:x0+width, y1:y0+height}); };
   const overlapsFace = (box: Box): boolean => faces.some(f => boxesOverlap(box, f));
@@ -377,8 +377,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   for (const c of corners) {
     const n = frames.length;
     const prev = (c.vertex - 1 + n) % n;
-    if (c.vertex === wall) { recordFace(0,c.elevation,c.legA,c.height); schedule.push(`${c.name} · أول الحيطة · عرض ${fmtMm(c.legA)} مم`); }
-    if (prev === wall) { recordFace(L-c.legB,c.elevation,c.legB,c.height); schedule.push(`${c.name} · آخر الحيطة · عرض ${fmtMm(c.legB)} مم`); }
+    const mechInfo = cornerMechInfo(cornerMechOf(c));
+    if (c.vertex === wall) { recordFace(0,c.elevation,c.legA,c.height); schedule.push(`${c.name} · أول الحيطة · عرض ${fmtMm(c.legA)} مم · ${mechInfo.ar}`); }
+    if (prev === wall) { recordFace(L-c.legB,c.elevation,c.legB,c.height); schedule.push(`${c.name} · آخر الحيطة · عرض ${fmtMm(c.legB)} مم · ${mechInfo.ar}`); }
     if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     // A corner leg is a cabinet, and drawn as a bare rectangle it read as a filled panel or a void. The face and
@@ -402,18 +403,57 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       if (c.vertex === wall) out.push(rect(0,c.elevation,c.legA,plinth,'',attr));
       if (prev === wall) out.push(rect(L-c.legB,c.elevation,c.legB,plinth,'',attr));
     }
-    // the L corner's leaves, read from cornerFronts so the elevation never guesses the split
-    if (c.cornerKind === 'lFold') {
-      for (const leaf of cornerFronts(c)) {
-        const onThisWall = leaf.side === 'A' ? c.vertex === wall : prev === wall;
-        if (!onThisWall) continue;
-        const x = leaf.side === 'A' ? leaf.along : L - c.legB + leaf.along;
-        const yb = c.elevation + (c.height - leaf.height) / 2 + plinth;
-        const leafH = leaf.height - plinth;
-        out.push(rect(x, yb, leaf.width, leafH, 'leaf', `data-kind="leaf" data-id="${esc(c.id)}" data-side="${leaf.side}"`));
-        const inset = Math.min(frame, leaf.width / 4, leafH / 4);
-        out.push(rect(x + inset, yb + inset, leaf.width - inset * 2, leafH - inset * 2, leaf.face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
-        if (leaf.face === 'glass') out.push(glint(x + inset, yb + inset, leaf.width - inset * 2, leafH - inset * 2));
+    // The corner's fronts, from the mechanism it is built with: the folding pair has a leaf on each leg, a blind
+    // corner has its door on one leg and the other closed behind the neighbour, and the 135° chamfer's door is seen
+    // edge-on in a wall elevation, so it is drawn on the plan and in the 3D instead of faked here.
+    const grip = cornerGrip(c);
+    for (const leaf of cornerLeaves(c)) {
+      if (leaf.side === 'face') continue;
+      const onThisWall = leaf.side === 'A' ? c.vertex === wall : prev === wall;
+      if (!onThisWall) continue;
+      const x = leaf.side === 'A' ? leaf.along : L - c.legB + leaf.along;
+      const yb = c.elevation + leaf.y;
+      out.push(rect(x, yb, leaf.width, leaf.height, leaf.drawer ? 'drawer' : 'leaf',
+        `data-kind="${leaf.drawer ? 'drawer' : 'leaf'}" data-id="${esc(c.id)}" data-side="${leaf.side}"`));
+      // Drawers and a single door count like any other front. The folding pair's own hinges are counted once, on the
+      // wall the corner's number starts from (below): its two leaves sit on two different walls, and a hinge set
+      // split across two pages is half an order.
+      if (leaf.drawer || mechInfo.door !== 'two') {
+        hw.push({ kind: leaf.drawer ? 'drawer' : 'leaf', height: leaf.height, elevation: c.elevation + leaf.y, flap: false });
+      }
+      if (!leaf.drawer) {
+        const inset = Math.min(frame, leaf.width / 4, leaf.height / 4);
+        out.push(rect(x + inset, yb + inset, leaf.width - inset * 2, leaf.height - inset * 2, leaf.face === 'glass' ? 'glass' : 'leaf', 'data-kind="infill"'));
+        if (leaf.face === 'glass') out.push(glint(x + inset, yb + inset, leaf.width - inset * 2, leaf.height - inset * 2));
+      }
+      // The grip: where the mechanism puts it on this leaf. A corner has no screwed-on handle in his kitchens, so the
+      // drawing marks the groove the hand goes into, at the same spot the 3D and the plan put it.
+      if (grip && grip.side === leaf.side) {
+        const gw = grip.vertical ? grip.bar.h : grip.bar.w;
+        const gh = grip.vertical ? grip.bar.w : grip.bar.h;
+        out.push(rect(x + grip.alongMm - gw / 2, yb + grip.heightMm, gw, gh, 'grip', `data-kind="corner-grip" data-id="${esc(c.id)}" data-grip-on="${leaf.side}"`));
+      }
+    }
+    // The folding pair's hinges, and the mechanism itself, counted once on the wall the corner's number starts from.
+    if (c.vertex === wall && mechInfo.door === 'two') {
+      const leafH = cornerLeaves(c)[0]?.height ?? c.height;
+      hw.push({ kind: 'leaf', height: leafH, elevation: c.elevation, flap: false, hardware: 'wide-angle' });
+      hw.push({ kind: 'leaf', height: leafH, elevation: c.elevation, flap: false, hardware: 'bifold' });
+    }
+    if (c.vertex === wall && (mechInfo.door === 'blind' || mechInfo.inside === 'carousel')) {
+      hw.push({ kind: 'leaf', height: 0, elevation: 0, flap: false, hardware: mechInfo.inside === 'carousel' ? 'carousel' : 'swivel' });
+    }
+    // A blind corner's other leg is closed by the neighbour: hatched and named, so the sheet cannot be read as a
+    // cabinet with a door that is not there.
+    if (mechInfo.door === 'blind') {
+      const doorSide = c.doorSide ?? 'A';
+      const blindIsA = doorSide === 'B';
+      if ((blindIsA && c.vertex === wall) || (!blindIsA && prev === wall)) {
+        const x0 = blindIsA ? 0 : L - c.legB;
+        const w = blindIsA ? c.legA : c.legB;
+        const inset = Math.min(frame, w / 4, c.height / 4);
+        out.push(rect(x0 + inset, c.elevation + inset, Math.max(0, w - inset * 2), Math.max(0, c.height - inset * 2), 'void',
+          `data-kind="corner-blind" data-id="${esc(c.id)}"`));
       }
     }
   }

@@ -1,4 +1,4 @@
-import { cornerFronts } from './fronts';
+import { cornerLeaves } from './corner';
 import { frontsOf } from './fronts2';
 import type { Project, Unit } from './types';
 
@@ -45,8 +45,11 @@ export function designTakeoff(p: Project) {
       ...identity, part, kind, width, height, thickness: null, nominalProfileMm: 2 * (width + height),
     });
     const fronts = (u: Unit): TakeoffRow[] => {
+      // A corner's pieces come from its mechanism, which is the only place that knows the 135° chamfer has a leaf
+      // on its diagonal face at all. Reading only the L body's two leaves left the chamfer out of every takeoff:
+      // a piece on the drawing and not in the list is a list that is wrong.
       if (u.shape === 'corner') {
-        return cornerFronts(u).map((f) => front(f.side, 'leaf', f.width, f.height));
+        return cornerLeaves(u).map((l, i) => front(String.fromCharCode(65 + i), l.drawer ? 'drawer' : 'leaf', l.width, l.height));
       }
       return frontsOf(u).map((f, i) => front(String(i + 1), f.kind, f.width, f.height));
     };

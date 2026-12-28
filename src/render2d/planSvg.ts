@@ -165,7 +165,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const sink = sinkPlan(p,u);
     if (sink) symbolPass.push(sink);
     else if (appliance) symbolPass.push(applianceSymbol(u, appliance, frames));
-    else frontPass.push(cabinetFrontSymbol(u, frames));
+    else frontPass.push(cabinetFrontSymbol(u, frames, p.room));
     symbolPass.push(plinthPlan(p,u));
     if (showLabels && !wallLayer) {
       labelPass.push(() => {

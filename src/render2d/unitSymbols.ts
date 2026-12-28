@@ -1,4 +1,4 @@
-import { cornerFronts } from '../core/fronts';
+import { cornerGeom, cornerLeaves, cornerPlanMarks, leafQuad } from '../core/corner';
 import { endRadiusOf, frontsOf } from '../core/fronts2';
 import { frameToWorld, type WallFrame } from '../core/room';
 import type { Front, Unit } from '../core/types';
@@ -89,21 +89,35 @@ export function applianceSymbol(u: Unit, kind: PlanAppliance, frames: WallFrame[
 }
 
 /** Cabinet front strips are painted after the carcasses. Drawer faces stacked at the same span read once. */
-export function cabinetFrontSymbol(u: Unit, frames: WallFrame[]): string {
+export function cabinetFrontSymbol(u: Unit, frames: WallFrame[], room: Vec[] = []): string {
   if (u.panel || u.category === 'appliance') return '';
   const id = escapeSvg(u.id);
   const wrap = (marks: string) => marks ? `<g data-kind="cabinet-fronts" data-id="${id}" stroke="#1b2430" fill="#fff4d8" stroke-linejoin="round" pointer-events="none">${marks}</g>` : '';
   if (u.shape === 'corner') {
-    const f = frames[u.vertex];
-    if (!f) return '';
-    return wrap(cornerFronts(u).map(leaf => {
-      const s = leaf.side === 'A' ? u.depthB : u.depthA;
-      const end = Math.min(s + leaf.width, leaf.side === 'A' ? u.legA : u.legB);
-      const v = (x: number) => leaf.side === 'A' ? frameToWorld(f, x, u.depthA - 15) : frameToWorld(f, u.depthB - 15, x);
-      const a = v(s + 24), b = v(end - 16);
+    if (!frames[u.vertex]) return '';
+    const g = cornerGeom(room, u);
+    const fronts = cornerLeaves(u).map((leaf) => {
+      const q = leafQuad(g, leaf);
+      const a = { x: (q[0]!.x + q[3]!.x) / 2, y: (q[0]!.y + q[3]!.y) / 2 };
+      const b = { x: (q[1]!.x + q[2]!.x) / 2, y: (q[1]!.y + q[2]!.y) / 2 };
+      const kind = leaf.drawer ? 'cabinet-drawer' : 'cabinet-leaf';
       return line(a, b, 'stroke-width="56" stroke-linecap="round"') +
-        line(a, b, 'stroke="#fff4d8" stroke-width="34" stroke-linecap="round" data-kind="cabinet-leaf"');
-    }).join(''));
+        line(a, b, `stroke="#fff4d8" stroke-width="34" stroke-linecap="round" data-kind="${kind}"`);
+    }).join('');
+    // What is behind the door, and where the grip is: a corner drawn as an empty pentagon says nothing about the
+    // cabinet going in there, and the fitter reads the plan to find out exactly that.
+    const inner = cornerPlanMarks(room, u).map((mark) => {
+      const pts = mark.points.map(point).join(' ');
+      if (mark.kind === 'grip') {
+        return line(mark.points[0]!, mark.points[1]!, 'stroke="#B4552A" stroke-width="30" stroke-linecap="round" data-kind="corner-grip"');
+      }
+      if (mark.kind === 'post') {
+        return `<polygon points="${pts}" fill="#3d3a33" fill-opacity="0.55" stroke="#3d3a33" stroke-width="12" data-kind="corner-post"/>`;
+      }
+      const dash = mark.kind === 'basket' ? 'stroke-dasharray="60 34"' : '';
+      return `<polygon points="${pts}" fill="none" stroke="#7A7164" stroke-width="18" ${dash} data-kind="corner-${mark.kind}"/>`;
+    }).join('');
+    return wrap(fronts + inner);
   }
   const p = plane(u, frames);
   if (!p) return '';

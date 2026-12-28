@@ -1,3 +1,37 @@
+## REQ-178 — the corner's piece, hardware and tray follow the trade, not the app (owner, 28 Dec 2026)
+
+His four rulings after build 189: (1) the design takeoff counts the 135° corner's leaf — the old test that asserted the
+omission pinned a fault, so it is corrected; (2) the folding pair's bi-fold hinges, its wide-angle hinges, a blind
+corner's swivel arm and a carousel's post go into the hardware count on the elevation, once per corner on the wall its
+number starts from; (3) the carousel tray takes one of the diameters the trade sells (610/710/810 mm), chosen by the
+corner's legs, not a fraction of the leg; (4) the trolley keeps its worktop, because it is a unit under the counter.
+Pinned by `test/takeoff.test.ts` and `test/corner-mechs.test.ts`; sources in `docs/CORNER-UNITS.md`.
+
+## REQ-177 — «الترولي» is a pull-out box that carries an appliance, and it stands anywhere (owner, 28 Dec 2026)
+
+His voice note: the trolley is a box that opens by pulling, like a drawer, and inside it there is an appliance; and he
+moves it wherever he wants — no fixed rule beside or in front of the corner. Implemented as `pullout` on a unit: one
+full-height drawer front, the box coming out with its bottom, sides and back and the appliance inside it. The catalogue
+row «ترولي» creates a free-standing 450 × 600 unit at a clear spot, so it is dragged and turned like an island. Pinned
+by `test/corner-mechs.test.ts` (the front is a drawer, the shape is free, the box and the appliance are drawn only when
+it is open).
+
+## REQ-176 — the corner opens as a cabinet, with the mechanism behind the door (owner, 28 Dec 2026)
+
+His words: «لما بتتفتح ما بيقاش حلو أو مش مظبوط» — when it opens it looks wrong. The corner carcass is a shell while it
+is open (bottom, top, the two walls, the two leg ends), so the trays and shelves are visible; the folding pair folds
+60° and then swings as one piece; a leaf that would hit a cabinet stops at a smaller angle. The 3D, the plan and the
+export all read one source, `src/core/corner.ts`. Pinned by `test/corner-mechs.test.ts`.
+
+## REQ-175 — six corner mechanisms, each with its own door, grip and inside (owner, 28 Dec 2026)
+
+Asked after the panel review left the corner question open: research the real corner units (upper and lower) and fix
+what is built. `src/core/corner.ts` carries folding pair, diagonal door, carousel, Le Mans, Magic Corner and corner
+drawer bank, each with the body it fits, the layer it is built in, how it opens, where the grip sits and what is
+inside; `docs/CORNER-UNITS.md` holds the sources. A mechanism stored on a body it cannot take is reported as
+`BAD_CORNER_UNIT`, not silently built. Also fixed here: leaf A of the L corner was drawn inside leg B (it started at the
+corner instead of the inner corner), and the 135° corner had no door in the 3D or the elevation.
+
 ## REQ-174 — the box, the leaf and the sides are three colours (owner, 27 Dec 2026)
 
 His words: the carcass colour must differ from the door colour and from the sides colour, and he is the one who changes

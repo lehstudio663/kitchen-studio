@@ -114,6 +114,12 @@ interface UnitBase {
    * the older doors/leaves/drawers fields stay readable so old projects open unchanged.
    */
   fronts?: Front[];
+  /**
+   * A pull-out box that carries an appliance — «الترولي». The front is one full-height drawer, and the box comes
+   * out with what is inside it, so the unit is a box that opens like a drawer, not an open shelf. Absent on every
+   * ordinary unit.
+   */
+  pullout?: { appliance?: 'none' | 'generic' | ApplianceKind };
 }
 
 export type DoorType = 'panel' | 'glass';
@@ -142,6 +148,12 @@ export interface StraightUnit extends UnitBase {
  * legA = length it consumes along wall `vertex`, legB = along the previous wall.
  * depthA/depthB = depth of the neighbouring runs (the chamfer joins their fronts).
  */
+/**
+ * The mechanism a corner cabinet is built with: how its door opens and what sits behind it.
+ * The motion, the grip position and the inside come from `core/corner`; this is only the name of the choice.
+ */
+export type CornerMech = 'fold' | 'diagonal' | 'carousel' | 'lemans' | 'magic' | 'drawers';
+
 export interface CornerUnit extends UnitBase {
   shape: 'corner';
   /**
@@ -154,6 +166,12 @@ export interface CornerUnit extends UnitBase {
   legB: number;
   depthA: number;
   depthB: number;
+  /** The mechanism it is built with. Absent: the default for this body and layer (see core/corner). */
+  mech?: CornerMech;
+  /** Which leaf hangs on the carcass hinge (fold), or which leg carries the only door (blind corner). */
+  doorSide?: 'A' | 'B';
+  /** Single doors: hinged at the corner side, or at the far end of the leg. */
+  hinge?: 'corner' | 'end';
 }
 
 /**

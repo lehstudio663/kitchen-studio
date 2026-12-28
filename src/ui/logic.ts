@@ -14,7 +14,8 @@ import { STD } from '../core/standards';
 export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
   | 'hood' | 'sink' | 'sinkUnit' | 'fridge' | 'washer' | 'cooker' | 'duct'
-  | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar' | 'tower';
+  | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar' | 'tower'
+  | 'cornerCarousel' | 'cornerLemans' | 'cornerMagic' | 'cornerDrawers' | 'trolley';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -42,6 +43,11 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'island', ar: 'جزيرة', en: 'Island' },
   { key: 'bar', ar: 'بار', en: 'Bar' },
   { key: 'tower', ar: 'برج عرض بزجاج', en: 'Glazed display tower' },
+  { key: 'cornerCarousel', ar: 'ركنة كاروسيل', en: 'Carousel corner' },
+  { key: 'cornerLemans', ar: 'ركنة لو مانس', en: 'Le Mans corner' },
+  { key: 'cornerMagic', ar: 'ركنة ماجيك كورنر', en: 'Magic Corner' },
+  { key: 'cornerDrawers', ar: 'ركنة أدراج', en: 'Corner drawer bank' },
+  { key: 'trolley', ar: 'ترولي', en: 'Trolley (pull-out box)' },
 ];
 
 /** Intervals [from,to] on `wall` already used by units of `layer` (corner units included via unitSpans). */
@@ -243,6 +249,11 @@ export function catalogueWidth(key: CatalogueKey): number {
     case 'island': return 1800;
     case 'bar': return 1400;
     case 'fridge': return 700;
+    case 'trolley': return 450;
+    case 'cornerCarousel': return 900;
+    case 'cornerLemans': return 900;
+    case 'cornerMagic': return 900;
+    case 'cornerDrawers': return 900;
     default: return 600;
   }
 }
@@ -421,6 +432,42 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
         ? { shape: 'corner', id, name, category: 'base', vertex: wall, legA: 900, legB: 900, depthA: STD.baseDepth, depthB: STD.baseDepth, height: STD.baseHeight, elevation: 0 }
         : { shape: 'corner', id, name, category: 'wall', vertex: wall, legA: 600, legB: 600, depthA: STD.wallDepth, depthB: STD.wallDepth, height: STD.wallHeight, elevation: STD.wallElevation };
       return { unit: c };
+    }
+    case 'cornerCarousel':
+    case 'cornerLemans':
+    case 'cornerMagic':
+    case 'cornerDrawers': {
+      // The four mechanisms with a body of their own. The carousel and the drawer bank sit in the 135° chamfer; the
+      // Le Mans and the Magic Corner are blind corners in the L body, with one door on the leg that faces the room.
+      const chamfer = key === 'cornerCarousel' || key === 'cornerDrawers';
+      const leg = 900;
+      const why3 = cornerProblemAt(p, wall, leg, 'floor');
+      if (why3) return { refusal: { reason: why3.reason === 'short' ? 'corner-short' : 'corner-taken', wall, width: leg, blocker: why3.blocker } };
+      const c: CornerUnit = {
+        shape: 'corner',
+        ...(chamfer ? {} : { cornerKind: 'lFold' as const }),
+        mech: key === 'cornerCarousel' ? 'carousel' : key === 'cornerLemans' ? 'lemans' : key === 'cornerMagic' ? 'magic' : 'drawers',
+        doorSide: 'A',
+        hinge: 'corner',
+        id, name, category: 'base', vertex: wall,
+        legA: leg, legB: leg,
+        depthA: STD.baseDepth, depthB: STD.baseDepth,
+        height: STD.baseHeight, elevation: 0,
+        ...(key === 'cornerDrawers' ? { drawers: 3 } : {}),
+      };
+      return { unit: c };
+    }
+    case 'trolley': {
+      // «الترولي»: a box that opens like a drawer and carries an appliance. He places it wherever he wants it, so it
+      // is a free-standing unit: no wall rule, no fixed corner beside it, dragged and turned like an island.
+      const size = { width: 450, depth: 600 };
+      const pos = freeSpotForFreeUnit(p, size);
+      if (!pos) return { refusal: { reason: 'no-room-middle', wall, width: size.width } };
+      return { unit: {
+        shape: 'free', id, name, category: 'base', pos, rot: 0, ...size,
+        height: STD.baseHeight, elevation: 0,
+        pullout: { appliance: 'generic' }, drawers: 1, leaves: 0, doors: 0,
+      } };
     }
   }
 }

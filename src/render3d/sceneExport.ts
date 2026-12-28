@@ -1,4 +1,4 @@
-import type { Front, Opening, Project, Unit } from '../core/types';
+import type { CornerMech, DoorType, Front, Opening, Project, Unit } from '../core/types';
 import type { Vec } from '../core/geometry';
 import { wallFrames } from '../core/room';
 import { unitFootprint, unitFootprintParts, unitZ, layerOf } from '../core/units';
@@ -8,6 +8,7 @@ import { worktopOf, worktopSlabs, type Worktop } from '../core/worktop';
 import { plinthPart, sinkParts, type BasePart } from '../core/baseDetails';
 import { applianceParts } from '../core/applianceParts';
 import { pointAt, pointEnds, pointsOf } from '../core/points';
+import { cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerMechInfo, cornerMechOf, leafQuad } from '../core/corner';
 
 /**
  * The whole kitchen as one self-contained document a renderer can read offline.
@@ -116,6 +117,41 @@ export interface SceneExportUnit {
   drawerHeights: number[] | null;
   /** Which appliance this unit is (sink, hob, oven, hood, fridge, dishwasher), or null for a cabinet. */
   applianceKind: string | null;
+  /**
+   * Corner units only: how the corner is built. A renderer that has to draw a corner open needs the mechanism, the
+   * leaves as plan quads, where the grip sits and what is behind the door — none of which a straight unit's fronts
+   * can say.
+   */
+  corner?: SceneExportCorner;
+  /** «الترولي»: the pull-out box's appliance, so a render shows a box with something in it. */
+  pullout?: { appliance: string };
+}
+
+export interface SceneExportCornerLeaf {
+  side: 'A' | 'B' | 'face';
+  face: DoorType;
+  width: number;
+  height: number;
+  /** Bottom of the leaf above the unit's floor, and its start along its own front line. */
+  y: number;
+  along: number;
+  drawer: boolean;
+  /** The leaf as four plan points, mm. */
+  quad: Vec[];
+}
+
+export interface SceneExportCorner {
+  mech: CornerMech;
+  mechAr: string;
+  mechEn: string;
+  howAr: string;
+  howEn: string;
+  doorSide: 'A' | 'B';
+  hinge: 'corner' | 'end';
+  leaves: SceneExportCornerLeaf[];
+  grip: { side: 'A' | 'B' | 'face'; alongMm: number; heightMm: number; vertical: boolean; bar: { w: number; h: number }; whyEn: string } | null;
+  /** Trays, baskets, drawer boxes or shelves, as prisms: the mechanism behind the door. */
+  interior: BasePart[];
 }
 
 const deg = (r: number): number => Math.round((r * 180) / Math.PI * 1000) / 1000;
@@ -167,6 +203,30 @@ export function exportScene(p: Project): SceneExportDoc {
     const pts = unitFootprint(p.room, u);
     const [z0, z1] = unitZ(u);
     const e = extent(pts);
+    // A corner's fronts are its leaves, in the corner's own geometry. `frontsOf` reads a straight unit's fields and
+    // would hand a renderer one leaf across the longest leg, which is a door that does not exist.
+    const corner: SceneExportCorner | undefined = u.shape === 'corner'
+      ? (() => {
+          const info = cornerMechInfo(cornerMechOf(u));
+          const g = cornerGeom(p.room, u);
+          const grip = cornerGrip(u);
+          return {
+            mech: info.id,
+            mechAr: info.ar,
+            mechEn: info.en,
+            howAr: info.howAr,
+            howEn: info.howEn,
+            doorSide: u.doorSide ?? 'A',
+            hinge: u.hinge ?? 'corner',
+            leaves: cornerLeaves(u).map((l) => ({
+              side: l.side, face: l.face, width: l.width, height: l.height, y: l.y, along: l.along, drawer: !!l.drawer,
+              quad: leafQuad(g, l),
+            })),
+            grip: grip ? { side: grip.side, alongMm: grip.alongMm, heightMm: grip.heightMm, vertical: grip.vertical, bar: grip.bar, whyEn: grip.whyEn } : null,
+            interior: cornerInterior(p.room, u, { open: true }),
+          };
+        })()
+      : undefined;
     const base = {
       id: u.id,
       name: u.name,
@@ -177,7 +237,11 @@ export function exportScene(p: Project): SceneExportDoc {
       z0,
       z1,
       size: { width: u.shape === 'corner' ? e.width : u.width, depth: u.shape === 'corner' ? e.depth : u.depth, height: u.height },
+      // `fronts` keeps its old meaning for a straight unit. A corner's own leaves are in `corner.leaves`, in the
+      // corner's geometry, because a straight front list cannot say which leg a leaf is on.
       fronts: frontsOf(u),
+      ...(corner ? { corner } : {}),
+      ...(u.pullout ? { pullout: { appliance: u.pullout.appliance ?? 'generic' } } : {}),
       doorType: u.doorType ?? null,
       glass: u.glass ?? false,
       leafTypes: u.leafTypes ?? null,

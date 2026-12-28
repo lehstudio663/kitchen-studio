@@ -3,6 +3,7 @@ import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
 import { cornerProblem, layerOf, stripFor, unitFootprint, unitFootprintParts, unitSpans, unitZ, wallStripSpans } from './units';
+import { cornerMechProblem } from './corner';
 import { STD } from './standards';
 import { frontProblems } from './fronts2';
 import { finishesOf, tileSize } from './finish';
@@ -188,7 +189,9 @@ export function checkProject(p: Project): Issue[] {
   // Unit shape, span-in-wall and room containment.
   const flaggedOutOfWall = new Set<string>();
   for (const u of p.units) {
-    const bad = cornerProblem(p.room, u);
+    // A stored mechanism that this body or layer cannot take is a corner that will not be built as drawn.
+    const mechBad = u.shape === 'corner' ? cornerMechProblem(u) : null;
+    const bad = cornerProblem(p.room, u) ?? mechBad;
     if (bad) {
       issues.push({
         code: 'BAD_CORNER_UNIT',
