@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { frontSpan, frontsOf } from '../src/core/fronts2';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { azimuthArc } from '../src/ui/ThreeView';
+import { hardwareRows } from '../src/core/hardware';
+import { sampleKitchen } from '../src/model/sample';
 import { createProject } from '../src/model/project';
 import type { Project, StraightUnit } from '../src/core/types';
 
@@ -81,4 +83,35 @@ test('the unit number moves off a hinge mark instead of the hinge moving off the
   const hy = Number(/y1="([-\d.]+)"/.exec(topHinge)?.[1]);
   assert.ok(Number.isFinite(hy), 'the flap mark is drawn');
   assert.ok(b2.y > hy + 100, `the number sits at ${b2.y}, the top-edge mark at ${hy}`);
+});
+
+/**
+ * A flap is held up by something, and what holds it is ordered by name.
+ *
+ * His own design stays the default: a lift-up flap on a pair of stays. Lift-Up Stay and bi-fold are options beside it,
+ * and the bi-fold is two leaves that fold once as it rises, because that is what gets made and what the hinge count
+ * and the cut list have to see.
+ */
+test('his flap is still the default: one leaf, a pair of stays', () => {
+  const u: StraightUnit = { shape: 'straight', id: 'f', name: 'قلاب', category: 'wall', wall: 0, along: 0, width: 700, depth: 350, height: 450, elevation: 1500, flap: true };
+  const fronts = frontsOf(u);
+  assert.equal(fronts.length, 1);
+  assert.equal(fronts[0]!.hinge, 'top');
+  const rows = hardwareRows([{ kind: 'leaf', height: fronts[0]!.height, elevation: u.elevation, flap: true }]);
+  assert.ok(rows.some((r) => r.item === 'مسند قلاب' && r.count === 2), 'a pair of stays per flap');
+});
+
+test('a Lift-Up Stay is one per leaf, and it replaces the pair', () => {
+  const rows = hardwareRows([{ kind: 'leaf', height: 450, elevation: 1500, flap: true, flapMechanism: 'stay' }]);
+  assert.ok(rows.some((r) => r.item === 'Lift-Up Stay' && r.count === 1));
+  assert.ok(!rows.some((r) => r.item === 'مسند قلاب'), 'the old stay is not ordered as well');
+});
+
+test('a bi-fold flap is two leaves and a double stay', () => {
+  const u = { shape: 'straight' as const, id: 'f', name: 'قلاب', category: 'wall' as const, wall: 0, along: 0, width: 700, depth: 350, height: 450, elevation: 1500, flap: true, flapMechanism: 'biFold' as const };
+  const fronts = frontsOf(u);
+  assert.equal(fronts.length, 2, 'two leaves');
+  assert.equal(fronts[0]!.height + fronts[1]!.height, 450 - 4, 'they fill the front between the gaps');
+  const rows = hardwareRows(fronts.map((f) => ({ kind: 'leaf' as const, height: f.height, elevation: 1500, flap: true, flapMechanism: 'biFold' as const })));
+  assert.ok(rows.some((r) => r.item === 'مسند قلاب مزدوج'));
 });

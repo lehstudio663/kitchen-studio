@@ -43,6 +43,8 @@ export interface HardwareFront {
   height: number;
   elevation: number;
   flap: boolean;
+  /** The flap's mechanism, when it has one. Left out is his own: a lift-up flap with a pair of stays. */
+  flapMechanism?: 'lift' | 'stay' | 'biFold';
   /** Corner mechanisms only: this front is hung on, or carries, one of these. */
   hardware?: CornerHardware;
 }
@@ -70,7 +72,13 @@ export function hardwareRows(fronts: HardwareFront[]): HardwareRow[] {
   if (drawers.length) out.push({ item: 'مجرى درج', spec: 'زوج لكل درج', count: drawers.length });
   const wallUnits = fronts.filter((f) => f.elevation > 0).length;
   if (wallUnits) out.push({ item: 'كابولي', spec: 'اتنين لكل وحدة معلقة', count: wallUnits * 2 });
-  const flaps = leaves.filter((f) => f.flap).length;
-  if (flaps) out.push({ item: 'مسند قلاب', spec: 'زوج لكل قلاب', count: flaps * 2 });
+  // A flap is held by a stay, and the mechanism he picked decides which one is ordered. His own design is a lift-up
+  // flap on a pair of stays; a single Lift-Up Stay is one per leaf; a bi-fold carries a pair on the upper leaf.
+  const liftFlaps = leaves.filter((f) => f.flap && (f.flapMechanism ?? 'lift') === 'lift').length;
+  const stayFlaps = leaves.filter((f) => f.flap && f.flapMechanism === 'stay').length;
+  const biFoldFlaps = leaves.filter((f) => f.flap && f.flapMechanism === 'biFold').length;
+  if (liftFlaps) out.push({ item: 'مسند قلاب', spec: 'زوج لكل قلاب', count: liftFlaps * 2 });
+  if (stayFlaps) out.push({ item: 'Lift-Up Stay', spec: 'واحد لكل ضلفة قلاب', count: stayFlaps });
+  if (biFoldFlaps) out.push({ item: 'مسند قلاب مزدوج', spec: 'زوج لكل قلاب bi-fold', count: biFoldFlaps });
   return out;
 }

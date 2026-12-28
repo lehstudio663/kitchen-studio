@@ -1,3 +1,8 @@
+## Build 193 — 29 Dec 2026, 00:13
+- **The flap keeps his design and gains two options.** `flapMechanism` on a wall unit: `lift` (his own, a lift-up flap
+  on a pair of stays, still the default), `stay` (one Lift-Up Stay per leaf) and `biFold` (two leaves that fold once as
+  it rises). The hardware line names what is ordered, and the bi-fold's two leaves reach the elevation and the cut list.
+- Tests: 442 pass, 0 fail (3 new). tsc clean, local build green.
 ## Build 192 — 29 Dec 2026, 00:12
 - **The accessories catalogue is in the app, as the supplier's report has it.** 56 rows, 18 fields each, kept exactly
   as written (a price stays «420-535», never averaged). `src/core/accessories.ts` + the data file.

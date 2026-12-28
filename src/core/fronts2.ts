@@ -41,7 +41,17 @@ export function defaultFronts(u: Unit): Front[] {
   // A flap: one leaf across the whole front, hinged on the top edge. It reads like a drawer front but it is a
   // door, so it keeps the door's own face, gets no drawer box, and the width rule never splits it into two.
   if (u.flap && u.category === 'wall') {
-    return [{ kind: 'leaf', x: frontLeft(u), y: FRONT_GAP, width: span, height, face: u.doorType ?? u.leafTypes?.[0] ?? 'panel', hinge: 'top', handle: 'none' }];
+    const face = u.doorType ?? u.leafTypes?.[0] ?? 'panel';
+    // A bi-fold flap is two leaves that fold once as it rises: the upper leaf is hinged on the unit, the lower one on
+    // the upper. It is drawn as two fronts because that is what gets made and what the hinge count is for.
+    if (u.flapMechanism === 'biFold') {
+      const h = height / 2;
+      return [
+        { kind: 'leaf', x: frontLeft(u), y: FRONT_GAP + h, width: span, height: h, face, hinge: 'top', handle: 'none' },
+        { kind: 'leaf', x: frontLeft(u), y: FRONT_GAP, width: span, height: h, face, hinge: 'top', handle: 'none' },
+      ];
+    }
+    return [{ kind: 'leaf', x: frontLeft(u), y: FRONT_GAP, width: span, height, face, hinge: 'top', handle: 'none' }];
   }
   // A glass front is a door, whatever the door count says. His design records 15 uppers as
   // `doorType: "glass"` with `doors: 0, drawers: 1`; read literally that is a drawer, and every one of those

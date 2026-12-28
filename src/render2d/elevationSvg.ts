@@ -339,7 +339,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         // The cut list is built from the same leaf the drawing just made: the bars a workshop cuts are the bars on
         // the wall, not a second count worked out somewhere else.
         cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}ضلفة ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
-        hw.push({ kind: 'leaf', height: s.height, elevation: u.elevation, flap: s.hinge === 'top' });
+        hw.push({ kind: 'leaf', height: s.height, elevation: u.elevation, flap: s.hinge === 'top', flapMechanism: s.hinge === 'top' ? u.flapMechanism : undefined });
         // The hinge mark says which edge the leaf turns on: a short line down the hinge jamb for a side-hinged
         // door, and the same line turned across the top edge for a flap. Same stroke, same weight — the workshop
         // reads the direction, and nothing new is invented for the sheet.

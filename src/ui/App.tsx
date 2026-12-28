@@ -551,6 +551,14 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             {t.flap}
           </button>
         )}
+        {!sink && u.category === 'wall' && u.flap && (
+          <Select
+            label={t.flapMech}
+            value={u.flapMechanism ?? 'lift'}
+            options={[['lift', t.flapLift], ['stay', t.flapStay], ['biFold', t.flapBiFold]]}
+            onChange={(v) => up({ flapMechanism: v as 'lift' | 'stay' | 'biFold' })}
+          />
+        )}
         {u.shape === 'corner' ? (
           <fieldset className="card" data-testid="corner-mech" style={{ marginTop: 8 }}>
             <legend>{t.cornerMech}</legend>

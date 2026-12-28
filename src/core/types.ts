@@ -97,6 +97,12 @@ interface UnitBase {
    * reads like a drawer front without being a drawer. Uppers only; ignored on a base or a sink unit.
    */
   flap?: boolean;
+  /**
+   * How a flap is held up. Left out is his own design: a lift-up flap with a pair of stays. `stay` is a single
+   * Lift-Up Stay per leaf, `biFold` is a two-leaf flap that folds once as it rises. The accessory is named on the
+   * hardware line, so the workshop orders what the drawing shows.
+   */
+  flapMechanism?: 'lift' | 'stay' | 'biFold';
   /** Face of the door leaves. `glass` implies a frame around a glass panel; the frame is not a separate part. */
   doorType?: DoorType;
   /** Face per leaf, left to right, when the leaves differ. Falls back to `doorType` for every leaf. */
