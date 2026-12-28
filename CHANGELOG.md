@@ -1,3 +1,14 @@
+## Build 197 — 29 Dec 2026, 01:05
+- **A corner base unit stands on a plinth.** It had none: its body starts at 80 mm (the top of a plinth) and the
+  80 mm under it was empty room, so the corner floated while the runs on both sides sat on theirs — the floor showed
+  under its bottom board. `canPlinth` now accepts a corner whose body starts at the plinth top, `plinthHeight` reads
+  the gap under a corner's body, and `plinthPart` fills that gap (0 → elevation) instead of sitting on top of the
+  body. The 3D no longer adds the plinth height again on top of a corner's elevation, which had lifted every corner
+  80 mm off its own feet. Wall corners still take no plinth.
+- **The catalogue is the third export: 489 published rows, 477 after de-duplication** — UV 150, كلادينج 243 (including
+  تكنوبوند, 91 colours), شيت ألومنيوم 32, مقابض 52. The same 12 Light Star double-printings are dropped; the three
+  Dolphin handles stay marked «غير مؤكد».
+- Tests: 448 pass, 0 fail. tsc clean, local build green.
 ## Build 196 — 29 Dec 2026, 00:56
 - **The catalogue is the new export: 398 published rows, 386 after de-duplication.** UV 150, كلادينج 152, شيت ألومنيوم
   32, مقابض 52 — including أبو خالد (49 UV) and the three Dolphin handles. The 12 rows still dropped are Light Star

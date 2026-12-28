@@ -21,10 +21,22 @@ export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullabl
  * a property of which catalogue row the unit came from.
  */
 export const isSinkUnit = (u: Unit): boolean => hasSinkBase(u) || (!u.panel && u.shape !== 'corner' && applianceKindOf(u) === 'sink');
-export const canPlinth = (u: Unit): boolean => !u.panel && u.category === 'base' && u.elevation === 0 && u.height >= 80;
+export const canPlinth = (u: Unit): boolean => !u.panel && u.category === 'base'
+  // A corner base unit's body starts at the top of its plinth (80), not at the floor: that is the gap the plinth fills.
+  && (u.elevation === 0 || (u.shape === 'corner' && u.elevation <= PLINTH_HEIGHT)) && u.height >= 80;
 export function plinthHeight(u: Unit): number {
-  if (!canPlinth(u) || !u.plinth || !Number.isFinite(u.plinth.height)) return 0;
-  return Math.max(0, Math.min(u.plinth.height, u.height - (hasSinkBase(u) ? 90 : 50)));
+  if (!canPlinth(u)) return 0;
+  /**
+   * A corner base unit stood on the floor with NO plinth under it: the runs on both sides had one and the corner
+   * floated, with the room's floor showing under its bottom board. A corner is created from its own path, which
+   * never wrote a plinth record, and `undefined` on a straight unit means the owner removed the plinth on purpose -
+   * so the fallback is only for the corner, which has no such switch. Same height as the runs it stands between.
+   */
+  const height = u.plinth && Number.isFinite(u.plinth.height)
+    ? u.plinth.height
+    : (u.shape === 'corner' ? (u.elevation > 0 ? u.elevation : PLINTH_HEIGHT) : 0);
+  if (height <= 0) return 0;
+  return Math.max(0, Math.min(height, u.height - (hasSinkBase(u) ? 90 : 50)));
 }
 export function plinthColour(u: Unit): string { return hexColour(u.plinth?.colour, '#433C34'); }
 export function sinkBandHeight(u: Unit): number {
@@ -85,7 +97,10 @@ export function plinthPart(p: Project, u: Unit): BasePart | null {
   const fp = unitFootprint(p.room, u);
   const min = Math.min(...fp.map((q,i) => { const r = fp[(i+1)%fp.length]!; return Math.hypot(q.x-r.x,q.y-r.y); }));
   const inset = Math.min(26, min * .18);
-  return { id: `plinth-${u.id}`, unitId: u.id, points: inset > 0 && u.shape !== 'corner' ? offsetPolygon(fp, inset) : fp, z0: u.elevation, z1: u.elevation + h, colour: plinthColour(u), cue: 'plinth' };
+  // A corner base unit's body starts at its elevation (80), not at the floor, so its plinth fills the gap BELOW the
+  // body: from the floor up to the elevation. A straight unit's body starts at the floor and its plinth sits on it.
+  const z0 = u.shape === 'corner' ? u.elevation - h : u.elevation;
+  return { id: `plinth-${u.id}`, unitId: u.id, points: inset > 0 && u.shape !== 'corner' ? offsetPolygon(fp, inset) : fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
 }
 
 /** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */

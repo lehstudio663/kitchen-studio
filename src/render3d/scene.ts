@@ -192,7 +192,9 @@ export function buildScene(
   for (const u of p.units) {
     let hollowCorner = false;
     const [bottom, z1] = unitZ(u);
-    const z0 = bottom + plinthHeight(u);
+    // A corner's body already starts on top of its plinth (its elevation is the plinth top), so the plinth is not
+    // added again: doing that lifted every corner 80 mm off its own feet.
+    const z0 = u.shape === 'corner' ? bottom : bottom + plinthHeight(u);
     const plinth = plinthPart(p,u);
     if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
     const appliances = applianceParts(p,u);

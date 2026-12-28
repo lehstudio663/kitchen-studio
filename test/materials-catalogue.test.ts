@@ -13,12 +13,12 @@ import {
 test('every published row is in the catalogue, in the four sections the suppliers sell in', () => {
   const s = materialsSummary();
   assert.equal(s.total, MATERIALS.length);
-  assert.equal(s.total, 386, '398 published rows, 12 of them a second printing of the same colour');
+  assert.equal(s.total, 477, '489 published rows, 12 of them a second printing of the same colour');
   assert.deepEqual(MATERIAL_SECTIONS.map((x) => x.id), ['uv', 'cladding', 'aluminium_sheet', 'handle']);
   const sum = s.bySection.reduce((n, b) => n + b.count, 0);
   assert.equal(sum, s.total, 'the sections add up to the whole catalogue');
   assert.equal(materialsOf('uv').length, 150);
-  assert.equal(materialsOf('cladding').length, 152);
+  assert.equal(materialsOf('cladding').length, 243);
   assert.equal(materialsOf('aluminium_sheet').length, 32);
   assert.equal(materialsOf('handle').length, 52);
   // Fibre is absent, not empty: no supplier published a colour card for it, so no section was invented for it.
