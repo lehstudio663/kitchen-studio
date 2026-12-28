@@ -90,40 +90,81 @@ export function leafSash(w: number, h: number, s: AluminiumSection = ALU_SECTION
   return { bar, opening, pane, bars, grip };
 }
 
-/** One line of the cut list: a bar, how long it is cut, how many, and how its ends are cut. */
+/**
+ * The narrowest front that is a sash at all, mm.
+ *
+ * Below this the front is a solid infill: a 60 mm filler has no face to hold a pane, and the four bars round it were
+ * coming out as a 40 mm «glass» leaf on the list. A filler is a filler, not a door.
+ */
+export const MIN_SASH_W = 150;
+
+/** How his workshop cuts a bar's end: a butt joint, square, straight through. */
+export const CUT_END_BUTT = '٩٠° قص مباشر';
+/** A pane is cut square to size. */
+export const CUT_END_SQUARE = 'مستقيم';
+
+/** The four things the list is made of, and the three sections it is printed in. */
+export type CutPiece = 'قائمة' | 'عارضة' | 'زجاج' | 'بانل';
+
+/** One line of the cut list: a piece, how long it is cut, how many, and how its ends are cut. */
 export interface CutRow {
-  /** The leaf the bar belongs to, as the sheet names it: the unit's number and the leaf's place in it. */
+  /** The leaf the piece belongs to, as the sheet names it: the unit and the leaf's place in it. */
   label: string;
-  /** Which piece: an upright, a rail, or the pane the two hold. */
-  bar: 'قائمة' | 'عارضة' | 'زجاج';
-  /** The length to cut, mm. For a pane this is its height. */
+  /** Which piece: an upright, a rail, or the infill the two hold. */
+  bar: CutPiece;
+  /** The length to cut, mm. For an infill this is its height. */
   lengthMm: number;
-  /** The pane's width, mm. Only panes carry it: a bar's width is the profile. */
+  /** The infill's width, mm. Only infills carry it: a bar's width is the profile. */
   widthMm?: number;
   count: number;
-  /** The cut at each end. A mitred sash is cut at 45° at every corner; a pane is cut square. */
+  /** The cut at each end. A bar butts square; an infill is cut square. */
   endCut: string;
 }
 
 /**
  * The bars a front needs, ready to cut.
  *
- * This is the half of the drawing a workshop actually works from: the elevation says how wide the leaf is, the
- * section says what it is made of, and the cut list says how many pieces to cut and how long. The uprights run the
- * full height of the leaf; the rails fit between them, so they are the leaf's width less a bar at each end. Both are
- * mitred at 45° at every corner, which is the only way four bars close on a sash.
+ * This is the half of the drawing a workshop works from: the elevation says how wide the leaf is, the section says
+ * what it is made of, and the list says how many pieces to cut and how long. The uprights run the full height of the
+ * leaf; the rails butt between them, so they are the leaf's width less a bar at each end. Both ends are cut square
+ * at 90°: his workshop butts its joints, it does not mitre them.
+ *
+ * A front too narrow to be a sash returns nothing at all, and the infill carries its own material: a solid front is
+ * «بانل», never «زجاج».
  */
-export function cutRows(leafW: number, leafH: number, label: string, s: AluminiumSection = ALU_SECTION): CutRow[] {
+export function cutRows(
+  leafW: number,
+  leafH: number,
+  label: string,
+  s: AluminiumSection = ALU_SECTION,
+  face: 'glass' | 'panel' = 'glass',
+): CutRow[] {
+  if (!(leafW >= MIN_SASH_W) || !(leafH > 0)) return [];
   const sash = leafSash(leafW, leafH, s);
   const rail = Math.max(0, leafW - sash.bar * 2);
   const rows: CutRow[] = [
-    { label, bar: 'قائمة', lengthMm: Math.round(leafH), count: 2, endCut: '45°/45°' },
-    { label, bar: 'عارضة', lengthMm: Math.round(rail), count: 2, endCut: '45°/45°' },
+    { label, bar: 'قائمة', lengthMm: Math.round(leafH), count: 2, endCut: CUT_END_BUTT },
+    { label, bar: 'عارضة', lengthMm: Math.round(rail), count: 2, endCut: CUT_END_BUTT },
   ];
-  // The pane is cut to the REBATE, not to the opening: it runs behind the bars by the rebate on every side. This is
+  // The infill is cut to the REBATE, not to the opening: it runs behind the bars by the rebate on every side. This is
   // the first thing a workshop asks for, and it is the one size that cannot be measured off the elevation.
   if (sash.pane.w > 0 && sash.pane.h > 0) {
-    rows.push({ label, bar: 'زجاج', lengthMm: Math.round(sash.pane.h), widthMm: Math.round(sash.pane.w), count: 1, endCut: 'مستقيم' });
+    rows.push({
+      label,
+      bar: face === 'glass' ? 'زجاج' : 'بانل',
+      lengthMm: Math.round(sash.pane.h),
+      widthMm: Math.round(sash.pane.w),
+      count: 1,
+      endCut: CUT_END_SQUARE,
+    });
   }
   return rows.filter((r) => r.lengthMm > 0);
 }
+
+/**
+ * The length of the bar he buys, mm, for the «how many bars» line.
+ *
+ * It is an assumption and the sheet says so. 6000 mm is the common trade length in Egypt; the number is a note on the
+ * page, never a cut order, and it changes nothing about the piece lengths above it.
+ */
+export const STANDARD_BAR_MM = 6000;

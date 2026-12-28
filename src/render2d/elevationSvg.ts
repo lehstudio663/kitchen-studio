@@ -144,7 +144,9 @@ function spansOnWall(p: Project, wall: number, L: number): WallSpan[] {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 
 export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): string {
-  const { fontScale = 2.2, showDimensions = true, frame = 45 } = opt;
+  // The bar the leaf is drawn with is the bar the list is cut from: one number, ALU_SECTION.bar. The drawing used
+  // to run at 45 while the list cut at 50, so the same leaf was two sizes on one sheet.
+  const { fontScale = 2.2, showDimensions = true, frame = ALU_SECTION.bar } = opt;
   const frames = wallFrames(p.room);
   const f = frames[wall];
   const fin = finishesOf(p);
