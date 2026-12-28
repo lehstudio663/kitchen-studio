@@ -108,90 +108,87 @@ export function cutListSections(p: Project, barMm = STANDARD_BAR_MM): CutSection
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 
-export function cutListSvg(p: Project, opt: CutListOptions = {}): string {
+/**
+ * One page per section.
+ *
+ * Stacking four sections on one A3 made a page nobody can read at the bench: 59 sizes in two columns, headings on top
+ * of rows and a total cut off the bottom. A section per page is what a workshop actually wants anyway: it cuts all
+ * the uprights, then all the rails, and it only carries the page it is working from.
+ */
+export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
   const barMm = opt.barMm ?? STANDARD_BAR_MM;
   const sections = cutListSections(p, barMm);
   const today = opt.date ?? new Date();
   const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  // A3 landscape, printed at 420 mm wide: the table is not a scaled drawing, so it is laid out in page millimetres
-  // and the whole sheet fits one page with room to write on it.
-  const head = 300;
   const width = 3000;
+  const rowH = 92;
+  const head = 380;
+  const foot = 200;
   const COLS = 3;
   const blockW = width / COLS;
   const cell = (block: number, fx: number, yy: number, str: string, size = 44, weight = 400, fill = '#24303a') =>
     `<text x="${(block * blockW + blockW * fx).toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="middle" direction="rtl" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(str)}</text>`;
+  const totals = sections.reduce((acc, s) => ({
+    pieces: acc.pieces + s.pieces,
+    totalMm: acc.totalMm + s.totalMm,
+    bars: acc.bars + s.bars,
+  }), { pieces: 0, totalMm: 0, bars: 0 });
 
-  // Lay the page out first. Two columns, two sections in each: 59 sizes stacked in one column ran to 512 mm and
-  // printed on no sheet at all. The row height is what is left after the headings and the totals, so the page fits
-  // one A3 whatever the kitchen holds.
-  const A3_UNITS = Math.floor((297 / 420) * width); // the page's own height at 420 mm wide
-  const colW = (width - 36) / 2;
-  const colX = [12, 12 + colW + 12];
-  const perColumn = Math.ceil(sections.length / 2) || 1;
-  const columns: CutSection[][] = [sections.slice(0, perColumn), sections.slice(perColumn)];
-  const vertical = Math.max(
-    ...columns.map((col) => col.reduce((n, sec) => n + sec.rows.length, 0)),
-    1,
-  );
-  const colOverhead = (col: CutSection[]): number => col.length * (60 + 40 + 96);
-  const fixed = 300 + 170 + Math.max(...columns.map(colOverhead));
-  const rowH = Math.max(34, Math.min(92, Math.floor((A3_UNITS - fixed) / vertical)));
-  const rowFont = Math.max(26, Math.min(44, Math.floor(rowH * 0.62)));
-  const blocks: string[] = [];
-  const totals: Array<{ piece: CutPiece; pieces: number; totalMm: number; bars: number }> = [];
-  columns.forEach((col, ci) => {
-    let y = 300;
-    for (const sec of col) {
-      const x0 = colX[ci]!;
-      const at = (fx: number): number => x0 + colW * fx;
-      blocks.push(`<text x="${(x0 + colW - 10).toFixed(1)}" y="${(y + 44).toFixed(1)}" text-anchor="end" direction="rtl" font-size="${Math.min(52, rowFont + 8)}" font-weight="700" fill="#24303a">${esc(SECTION_TITLE[sec.piece])}</text>`);
-      y += 60;
-      const heads = ['البار', 'العرض × الطول', 'العدد', 'الزاوية', 'عدد الضلفات'];
-      const hx = [0.92, 0.68, 0.47, 0.29, 0.11];
-      heads.forEach((h, k) => blocks.push(`<text x="${at(hx[k]!).toFixed(1)}" y="${(y + 34).toFixed(1)}" text-anchor="middle" direction="rtl" font-size="${rowFont - 2}" font-weight="700" fill="#3b4652">${esc(h)}</text>`));
-      y += 40;
-      const top = y;
-      sec.rows.forEach((r, i) => {
-        const yy = top + (i + 1) * rowH - rowH * 0.28;
-        const size = r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm);
-        const put = (fx: number, str: string): void => {
-          blocks.push(`<text x="${at(fx).toFixed(1)}" y="${yy.toFixed(1)}" text-anchor="middle" direction="rtl" font-size="${rowFont}" fill="#24303a">${esc(str)}</text>`);
-        };
-        put(hx[0]!, r.bar);
-        put(hx[1]!, size);
-        put(hx[2]!, String(r.count));
-        put(hx[3]!, r.endCut);
-        put(hx[4]!, String(r.leaves));
-      });
-      y = top + sec.rows.length * rowH;
-      blocks.push(`<rect x="${(x0).toFixed(1)}" y="${(y - 26).toFixed(1)}" width="${colW.toFixed(1)}" height="${Math.max(60, rowH)}" fill="#eef2f5" stroke="#7c8794" stroke-width="3"/>`);
-      blocks.push(`<text x="${(x0 + colW - 12).toFixed(1)}" y="${(y + Math.max(60, rowH) * 0.62).toFixed(1)}" text-anchor="end" direction="rtl" font-size="${Math.min(46, rowFont + 4)}" font-weight="700" fill="#24303a">مجموع ${esc(sec.piece)}: ${sec.pieces} قطعة · ${fmtMm(sec.totalMm)} مم${barMm > 0 ? ` · ${sec.bars} بار` : ''}</text>`);
-      y += Math.max(60, rowH) + 40;
-      totals.push({ piece: sec.piece, pieces: sec.pieces, totalMm: sec.totalMm, bars: sec.bars });
-    }
-  });
-
-  const out: string[] = [];
-  const height = A3_UNITS;
-  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`);
-  out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
-  out.push(cell(0, 0.5 * COLS, 82, opt.title ?? 'قايمة قطع البارات', 78, 700));
-  out.push(cell(0, 0.5 * COLS, 148, `${p.name} · ${stamp} · البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم`, 42, 400, '#3b4652'));
-  out.push(cell(0, 0.5 * COLS, 212, DESIGN_ONLY_AR, 50, 700, '#B4552A'));
   if (!sections.length) {
-    out.push(cell(0, 0.5 * COLS, head + 80, `مفيش ضلفات على المشروع ده (أقل عرض ضلفة ${fmtMm(MIN_SASH_W)} مم)`, 60, 400, '#6b7280'));
+    const height = head + foot;
+    return [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`
+      + `<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`
+      + cell(0, 0.5 * COLS, 96, opt.title ?? 'قايمة قطع البارات', 84, 700)
+      + cell(0, 0.5 * COLS, 168, `${p.name} · ${stamp}`, 42, 400, '#3b4652')
+      + cell(0, 0.5 * COLS, 248, DESIGN_ONLY_AR, 52, 700, '#B4552A')
+      + cell(0, 0.5 * COLS, head + 80, `مفيش ضلفات على المشروع ده (أقل عرض ضلفة ${fmtMm(MIN_SASH_W)} مم)`, 60, 400, '#6b7280')
+      + '</svg>'];
+  }
+
+  return sections.map((sec, si) => {
+    const perCol = Math.max(1, Math.ceil(sec.rows.length / COLS));
+    const tableH = 76 + perCol * rowH;
+    const height = head + tableH + foot;
+    const out: string[] = [];
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`);
+    out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
+    out.push(cell(0, 0.5 * COLS, 90, `${opt.title ?? 'قايمة قطع البارات'} — ${SECTION_TITLE[sec.piece]}`, 76, 700));
+    out.push(cell(0, 0.5 * COLS, 160, `${p.name} · ${stamp} · البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم · صفحة ${si + 1} من ${sections.length}`, 40, 400, '#3b4652'));
+    out.push(cell(0, 0.5 * COLS, 232, DESIGN_ONLY_AR, 50, 700, '#B4552A'));
+    const heads = ['البار', 'العرض × الطول', 'العدد', 'الزاوية', 'الضلف'];
+    const fx = [0.91, 0.70, 0.51, 0.32, 0.12];
+    // The first row starts clear of the header line: at 40 the header sat on top of it.
+    const top = head + 70;
+    // Headers at a size the block can hold: «عدد الضلفات» at 44 ran into «الزاوية» and the row read as one word.
+    heads.forEach((h, k) => out.push(cell(0, fx[k]!, top - 50, h, 30, 700, '#3b4652')));
+    sec.rows.forEach((r, i) => {
+      const block = Math.floor(i / perCol);
+      const row = i % perCol;
+      const yy = top + row * rowH;
+      if (block > 0 && row === 0) heads.forEach((h, k) => out.push(cell(block, fx[k]!, top - 50, h, 30, 700, '#3b4652')));
+      const size = r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm);
+      out.push(cell(block, fx[0]!, yy, r.bar));
+      out.push(cell(block, fx[1]!, yy, size));
+      out.push(cell(block, fx[2]!, yy, String(r.count)));
+      out.push(cell(block, fx[3]!, yy, r.endCut));
+      out.push(cell(block, fx[4]!, yy, String(r.leaves)));
+    });
+    const tableBottom = top + perCol * rowH;
+    out.push(`<rect x="12" y="${(head - 10).toFixed(1)}" width="${width - 24}" height="${(tableH - 10).toFixed(1)}" fill="none" stroke="#928878" stroke-width="3"/>`);
+    for (let b = 1; b < COLS; b += 1) {
+      out.push(`<line x1="${(b * blockW).toFixed(1)}" y1="${head - 10}" x2="${(b * blockW).toFixed(1)}" y2="${tableBottom}" stroke="#928878" stroke-width="2"/>`);
+    }
+    const subY = tableBottom + 34;
+    out.push(`<text x="${width - 40}" y="${subY.toFixed(1)}" text-anchor="start" direction="rtl" font-size="50" font-weight="700" fill="#24303a">مجموع ${esc(sec.piece)}: ${sec.pieces} قطعة · ${fmtMm(sec.totalMm)} مم${barMm > 0 ? ` · ${sec.bars} بار بطول ${fmtMm(barMm)} مم` : ''}</text>`);
+    const footY = height - 60;
+    out.push(`<rect x="12" y="${(footY - 76).toFixed(1)}" width="${width - 24}" height="104" fill="#24303a"/>`);
+    out.push(`<text x="${width - 40}" y="${(footY - 6).toFixed(1)}" text-anchor="start" direction="rtl" font-size="46" font-weight="700" fill="#ffffff">إجمالي المطبخ: ${totals.pieces} قطعة · ${fmtMm(totals.totalMm)} مم${barMm > 0 ? ` · ${totals.bars} بار (فرض ${fmtMm(barMm)} مم، مش أمر شراء)` : ''}</text>`);
     out.push('</svg>');
     return out.join('');
-  }
-  out.push(...blocks);
-  // The whole kitchen, in one line: how many pieces, how much bar, how many bars to buy.
-  const pieces = totals.reduce((n, t) => n + t.pieces, 0);
-  const totalMm = totals.reduce((n, t) => n + t.totalMm, 0);
-  const bars = totals.reduce((n, t) => n + t.bars, 0);
-  const footY = height - 60;
-  out.push(`<rect x="12" y="${(footY - 76).toFixed(1)}" width="${width - 24}" height="112" fill="#24303a"/>`);
-  out.push(`<text x="${width - 40}" y="${(footY - 4).toFixed(1)}" text-anchor="end" direction="rtl" font-size="52" font-weight="700" fill="#ffffff">الإجمالي: ${pieces} قطعة · ${fmtMm(totalMm)} مم${barMm > 0 ? ` · ${bars} بار بطول ${fmtMm(barMm)} مم (فرض، مش أمر شراء)` : ''}</text>`);
-  out.push('</svg>');
-  return out.join('');
+  });
+}
+
+/** The first page, for callers that only want one picture (the tests and the PNG preview). */
+export function cutListSvg(p: Project, opt: CutListOptions = {}): string {
+  return cutListPages(p, opt)[0]!;
 }
