@@ -25,6 +25,7 @@ import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
 import { byFamily, catalogueSummary, isUsable, priceRange, widthRange } from '../core/accessories';
+import { MATERIAL_SECTIONS, materialLabel, materialsByCompany, materialsSummary } from '../core/materials';
 import { centroid } from '../core/geometry';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
@@ -1255,6 +1256,73 @@ function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
 
 /* The two finishes confirmed in the current design, plus custom finishes. */
 
+
+/**
+ * The suppliers' material catalogue: four sections, each one grouped by the company that publishes it.
+ *
+ * A row shows what the catalogue printed and nothing else. The name is the supplier's English name; a row that has
+ * none shows its code, because the code is what a workshop orders by, and a row with neither shows «—». No Arabic
+ * name is invented: none of these suppliers published one, and a translation in the company's column would be this
+ * app talking, not the catalogue.
+ */
+function MaterialsCatalogue({ t, lang }: { t: Strings; lang: Lang }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const s = materialsSummary();
+  const count = (id: string): number => s.bySection.find((b) => b.id === id)?.count ?? 0;
+  const summary = t.matCatSummary
+    .replace('{total}', String(s.total))
+    .replace('{uv}', String(count('uv')))
+    .replace('{cladding}', String(count('cladding')))
+    .replace('{sheet}', String(count('aluminium_sheet')))
+    .replace('{handles}', String(count('handle')));
+  return (
+    <div data-testid="materials-catalogue-suppliers">
+      <h3>{t.matCatTitle}</h3>
+      <div className="muted" data-testid="matcat-summary">{summary}</div>
+      <button className="btn" data-testid="matcat-toggle" onClick={() => setOpen((v) => !v)}>{open ? t.matCatHide : t.matCatShow}</button>
+      {open && MATERIAL_SECTIONS.map((sec) => (
+        <div key={sec.id} className="card" data-testid={`matcat-section-${sec.id}`}>
+          <b>{lang === 'ar' ? sec.nameAr : sec.nameEn}</b>
+          <span className="muted" dir="ltr" style={{ marginInlineStart: 6 }}>({count(sec.id)})</span>
+          {materialsByCompany(sec.id).map((g) => (
+            <div key={g.company} style={{ marginTop: 8 }} data-testid={`matcat-company-${sec.id}`}>
+              <div style={{ fontWeight: 600 }}>{g.company}</div>
+              <ul style={{ listStyle: 'none', padding: 0, margin: '4px 0 0' }}>
+                {g.rows.map((row) => (
+                  <li key={`${row.company}-${row.code}-${row.nameEn}`} data-testid="matcat-row"
+                    style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '3px 0' }}>
+                    <span
+                      title={row.swatchApprox ? t.matCatApprox : undefined}
+                      style={{
+                        width: 22, height: 22, borderRadius: 5, flex: '0 0 22px', marginTop: 1,
+                        background: row.swatch, border: '1px solid rgba(0,0,0,.22)',
+                        boxShadow: row.swatchApprox ? 'inset 0 0 0 2px rgba(255,255,255,.55)' : undefined,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <div style={{ minWidth: 0 }}>
+                      <div>{materialLabel(row)}</div>
+                      <div className="muted" dir="ltr" style={{ fontSize: 12 }}>
+                        {row.code || t.matCatMissing} · {row.finish || t.matCatMissing}
+                        {row.size ? ` · ${row.size}` : ''}
+                        {row.source ? (
+                          <a style={{ marginInlineStart: 6 }} href={row.source} target="_blank" rel="noreferrer"
+                            title={row.source}>{t.matCatSource} ↗</a>
+                        ) : null}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ))}
+      {open && s.approximateSwatches > 0 ? <div className="muted" data-testid="matcat-approx-note">{t.matCatApprox}</div> : null}
+    </div>
+  );
+}
+
 /**
  * The accessories catalogue, as the supplier's report has it.
  *
@@ -1427,6 +1495,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
         );
       })}
       <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
+      <MaterialsCatalogue t={t} lang={lang} />
       <AccessoriesCatalogue t={t} />
 
       {/* A catalogue of names, not a colour wheel: a client asks for «جلالة فص» أو «ستاتواريو 60.5×121», and the name

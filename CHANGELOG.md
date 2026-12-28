@@ -1,3 +1,18 @@
+## Build 195 — 29 Dec 2026, 00:52
+- **The suppliers' material catalogue is in the app: 281 rows, four sections, grouped by company.** «ضيف كله» — UV
+  (81), كلادينج (119), شيت ألومنيوم (32), مقابض (49). `src/core/materials.ts` + `src/core/materials.data.json`, built
+  from the catalogue export by `scripts/gen-materials.py`. Fibre has no section: no supplier published a colour card,
+  and an empty section would be this app inventing a supplier's silence.
+- **Twelve of the 293 published rows were the same colour printed twice** (Light Star prints G25138 and 25138 for one
+  colour); the duplicate is dropped at generation time and the count says so. Nothing else was dropped.
+- **No Arabic name is invented.** `nameAr` is empty on all 281 rows because no supplier published one. The row shows
+  the supplier's own English name, or the code a workshop orders by when there is no name (the 32 aluminium sheets),
+  and «—» for a field the catalogue did not print — never a blank.
+- **The colour chip is derived from the colour name and says so.** The export carries no colour value, so 228 rows get
+  a chip from their own colour word and 53 (bare sheets, handles) fall back to a neutral metal chip marked as an
+  approximation, with the reason on the catalogue. It never claims to be a manufacturer's colour card.
+- Tests: 447 pass, 0 fail (5 new). tsc clean, local build green. Screenshots at 390×844 and 720×1600 with the
+  catalogue open: summary «281 صف · 81 UV · 119 كلادينج · 32 شيت ألومنيوم · 49 مقابض», 281 rows, 4 sections.
 ## Build 194 — 29 Dec 2026, 00:28
 - **The trolley stands on the wall he names.** His voice note: «الترولي على الحيطة مش في نص المطبخ. هو بيحدده على حيطة
   ١ أو ٢ أو ٣ أو ٤ زي أي وحدة». It was created as a free-standing unit dropped in the middle of the room; it is now a

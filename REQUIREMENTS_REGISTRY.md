@@ -1,3 +1,18 @@
+## REQ-179 — the suppliers' catalogue goes in whole, and nothing in it is invented (owner, 29 Dec 2026)
+
+«ضيف كله»: 293 published rows from five Egyptian suppliers — UV lacquer, cladding, aluminium sheet, handles. Four
+sections, each grouped by the company that publishes it. The two rules that decide what a row may say:
+
+1. **`name_ar` is empty on every row**, because no supplier published an Arabic name. No translation is put in the
+   company's place: the row shows the supplier's English name, or the code a workshop orders by, and «—» for a field
+   the catalogue did not print.
+2. **The colour chip is derived from the colour name, not from a colour value**, because the export carries none. A
+   chip that came from a name is marked as an approximation; a bare sheet or a handle takes a neutral metal chip and
+   the same mark. 53 of 281 rows carry it, and the catalogue says why on the page.
+
+Twelve rows were one colour printed twice and are dropped at generation. Fibre is absent on purpose: no published
+colour card. Pinned by `test/materials-catalogue.test.ts`; the generator is `scripts/gen-materials.py`.
+
 ## REQ-178 — the corner's piece, hardware and tray follow the trade, not the app (owner, 28 Dec 2026)
 
 His four rulings after build 189: (1) the design takeoff counts the 135° corner's leaf — the old test that asserted the

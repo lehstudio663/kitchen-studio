@@ -1,3 +1,12 @@
+# A CATALOGUE IS A RECORD, NOT A DESIGN (build 195, local)
+
+293 rows arrived from five suppliers, and the two things that would have made the list look finished are the two
+things that would have made it wrong: an Arabic name for every colour, and a colour value for every chip. Neither
+exists in the export. So the rows keep the suppliers' own English names, the code stands in where there is no name,
+a missing field prints «—», and every chip that came from a colour word rather than a published value says it is an
+approximation. The catalogue's job is to be the record the workshop orders from; the moment it starts filling gaps,
+it becomes a design decision nobody made.
+
 # WHAT IS NOT KNOWN DOES NOT GET A NUMBER (build 192, local)
 
 Fifty-six accessories arrived with a status on every row: twenty-seven confirmed, twenty-nine «مش متأكد». The easy
