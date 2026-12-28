@@ -58,6 +58,8 @@ label.f input.txt{direction:inherit;text-align:start}
 .card{background:#fff;border:1px solid #ded8c9;border-radius:12px;padding:10px;margin:8px 0}
 .card.sel{border-color:#c8963e;box-shadow:0 0 0 2px #c8963e55}
 .card.bad{border-color:#e4b2ad}
+/* The «استرشادي» stamp: it has to be seen, not read once and forgotten. */
+.card.band{background:#fff6e8;border-color:#c8963e;color:#8a4b12}
 .cardh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700;gap:8px}
 .muted{color:#6b7280;font-size:12px}
 .err{background:#fff3f1;color:#b42318;border:1px solid #f1b5ae;border-radius:10px;padding:8px;margin-bottom:8px;font-size:13px}

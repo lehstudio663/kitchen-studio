@@ -1139,6 +1139,8 @@ function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
   return (
     <>
       <h3>{labels.title}</h3>
+      {/* The mark first, in one line: the long paragraph under it is read once, the mark is what has to be seen every time. */}
+      <div className="card band" data-testid="takeoff-band"><b>{labels.band}</b></div>
       <div className="card" data-testid="takeoff-disclaimer"><b>{labels.disclaimer}</b></div>
       <div className="muted" style={{ marginTop: 8 }}>{t.takeoffIntro}</div>
       {takeoff.omittedUnitNames.length > 0 && <div className="muted" data-testid="takeoff-omitted" style={{ marginTop: 8 }}>
