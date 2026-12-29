@@ -41,7 +41,12 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
   const [vb, setVb] = useState<VB | null>(null);
   const [px, setPx] = useState(390);
   const svgText = useMemo(() => planSvg(project, { fontScale: 2.4 }), [project]);
-  const issueIds = useMemo(() => new Set(checkProject(project).flatMap((i) => i.unitIds)), [project]);
+  /**
+   * The red outline on the plan is for a unit that is WRONG — a corner that cannot be built, a unit outside its wall.
+   * A warning is not wrong: «باقي 140 مم» is a note about the wall, not a fault in the cabinet, and drawing the whole run
+   * in red made a healthy kitchen look broken and put red lines under the worktop edge. Errors only.
+   */
+  const issueIds = useMemo(() => new Set(checkProject(project).filter((i) => i.severity === 'error').flatMap((i) => i.unitIds)), [project]);
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<null | { kind: 'pan' | 'drag' | 'pinch' | 'freedrag'; [k: string]: unknown }>(null);
 
