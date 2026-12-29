@@ -93,12 +93,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   const t = p.wallThickness;
   const outer = offsetPolygon(p.room, -t);
   const box = bbox(outer);
-  // Openings put their two end distances in bands of their own, outside the unit chain: one band per
-  // opening on a wall, so two openings on the same wall can never print their numbers on top of each other.
-  const perWall = Math.max(0, ...wallFrames(p.room).map((f) => p.openings.filter((o) => o.wall === f.index).length));
-  const openBand = 1000; // first opening band, measured out from the wall face
-  const openStep = 320; // one band per opening on a wall
-  const pad = showDimensions ? (perWall > 0 ? openBand + perWall * openStep + 900 : 1100) : 300;
+  // One row of numbers outside the wall and one inside it: the overall length and the chain of units. The openings
+  // used to add a band each, and the plan carried four rows on the top wall and four on the bottom — half the sheet
+  // spent on numbers that the wall elevation already prints with the sill and head heights beside them.
+  const pad = showDimensions ? 1100 : 300;
   const vb = {
     x: box.minX - pad,
     y: box.minY - pad,
@@ -442,8 +440,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     // The wall number sits just outside the overall dimension line, not a metre past it. At 1080 it was the farthest
     // thing on the sheet, so the frame measured a box 1.7 m beyond the room on every side and could only offer 1:50
     // for a 3.6 m kitchen that fits at 1:20.
-    const badgeOffset = (sorted: number[], opens: number): number =>
-      t + (opens ? openBand + opens * openStep + 320 : sorted.length > 2 ? 620 : 420);
+    const badgeOffset = (sorted: number[]): number => t + (sorted.length > 2 ? 620 : 420);
     const take = (box: Box): void => { placedBoxes.push(box); };
     /**
      * The box a dimension label really covers.
@@ -493,9 +490,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     // First pass: the fixed labels of every wall (the overall length and the wall badge) claim their space.
     for (const f of frames) {
       const sorted = cutsOf(f);
-      const opens = p.openings.filter((o) => o.wall === f.index).length;
       const at = frameToWorld(f, f.length * 0.25, 0);
-      const b = add(at, scale(f.n, -badgeOffset(sorted, opens)));
+      const b = add(at, scale(f.n, -badgeOffset(sorted)));
       take({ x0: b.x - 60 * fontScale, y0: b.y - 60 * fontScale, x1: b.x + 60 * fontScale, y1: b.y + 60 * fontScale });
     }
 
@@ -533,38 +529,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         take(box);
         out.push(dimension(f.a, f.b, scale(f.n, -off), fmtMm(f.length), fontScale));
       }
-      // Each opening on this wall shows how far it is from BOTH ends of the wall, anchored at each end,
-      // so the two numbers are never mistaken for one another.
-      const opens = p.openings.filter((o) => o.wall === f.index);
-      if (opens.length) {
-        for (const [oi, o] of opens.entries()) {
-          const ends = openingEnds(p.room, o);
-          out.push(`<g data-kind="open-end" data-id="${esc(o.id)}">`);
-          // Each opening's two numbers claim their space like every other number on the drawing, and step
-          // further out until they are clear: before this they were drawn without being registered, so an
-          // opening's number could land on a chain number (ChatGPT, panel round 1).
-          const place = (a0: number, a1: number, label: string): void => {
-            if (a1 - a0 < 1) return;
-            let off = t + openBand + oi * openStep;
-            for (let row = 0; row < 12; row++) {
-              const o2 = t + openBand + oi * openStep + row * 96 * fontScale;
-              const c = frameToWorld(f, (a0 + a1) / 2, -(o2 + DIM_LABEL_LIFT * fontScale));
-              // Measured turned, like every other label on a wall that runs up the page: as a horizontal box these cleared
-              // each other on paper and printed on top of one another — «1000/2000» and «2200/800» read as one string.
-              const box = labelBoxOn(f.index, c.x, c.y, label, fs);
-              if (!placedBoxes.some((q) => boxesOverlap(box, q))) { take(box); off = o2; break; }
-              off = o2;
-            }
-            out.push(dimension(frameToWorld(f, a0, 0), frameToWorld(f, a1, 0), scale(f.n, -off), label, fontScale, 0, '#0f766e'));
-          };
-          if (ends.fromStart >= 1) place(0, o.along, fmtMm(ends.fromStart));
-          if (ends.fromEnd >= 1) place(o.along + o.width, f.length, fmtMm(ends.fromEnd));
-          out.push('</g>');
-        }
-      }
       // wall number badge: off the middle, where the overall dimension label sits, and further out
       const at = frameToWorld(f, f.length * 0.25, 0);
-      const badge = add(at, scale(f.n, -badgeOffset(sorted, opens.length)));
+      const badge = add(at, scale(f.n, -badgeOffset(sorted)));
       out.push(
         `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index}</text>`,
       );

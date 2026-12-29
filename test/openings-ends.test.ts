@@ -45,17 +45,18 @@ test('a door 1 m from the right end of a wall reads 1 m from that end', () => {
   assert.equal(e.fromStart + o.width + e.fromEnd, len);
 });
 
-test('the plan draws both distances for every opening, anchored at each end', () => {
+test('the plan carries one row of numbers a side, and the openings are dimensioned on their wall', () => {
   const p = load();
   const svg = planSvg(p, {});
-  const groups = svg.match(/data-kind="open-end"/g) ?? [];
-  assert.equal(groups.length, p.openings.length);
+  // Four rows of numbers on the top wall and four on the bottom took half the sheet for numbers the elevation
+  // already prints: the plan keeps the overall length and the chain of units, one row each side.
+  assert.equal((svg.match(/data-kind="open-end"/g) ?? []).length, 0, 'the plan does not carry the opening bands');
+  // The opening is still drawn, and the wall that holds it still carries both of its distances.
   for (const o of p.openings) {
+    const elev = elevationSvg(p, o.wall);
     const e = openingEnds(p.room, o);
-    const block = svg.split(`data-kind="open-end" data-id="${o.id}"`)[1] ?? '';
-    const body = block.split('</g>')[0] ?? '';
-    if (e.fromStart >= 1) assert.ok(body.includes(`>${Math.round(e.fromStart)}<`), `start ${e.fromStart}`);
-    if (e.fromEnd >= 1) assert.ok(body.includes(`>${Math.round(e.fromEnd)}<`), `end ${e.fromEnd}`);
+    if (e.fromStart >= 1) assert.ok(elev.includes(`>${Math.round(e.fromStart)}<`), `wall ${o.wall} start ${e.fromStart}`);
+    if (e.fromEnd >= 1) assert.ok(elev.includes(`>${Math.round(e.fromEnd)}<`), `wall ${o.wall} end ${e.fromEnd}`);
   }
 });
 
