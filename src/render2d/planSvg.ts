@@ -618,7 +618,6 @@ function withSheetScale(svg: string, scale: number, vb: { x: number; y: number; 
     `<rect x="${(x - fs * 10).toFixed(1)}" y="${(y - fs * 1.2).toFixed(1)}" width="${(fs * 10.4).toFixed(1)}" height="${(fs * 1.9).toFixed(1)}" fill="#ffffff" fill-opacity="0.94"/>` +
     // RTL text anchored «start» begins at the right edge and runs left, into the white panel above. Anchored «end»
     // it ran off the sheet, and the printed plan showed a corner of «1:30» at the page edge.
-    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs}" text-anchor="start" direction="rtl" fill="#111">${esc(`مقياس المسقط: 1:${scale}`)}</text>` +
     `</g>`;
   return svg
     .replace('</svg>', label + '</svg>')

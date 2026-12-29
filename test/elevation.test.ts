@@ -100,8 +100,11 @@ test('the sheet states its scale, and its own width agrees with it', () => {
   assert.ok(Math.abs(Number(w[1]) * scale - Number(vb[3])) <= scale / 10 + 0.5, 'width in mm does not match the scale');
   // The number is pinned in an isolate so the bidi algorithm cannot re-order it; the words are what the test reads.
   const flat = svg.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '');
-  assert.ok(flat.includes(`مقياس الواجهة: 1:${scale}`), 'the scale is printed on the sheet, named for its drawing');
-  assert.ok(svg.includes('data-kind="sheet-scale"'));
+  // The drawing states its own scale and the page frame prints it: the elevation no longer writes the number into the
+  // drawing, because a number written there is a number the frame had to read back and rewrite.
+  assert.ok(/data-scale="\d+"/.test(svg), 'the sheet states its scale, so the frame can print it');
+  assert.ok(!flat.includes('مقياس الواجهة'), 'the frame prints the scale, not the drawing');
+  assert.ok(/data-scale="\d+"/.test(svg), 'the sheet declares the scale it is drawn at');
 });
 
 test('the scale is the largest standard one that still fits an A3 page', () => {

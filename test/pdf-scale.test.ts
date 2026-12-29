@@ -66,7 +66,8 @@ test('the plan page is a drawing too: it states its scale and is sized to it', (
   const scale = pickScale(vb.w, vb.h);
   const svg = planSvg(project, { fontScale: 2, legend: true, scale });
   assert.ok(svg.includes(`data-scale="${scale}"`), 'the plan states its scale');
-  assert.ok(svg.includes(`مقياس المسقط: 1:${scale}`), 'and prints it on the page, named for its drawing');
+  assert.ok(/data-scale="\d+"/.test(svg), 'the plan states its scale');
+  assert.ok(!svg.includes('مقياس المسقط'), 'the frame prints the scale, not the drawing');
   assert.ok(svg.includes('data-kind="sheet-scale"'));
 
   const width = /width="([\d.]+)mm"/.exec(svg);

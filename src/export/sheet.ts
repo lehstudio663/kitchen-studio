@@ -253,21 +253,22 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
   // A table is not a drawing: no scale, no bar, nothing that says "measure me".
   const noScale = /data-no-scale="1"/.test(src);
-  const hasScale = noScale || /1\s*:\s*\d+/.test(src);
+  const hasScale = noScale;
   const scaleNote = hasScale ? '' : `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`مقياس الصفحة: 1:${printedScale}`)}</text>`;
   const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
-  // Every `1:nn` on the sheet becomes the scale the fit produced. The Arabic label carries direction marks between
-  // its characters, so a pattern built round the word مقياس never matched it and the page kept printing 1:20 while
-  // it was drawn at 1:14. `1:nn` is unambiguous on these sheets: it is the scale, and nothing else is written that way.
-  // The digits may be separated from the colon by a direction mark: bidi() pins Latin runs inside an Arabic line and
-  // the marks it inserts broke a plain `1:nn` pattern, so the sheet kept printing the scale it was drawn at before.
-  // Only the scale is touched, and only its own digits: stripping every direction mark out of the sheet re-ordered
-  // the date stamp ("2026-12-29" printed as "4301:4") and every other Latin run on the page.
-  const MARKS = '[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]*';
-  const relabelled = src.replace(new RegExp(`1${MARKS}:${MARKS}\\d+`, 'g'), `1:${printedScale}`);
-  const body = relabelled.replace(/<\/svg>\s*$/, '');
+  // No scale number is read out of the drawing. The frame prints the scale it computed, and a view drawn at a scale
+  // of its own (the aluminium section at 1:2) prints its own beside itself: a page that carries two scales says so
+  // twice, and never claims one page scale over drawings that do not share it.
+  const viewLabels = [...src.matchAll(/data-view-scale="([\d.]+)"(?:[^>]*data-view-name="([^"]*)")?[^>]*data-view-at="([-\d.]+),([-\d.]+)"/g)]
+    .map((m) => {
+      const px = tx + (Number(m[3]) - ink.x0) * perMm;
+      const py = ty + (Number(m[4]) - ink.y0) * perMm;
+      const name = m[2] ? `${m[2]} — ` : '';
+      return `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`${name}1:${m[1]}`)}</text>`;
+    }).join('');
+  const body = src.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
   lastPageFrames.push({
@@ -282,7 +283,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
-    + heading + scaleNote + printNote + (noScale ? '' : scaleBar) + '</svg>';
+    + heading + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar) + '</svg>';
   return westernDigits(page);
 }
 

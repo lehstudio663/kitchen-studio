@@ -1149,8 +1149,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // The section is collected apart from the drawing: the elevation body is mirrored (along=0 is on his right as he
     // stands in the room), and a section has no such side. Inside the mirror the face landed on the right and every
     // dimension with it, so the detail is emitted outside the mirrored group and reads the way it is drawn.
-    secOut.push(`<g data-kind="alu-section">`);
-    secOut.push(T(x0 + W / 2, y0 - fs(5.2), bidi('قطاع الضلفة — 1:2'), 3.2, 'rtl', '#24303a'));
+    // The section's scale is a property of the view, not a sentence written next to it: it is drawn at 1:2 on the
+    // sheet, so the page frame prints 1:2 beside it whatever scale the page itself ends up at. The old text said 1:2
+    // and the frame's text rewrite turned it into the page's own scale, so the sheet showed a 1:2 drawing labelled 1:60.
+    secOut.push(`<g data-kind="alu-section" data-view-scale="2" data-view-name="قطاع الضلفة" data-view-at="${(x0 + W / 2).toFixed(1)},${(y0 - fs(7.5)).toFixed(1)}">`);
     // The bar in section: face on the left, depth to the right. The wall is the inner outline, the rebate is the lip
     // that holds the pane, and the grip is the groove cut into the face.
     secOut.push(R(x0, y0, W, D, '#E7EAEC'));
@@ -1179,7 +1181,6 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const height2 = vbBottom - noteTop;
   if (titleRows) {
     titleLines.push(
-      `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(bidi(`مقياس الواجهة: 1:${scale}`))}</text>`,
       // Under the scale, where the sheet says what it is: a design drawing, not a fabrication one. In the warning
       // colour, because a workshop that reads this sheet as a cut list cuts to numbers nobody signed off.
       `<text x="${(L + 2700).toFixed(1)}" y="${(200 + titleRows * 190 + 150).toFixed(1)}" font-size="${62 * fontScale}" fill="#B4552A" text-anchor="start" direction="rtl" data-kind="sheet-band">${esc(DESIGN_ONLY_AR)}</text>`,

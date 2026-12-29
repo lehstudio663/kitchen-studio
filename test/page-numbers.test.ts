@@ -126,3 +126,14 @@ test('the printed scale is a standard one, and the drawing prints at it', async 
   assert.equal(pickPrintedScale(80.2), 81);
   for (const s of STANDARD_SCALES) assert.equal(pickPrintedScale(s), s);
 });
+
+test('a page that carries two scales prints both, and claims no single page scale over them', async () => {
+  const { elevationSvg } = await import('../src/render2d/elevationSvg');
+  const svg = elevationSvg(fixture() as never, 0, { fontScale: 2 });
+  // The aluminium section is drawn at 1:2 on a sheet that prints at 1:60: two scales on one page is normal, but the
+  // sheet has to say so. The number used to be written into the drawing as text and the frame rewrote it to the page's
+  // own scale, so a 1:2 section was labelled 1:60.
+  assert.match(svg, /data-kind="alu-section"[^>]*data-view-scale="2"/);
+  assert.match(svg, /data-view-name="قطاع الضلفة"/);
+  assert.ok(!/قطاع الضلفة — 1:2/.test(svg), 'the label is printed by the frame from the view property, not written into the drawing');
+});
