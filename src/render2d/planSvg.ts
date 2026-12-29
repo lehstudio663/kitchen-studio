@@ -244,7 +244,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fitSize = Math.min(nameSize, fits);
       if (fitSize >= nameSize * 0.5) {
         out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#1f2933" ${halo}${spin} data-kind="unit-name" data-id="${esc(u.id)}">${esc(bidi(label))}</text>`,
+          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#1f2933" ${halo}${spin} data-kind="unit-name" data-id="${esc(u.id)}" data-unit="${pts(fp)}">${esc(bidi(label))}</text>`,
         );
         const halfW = (label.length * fitSize * 0.56) / 2;
         roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });
@@ -271,7 +271,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
             out.push(`<line x1="${leaderFrom.x.toFixed(1)}" y1="${leaderFrom.y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#1f2933" stroke-width="${(3 * fontScale).toFixed(1)}" data-kind="corner-leader" data-id="${esc(u.id)}"/>`);
           }
           out.push(
-            `<text x="${tagX.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
+            `<text x="${tagX.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}" data-unit="${pts(fp)}">${no}</text>`,
           );
           const tagHalf = tagHalfTag;
           roomLabels.push({ x0: tagX - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
@@ -570,7 +570,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   }
 
   out.push(`</svg>`);
-  const svg = dropOverlappingText(out.join('\n'));
+  const svg = placeLabelsByInk(out.join('\n')).svg;
   return opt.scale ? withSheetScale(svg, opt.scale, vb) : svg;
 }
 
@@ -603,6 +603,150 @@ function withSheetScale(svg: string, scale: number, vb: { x: number; y: number; 
  * already drawn is dropped: the dimension numbers claim their space first, then the room's own names. A label that
  * is dropped still exists on the printed sheet, which is drawn at twice the scale.
  */
+
+/**
+ * Where a label may stand, decided against the ink that is already on the sheet.
+ *
+ * The pass this replaces measured every label against every other label and DELETED the one that lost — so a number
+ * could vanish from the drawing with nothing said, and a name sitting on a symbol was never seen as a fault at all
+ * because a symbol is not a text. The rule is the one a workshop reads by: a name and a number may not be printed on
+ * any ink that is not the unit's own body — a symbol, the wall hatch, a border, a dimension line — and where the unit
+ * has no room the label goes outside on a leader instead of being squeezed or dropped.
+ */
+export interface InkReport { moved: number; leaders: number; unfixable: string[] }
+
+type InkRect = { x0: number; y0: number; x1: number; y1: number };
+
+const overlapRect = (a: InkRect, b: InkRect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** Everything drawn that is not a label: symbols, hatch, unit borders, dimension lines. */
+function inkRectsOf(svg: string): InkRect[] {
+  const out: InkRect[] = [];
+  const num = (s: string, k: string): number => {
+    const m = new RegExp(`\\b${k}="(-?[\\d.]+)"`).exec(s);
+    return m ? +m[1]! : 0;
+  };
+  for (const m of svg.matchAll(/<(polygon|line|circle|rect|path)\b([^>]*)>/g)) {
+    const [, tag, attrs] = m as unknown as [string, string, string];
+    if (/\bdata-kind="(sheet-scale|point)"/.test(attrs)) continue;
+    if (tag === 'polygon') {
+      const pts = /points="([^"]*)"/.exec(attrs)?.[1] ?? '';
+      const xy = pts.trim().split(/\s+/).map((q) => q.split(',').map(Number));
+      if (!xy.length || xy[0]!.length < 2) continue;
+      const xs = xy.map((q) => q[0]!), ys = xy.map((q) => q[1]!);
+      out.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+    } else if (tag === 'line') {
+      const w = Math.max(2, num(attrs, 'stroke-width')) / 2;
+      const x1 = num(attrs, 'x1'), y1 = num(attrs, 'y1'), x2 = num(attrs, 'x2'), y2 = num(attrs, 'y2');
+      out.push({ x0: Math.min(x1, x2) - w, y0: Math.min(y1, y2) - w, x1: Math.max(x1, x2) + w, y1: Math.max(y1, y2) + w });
+    } else if (tag === 'circle') {
+      const r = num(attrs, 'r'), cx = num(attrs, 'cx'), cy = num(attrs, 'cy');
+      out.push({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r });
+    } else if (tag === 'rect') {
+      const x = num(attrs, 'x'), y = num(attrs, 'y'), w = num(attrs, 'width'), h = num(attrs, 'height');
+      if (w * h > 0) out.push({ x0: x, y0: y, x1: x + w, y1: y + h });
+    }
+  }
+  // The floor and the sheet are the paper, not ink: a label over the floor is the normal case.
+  return out.filter((r) => (r.x1 - r.x0) * (r.y1 - r.y0) < 1.2e7);
+}
+
+const insidePoly = (poly: number[][], x: number, y: number): boolean => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i]![0]!, yi = poly[i]![1]!, xj = poly[j]![0]!, yj = poly[j]![1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+};
+
+/**
+ * Puts every unit name and number where the sheet has room for it, and reports what it had to move.
+ * Nothing is dropped: a label that fits nowhere inside its unit goes outside on a leader.
+ */
+export function placeLabelsByInk(svg: string): { svg: string; report: InkReport } {
+  const report: InkReport = { moved: 0, leaders: 0, unfixable: [] };
+  const ink = inkRectsOf(svg);
+  const texts = [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map((m) => ({
+    all: m[0],
+    attrs: m[1]!,
+    body: m[2]!,
+    kind: /data-kind="([^"]*)"/.exec(m[1]!)?.[1] ?? '',
+    x: +(/ x="(-?[\d.]+)"/.exec(m[1]!)?.[1] ?? '0'),
+    y: +(/ y="(-?[\d.]+)"/.exec(m[1]!)?.[1] ?? '0'),
+    size: Math.abs(+(/font-size="([\d.]+)"/.exec(m[1]!)?.[1] ?? '1')),
+    unit: /data-unit="([^"]*)"/.exec(m[1]!)?.[1] ?? '',
+  }));
+  const labels = texts.filter((t) => t.kind === 'unit-name' || t.kind === 'unit-number');
+  if (!labels.length) return { svg, report };
+  const boxOf = (t: { body: string; size: number; x: number; y: number }): InkRect => {
+    const w = Math.max(t.size * 0.5, t.body.length * t.size * 0.56);
+    return { x0: t.x - w / 2, y0: t.y - t.size * 0.5, x1: t.x + w / 2, y1: t.y + t.size * 0.5 };
+  };
+  const free = (b: InkRect): boolean => !ink.some((r) => overlapRect(b, r)) && !placed.some((r) => overlapRect(b, r));
+  const placed: InkRect[] = [];
+  const moved = new Map<string, { x: number; y: number; leader: string }>();
+  for (const t of labels) {
+    const b = boxOf(t);
+    if (free(b)) { placed.push(b); continue; }
+    const poly = t.unit
+      ? t.unit.trim().split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2)
+      : [];
+    let best: { x: number; y: number } | null = null;
+    if (poly.length >= 3) {
+      const xs = poly.map((q) => q[0]!), ys = poly.map((q) => q[1]!);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2;
+      let bestD = Infinity;
+      for (let i = 1; i < 14; i++) {
+        for (let j = 1; j < 14; j++) {
+          const cx = x0 + ((x1 - x0) * i) / 14, cy = y0 + ((y1 - y0) * j) / 14;
+          const cand = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
+          const corners = [[cand.x0, cand.y0], [cand.x1, cand.y0], [cand.x0, cand.y1], [cand.x1, cand.y1], [cx, cy]];
+          if (!corners.every(([px, py]) => insidePoly(poly, px!, py!))) continue;
+          if (!free(cand)) continue;
+          const d = Math.hypot(cx - t.x, cy - t.y);
+          if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
+        }
+      }
+    }
+    if (!best) {
+      // Outside the unit, on a leader: the rule for a unit whose symbol fills it.
+      const cx0 = poly.length ? poly.reduce((s, q) => s + q[0]!, 0) / poly.length : t.x;
+      const cy0 = poly.length ? poly.reduce((s, q) => s + q[1]!, 0) / poly.length : t.y;
+      const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2;
+      let bestD = Infinity;
+      for (let a = 0; a < 16; a++) {
+        const ang = (a * Math.PI) / 8;
+        for (let k = 1; k <= 8; k++) {
+          const cx = cx0 + Math.cos(ang) * (hw + hh + t.size * 1.4 * k);
+          const cy = cy0 + Math.sin(ang) * (hw + hh + t.size * 1.4 * k);
+          const cand = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
+          if (!free(cand)) continue;
+          const d = Math.hypot(cx - t.x, cy - t.y);
+          if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
+        }
+      }
+      if (!best) { report.unfixable.push(t.body); placed.push(b); continue; }
+      report.leaders++;
+      const sx = best.x - Math.sign(best.x - cx0) * (hw + t.size * 0.4);
+      const sy = best.y - Math.sign(best.y - cy0) * (hh + t.size * 0.4);
+      const leader = `<line x1="${cx0.toFixed(1)}" y1="${cy0.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#1f2933" stroke-width="3" data-kind="label-leader"/>`;
+      moved.set(t.all, { ...best, leader });
+    } else {
+      report.moved++;
+      moved.set(t.all, { ...best, leader: '' });
+    }
+    placed.push({ x0: best.x - (b.x1 - b.x0) / 2, y0: best.y - (b.y1 - b.y0) / 2, x1: best.x + (b.x1 - b.x0) / 2, y1: best.y + (b.y1 - b.y0) / 2 });
+  }
+  let outSvg = svg;
+  for (const [el, m] of moved) {
+    const rebuilt = el.replace(/ x="-?[\d.]+"/, ` x="${m.x.toFixed(1)}"`).replace(/ y="-?[\d.]+"/, ` y="${m.y.toFixed(1)}"`);
+    outSvg = outSvg.replace(el, m.leader + rebuilt);
+  }
+  return { svg: outSvg, report };
+}
+
 export function dropOverlappingText(svg: string): string {
   const RX = /<text\b[^>]*>[^<]*<\/text>/g;
   const all = [...svg.matchAll(RX)];
