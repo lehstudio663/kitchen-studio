@@ -344,6 +344,21 @@ export function buildScene(
       if (f) {
         const at = (x: number, y: number) => frameToWorld(f, u.along + x, y);
         const openThis = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
+        // The display row and the thin box above it, on a wall unit: on top of the cabinet, never instead of it.
+        if (u.category === 'wall') {
+          let z = u.elevation + u.height;
+          const plan = (y0: number, y1: number): Vec[] => [at(u.along, y0), at(u.along + u.width, y0), at(u.along + u.width, y1), at(u.along, y1)];
+          if (u.displayRow && u.displayRow.heightMm > 0) {
+            polygons.push({ id: `${u.id}-display`, kind: 'unit', layer, points: plan(0, u.depth), z0: z, z1: z + u.displayRow.heightMm, unitId: u.id, cue: 'display-row' });
+            if (u.displayRow.led) {
+              polygons.push({ id: `${u.id}-display-led`, kind: 'unit', layer, points: plan(u.depth - 60, u.depth - 30), z0: z + u.displayRow.heightMm - 24, z1: z + u.displayRow.heightMm - 12, unitId: u.id, cue: 'led-strip' });
+            }
+            z += u.displayRow.heightMm;
+          }
+          if (u.topBox && u.topBox.heightMm > 0) {
+            polygons.push({ id: `${u.id}-topbox`, kind: 'unit', layer, points: plan(0, u.depth), z0: z, z1: z + u.topBox.heightMm, unitId: u.id, cue: 'top-box' });
+          }
+        }
         const towel = sinkTowelBar(p, u);
         if (towel) {
           polygons.push({

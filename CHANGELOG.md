@@ -1,3 +1,11 @@
+## Build 218 — 29 Dec 2026, 03:03
+- **The glass display row and the thin box above it.** On a wall unit, two buttons in the unit panel: «ضيف صف عرض زجاج
+  (٣٨ سم)» and «ضيف بوكس علوي (١٨ سم)». Both sit ON TOP of the cabinet, never instead of it — the proportions are his
+  own (2.25 : 2.25 : 1 → row 380, box 180). The row carries a warm LED strip at its top.
+- Tests: 485 pass, 0 fail (2 new: the row starts where the cabinet ends, the box starts where the row ends, and the LED
+  is in the row; a cabinet without them draws neither).
+- Honest limit: the row is modelled as a body with its LED; the black aluminium frame and the dark glass face are not
+  drawn as separate parts yet — that is the next pass on this element.
 ## Build 217 — 29 Dec 2026, 03:02
 - **The boot rule is now tested, not just written.** Which project the app opens on start is a pure function
   (`src/ui/boot.ts`), so the crash rule can be checked without a browser: the project marked current opens; if it will

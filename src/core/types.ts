@@ -111,6 +111,13 @@ interface UnitBase {
   /** This unit's own frame colour, for a leaf whose frame is not the aluminium finish. Absent means the finish. */
   frameColour?: string;
   /**
+   * The glass display row above a wall unit, mm tall: a black aluminium frame, dark glass, an LED strip at its top. It
+   * sits ON TOP of the cabinet, not instead of it. His own proportions: display 350-400, box 150-200.
+   */
+  displayRow?: { heightMm: number; led: boolean };
+  /** The thin closed box above the display row, mm tall. */
+  topBox?: { heightMm: number };
+  /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
    * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.

@@ -561,6 +561,18 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 {u.frameColour ? <button className="btn sm" onClick={() => up({ frameColour: undefined })}>زي التشطيب</button> : null}
               </label>
             </div>
+            {u.category === 'wall' && (
+              <div className="grid2" data-testid="display-row">
+                <button className="btn sm" data-testid="display-row-toggle"
+                  onClick={() => up({ displayRow: u.displayRow ? undefined : { heightMm: 380, led: true } })}>
+                  {u.displayRow ? 'شيل صف العرض الزجاج' : 'ضيف صف عرض زجاج (٣٨ سم)'}
+                </button>
+                <button className="btn sm" data-testid="top-box-toggle"
+                  onClick={() => up({ topBox: u.topBox ? undefined : { heightMm: 180 } })}>
+                  {u.topBox ? 'شيل البوكس العلوي' : 'ضيف بوكس علوي (١٨ سم)'}
+                </button>
+              </div>
+            )}
             <Select label="المقبض" value={u.handleStyle ?? 'none'} options={[['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة']]} onChange={(v) => up({ handleStyle: v === 'integrated' ? 'integrated' : 'none' })} />
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
               // A door type the front layout cannot see is a control that lies: choosing glass also sets the
