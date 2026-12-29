@@ -1,3 +1,9 @@
+## Build 270 — 29 Dec 2026, 08:49
+- **Nothing is taken off his list.** The generic bi-fold stays in the mechanism picker and now says what it is on its
+  own line: «قلاب bi-fold قديم — JT26 (٦٠٠–١٠٠٠ مم)», so it reads as the older mechanism beside HK and HL rather than
+  disappearing. HK stays available at every width and refuses below 450 mm with a real reason, naming HL as the one
+  that covers that width.
+- Tests: 553 pass, 0 fail.
 ## Build 269 — 29 Dec 2026, 08:48
 - **A bi-fold flap is not "too wide".** The width check added every leaf's width and compared the total with the
   opening. A bi-fold flap is an upper and a lower leaf, each the full front, one above the other, so 396 + 396 read as
