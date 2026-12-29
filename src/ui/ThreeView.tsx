@@ -2220,11 +2220,12 @@ export function ThreeView({
         // The edge he asked for: «round» eases the nose over 8 mm in four steps, which is what makes the light run
         // along a stone top instead of stopping on a razor line; «square» keeps the 1.5 mm arris a flat-polished
         // top has. Both come off the same number the sheet reads, so the drawing and the render cannot disagree.
-        const round = worktopOf(project).edge !== 'square';
-        const ease = round ? mm(WORKTOP_EDGE_ROUND_MM) : 0.0015;
+        // No bevel: a bevel tapers the top and bottom faces inwards, so two surfaces that should meet leave a wedge
+        // between them — and at the free-standing top's corner the wedge went right through and the background showed.
+        // A closed prism from z0 to z1 has no such slot, and its height is exactly the stone's thickness: the bevel
+        // was also adding twice its own thickness to the slab.
         const geo = new THREE.ExtrudeGeometry(shape, {
-          depth: mm(slab.z1 - slab.z0), bevelEnabled: true, bevelThickness: ease, bevelSize: ease,
-          bevelSegments: round ? 4 : 1,
+          depth: mm(slab.z1 - slab.z0), bevelEnabled: false,
         });
         // Physical, not Standard: the polish below is written as a clear coat, and a Standard material has no
         // clearcoat property at all — so the block that gives a stone top its sheen never ran, and marble came out

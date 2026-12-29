@@ -1,3 +1,9 @@
+## Build 249 — 29 Dec 2026, 06:55
+- **The worktop is a closed body.** The slab was extruded with a bevel, and a bevel tapers the top and bottom faces
+  inwards: two surfaces that should meet left a wedge between them, and at a free-standing top's corner the wedge went
+  through and the background showed. It is a plain prism from z0 to z1 now — no slot, and exactly the stone's thickness,
+  because the bevel was also adding twice its own thickness to the slab.
+- Tests: 533 pass, 0 fail.
 ## Build 248 — 29 Dec 2026, 06:53
 - **The tap's bend is continuous on the horizontal run too.** Each disc in the chain is as tall as the tube is wide
   (22 mm) instead of 6, so the discs overlap wherever the curve moves sideways — a short disc leaves a slot on the top
