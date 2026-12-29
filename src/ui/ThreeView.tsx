@@ -2104,10 +2104,10 @@ export function ThreeView({
         // point order restores the winding the mirror would otherwise turn inside out.
         const isLeafPlate = (poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front');
         const outline = poly.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse();
-        // A chamfer on every door edge, 1.5 mm, and the outline pulled in by exactly that much so the leaf still
+        // A chamfer on every door edge, 2 mm, and the outline pulled in by exactly that much so the leaf still
         // covers the gap the model cut for it. Without it a front is a flat plate of colour: no highlight runs down
         // the edge and the run reads as one painted surface instead of a row of doors.
-        const CHAMFER = 0.0015;
+        const CHAMFER = 0.002;
         const shape = new THREE.Shape(isLeafPlate ? insetPolygon(outline, CHAMFER) : outline);
         for (const h of poly.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
         const geo = new THREE.ExtrudeGeometry(shape, isLeafPlate
@@ -2132,6 +2132,39 @@ export function ThreeView({
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = poly.id;
+        // A 2 mm arris is a third of a pixel on his phone, so the chamfer alone can never be seen: what the eye
+        // reads as a bevel is the thin line the arris draws against the light, the contour a drawn kitchen puts on
+        // every door. One line per leaf, on the leaf only, so the run stops reading as one painted surface.
+        // Two ways to make an arris read at phone scale, so they can be judged side by side on one build:
+        // ?edge=outline draws the whole leaf contour (a joint line, like a drawn kitchen), ?edge=arris puts a
+        // pale line on the top arris and a dark one on the bottom, which is what the key light actually does.
+        if (isLeafPlate) {
+          let mode = 'arris';
+          try { mode = new URLSearchParams(window.location.search).get('edge') ?? 'arris'; } catch { mode = 'arris'; }
+          const lineMat = (colour: number, opacity: number) => new THREE.LineBasicMaterial({
+            color: colour, transparent: true, opacity,
+            polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+          });
+          if (mode === 'outline') {
+            const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 35), lineMat(0x111111, 0.42));
+            edge.name = `${poly.id}-edge`;
+            mesh.add(edge);
+          } else if (mode === 'arris') {
+            const loopPts = shape.getPoints();
+            const at = (z: number) => loopPts.map((q) => new THREE.Vector3(q.x, q.y, z));
+            const loop = (z: number, colour: number, opacity: number) => {
+              const ring = at(z);
+              const g = new THREE.BufferGeometry().setFromPoints([...ring, ring[0]!]);
+              return new THREE.Line(g, lineMat(colour, opacity));
+            };
+            const d = mm(poly.z1 - poly.z0);
+            const top = loop(d, 0xffffff, 0.2);
+            const bottom = loop(0, 0x000000, 0.26);
+            top.name = `${poly.id}-arris-top`;
+            bottom.name = `${poly.id}-arris-bottom`;
+            mesh.add(top, bottom);
+          }
+        }
         mesh.castShadow = poly.unitId !== undefined;
         mesh.receiveShadow = true;
         mesh.rotation.x = -Math.PI / 2;
