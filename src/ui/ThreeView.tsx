@@ -689,7 +689,10 @@ export function polygonColour(
   // The upstand is STONE: it was painted with the cabinet's own finish, so a black granite top stood on a brown
   // skirt. It belongs to the worktop's material, like the slab it stands on.
   if ((poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash')) return colourHex(fin.worktop.colour);
-  const isLeaf = (poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front');
+  // «كل الضلف لازم تاخد نفس الخامة المختارة»: a drawer front is the same panel to the eye as a door, and the ones the
+  // old test missed fell through to the carcass colour — a run of fronts printed wood, white, wood, white.
+  const face = `${poly.cue ?? ''} ${poly.id ?? ''}`;
+  const isLeaf = /front|door|drawer|leaf/.test(face) && !/interior|box|niche|shelf/.test(face);
   if (isLeaf) return colourHex(fin.door.colour);
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
