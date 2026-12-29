@@ -51,7 +51,10 @@ test('every appliance in his kitchen carries a body, and every part stays inside
       // A hob is the one part that is meant to leave the carcass: it sits on the worktop, not at the top of the
       // 850 mm box, and his cooker's top is below the counter. Every other part stays inside its unit.
       const onWorktop = part.cue.startsWith('hob-') || part.cue.startsWith('burner') || part.cue.startsWith('grate');
-      const topLimit = onWorktop ? 1000 : z1 + 5;
+      // The hood's duct is the second part meant to leave its unit: it runs up through the box above the hood to the
+      // ceiling, because that is where the smoke goes. Its own test holds the numbers (`hood-duct.test.ts`).
+      const duct = part.cue === 'chimney';
+      const topLimit = duct ? 10000 : onWorktop ? 1000 : z1 + 5;
       assert.ok(part.z0 >= z0 - 0.5 && part.z1 <= topLimit, `${u.name} ${part.cue}: height inside the unit`);
       assert.ok(part.z1 - part.z0 > 0, `${u.name} ${part.cue}: has a height`);
       for (const q of part.points) {

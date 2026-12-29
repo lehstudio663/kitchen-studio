@@ -1,5 +1,6 @@
 import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTowelBar, SINK_TOWEL } from '../core/baseDetails';
 import { applianceKindOf } from '../core/applianceNames';
+import { hoodDuctTop } from '../core/applianceParts';
 import { fmtMm } from '../core/format';
 import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
 import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware';
@@ -41,12 +42,30 @@ export interface ElevOptions {
  * so a 100% print measures what it claims.
  */
 export const SHEET_SCALES = [10, 15, 20, 25, 30, 40, 50, 75, 100] as const;
-/** A3 landscape, less a printer's margin: the largest a sheet may be and still print on one page. */
-export const SHEET_BOX_MM = { w: 400, h: 277 };
+/**
+ * A3 landscape, less a printer's margin: the largest a sheet may be and still print on one page.
+ *
+ * 10 mm at the sides and 5 mm at the top and bottom. The band was 10 mm all round, and at 1:50 that 5 mm is the
+ * difference between a 3600 mm wall printing at the sheet's scale and stepping down to 1:75: wall 1 is 283 mm tall at
+ * 1:50 and the old box stopped at 277.
+ */
+export const SHEET_BOX_MM = { w: 400, h: 287 };
 
-/** The largest standard scale at which a sheet of this size still fits an A3 page. */
+/** The sheet's scale. His decision: 1:50, so 1000 mm on the floor is 20 mm on the paper. */
+export const SHEET_SCALE = 50;
+
+/**
+ * The scale a sheet of this size prints at: 1:50, always, unless the drawing is too big for A3 at that scale.
+ *
+ * The sheet used to pick the largest standard scale that fit the page, so the same kitchen printed at 1:40 on one
+ * sheet and 1:50 on the next and a workshop measuring with a rule had to read the number off every page. 1:50 is the
+ * sheet's scale now; the empty band round the drawing is the price of that and it is paid on purpose. A drawing that
+ * genuinely does not fit A3 at 1:50 steps down to the next standard scale rather than being cropped.
+ */
 export function pickScale(wMm: number, hMm: number): number {
-  return SHEET_SCALES.find((s) => wMm / s <= SHEET_BOX_MM.w && hMm / s <= SHEET_BOX_MM.h) ?? 100;
+  const fits = (s: number): boolean => wMm / s <= SHEET_BOX_MM.w && hMm / s <= SHEET_BOX_MM.h;
+  if (fits(SHEET_SCALE)) return SHEET_SCALE;
+  return SHEET_SCALES.find((s) => s > SHEET_SCALE && fits(s)) ?? 100;
 }
 
 /** A gap narrower than this beside a window is a reveal, not free wall. */
@@ -257,6 +276,16 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(`<line x1="${Math.min(x0, x1).toFixed(1)}" y1="${y(towel.z1).toFixed(1)}" x2="${Math.max(x0, x1).toFixed(1)}" y2="${y(towel.z1).toFixed(1)}" stroke="#3A3D42" stroke-width="26" data-kind="towel-bar" data-w="${Math.round(towel.widthMm)}"/>`);
     }
     out.push(rect(u.along, u.elevation, u.width, u.height, isAppliance ? 'app' : layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
+    // The hood's duct, drawn where it is built: the hood's own width, from the canopy up through the box above it to
+    // the ceiling. It was in the 3D and on no drawing, and a workshop that cannot see the chimney does not leave the
+    // hole for it. «الشفاط السحاب» pulls down instead and has none.
+    if (applianceKindOf(u) === 'hood' && u.hoodKind !== 'ceiling') {
+      const ductTop = hoodDuctTop(p, u);
+      const ductFoot = u.elevation + 60;
+      if (ductTop > ductFoot) {
+        out.push(rect(u.along, ductFoot, u.width, ductTop - ductFoot, 'app', `data-kind="hood-duct" data-id="${esc(u.id)}" data-w="${Math.round(u.width)}" data-top="${Math.round(ductTop)}"`));
+      }
+    }
     // The tag sits in the unit's top corner on the page (the drawing is mirrored, so that corner is x = along +
     // width), in a filled circle: a reference mark, not a dimension, and the table row carries the same number.
     const no = numberOf.get(u.id);

@@ -20,6 +20,30 @@ import type { Vec } from './geometry';
  * All of them are prisms: a plan polygon with a height range. A round washer door is not one, so it is left
  * out rather than faked as a square.
  */
+/**
+ * Where the hood's duct ends: the ceiling, or the top of the box that stands over the hood if there is one.
+ *
+ * «ضيفله مدخنة في العلبة اللي فوقه»: the duct leaves the canopy and runs up inside whatever is over the hood — the
+ * wall cabinet above it — and stops at the ceiling. It is the hood's own width, so it reads as the hood's chimney and
+ * not as a narrow pipe somebody dropped in.
+ */
+export function hoodDuctTop(p: Project, u: Unit): number {
+  const ceiling = p.ceilingHeight ?? 2700;
+  const top = u.elevation + u.height;
+  // The duct leaves through the ceiling: that is where the smoke goes. A box above the hood is what it passes
+  // through, and the only thing a box can do is push the end higher than the ceiling would have put it.
+  let end = ceiling;
+  if (u.shape === 'straight') {
+    const a0 = u.along, a1 = u.along + u.width;
+    for (const o of p.units) {
+      if (o.id === u.id || o.shape !== 'straight' || o.wall !== u.wall) continue;
+      if (o.along + o.width <= a0 || o.along >= a1) continue;
+      end = Math.max(end, o.elevation + o.height);
+    }
+  }
+  return Math.max(top, Math.min(end, Math.max(ceiling, top)));
+}
+
 export function applianceParts(p: Project, u: Unit): BasePart[] {
   const kind = applianceKindOf(u);
   if (!kind || kind === 'generic' || u.panel) return [];
@@ -138,9 +162,11 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
       // pulls down over the hob. It is a choice beside the standard hood, never a replacement for it.
       add('pull-down-glass', box(6, d - 26, w - 6, d - 6), z0 - 220, z0, '#cfd8dc', 0.15);
     } else {
-      const chimW = Math.min(320, w * 0.5);
+      // The duct is the hood's own width and runs to the top of the box above it, or the ceiling: a chimney that
+      // stopped at the hood's own top was a stub, and the kitchen he drew has the box above it closed to the ceiling.
+      const chimW = w;
       const chimD = Math.min(300, d * 0.5);
-      add('chimney', box((w - chimW) / 2, (d - chimD) / 2, (w + chimW) / 2, (d + chimD) / 2), z0 + 60, top, '#aeb6bc', 0.4);
+      add('chimney', box(0, (d - chimD) / 2, chimW, (d + chimD) / 2), z0 + 60, hoodDuctTop(p, u), '#aeb6bc', 0.4);
     }
   }
   if (kind === 'column') {

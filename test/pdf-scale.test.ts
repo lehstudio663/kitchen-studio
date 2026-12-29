@@ -6,6 +6,7 @@ import { pageOf } from '../src/export/sheet';
 import { elevationSvg, pickScale } from '../src/render2d/elevationSvg';
 import { planSvg } from '../src/render2d/planSvg';
 import { migrateProject } from '../src/model/project';
+import { wallFrames } from '../src/core/room';
 
 /**
  * A sheet that prints at 1:50 has to measure 1:50 on paper.
@@ -84,4 +85,22 @@ test('the plan fits one A3 sheet at the scale it picks', () => {
   const vb = viewBoxOf(planSvg(project, { fontScale: 2, legend: true }));
   const scale = pickScale(vb.w, vb.h);
   assert.ok(vb.w / scale <= 400.01 && vb.h / scale <= 277.01, `the plan prints ${vb.w / scale} x ${vb.h / scale} mm`);
+});
+
+test('every sheet prints at 1:50 — 1000 mm on the floor is 20 mm on the paper', () => {
+  // His decision: the sheet's scale is 1:50 and it is printed on the sheet. The scale used to be picked from the
+  // largest standard scale that fit an A3 box, so the same kitchen came out at 1:40 on one page and 1:50 on the next
+  // and a workshop measuring with a rule read a different number on every sheet.
+  const mmPerPt = 25.4 / 72;
+  const widthMm = (svg: string): number => Number(/viewBox="[^"]*? ([\d.]+) [\d.]+"/.exec(svg)![1]);
+  const measure = (name: string, svg: string): void => {
+    const page = pageOf(svg);
+    assert.ok(page, `${name} declares its own scale`);
+    const printedMm = page!.pageW * mmPerPt;
+    const ratio = widthMm(svg) / printedMm;
+    assert.ok(Math.abs(ratio - 50) < 0.01, `${name} prints at 1:${ratio.toFixed(2)}`);
+    assert.ok(Math.abs(1000 / ratio - 20) < 0.01, `${name}: 1000 mm prints as ${(1000 / ratio).toFixed(2)} mm`);
+  };
+  measure('the plan', planSvg(project, { fontScale: 2, legend: true, scale: 50 }));
+  for (const f of wallFrames(project.room)) measure(`wall ${f.index}`, elevationSvg(project, f.index, { fontScale: 2 }));
 });
