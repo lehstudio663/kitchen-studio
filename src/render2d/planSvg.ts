@@ -343,6 +343,14 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // Water, gas and electric points: a coloured marker on the wall, and beside it the two distances that
   // place it, from the wall's start and from its end, so he can read the position from either side.
   const takenLabels: Box[] = [];
+  // A point's two numbers are placed before the units are drawn, so they knew nothing about the cabinets: they
+  // landed on the corner's body and on the wall hatch. Every unit's own footprint is an obstacle from the start.
+  for (const u of p.units) {
+    const fpu = unitFootprint(p.room, u);
+    if (!fpu.length) continue;
+    const xs = fpu.map((q) => q.x), ys = fpu.map((q) => q.y);
+    takenLabels.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+  }
   for (const pt of pointsOf(p)) {
     const k = pointKindOf(pt.kind);
     const ends = pointEnds(p, pt);
@@ -366,7 +374,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       for (const sh of SHIFTS) {
         const cand = add(add(at, scale(f.n, depth)), scale(f.u, sh));
         const cb = labelBox(cand.x, cand.y, text, fs);
-        if (!takenLabels.some((q) => boxesOverlap(cb, q))) { t = cand; box = cb; found = true; break; }
+        // Two readings 200 mm apart do not overlap by their boxes, yet on paper they read as one stack. A point's
+        // numbers keep a clear band around them, not just a non-overlap.
+        const AIR = 80;
+        const padded = { x0: cb.x0 - AIR, y0: cb.y0 - AIR, x1: cb.x1 + AIR, y1: cb.y1 + AIR };
+        if (!takenLabels.some((q) => boxesOverlap(padded, q))) { t = cand; box = cb; found = true; break; }
       }
     }
     takenLabels.push(box);
