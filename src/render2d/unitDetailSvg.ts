@@ -63,8 +63,9 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   // own; where they land is arithmetic, not a guess, and every height is printed on the section so a bench can set
   // them out without dividing anything.
   const plinth = Math.round(plinthHeight(u));
-  const clearBottom = plinth + PANEL_T;
-  const clearTop = u.height - PANEL_T;
+  const panelT = Math.round(u.panelThickness ?? PANEL_T);
+  const clearBottom = plinth + panelT;
+  const clearTop = u.height - panelT;
   const shelfCount = Math.max(0, Math.round(u.shelves ?? 0));
   const shelfHeightsMm: number[] = [];
   for (let i = 1; i <= shelfCount; i += 1) {
@@ -87,8 +88,8 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     heightMm: Math.round(u.height),
     depthMm: Math.round(depth),
     plinthMm: plinth,
-    panelMm: PANEL_T,
-    backMm: PANEL_T,
+    panelMm: panelT,
+    backMm: panelT,
     shelfHeightsMm,
     hinges,
     // A corner's leaves are ITS OWN: `frontsOf()` answers an empty list for a corner, and the detail used to fall
@@ -179,10 +180,13 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   }
   if (n.hinges.length) {
     const hg = n.hinges[0]!;
-    // Inside the section, above the lower hinge: at the page's left edge it sat on top of the shelf column.
-    out.push(`<text x="${secLeft + 24}" y="${faceY + fh - hg.fromBottomMm * scale - 16}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(HINGE_END_MM)} مم`))}</text>`);
+    // Inside the section, above the lower hinge: at the page's left edge it sat on top of the shelf column. The number
+    // is the hinge's own height on the leaf, not the standard it was placed at.
+    out.push(`<text x="${secLeft + 24}" y="${faceY + fh - hg.fromBottomMm * scale - 16}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من الأرض`))}</text>`);
   }
   out.push(`<text x="${secRight - tb / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="44" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  // The board itself, named: the section drew the top and bottom boards but never said how thick they are.
+  out.push(`<text x="${secLeft + 24}" y="${faceY + t + 46}" font-size="40" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
   // The page declares its own scale, like every other sheet: without it the PDF falls back to a default page whose

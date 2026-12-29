@@ -1,3 +1,13 @@
+## Build 243 — 29 Dec 2026, 05:46
+- **The panel thickness belongs to the unit.** `panelThickness` is a field on the unit now, default 18, and the section
+  reads it for both the board and the back — so a 25 mm box prints 25 mm, instead of a constant on the sheet that no
+  unit could change. A test builds the same unit at 25 and holds the section to it.
+- **The section says how thick the board is**: «سمك البانل ١٨ مم» on the top board. The two boards were drawn but no
+  number was ever printed for them.
+- **The hinge label states the hinge's own height** above the floor, not the 100 mm standard it was placed at.
+- **The colour code stops reversing.** «#A0A6AA» printed «AA0A6#»: in a right-to-left line the bidi algorithm took the
+  leading hash for a neutral and moved it to the end. The code is isolated (U+2066 … U+2069) and keeps its own order.
+- Tests: 533 pass, 0 fail (three new).
 ## Build 242 — 29 Dec 2026, 05:43
 - **The index is a page like the others.** It declared its scale but was handed to the PDF without its page size, so
   it printed on a default A4 sheet and its second line ran off the right-hand edge.

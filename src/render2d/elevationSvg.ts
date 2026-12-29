@@ -141,6 +141,8 @@ function spansOnWall(p: Project, wall: number, L: number): WallSpan[] {
   return out;
 }
 
+const ltr = (s: string): string => `\u2066${s}\u2069`;
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 
 export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): string {
@@ -929,13 +931,16 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     rows.push(
       ['لوحة', `${wall + 1} من ${p.room.length}`],
       ['الرخام', `${fmtMm(wt.thickness)} مم · بروز ${fmtMm(wt.frontOverhang)} مم`],
-      ['الخامة — سفلي', `${fin.base.name} · ${fin.base.colour.toUpperCase()} · ${fin.base.face === 'glass' ? 'زجاج' : 'بانل'}`],
-      ['الخامة — علوي', `${fin.wall.name} · ${fin.wall.colour.toUpperCase()} · ${fin.wall.face === 'glass' ? 'زجاج' : 'بانل'}`],
+      ['الخامة — سفلي', `${fin.base.name} · ${ltr(fin.base.colour.toUpperCase())} · ${fin.base.face === 'glass' ? 'زجاج' : 'بانل'}`],
+      ['الخامة — علوي', `${fin.wall.name} · ${ltr(fin.wall.colour.toUpperCase())} · ${fin.wall.face === 'glass' ? 'زجاج' : 'بانل'}`],
     );
     titleRows = rows.length;
     titleLines.push(`<g data-kind="title-block">`);
     rows.forEach(([label, value], i) => {
       const yb = H - 200 - i * 190;
+      // A colour code is one Latin run with a leading hash. Left bare in an Arabic line the bidi algorithm treated the
+      // hash as neutral and moved it to the end: «#A0A6AA» printed «AA0A6#». An isolate (U+2066 … U+2069) keeps the
+      // code whole and in its own order inside the right-to-left line.
       // The block is Arabic, so the line runs right to left; a pair of numbers around × is one LTR run and is
       // kept in model order by an LRM on each side of the ×. Without them «مطبخ 4100×3600» printed «3600×4100».
       const ordered = value.replace(/×/g, '\u200E×\u200E');

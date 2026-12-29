@@ -88,6 +88,12 @@ interface UnitBase {
   sinkTop?: { present: boolean; height: number };
   /** Visible base strip contained inside the unit's existing total height. */
   plinth?: { height: number; colour: string };
+  /**
+   * The carcass board this unit is built from, mm. Absent means 18 — the board the app builds everywhere — and a
+   * workshop that builds a 25 mm box types 25 here and the section prints it. The number is the unit's, not a
+   * constant on the sheet.
+   */
+  panelThickness?: number;
   doors?: number;
   drawers?: number;
   shelves?: number;

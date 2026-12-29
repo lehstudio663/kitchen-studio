@@ -131,3 +131,29 @@ test('the section carries the carcass: panel thickness, back, every shelf at its
   assert.ok(Math.abs(n.hinges[0]!.fromTopMm - (leaf.y + leaf.height - 100)) < 1, 'the top hinge is 100 from the leaf top');
   assert.equal((svg.match(/data-kind="detail-hinge"/g) ?? []).length, 2);
 });
+
+test('the panel thickness is the unit\'s own, and the section prints it', () => {
+  const p = kitchen();
+  const u = p.units.find((x) => x.shape === 'straight' && !x.panel)!;
+  assert.equal(unitDetailNumbers(p, u).panelMm, 18, 'a unit with no field is built from 18');
+  const thick = { ...u, panelThickness: 25 };
+  const p2 = { ...p, units: p.units.map((x) => (x.id === u.id ? thick : x)) };
+  const n = unitDetailNumbers(p2, thick);
+  assert.equal(n.panelMm, 25, 'the unit says 25');
+  assert.equal(n.backMm, 25, 'the back follows the same board');
+  const svg = unitDetailSvg(p2, u.id)!;
+  assert.match(svg, /data-kind="detail-panel-label"/);
+  assert.ok(svg.includes('25'), 'the section states 25 mm');
+  assert.ok(!svg.includes('سمك البانل 18'), 'and not the old constant');
+});
+
+test('the hinge label states the hinge\'s own height on the leaf', () => {
+  const p = kitchen();
+  const u = p.units.find((x) => x.shape === 'straight' && !x.panel && frontsOf(x).some((f) => f.kind === 'leaf'))!;
+  const n = unitDetailNumbers(p, u);
+  const svg = unitDetailSvg(p, u.id)!;
+  const printed = Math.round(n.hinges[0]!.fromBottomMm);
+  // The label goes through bidi(), which puts invisible marks round the number: strip them before comparing.
+  const plain = svg.replace(/[\u200e\u200f\u2066-\u2069]/g, '');
+  assert.ok(plain.includes(`مفصلة ${printed} من الأرض`), `the label says ${printed}, not the 100 it was placed at`);
+});
