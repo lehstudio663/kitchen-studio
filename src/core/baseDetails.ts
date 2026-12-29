@@ -22,8 +22,10 @@ export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullabl
  */
 export const isSinkUnit = (u: Unit): boolean => hasSinkBase(u) || (!u.panel && u.shape !== 'corner' && applianceKindOf(u) === 'sink');
 export const canPlinth = (u: Unit): boolean => !u.panel && u.category === 'base'
-  // A corner base unit's body starts at the top of its plinth (80), not at the floor: that is the gap the plinth fills.
-  && (u.elevation === 0 || (u.shape === 'corner' && u.elevation <= PLINTH_HEIGHT)) && u.height >= 80;
+  // A base cabinet's body may start at the floor or on top of its plinth: both are the same cabinet, and the plinth
+  // fills whatever gap is under the body. His own kitchen has base units starting at 80 with no plinth record at all,
+  // which is why the whole kitchen had no plinth in the 3D.
+  && u.elevation <= PLINTH_HEIGHT && u.height >= 80;
 export function plinthHeight(u: Unit): number {
   if (!canPlinth(u)) return 0;
   /**
@@ -34,7 +36,7 @@ export function plinthHeight(u: Unit): number {
    */
   const height = u.plinth && Number.isFinite(u.plinth.height)
     ? u.plinth.height
-    : (u.shape === 'corner' ? (u.elevation > 0 ? u.elevation : PLINTH_HEIGHT) : 0);
+    : (u.elevation > 0 ? u.elevation : 0);
   if (height <= 0) return 0;
   return Math.max(0, Math.min(height, u.height - (hasSinkBase(u) ? 90 : 50)));
 }
@@ -90,17 +92,75 @@ export interface BasePart {
   colour?: string; metal?: number; cue: string;
 }
 
+/**
+ * The plinth, as a joiner fits it: ONE strip under a whole run, not a box under each cabinet.
+ *
+ * He said it plainly: «السوكلو بيبقى محطوط في قاعدة المطبخ كله… مش تحت كل علبة سوكلو منفصل عن العلبة التانية».
+ * A plinth per unit leaves a seam at every joint, and the seams are what he sees. So the strip is built per WALL: the
+ * floor-standing base units on that wall, merged into one span, recessed from the door face, and broken only where
+ * something floor-standing is not a cabinet - a fridge, a washer, a cooker or a dishwasher gets no plinth and the
+ * strip stops at it and starts again after it.
+ *
+ * The setback is the trade's own number: a kickboard sits 50 mm behind the door face (UK kitchen practice, and the
+ * North American toe kick is 75-100 mm deep), so toes have somewhere to go. The old 26 mm read as a skirting board
+ * fixed to the door.
+ */
+export const PLINTH_SETBACK = 50;
+/** Two units are one run when the gap between them is a joint, not a space. */
+const PLINTH_JOINT_MM = 30;
+
+/** Floor-standing appliances stand on their own feet: no plinth, and the strip breaks at them. */
+export function takesPlinth(u: Unit): boolean {
+  if (!canPlinth(u)) return false;
+  const kind = applianceKindOf(u);
+  if (kind && kind !== 'sink') return false;
+  if (u.category !== 'base') return false;
+  if (u.elevation > PLINTH_HEIGHT) return false;
+  return true;
+}
+
+/** The plinth spans of one wall, in the wall's own along-axis, merged where the units meet. */
+export function plinthSpans(p: Project, wall: number): Array<{ from: number; to: number; depth: number; unitIds: string[] }> {
+  const units = p.units
+    .filter((u): u is Extract<Unit, { shape: 'straight' }> => u.shape === 'straight' && u.wall === wall && takesPlinth(u))
+    .sort((a, b) => a.along - b.along);
+  const spans: Array<{ from: number; to: number; depth: number; unitIds: string[] }> = [];
+  for (const u of units) {
+    const last = spans[spans.length - 1];
+    if (last && u.along - last.to <= PLINTH_JOINT_MM) {
+      last.to = Math.max(last.to, u.along + u.width);
+      last.depth = Math.max(last.depth, u.depth);
+      last.unitIds.push(u.id);
+    } else {
+      spans.push({ from: u.along, to: u.along + u.width, depth: u.depth, unitIds: [u.id] });
+    }
+  }
+  return spans;
+}
+
 /** Slightly recessed plinth geometry, independent of footprint/dimension and collision calculations. */
 export function plinthPart(p: Project, u: Unit): BasePart | null {
   const h = plinthHeight(u);
   if (h <= 0) return null;
+  if (u.shape === 'straight') {
+    // One part per run, drawn with the first unit of the run; every other unit in it answers null.
+    const span = plinthSpans(p, u.wall).find((s) => s.unitIds.includes(u.id));
+    if (!span || span.unitIds[0] !== u.id) return null;
+    const frame = wallFrames(p.room)[u.wall];
+    if (!frame) return null;
+    const inset = Math.min(PLINTH_SETBACK, Math.max(0, span.depth - 60));
+    const depth = Math.max(20, span.depth - inset);
+    const at = (x: number, y: number): Vec => frameToWorld(frame, x, y);
+    return {
+      id: `plinth-run-${u.wall}-${Math.round(span.from)}`, unitId: u.id,
+      points: [at(span.from, 0), at(span.to, 0), at(span.to, depth), at(span.from, depth)],
+      z0: u.elevation > 0 ? u.elevation - h : u.elevation, z1: u.elevation > 0 ? u.elevation : h, colour: plinthColour(u), cue: 'plinth',
+    };
+  }
+  // A corner carries its own foot: its body starts at the top of the plinth, and the two wall runs meet its legs.
   const fp = unitFootprint(p.room, u);
-  const min = Math.min(...fp.map((q,i) => { const r = fp[(i+1)%fp.length]!; return Math.hypot(q.x-r.x,q.y-r.y); }));
-  const inset = Math.min(26, min * .18);
-  // A corner base unit's body starts at its elevation (80), not at the floor, so its plinth fills the gap BELOW the
-  // body: from the floor up to the elevation. A straight unit's body starts at the floor and its plinth sits on it.
-  const z0 = u.shape === 'corner' ? u.elevation - h : u.elevation;
-  return { id: `plinth-${u.id}`, unitId: u.id, points: inset > 0 && u.shape !== 'corner' ? offsetPolygon(fp, inset) : fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
+  const z0 = u.elevation > 0 ? u.elevation - h : u.elevation;
+  return { id: `plinth-${u.id}`, unitId: u.id, points: fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
 }
 
 /** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */

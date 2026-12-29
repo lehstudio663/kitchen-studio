@@ -8,7 +8,7 @@ import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechPro
 import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
 import {
   addColumn, addOpening, addSeparator, addUnit, removeColumn, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
-  rotateUnit, setCeilingHeight, updateColumn, updateOpening, updateUnit,
+  rotateUnit, setCeilingHeight, setPlinthEverywhere, removePlinthEverywhere, updateColumn, updateOpening, updateUnit,
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
 import { columnsOf, newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
@@ -131,6 +131,13 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       ) : <div className="muted">{t.rectOnly}</div>}
       <div className="grid2" style={{ marginTop: 8 }}>
         <NumField label={`${t.ceiling} (mm)`} value={p.ceilingHeight} min={2000} onCommit={(n) => store.apply(setCeilingHeight(n))} />
+      </div>
+      <h3>{t.plinth}</h3>
+      <div className="muted">{t.plinthAllHint}</div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+        <button className="btn" data-testid="plinth-all"
+          onClick={() => store.apply(setPlinthEverywhere(PLINTH_HEIGHT, finishesOf(p).base.colour))}>{t.plinthAll}</button>
+        <button className="btn" data-testid="plinth-none" onClick={() => store.apply(removePlinthEverywhere)}>{t.plinthAllOff}</button>
       </div>
       <h3>{t.settings}</h3>
       <div className="grid2" data-testid="fill-settings">

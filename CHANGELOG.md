@@ -1,3 +1,19 @@
+## Build 200 — 29 Dec 2026, 02:01
+- **The plinth is one continuous strip under a run, not a box under each cabinet.** «السوكلو بيبقى محطوط في قاعدة
+  المطبخ كله… مش تحت كل علبة سوكلو منفصل عن العلبة التانية». `plinthSpans(p, wall)` merges the floor-standing base
+  units on a wall into one span and `plinthPart` draws that span once, from the first unit of the run. A joint under
+  30 mm is a joint, not a space; anything wider is a real gap and the strip stops there.
+- **Floor-standing appliances get no plinth and break the strip**: a fridge, a washer, a cooker or a dishwasher with a
+  kickboard across it is a kickboard you cannot open. Sinks are cabinets and keep theirs.
+- **His own kitchen had no plinth at all.** Its base units start at elevation 80 with no plinth record, and `canPlinth`
+  demanded elevation 0, so the 3D drew every cabinet floating. A base cabinet's body may start at the floor or on its
+  plinth; the strip fills whatever gap is under the body.
+- **Setback 50 mm from the door face**, the trade's number (UK kitchen practice; the North American toe kick is 75-100
+  mm deep). The old 26 mm read as a skirting board fixed to the door. Height stays 80 mm, his own standard.
+- **One button**: «سوكلو متصل تحت كل الوحدات السفلية» sets it everywhere, «شيل السوكلو من كل الوحدات» removes it.
+- Also: a corner post behind the door junction (the black V between the two leaves), and the grip now stands 20 mm
+  proud of the leaf instead of 8.
+- Tests: 454 pass, 0 fail (3 new in `test/plinth-run.test.ts`). tsc clean, local build green.
 ## Build 199 — 29 Dec 2026, 01:51
 - **The corner's grip sat above the top edge of its own door.** A vertical grip is `bar.w` (160 mm) tall, but its
   height on a base corner was worked out from `bar.h` (18 mm, the bar's thickness), so the grip ended **82 mm above

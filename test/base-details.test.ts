@@ -70,7 +70,9 @@ test('app 3D and GLB have actual worktop cutout, hollow basin, water representat
   assert.ok(parts.some(g=>g.cue==='plinth' && g.z1===80));
   assert.ok(!scene.boxes.some(g=>g.id===u.id),'an opaque unit box must not block the basin');
   const group=sceneGroup(p);
-  for(const k of [`worktop-${u.id}`,`plinth-${u.id}`, `${u.id}-sink-water`, `${u.id}-sink-tap-spout`]) assert.ok(group.getObjectByName(k),k);
+  // The plinth is one strip per RUN now, not a box per unit: it is named for the wall it follows.
+  const plinthName = scene.polygons.find((g) => g.cue === 'plinth' && g.unitId === u.id)!.id;
+  for(const k of [`worktop-${u.id}`, plinthName, `${u.id}-sink-water`, `${u.id}-sink-tap-spout`]) assert.ok(group.getObjectByName(k),k);
   const model=sinkModel(p,u)!;
   const centre=model.at(model.w/2, model.d*.55);
   group.updateMatrixWorld(true);

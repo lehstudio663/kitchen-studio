@@ -736,6 +736,12 @@ export function cornerCarcassParts(room: Vec[], u: CornerUnit): BasePart[] {
   // the ends of the two legs
   push('shell-end-A', rect(g.legA - t, 0, g.legA, g.depthA), z0, z1, 'carcass');
   push('shell-end-B', rect(0, g.legB - t, g.depthB, g.legB), z0, z1, 'carcass');
+  /**
+   * The corner post: the stile a joiner puts where the two doors meet. Without it the 3 mm reveal between the two
+   * leaves opened straight into the dark inside of the carcass and the corner read as a black V cut down the front.
+   * It stands behind the leaves, inside the carcass, so it closes the reveal and nothing more.
+   */
+  push('corner-post', rect(g.depthB - 45, g.depthA - 45, g.depthB - 3, g.depthA - 3), z0, z1, 'corner-post');
   return out;
 }
 

@@ -275,7 +275,8 @@ export function buildScene(
         const half = grip.vertical ? grip.bar.h / 2 : grip.bar.w / 2;
         const p0 = { x: at0.x - along.x * half, y: at0.y - along.y * half };
         const p1 = { x: at0.x + along.x * half, y: at0.y + along.y * half };
-        const depth = 8;
+        // A grip stands proud of the leaf by 20 mm and is 18 mm thick: at 8 mm it read as a dark stick drawn on the door.
+        const depth = 20;
         polygons.push({
           id: `${u.id}-grip-${grip.side}`, kind: 'unit', layer,
           points: [p0, p1, { x: p1.x + out.x * depth, y: p1.y + out.y * depth }, { x: p0.x + out.x * depth, y: p0.y + out.y * depth }],

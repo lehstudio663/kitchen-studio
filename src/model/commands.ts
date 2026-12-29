@@ -5,6 +5,7 @@ import type { Column, Opening, Project, ServicePoint, StraightUnit, Unit } from 
 import { checkProject } from '../core/checks';
 import { normalizeFrontCounts } from '../core/fronts';
 import { layerOf } from '../core/units';
+import { takesPlinth } from '../core/baseDetails';
 import { setProjectWallLength, setRoomSize } from './project';
 
 /** Every edit is a pure command: (project) => new project. Feed them to History.apply. */
@@ -21,6 +22,25 @@ export const updateUnit =
     // app can never write a file that its own validator would refuse to open.
     units: p.units.map((u) => (u.id === id ? normalizeFrontCounts({ ...u, ...patch } as Unit) : u)),
   });
+
+/**
+ * One button, one plinth: every floor-standing base cabinet in the kitchen gets the strip, and nothing else does.
+ *
+ * He asked for it that way - «بضغطة زرار واحدة» - because doing it unit by unit is what left a seam under every
+ * joint. Appliances stand on their own feet and are left alone: a fridge, a washer, a cooker or a dishwasher with a
+ * kickboard across it is a kickboard you cannot open.
+ */
+export const setPlinthEverywhere =
+  (height: number, colour: string) =>
+  (p: Project): Project => ({
+    ...p,
+    units: p.units.map((u) => (takesPlinth(u) ? ({ ...u, plinth: { height: Math.min(height, u.height - 50), colour } } as Unit) : u)),
+  });
+
+export const removePlinthEverywhere = (p: Project): Project => ({
+  ...p,
+  units: p.units.map((u) => (u.plinth ? ({ ...u, plinth: undefined } as Unit) : u)),
+});
 
 export const removeUnit =
   (id: string) =>
