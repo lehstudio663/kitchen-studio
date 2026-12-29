@@ -6,6 +6,7 @@ import { plinthPart, plinthSpans, takesPlinth, PLINTH_SETBACK } from '../src/cor
 import { setPlinthEverywhere, removePlinthEverywhere, resizeWall } from '../src/model/commands';
 import { wallFrames } from '../src/core/room';
 import { planSvg } from '../src/render2d/planSvg';
+import { cutListPages } from '../src/render2d/cutListSvg';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { unitFootprint } from '../src/core/units';
 
@@ -172,4 +173,22 @@ test('each sheet names the drawing its scale belongs to', () => {
   const elev = elevationSvg(p, 0);
   assert.ok(plan.includes('مقياس المسقط: 1:30'), 'the plan says it is the plan');
   assert.ok(/مقياس الواجهة: 1:\d+/.test(elev), 'the elevation says it is the elevation');
+});
+
+/**
+ * A mixed title on an RTL sheet.
+ *
+ * «مطبخ تجربة AA0A6 · علبة #F1EFEA» reorders under the bidi algorithm: the id and the hex jump to the wrong end and
+ * the title reads as gibberish. Each Latin/digit run is wrapped in a Unicode isolate, which is invisible in print and
+ * pins the run where it was written.
+ */
+test('a mixed Arabic and Latin title is isolated so it cannot reorder', () => {
+  const p = migrateProject({
+    version: 1, id: 'p8', name: 'مطبخ تجربة AA0A6', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  });
+  const page = cutListPages(p, { date: new Date('2026-12-29') })[0] ?? '';
+  assert.ok(page.includes('\u2066AA0A6\u2069'), 'the id is isolated');
+  assert.ok(page.includes('مطبخ تجربة'), 'and the Arabic name is still there');
 });

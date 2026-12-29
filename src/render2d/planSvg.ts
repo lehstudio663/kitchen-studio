@@ -1,4 +1,4 @@
-import { fmtMm } from '../core/format';
+import { bidi, fmtMm } from '../core/format';
 import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
@@ -220,7 +220,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fitSize = Math.min(nameSize, fits);
       if (fitSize >= nameSize * 0.5) {
         out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(label)}</text>`,
+          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(bidi(label))}</text>`,
         );
         const halfW = (label.length * fitSize * 0.56) / 2;
         roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });

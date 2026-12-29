@@ -1,3 +1,9 @@
+## Build 216 — 29 Dec 2026, 03:01
+- **A mixed Arabic/Latin title no longer reorders.** A page title like «مطبخ تجربة AA0A6 · علبة #F1EFEA» ran through
+  the bidi algorithm and the id and hex jumped to the wrong end of the line. `bidi()` in `core/format.ts` wraps every
+  Latin and digit run in a Unicode isolate (U+2066/U+2069): invisible in print, and it pins the run where it was
+  written. Applied to the cut-list titles and to the unit names on the plan.
+- Tests: 479 pass, 0 fail (new: the id is isolated inside the page title and the Arabic name survives).
 ## Build 215 — 29 Dec 2026, 03:00
 - **The two scales no longer read as a contradiction.** The plan and the elevation are picked independently from the
   same ladder, so a kitchen can print 1:30 on the plan and 1:50 on the elevation and both be right. Printed as a bare
