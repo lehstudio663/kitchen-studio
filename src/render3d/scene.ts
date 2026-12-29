@@ -404,7 +404,9 @@ export function buildScene(
         // An appliance niche: the same open bay, but what stands in it is an appliance, not a row of shelves. A dark
         // interior and a 20 mm reveal round the opening, which is how a built-in oven or microwave is fitted in a tall
         // column — the appliance sits IN a hole with a lip, it is not a flat face flush with the doors.
-        if (u.niche && u.category !== 'wall') {
+        // A 20 mm filler is not a bay: his spacers carry `niche: true`, so every filler in the run drew a dark
+        // interior 20 mm wide and 1.8 m tall — the black bars standing at the wall corners in the frame.
+        if (u.niche && u.category !== 'wall' && u.width >= 100) {
           const R = 20;
           const dark = '#2A2F33';
           polygons.push({ id: `${u.id}-niche-back`, kind: 'unit', layer, points: [at(u.along + 10, 10), at(u.along + u.width - 10, 10), at(u.along + u.width - 10, u.depth - 40), at(u.along + 10, u.depth - 40)], z0: u.elevation + 40, z1: u.elevation + u.height - 40, unitId: u.id, cue: 'niche-interior', colour: dark });
