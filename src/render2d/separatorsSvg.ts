@@ -85,7 +85,7 @@ export function separatorsSvg(p: Project, opt: { date?: Date } = {}): string | n
         `<text x="${cols[c]}" y="${head}" text-anchor="start" direction="rtl" font-size="48" font-weight="700" fill="#24303a">${esc(t)}</text>`,
     )
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-kind="separators" data-rows="${rows.length}">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-unit-per-mm="20" data-kind="separators" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 160}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">الفواصل</text>`
     + `<text x="${W - 160}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} فاصل`))}</text>`

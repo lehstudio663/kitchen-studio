@@ -60,5 +60,5 @@ export function preflightSvg(p: Project, results: RuleResult[] = preflight(p), d
     });
     y += ROW_H;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${out.join('')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-no-scale="1">${out.join('')}</svg>`;
 }

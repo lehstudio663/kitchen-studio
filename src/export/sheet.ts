@@ -244,7 +244,9 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
     + `<text x="${(barX + barU + 44).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="start" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('مم')}</text>`;
   // The footer is three rows in its own band: the scale on the right and the print note on the left, the bar under
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
-  const hasScale = /1\s*:\s*\d+/.test(src);
+  // A table is not a drawing: no scale, no bar, nothing that says "measure me".
+  const noScale = /data-no-scale="1"/.test(src);
+  const hasScale = noScale || /1\s*:\s*\d+/.test(src);
   const scaleNote = hasScale ? '' : `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`مقياس الصفحة: 1:${printedScale}`)}</text>`;
   const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
@@ -262,7 +264,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
   lastPageFrames.push({
-    scale: printedScale,
+    scale: noScale ? 0 : printedScale,
     inkWmm: (inkW * perMm) / 10,
     inkHmm: (inkH * perMm) / 10,
     barMm,
@@ -270,7 +272,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
-    + heading + scaleNote + printNote + scaleBar + '</svg>';
+    + heading + scaleNote + printNote + (noScale ? '' : scaleBar) + '</svg>';
   return westernDigits(page);
 }
 
@@ -508,7 +510,7 @@ export function indexSvg(p: Project, entries: string[]): string {
   const rows = entries.map((e, i) => `<text x="${W - 220}" y="${420 + i * rowH}" text-anchor="start" direction="rtl" font-size="86" fill="#24303a">${e.replace(/&/g, '&amp;')}</text>`).join('');
   // The index declares its own scale too: without it the page fell back to a default size and the whole contents
   // list printed cut off at the right-hand edge — an index nobody can read is worse than no index.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-kind="sheet-index">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-unit-per-mm="20" data-kind="sheet-index">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 220}" y="240" text-anchor="start" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
     + `<text x="${W - 220}" y="320" text-anchor="start" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`
