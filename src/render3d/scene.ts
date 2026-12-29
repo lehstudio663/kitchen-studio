@@ -397,8 +397,20 @@ export function buildScene(
             polygons.push({ id: `${u.id}-topbox`, kind: 'unit', layer, points: plan(0, u.depth), z0: z, z1: z + u.topBox.heightMm, unitId: u.id, cue: 'top-box' });
           }
         }
+        // An appliance niche: the same open bay, but what stands in it is an appliance, not a row of shelves. A dark
+        // interior and a 20 mm reveal round the opening, which is how a built-in oven or microwave is fitted in a tall
+        // column — the appliance sits IN a hole with a lip, it is not a flat face flush with the doors.
+        if (u.niche && u.category !== 'wall') {
+          const R = 20;
+          const dark = '#2A2F33';
+          polygons.push({ id: `${u.id}-niche-back`, kind: 'unit', layer, points: [at(u.along + 10, 10), at(u.along + u.width - 10, 10), at(u.along + u.width - 10, u.depth - 40), at(u.along + 10, u.depth - 40)], z0: u.elevation + 40, z1: u.elevation + u.height - 40, unitId: u.id, cue: 'niche-interior', colour: dark });
+          polygons.push({ id: `${u.id}-niche-lip-b`, kind: 'unit', layer, points: [at(u.along, u.depth - 40), at(u.along + u.width, u.depth - 40), at(u.along + u.width, u.depth), at(u.along, u.depth)], z0: u.elevation, z1: u.elevation + R, unitId: u.id, cue: 'niche-reveal' });
+          polygons.push({ id: `${u.id}-niche-lip-t`, kind: 'unit', layer, points: [at(u.along, u.depth - 40), at(u.along + u.width, u.depth - 40), at(u.along + u.width, u.depth), at(u.along, u.depth)], z0: u.elevation + u.height - R, z1: u.elevation + u.height, unitId: u.id, cue: 'niche-reveal' });
+          polygons.push({ id: `${u.id}-niche-lip-l`, kind: 'unit', layer, points: [at(u.along, u.depth - 40), at(u.along + R, u.depth - 40), at(u.along + R, u.depth), at(u.along, u.depth)], z0: u.elevation + R, z1: u.elevation + u.height - R, unitId: u.id, cue: 'niche-reveal' });
+          polygons.push({ id: `${u.id}-niche-lip-r`, kind: 'unit', layer, points: [at(u.along + u.width - R, u.depth - 40), at(u.along + u.width, u.depth - 40), at(u.along + u.width, u.depth), at(u.along + u.width - R, u.depth)], z0: u.elevation + R, z1: u.elevation + u.height - R, unitId: u.id, cue: 'niche-reveal' });
+        }
         // A niche has no front at all: it is an open bay, so the leaves are not drawn and the inside is what is seen.
-        if (u.niche) {
+        if (u.niche && u.category === 'wall') {
           polygons.push({ id: `${u.id}-niche-led`, kind: 'unit', layer, points: [at(u.along + 30, u.depth - 60), at(u.along + u.width - 30, u.depth - 60), at(u.along + u.width - 30, u.depth - 30), at(u.along + 30, u.depth - 30)], z0: u.elevation + u.height - 24, z1: u.elevation + u.height - 12, unitId: u.id, cue: 'led-strip' });
           const shelves = Math.max(1, Math.round(u.height / 350) - 1);
           for (let k = 1; k <= shelves; k++) {

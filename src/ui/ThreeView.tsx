@@ -2026,9 +2026,11 @@ export function ThreeView({
         const smoke = (poly.cue ?? '').includes('display-glass');
         const mat = isGlass
           ? new THREE.MeshPhysicalMaterial({
-              color: smoke ? 0x151b1f : 0xb9c9d2, roughness: smoke ? 0.10 : 0.04, metalness: 0.15,
-              transparent: true, opacity: smoke ? 0.88 : 0.62,
-              envMapIntensity: smoke ? 0.6 : 2.4, side: THREE.DoubleSide,
+              // Smoked glass, not a mirror: a smooth low-roughness pane reflects the white room and comes back pale
+              // whatever its colour is, which is exactly what the black frame and the dark pane kept doing.
+              color: smoke ? 0x151b1f : 0xb9c9d2, roughness: smoke ? 0.42 : 0.04, metalness: smoke ? 0.0 : 0.15,
+              transparent: true, opacity: smoke ? 0.9 : 0.62,
+              envMapIntensity: smoke ? 0.2 : 2.4, side: THREE.DoubleSide,
             })
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
@@ -2626,6 +2628,17 @@ export function ThreeView({
        * manages over `ms`. Measured, not guessed — a feature that looks free in the code still costs a draw call
        * per surface on his phone.
        */
+      /** What a named mesh's material actually is, after the build and after a frame. A material written in the code
+       *  and a material the GPU is given are two different things, and this is how the difference is seen. */
+      meshInfo: (name: string): unknown => {
+        const m = meshes.current.get(name) as THREE.Mesh | undefined;
+        if (!m) return null;
+        const mm = m.material as THREE.MeshStandardMaterial;
+        return {
+          name, type: mm.type, color: mm.color ? mm.color.getHexString() : null, transparent: mm.transparent,
+          opacity: mm.opacity, roughness: mm.roughness, metalness: mm.metalness, map: !!mm.map, depthWrite: mm.depthWrite,
+        };
+      },
       /** How many objects in the scene carry this name, for checking that a display mode took its own work away. */
       count: (name: string): number => {
         const ss = scene.current;

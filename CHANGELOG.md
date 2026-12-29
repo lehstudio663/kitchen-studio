@@ -1,3 +1,12 @@
+## Build 257 — 29 Dec 2026, 07:36
+- **An appliance niche in a tall column.** The open bay existed for wall units only, so a built-in oven or microwave
+  had no way to sit IN a hole with a lip. A non-wall unit with `niche` now gets a dark interior and a **20 mm reveal**
+  round the opening — four lips, top and bottom and each side — and no leaf is drawn over it. The elevation draws the
+  opening too (`data-kind="niche-opening"`), so the sheet and the render agree.
+- Also: `window.__three.meshInfo(name)` prints what a named mesh's material actually is at the GPU. The display row's
+  glass is confirmed correct there (colour 151b1f, opacity 0.88) and unchanged after a frame — so the pale pane in
+  the render is the glass reflecting the room, not a material being overwritten. Still open.
+- Tests: 538 pass, 0 fail (new: four reveal lips, a dark interior, no leaf over the bay, and the opening on the sheet).
 ## Build 256 — 29 Dec 2026, 07:28
 - **Every cut-list row says which units its pieces go to.** Identical sizes are one row — a workshop orders «18 قائمة
   736» — but the row named only the first unit, so three cabinets with the same door looked like three cabinets nobody

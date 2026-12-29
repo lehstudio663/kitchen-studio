@@ -304,6 +304,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (carriesWorktop(u)) {
       out.push(rect(u.along + rStart, u.elevation + u.height, Math.max(0, u.width - rStart - rEnd), worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
     }
+    // An appliance niche on the elevation: the opening with its 20 mm reveal, and the appliance's own space inside.
+    if (u.shape === 'straight' && u.niche) {
+      const R = 20;
+      out.push(rect(u.along + R, u.elevation + R, Math.max(0, u.width - 2 * R), Math.max(0, u.height - 2 * R), '', `data-kind="niche-opening" data-id="${esc(u.id)}" fill="#2a2f33" stroke="#222" stroke-width="5"`));
+      out.push(note(u.along + u.width / 2, u.elevation + u.height / 2, 'فتحة جهاز', 40, '#eef3f5'));
+    }
     // The display row and the thin box above it, on a wall unit: on the sheet as well as in the 3D. Drawn only in
     // the 3D, the workshop built the cabinet and never saw the glazed row standing on it.
     if (u.shape === 'straight' && u.category === 'wall' && (u.displayRow || u.topBox)) {
@@ -331,7 +337,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(`<line x1="${mid.toFixed(1)}" y1="${y(u.elevation + 40).toFixed(1)}" x2="${mid.toFixed(1)}" y2="${y(u.elevation + u.height - 40).toFixed(1)}" stroke="#35444c" stroke-width="6" data-kind="appliance-split" data-id="${esc(u.id)}"/>`);
       out.push(note(u.along + u.width / 2, u.elevation + u.height / 2, u.name || 'جهاز', 44, '#24303a'));
     }
-    for (const [frontIndex, s] of (isAppliance ? [] : fronts).entries()) {
+    // An appliance niche has no front: the opening is what the workshop builds, so no leaf is drawn over it.
+    for (const [frontIndex, s] of (isAppliance || u.niche ? [] : fronts).entries()) {
       const x = u.along + s.x;
       const yb = u.elevation + s.y;
       if (s.kind === 'drawer') {

@@ -593,6 +593,13 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 </button>
               </div>
             )}
+            {u.category !== 'wall' && (
+              <div className="grid2" data-testid="appliance-niche">
+                <button className="btn sm" data-testid="appliance-niche-toggle" onClick={() => up({ niche: !u.niche })}>
+                  {u.niche ? 'رجّع الوش' : 'فتحة جهاز مفتوحة (نيش)'}
+                </button>
+              </div>
+            )}
             {u.category === 'wall' && (
               <div className="grid2" data-testid="display-row">
                 <button className="btn sm" data-testid="display-row-toggle"

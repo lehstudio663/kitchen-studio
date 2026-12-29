@@ -97,3 +97,15 @@ test('a glazed cabinet is drawn as glass on its own detail page, with a shelf', 
   const shelves = (svg.match(/data-kind="detail-shelf"/g) ?? []).length;
   assert.equal(shelves, 1, 'a display cabinet starts with one shelf, not none');
 });
+
+test('an appliance niche is an opening with a 20 mm reveal, not a door', () => {
+  const base = kitchen({ category: 'base', elevation: 0, height: 800, displayRow: undefined, topBox: undefined, niche: true });
+  const scene = buildScene(base);
+  const reveal = scene.polygons.filter((q) => q.cue === 'niche-reveal');
+  assert.equal(reveal.length, 4, 'four lips round the opening');
+  assert.ok(scene.polygons.some((q) => q.cue === 'niche-interior'), 'and a dark space for the appliance');
+  const fronts = scene.polygons.filter((q) => q.unitId === 'w1' && (q.cue ?? '').includes('front'));
+  assert.equal(fronts.length, 0, 'no leaf is drawn over an open appliance bay');
+  const svg = elevationSvg(base, 0, { date: new Date('2026-12-29') });
+  assert.ok(svg.includes('data-kind="niche-opening"'), 'and the sheet shows the opening');
+});
