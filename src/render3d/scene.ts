@@ -22,6 +22,11 @@ import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shel
  * edge: a grip standing on its own in mid-air beside the cabinet. Returns the point and the outward direction is
  * taken from the quad, so the caller keeps drawing the same bar it always did.
  */
+/** The integrated handle profile: how tall it is, how far it stands proud, and its colour. */
+export const PROFILE_MM = 40;
+export const PROFILE_PROUD_MM = 12;
+export const PROFILE_COLOUR = '#141414';
+
 export function gripSpotOnLeaf(points: Vec[], alongMm: number): { at: Vec; along: Vec } | null {
   if (points.length < 3) return null;
   const edges = points.map((q, i) => {
@@ -357,6 +362,26 @@ export function buildScene(
             points: pts,
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
           });
+          // The integrated profile: the black strip across the whole leaf that IS the handle in his delivered
+          // kitchens. It rides with the leaf (it is built from the leaf's own points, so an open door takes it
+          // along), it runs the full width, and it sits on the top edge of a base front and the bottom edge of a
+          // wall front. It is part of the front, not a bar screwed into the middle of it.
+          if (u.handleStyle === 'integrated' && fr.kind !== 'panel') {
+            const outFace = { x: (pts[2]!.x + pts[3]!.x) / 2 - (pts[0]!.x + pts[1]!.x) / 2, y: (pts[2]!.y + pts[3]!.y) / 2 - (pts[0]!.y + pts[1]!.y) / 2 };
+            const len = Math.hypot(outFace.x, outFace.y) || 1;
+            const proud = { x: (outFace.x / len) * PROFILE_PROUD_MM, y: (outFace.y / len) * PROFILE_PROUD_MM };
+            const top = bottom + fr.y + fr.height;
+            const z0 = u.elevation >= 1000 ? bottom + fr.y : top - PROFILE_MM;
+            polygons.push({
+              id: `${u.id}-profile${i}`, kind: 'unit', layer,
+              points: [
+                pts[3]!, pts[2]!,
+                { x: pts[2]!.x + proud.x, y: pts[2]!.y + proud.y },
+                { x: pts[3]!.x + proud.x, y: pts[3]!.y + proud.y },
+              ],
+              z0, z1: z0 + PROFILE_MM, unitId: u.id, cue: 'profile', colour: PROFILE_COLOUR, metal: 0.25,
+            });
+          }
         });
       }
     }

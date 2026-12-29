@@ -1,3 +1,13 @@
+## Build 205 — 29 Dec 2026, 02:14
+- **The integrated handle: «مدمج — بروفايل بعرض الضلفة».** The black strip across the whole leaf that he pointed at in
+  the delivered kitchens is now a handle style of its own, not a groove in the rail and not a bar in the middle:
+  - **3D**: a black profile the leaf's FULL width, 40 mm tall and 12 mm proud, on the top edge of every base front and
+    the bottom edge of every wall front. Built from the leaf's own points, so an open door carries it with it.
+  - **2D**: the same strip drawn on the leaf edge, `data-kind="alu-profile"`.
+  - **Cut list**: a new section «البروفايل المدمج — بعرض الضلفة كامل», one piece per leaf at the leaf's own width.
+  - **UI**: «المقبض» in the unit panel, «من غير مقبض ظاهر» or «مدمج — بروفايل بعرض الضلفة».
+- Tests: 467 pass, 0 fail (4 new: 3D on every leaf at the right edge, elevation line per leaf, one cut piece per leaf
+  at the leaf width, and no profile when the style is off). tsc clean.
 ## Build 204 — 29 Dec 2026, 02:08
 - **The mechanisms now carry the supplier's published limits.** `src/core/mechanismLimits.ts` holds the catalogue's
   own rows with the page each came from: JT25 (400–1200 wide, 600–1300 high, 220 clear inside, p.95), JT26 (600–1000 /

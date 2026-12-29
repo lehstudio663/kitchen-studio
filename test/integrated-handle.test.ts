@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { migrateProject } from '../src/model/project';
+import { buildScene } from '../src/render3d/scene';
+import { elevationSvg } from '../src/render2d/elevationSvg';
+import { cutListRows } from '../src/render2d/cutListSvg';
+
+/**
+ * The handle he pointed at in the delivered kitchens: a black profile across the WHOLE leaf width, on the top edge of
+ * a base front and the bottom edge of a wall front, part of the leaf and not a bar in the middle of it. It has to be
+ * on the leaf in the 3D, a line on the leaf in the elevation, and a piece on the cut list at the leaf's own width.
+ */
+const kitchen = (patch: Record<string, unknown> = {}) => migrateProject({
+  version: 1, id: 'p4', name: 'profile', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+  ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [
+    { shape: 'straight', id: 'b1', name: 'سفلي', category: 'base', wall: 0, along: 0, width: 900, depth: 600, height: 820, elevation: 80, doors: 2, handleStyle: 'integrated' },
+    { shape: 'straight', id: 'w1', name: 'علوي', category: 'wall', wall: 0, along: 0, width: 900, depth: 350, height: 700, elevation: 1450, doors: 2, handleStyle: 'integrated' },
+  ],
+  settings: { windowClearance: 0, minUnitWidth: 200 },
+  ...patch,
+});
+
+test('the 3D carries a profile on every leaf, black and the leaf\'s full width', () => {
+  const scene = buildScene(kitchen());
+  const profiles = scene.polygons.filter((q) => q.cue === 'profile');
+  assert.equal(profiles.length, 4, 'two leaves on the base and two on the wall');
+  for (const q of profiles) assert.equal(q.colour, '#141414', 'the profile is the black he pointed at');
+  // Base profiles sit at the TOP edge of the leaf; wall profiles at the BOTTOM edge.
+  const base = profiles.filter((q) => q.z1 <= 900);
+  const wall = profiles.filter((q) => q.z0 >= 1400);
+  assert.equal(base.length, 2);
+  assert.equal(wall.length, 2);
+  for (const q of base) assert.ok(Math.abs(q.z1 - 900) < 4, 'base profile ends at the top edge, 900 less the front gap');
+  for (const q of wall) assert.ok(Math.abs(q.z0 - 1450) < 4, 'wall profile starts at the bottom edge, 1450 plus the front gap');
+});
+
+test('the elevation draws the profile as a line on the leaf edge', () => {
+  const svg = elevationSvg(kitchen(), 0);
+  assert.ok(svg.includes('data-kind="alu-profile"'), 'the profile is on the drawing');
+  assert.equal((svg.match(/alu-profile/g) ?? []).length, 4, 'once per leaf');
+});
+
+test('the cut list cuts one profile per leaf, at the leaf width', () => {
+  const rows = cutListRows(kitchen()).filter((r) => r.bar === 'بروفايل');
+  assert.equal(rows.length, 1, 'one size covers every leaf here');
+  assert.equal(rows[0]?.count, 4, 'four leaves, four profiles');
+  assert.ok((rows[0]?.lengthMm ?? 0) > 400 && (rows[0]?.lengthMm ?? 0) < 460, 'at the leaf width, not the unit width');
+});
+
+test('a kitchen with no handle chosen carries no profile', () => {
+  const p = kitchen();
+  p.units.forEach((u) => { u.handleStyle = 'none'; });
+  assert.equal(buildScene(p).polygons.filter((q) => q.cue === 'profile').length, 0);
+  assert.equal(cutListRows(p).filter((r) => r.bar === 'بروفايل').length, 0);
+});

@@ -103,6 +103,12 @@ interface UnitBase {
    * hardware line, so the workshop orders what the drawing shows.
    */
   flapMechanism?: 'lift' | 'stay' | 'biFold';
+  /**
+   * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
+   * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
+   * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.
+   */
+  handleStyle?: 'none' | 'integrated';
   /** Face of the door leaves. `glass` implies a frame around a glass panel; the frame is not a separate part. */
   doorType?: DoorType;
   /** Face per leaf, left to right, when the leaves differ. Falls back to `doorType` for every leaf. */

@@ -104,7 +104,7 @@ export const CUT_END_BUTT = '٩٠° قص مباشر';
 export const CUT_END_SQUARE = 'مستقيم';
 
 /** The four things the list is made of, and the three sections it is printed in. */
-export type CutPiece = 'قائمة' | 'عارضة' | 'زجاج' | 'بانل';
+export type CutPiece = 'قائمة' | 'عارضة' | 'زجاج' | 'بانل' | 'بروفايل';
 
 /** One line of the cut list: a piece, how long it is cut, how many, and how its ends are cut. */
 export interface CutRow {

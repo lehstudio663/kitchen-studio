@@ -49,6 +49,7 @@ const SECTION_TITLE: Record<CutPiece, string> = {
   'عارضة': 'العوارض — بين القائمتين، قص ٩٠°',
   'زجاج': 'الزجاج — مقاس الربع، مش الفتحة',
   'بانل': 'البانل — مقاس الربع، مش الفتحة',
+  'بروفايل': 'البروفايل المدمج — بعرض الضلفة كامل',
 };
 
 /**
@@ -95,13 +96,25 @@ export function cutListRows(p: Project): Row[] {
     if (!isSinkUnit(u) && applianceKindOf(u)) continue;
     // A fixed panel is not leaf 1 of anything: it is the strip that never opens, and the sheet names it that way.
     frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`));
+    // The integrated profile is cut to the leaf's own width, one per leaf: it runs the whole way across, so its
+    // length IS the leaf width and a workshop cuts it from the same number it cuts the bars from.
+    if (u.handleStyle === 'integrated') {
+      for (const fr of frontsOf(u)) {
+        if (fr.kind === 'panel') continue;
+        const w = Math.round(fr.width);
+        const key = `بروفايل|${w}||${CUT_END_SQUARE}`;
+        const had = bySize.get(key);
+        if (had) { had.count += 1; had.leaves += 1; had.totalMm = had.count * had.lengthMm; }
+        else bySize.set(key, { label: `بروفايل مدمج · ${u.name}`, bar: 'بروفايل', lengthMm: w, count: 1, endCut: CUT_END_SQUARE, leaves: 1, totalMm: w });
+      }
+    }
   }
   return [...bySize.values()].sort((a, b) => a.bar.localeCompare(b.bar) || b.lengthMm - a.lengthMm);
 }
 
 /** The rows grouped into the three sections a workshop reads, each with its own count, length and bars. */
 export function cutListSections(p: Project, barMm = STANDARD_BAR_MM): CutSection[] {
-  const order: CutPiece[] = ['قائمة', 'عارضة', 'زجاج', 'بانل'];
+  const order: CutPiece[] = ['قائمة', 'عارضة', 'زجاج', 'بانل', 'بروفايل'];
   const all = cutListRows(p);
   return order
     .map((piece) => {

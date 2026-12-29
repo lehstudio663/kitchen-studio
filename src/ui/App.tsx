@@ -540,6 +540,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         {!sink ? (
           <>
             {!u.flap && <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />}
+            <Select label="المقبض" value={u.handleStyle ?? 'none'} options={[['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة']]} onChange={(v) => up({ handleStyle: v === 'integrated' ? 'integrated' : 'none' })} />
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
               // A door type the front layout cannot see is a control that lies: choosing glass also sets the
               // leaf, so the unit cannot end up stored as glass and drawn as a drawer.
@@ -1202,6 +1203,9 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
   return (
     <>
       <h3>{t.export}</h3>
+      {/* Before anything leaves the app: every warning the kitchen carries, on the page he exports from. A mechanism
+          outside its published range that only lives in the checks tab ships as a PDF nobody read. */}
+      <ExportWarnings p={p} />
       <div className="muted" data-testid="backup-real" style={{ marginBottom: 6 }}><b>{t.backupReal}</b></div>
       <div className="grid2">
         <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
@@ -1221,6 +1225,20 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
       <DesignTakeoffView p={p} t={t} />
     </>
+  );
+}
+
+/** The warnings that would otherwise be exported unseen: a mechanism out of its published range, a bad corner. */
+function ExportWarnings({ p }: { p: Project }) {
+  const bad = checkProject(p).filter((i) => i.data?.reason || i.code === 'BAD_CORNER_UNIT');
+  if (!bad.length) return null;
+  return (
+    <div data-testid="export-warnings" style={{ border: '1px solid #b45309', background: '#fffbeb', borderRadius: 10, padding: 10, marginBottom: 10 }}>
+      <div style={{ fontWeight: 700, marginBottom: 6 }}>قبل ما تصدّر — {bad.length} ملاحظة على المطبخ</div>
+      {bad.map((i, n) => (
+        <div key={n} style={{ fontSize: 14, marginBottom: 4 }}>• {String(i.data?.reason ?? i.code)}</div>
+      ))}
+    </div>
   );
 }
 

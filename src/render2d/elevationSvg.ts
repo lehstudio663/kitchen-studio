@@ -176,6 +176,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // workshop's own mark for glazing, and the key carries the same mark on its swatch.
   const glint = (x: number, yb: number, w: number, h: number): string =>
     `<line x1="${x.toFixed(1)}" y1="${y(yb).toFixed(1)}" x2="${(x + w).toFixed(1)}" y2="${y(yb + h).toFixed(1)}" stroke="#1565C0" stroke-width="6" opacity="0.6" data-kind="glass-glint"/>`;
+  // The integrated handle, on the elevation: a black strip the full width of the leaf, on the top edge of a base
+  // front and the bottom edge of a wall front — the same place the 3D puts it, from the same rule.
+  const profileRect = (x: number, yb: number, w: number, h: number, elevation: number): string => {
+    const ph = Math.min(40, Math.max(12, h / 12));
+    const y0 = elevation >= 1000 ? yb : yb + h - ph;
+    return rect(x, y0, w, ph, '', `data-kind="alu-profile" data-h="${Math.round(ph)}" fill="#141414"`);
+  };
   // Measurements always use a face where 1 cannot be read as I, and Western digits throughout.
   const text = (x: number, yb: number, s: string, size = 70, cls = 'dim') =>
     `<text x="${x.toFixed(1)}" y="${y(yb).toFixed(1)}" font-size="${size * fontScale}" class="${cls}" text-anchor="middle" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(s)}</text>`;
@@ -306,6 +313,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
           const hw = Math.min(s.width - 60, 160);
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
         }
+        if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
         cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}درج ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
         hw.push({ kind: 'drawer', height: s.height, elevation: u.elevation, flap: false });
         // Handleless: the drawer is pulled by the grip groove along its top edge, the same groove the doors carry.
@@ -338,6 +346,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         }
         // The cut list is built from the same leaf the drawing just made: the bars a workshop cuts are the bars on
         // the wall, not a second count worked out somewhere else.
+        if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
         cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}ضلفة ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
         hw.push({ kind: 'leaf', height: s.height, elevation: u.elevation, flap: s.hinge === 'top', flapMechanism: s.hinge === 'top' ? u.flapMechanism : undefined });
         // The hinge mark says which edge the leaf turns on: a short line down the hinge jamb for a side-hinged
