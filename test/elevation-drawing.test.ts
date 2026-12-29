@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+
+/** The sheet's text without the invisible bidi isolates: what a reader sees. */
+const plain = (svg: string): string => svg.replace(/[\u200e\u2066\u2069]/g, '');
 import { wallFrames } from '../src/core/room';
 import { migrateProject } from '../src/model/project';
 import { applianceKindOf } from '../src/core/applianceNames';
@@ -146,7 +149,9 @@ test('one wall number on the sheet, and it is the 0-based index he names walls b
   const p = his();
   const n = p.room.length;
   for (let wall = 0; wall < n; wall++) {
-    const svg = elevationSvg(p, wall);
+    // Every Latin run is wrapped in an isolate on the sheet, so a test that reads the text strips them first: the
+    // isolates are invisible and what has to hold is the words and the numbers a person reads.
+    const svg = plain(elevationSvg(p, wall));
     assert.ok(svg.includes(`حيطة ${wall} · بتبص عليها`), `wall ${wall}: the facing line says حيطة ${wall}`);
     assert.ok(svg.includes(`الحيطة: ${wall} · طول`), `wall ${wall}: the info block agrees`);
     assert.ok(!svg.includes(`حيطة ${wall + 1} · بتبص عليها`), `wall ${wall}: and no second number for the same wall`);
@@ -181,9 +186,9 @@ test('the project line keeps the dimensions in model order on every wall (D24)',
   const p = his();
   // The line runs right to left, so a bare «4100×3600» would be laid out by the bidi algorithm and print reversed.
   // An LRM either side of the × holds the pair in model order; this is what the sheet has to keep doing.
-  const ordered = p.name.replace(/×/g, '\u200E×\u200E');
+  // The pair is one isolate, not two runs with a mark round the ×: a size isolated in two halves still swaps.
   for (const wall of [0, 1, 2, 3]) {
-    assert.ok(elevationSvg(p, wall).includes(`المشروع: ${ordered}`), `wall ${wall} prints the same order`);
+    assert.ok(plain(elevationSvg(p, wall)).includes(`المشروع: ${p.name}`), `wall ${wall} prints the same order`);
   }
 });
 

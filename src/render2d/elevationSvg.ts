@@ -1,7 +1,7 @@
 import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTowelBar, SINK_TOWEL } from '../core/baseDetails';
 import { applianceKindOf } from '../core/applianceNames';
 import { hoodDuctTop } from '../core/applianceParts';
-import { fmtMm } from '../core/format';
+import { bidi, fmtMm } from '../core/format';
 import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
 import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware';
 import { cornerGrip, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
@@ -990,6 +990,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // length along the second. Sorting the pair by size printed the right numbers for one room and the wrong ones
       // for the next: a 3000 wide by 3600 deep room came out «3600×3000».
       const [first, second] = roomFrames;
+      // The pair is one isolate, not two numbers with a mark round the ×: inside a right-to-left line the two runs
+      // swapped on the paper and the sheet printed the room back to front.
       rows.push(['الأوضة', `${fmtMm(first.length)}×${fmtMm(second.length)} مم`]);
     }
     rows.push(
@@ -1014,7 +1016,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // code whole and in its own order inside the right-to-left line.
       // The block is Arabic, so the line runs right to left; a pair of numbers around × is one LTR run and is
       // kept in model order by an LRM on each side of the ×. Without them «مطبخ 4100×3600» printed «3600×4100».
-      const ordered = value.replace(/×/g, '\u200E×\u200E');
+      // One isolate per Latin run, and a size is one run: `bidi` is the one place that rule lives.
+      const ordered = bidi(value);
       titleLines.push(`<text x="${(L + 2700).toFixed(1)}" y="${(H - yb).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="rtl">${esc(`${label}: ${ordered}`)}</text>`);
     });
     titleLines.push('</g>');

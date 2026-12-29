@@ -73,7 +73,9 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     // now stacked above the worktop line.
     const hob = Math.max(top, 900 + (p.worktop?.thickness ?? 40));
     const plate = hob;
-    add('hob-plate', box(w * 0.04, d * 0.06, w * 0.96, d * 0.94), plate, plate + 6, '#22262b', 0.25);
+    // A hob is dark, not black: at #22262b the plate read as a hole in the worktop with no edge and no sheen. Steel
+    // dark enough to be a hob still catches the window along its edge and under the grates.
+    add('hob-plate', box(w * 0.04, d * 0.06, w * 0.96, d * 0.94), plate, plate + 6, '#3B4249', 0.45);
     const r = Math.min(w, d) * 0.11;
     for (const [i, fx] of [0.27, 0.73].entries()) {
       for (const [j, fy] of [0.3, 0.7].entries()) {
@@ -99,7 +101,7 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
       add('oven-door', box(30, face, w - 30, face + 5), ovenBottom, ovenTop, '#C9CCCE', 0.45);
       const winTop = ovenTop - 90;
       const winBottom = ovenBottom + 90;
-      if (winTop > winBottom) add('oven-window', box(w * 0.14, face + 5, w * 0.86, face + 8), winBottom, winTop, '#20242a', 0.1);
+      if (winTop > winBottom) add('oven-window', box(w * 0.14, face + 5, w * 0.86, face + 8), winBottom, winTop, '#333A41', 0.1);
     }
     if (top - 40 > ovenTop) add('knob-strip', box(0, face, w, face + 5), ovenTop, top - 40, '#3a3a3a', 0.4);
     // A bar handle across the top of the oven door: a cooker without one reads as a box with a window.
@@ -178,10 +180,10 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
       z += h;
     };
     band('column-drawers', 300, '#d8d8d6', 0.25);
-    add('column-oven', box(w * 0.06, d + 2, w * 0.94, d + 8), z + 10, z + 590, '#20242a', 0.15);
+    add('column-oven', box(w * 0.06, d + 2, w * 0.94, d + 8), z + 10, z + 590, '#333A41', 0.15);
     add('column-oven-handle', box(w * 0.10, d + 8, w * 0.90, d + 26), z + 30, z + 50, '#b9c0c6', 0.6);
     z += 600;
-    add('column-micro', box(w * 0.08, d + 2, w * 0.92, d + 8), z + 40, z + 410, '#20242a', 0.10);
+    add('column-micro', box(w * 0.08, d + 2, w * 0.92, d + 8), z + 40, z + 410, '#333A41', 0.10);
     z += 450;
     band('column-door', Math.max(0, top - z), '#d8d8d6', 0.25);
   }
@@ -197,7 +199,7 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     add('cooler-tray', box(w * 0.16, d + 4, w * 0.84, d + 34), rz0, rz0 + 12, '#3a4148', 0.3);
     add('cooler-vent', box(w * 0.10, d + 2, w * 0.90, d + 8), z0 + 12, z0 + 92, '#3a3a3a', 0.3);
   }
-  if (kind === 'microwave') add('window', box(w * 0.1, d - 15, w * 0.9, d), z0 + u.height * 0.25, top - u.height * 0.25, '#20242a', 0.1);
+  if (kind === 'microwave') add('window', box(w * 0.1, d - 15, w * 0.9, d), z0 + u.height * 0.25, top - u.height * 0.25, '#333A41', 0.1);
   return out;
 }
 

@@ -116,10 +116,11 @@ test('the title block says which client the sheet is for, and when it was printe
   // Two sheets of the same kitchen for two clients look identical without the client line, and a workshop holding
   // yesterday's print cannot tell it is stale without the date.
   const p = { ...sampleKitchen(), client: 'مطعم النخيل' };
-  const svg = elevationSvg(p, 0, { date: new Date(2026, 11, 22) });
+  // The sheet isolates every Latin run, so the text is read with the invisible isolates stripped.
+  const svg = elevationSvg(p, 0, { date: new Date(2026, 11, 22) }).replace(/[\u200e\u2066\u2069]/g, '');
   assert.ok(svg.includes('العميل: مطعم النخيل'), 'the client is printed with its label');
   assert.ok(svg.includes('التاريخ: 2026-12-22'), 'the print date is printed, zero-padded');
-  const bare = elevationSvg(sampleKitchen(), 0, { date: new Date(2026, 0, 5) });
+  const bare = elevationSvg(sampleKitchen(), 0, { date: new Date(2026, 0, 5) }).replace(/[\u200e\u2066\u2069]/g, '');
   assert.ok(bare.includes('العميل: —'), 'a project with no client prints a dash, not a blank line');
   assert.ok(bare.includes('التاريخ: 2026-01-05'), 'the date is zero-padded');
 });

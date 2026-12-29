@@ -20,7 +20,8 @@ const roomLine = (p: Project): string => {
   const m = /الأوضة: ([^<]*)</.exec(svg);
   assert.ok(m, 'the title block prints the room size');
   // The sheet puts an LRM on each side of the × to keep the pair in model order; the digits are what a reader sees.
-  return m![1]!.replace(/\u200e/g, '').trim();
+  // Isolates are invisible: strip them and read what a person sees.
+  return m![1]!.replace(/[\u200e\u2066\u2069]/g, '').trim();
 };
 
 test('the room prints width × length in the room’s own order, not sorted by size', () => {
