@@ -922,9 +922,14 @@ export function ThreeView({
     // counted instead of argued about: any pixel of that colour in the frame is a hole in the geometry.
     let bgParam: string | null = null;
     try { bgParam = new URLSearchParams(window.location.search).get('bg'); } catch { bgParam = null; }
-    s.background = bgParam && /^[0-9a-f]{6}$/i.test(bgParam)
-      ? new THREE.Color(`#${bgParam}`)
-      : new THREE.Color(0.95, 0.90, 0.80);
+    // The composer clears to the renderer's clear colour, so setting the scene background alone changed nothing:
+    // a `?bg=` that leaves the frame exactly as it was is a check that can only pass.
+    if (bgParam && /^[0-9a-f]{6}$/i.test(bgParam)) {
+      s.background = new THREE.Color(`#${bgParam}`);
+      r.setClearColor(new THREE.Color(`#${bgParam}`), 1);
+    } else {
+      s.background = new THREE.Color(0.95, 0.90, 0.80);
+    }
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
     const pmrem = new THREE.PMREMGenerator(r);

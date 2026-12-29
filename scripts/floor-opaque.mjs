@@ -21,8 +21,8 @@ const base = arg('url', 'http://localhost:8000');
 const design = arg('file', '/workspace/tools-shots/grey-matt.kcad.json');
 if (!existsSync(design)) { console.error(`design not found: ${design}`); process.exit(2); }
 
-/** Four points that land on the floor in the default view, in canvas pixels. */
-const POINTS = [[360, 800], [300, 780], [430, 820], [200, 700]];
+/** Point 0 is background (the flag must move it); 1-4 land on the floor in the default view, in canvas pixels. */
+const POINTS = [[5, 5], [360, 800], [300, 780], [430, 820], [200, 700]];
 
 const browser = await puppeteer.launch({
   executablePath: '/usr/bin/google-chrome', headless: true,
@@ -66,10 +66,18 @@ const painted = await sample('&bg=ff0000');
 await browser.close();
 if (!plain || !painted) { console.error('FAIL: no canvas'); process.exit(1); }
 
+// The check proves nothing unless the painted background actually reaches the frame: if the flag does not change a
+// single background pixel, the two runs are the same picture and every comparison below passes for free.
+const BG_POINT = 0;
+if (plain[BG_POINT].join(',') === painted[BG_POINT].join(',')) {
+  console.error(`FAIL: ?bg=ff0000 did not change the background (${plain[BG_POINT].join(',')} in both) — the check cannot fail, so it proves nothing`);
+  process.exit(1);
+}
+
 let bad = 0;
-for (let i = 0; i < POINTS.length; i++) {
+for (let i = 1; i < POINTS.length; i++) {
   const a = plain[i].join(','), b = painted[i].join(',');
   if (a !== b) { bad++; console.error(`FAIL ${POINTS[i].join('x')}: plain ${a} != painted ${b} — the background shows through`); }
 }
-if (bad) { console.error(`FAIL: ${bad} of ${POINTS.length} points changed with the background`); process.exit(1); }
-console.log(`OK: ${POINTS.length} floor points identical on both backgrounds (${plain[0].join(',')})`);
+if (bad) { console.error(`FAIL: ${bad} of ${POINTS.length - 1} floor points changed with the background`); process.exit(1); }
+console.log(`OK: ${POINTS.length - 1} floor points identical on both backgrounds (${plain[1].join(',')}), and ?bg moved the background ${plain[0].join(',')} -> ${painted[0].join(',')}`);
