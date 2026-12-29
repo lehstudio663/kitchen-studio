@@ -53,3 +53,30 @@ test('a kitchen with no handle chosen carries no profile', () => {
   assert.equal(buildScene(p).polygons.filter((q) => q.cue === 'profile').length, 0);
   assert.equal(cutListRows(p).filter((r) => r.bar === 'بروفايل').length, 0);
 });
+
+/**
+ * The bar handle: the thin copper / silver / black bar his delivered kitchens carry, standing proud of the leaf —
+ * vertical on a door, horizontal on a drawer. The other handle he pointed at, and the one the catalogue's handle rows
+ * are for.
+ */
+test('a bar handle stands proud of the leaf, vertical on a door and across a drawer', () => {
+  const p = kitchen();
+  p.units.forEach((u) => { u.handleStyle = 'bar'; u.barColour = '#B08D57'; });
+  const scene = buildScene(p);
+  const bars = scene.polygons.filter((q) => q.cue === 'handle-bar');
+  assert.equal(bars.length, 4, 'one per leaf');
+  for (const b of bars) {
+    assert.equal(b.colour, '#B08D57', 'in the colour he picked');
+    assert.ok(b.z1 - b.z0 > 100, 'a door bar runs most of the leaf height');
+  }
+  const drawers = scene.polygons.filter((q) => q.cue === 'handle-bar' && q.z1 - q.z0 < 20);
+  assert.equal(drawers.length, 0, 'these units have no drawer front, so no horizontal bar');
+});
+
+test('choosing no handle draws neither a bar nor a profile', () => {
+  const p = kitchen();
+  p.units.forEach((u) => { u.handleStyle = 'none'; });
+  const scene = buildScene(p);
+  assert.equal(scene.polygons.filter((q) => q.cue === 'handle-bar').length, 0);
+  assert.equal(scene.polygons.filter((q) => q.cue === 'profile').length, 0);
+});

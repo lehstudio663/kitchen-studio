@@ -435,6 +435,33 @@ export function buildScene(
           // kitchens. It rides with the leaf (it is built from the leaf's own points, so an open door takes it
           // along), it runs the full width, and it sits on the top edge of a base front and the bottom edge of a
           // wall front. It is part of the front, not a bar screwed into the middle of it.
+          // A bar handle: the thin bar his kitchens carry — copper, silver or black — standing proud of the leaf,
+          // 280 mm long on a door (across the top on a drawer), 25 mm out, 10 thick. Vertical on a door, horizontal
+          // on a drawer, near the opening edge, which is where a hand goes.
+          if (u.handleStyle === 'bar' && fr.kind !== 'panel') {
+            const outB = { x: (pts[2]!.x + pts[3]!.x) / 2 - (pts[0]!.x + pts[1]!.x) / 2, y: (pts[2]!.y + pts[3]!.y) / 2 - (pts[0]!.y + pts[1]!.y) / 2 };
+            const lenB = Math.hypot(outB.x, outB.y) || 1;
+            const outN = { x: (outB.x / lenB) * 25, y: (outB.y / lenB) * 25 };
+            const along = { x: (pts[1]!.x - pts[0]!.x) / (fr.width || 1), y: (pts[1]!.y - pts[0]!.y) / (fr.width || 1) };
+            const isDrawer = fr.kind === 'drawer';
+            const barLen = Math.min(isDrawer ? Math.min(400, fr.width - 60) : 280, isDrawer ? fr.width - 60 : fr.height - 80);
+            const midAlong = fr.width * (fr.hinge === 'right' ? 0.12 : 0.88);
+            const cx = pts[3]!.x + along.x * midAlong + outN.x;
+            const cy = pts[3]!.y + along.y * midAlong + outN.y;
+            const half = barLen / 2;
+            const p0 = isDrawer ? { x: cx - along.x * half, y: cy - along.y * half } : { x: cx, y: cy };
+            const p1 = isDrawer ? { x: cx + along.x * half, y: cy + along.y * half } : { x: cx, y: cy };
+            const t = 5;
+            const quad = isDrawer
+              ? [p0, p1, { x: p1.x + outN.x * 0.2 + 0, y: p1.y + outN.y * 0.2 }, { x: p0.x + outN.x * 0.2, y: p0.y + outN.y * 0.2 }]
+              : [
+                  { x: cx - along.x * t, y: cy - along.y * t }, { x: cx + along.x * t, y: cy + along.y * t },
+                  { x: cx + along.x * t + outN.x, y: cy + along.y * t + outN.y }, { x: cx - along.x * t + outN.x, y: cy - along.y * t + outN.y },
+                ];
+            const zMid = bottom + fr.y + fr.height / 2;
+            const z0 = isDrawer ? zMid - 5 : zMid - barLen / 2;
+            polygons.push({ id: `${u.id}-bar${i}`, kind: 'unit', layer, points: quad, z0, z1: isDrawer ? zMid + 5 : zMid + barLen / 2, unitId: u.id, cue: 'handle-bar', colour: u.barColour ?? '#B08D57', metal: 0.8 });
+          }
           if (u.handleStyle === 'integrated' && fr.kind !== 'panel') {
             const outFace = { x: (pts[2]!.x + pts[3]!.x) / 2 - (pts[0]!.x + pts[1]!.x) / 2, y: (pts[2]!.y + pts[3]!.y) / 2 - (pts[0]!.y + pts[1]!.y) / 2 };
             const len = Math.hypot(outFace.x, outFace.y) || 1;

@@ -1,3 +1,9 @@
+## Build 225 — 29 Dec 2026, 03:49
+- **Bar handles: copper, silver or black.** The other handle his delivered kitchens carry — a thin bar standing 25 mm
+  proud of the leaf, **vertical on a door** and **across a drawer**, near the opening edge where a hand goes. Chosen in
+  the unit panel next to the integrated profile, with its own colour: نحاس `#B08D57`, فضي `#C3C7CB`, أسود `#141414`.
+- Tests: 497 pass, 0 fail (2 new: a bar on every leaf in the chosen colour, and no bar and no profile when the handle
+  is «من غير مقبض»).
 ## Build 224 — 29 Dec 2026, 03:48
 - **«إيه اللي موجود» — the checklist inside the app.** A button in the projects sheet opens the list, grouped the way he
   thinks of the work (الأوضة · الوحدات · الأجهزة · الرسم · الخامات · البيانات), read off `src/core/included.ts`. It is

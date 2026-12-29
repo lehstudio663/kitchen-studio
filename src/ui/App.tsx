@@ -577,7 +577,10 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 </button>
               </div>
             )}
-            <Select label="المقبض" value={u.handleStyle ?? 'none'} options={[['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة']]} onChange={(v) => up({ handleStyle: v === 'integrated' ? 'integrated' : 'none' })} />
+            <Select label="المقبض" value={u.handleStyle ?? 'none'} options={[['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة'], ['bar', 'بار (نحاس / فضي / أسود)']]} onChange={(v) => up({ handleStyle: v === 'integrated' ? 'integrated' : v === 'bar' ? 'bar' : 'none', barColour: v === 'bar' ? (u.barColour ?? '#B08D57') : undefined })} />
+            {u.handleStyle === 'bar' && (
+              <Select label="لون البار" value={u.barColour ?? '#B08D57'} options={[['#B08D57', 'نحاس'], ['#C3C7CB', 'فضي'], ['#141414', 'أسود']]} onChange={(v) => up({ barColour: v })} />
+            )}
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
               // A door type the front layout cannot see is a control that lies: choosing glass also sets the
               // leaf, so the unit cannot end up stored as glass and drawn as a drawer.

@@ -129,7 +129,9 @@ interface UnitBase {
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
    * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.
    */
-  handleStyle?: 'none' | 'integrated';
+  handleStyle?: 'none' | 'integrated' | 'bar';
+  /** A bar handle's colour, when `handleStyle` is `bar`: copper, silver or black, as the delivered kitchens show. */
+  barColour?: string;
   /** Face of the door leaves. `glass` implies a frame around a glass panel; the frame is not a separate part. */
   doorType?: DoorType;
   /** Face per leaf, left to right, when the leaves differ. Falls back to `doorType` for every leaf. */
