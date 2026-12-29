@@ -87,7 +87,8 @@ test('setWallLength on an L-shaped room preserves all right angles', () => {
 
 test('setWallLength refuses non-rectilinear rooms instead of corrupting them', () => {
   const skew = [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1200, y: 800 }, { x: 0, y: 1000 }];
-  assert.throws(() => setWallLength(skew, 0, 1100), /rectilinear/);
+  // Refused in the owner's own words, not with an English sentence on a workshop screen.
+  assert.throws(() => setWallLength(skew, 0, 1100), /مايلة/);
 });
 
 test('uRoom is a valid clockwise polygon', () => {

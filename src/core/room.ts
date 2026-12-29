@@ -112,14 +112,16 @@ export function interiorAngle(room: Vec[], k: number): number {
  * Works for rectilinear rooms (adjacent walls perpendicular). All angles are preserved.
  */
 export function setWallLength(room: Vec[], i: number, newLength: number): Vec[] {
-  if (!(newLength > 0)) throw new Error('Wall length must be positive');
+  if (!(newLength > 0)) throw new Error('طول الحيطة لازم يبقى أكبر من صفر.');
   const n = room.length;
   const frames = wallFrames(room);
   const w = frames[i];
   const next = frames[(i + 1) % n];
-  if (!w || !next) throw new Error(`No wall ${i}`);
+  if (!w || !next) throw new Error(`مفيش حيطة رقم ${i + 1}.`);
   if (Math.abs(dot(w.u, next.u)) > 1e-6) {
-    throw new Error('setWallLength supports rectilinear rooms only (adjacent walls must be perpendicular)');
+    // A slanted wall is not a length to type: changing it moves the corner and every wall after it. Say so in his own
+    // words and leave the room exactly as it was, instead of throwing an English sentence at a workshop screen.
+    throw new Error('الحيطة دي مايلة، ومش بتنفع تغيّر طولها من هنا — الحيطة المايلة بتتغيّر من رأس الركنة اللي بعدها. المقاس زي ما هو.');
   }
   const shift = scale(w.u, newLength - w.length);
   const out = room.map((p) => ({ ...p }));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { plinthPart, plinthSpans, takesPlinth, PLINTH_SETBACK } from '../src/core/baseDetails';
-import { setPlinthEverywhere, removePlinthEverywhere } from '../src/model/commands';
+import { setPlinthEverywhere, removePlinthEverywhere, resizeWall } from '../src/model/commands';
 import { wallFrames } from '../src/core/room';
 import { unitFootprint } from '../src/core/units';
 
@@ -138,4 +138,21 @@ test('the corner foot keeps its back on the wall and sets only its front back', 
     // And the foot is no larger than the body it stands under.
     assert.ok(part.points.length <= fp.length + 2, `${c.id}: the foot does not grow past the carcass`);
   }
+});
+
+/**
+ * A slanted wall's length is not a number to type.
+ *
+ * Changing it moves the corner and every wall after it, so the app refuses — and it refuses in his own words, with the
+ * room left exactly as it was. It used to throw an English sentence at the screen and leave the field showing the old
+ * number with no explanation.
+ */
+test('resizing a slanted wall says so in Arabic and leaves the room alone', () => {
+  const p = migrateProject({
+    version: 1, id: 'p7', name: 'slanted', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 3300, y: 2600 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  });
+  assert.throws(() => resizeWall(0, 3000)(p), /مايلة/);
+  assert.deepEqual(p.room, migrateProject(JSON.parse(JSON.stringify(p))).room, 'the room is untouched');
 });

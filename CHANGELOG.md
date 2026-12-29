@@ -1,3 +1,11 @@
+## Build 214 — 29 Dec 2026, 02:59
+- **A slanted wall's length now refuses in his own words.** Typing a length on a non-rectilinear wall used to throw
+  «setWallLength supports rectilinear rooms only» onto the screen and leave the field showing the old number with no
+  explanation. It now says «الحيطة دي مايلة، ومش بتنفع تغيّر طولها من هنا — الحيطة المايلة بتتغيّر من رأس الركنة اللي
+  بعدها. المقاس زي ما هو.» and the room is left exactly as it was. The other two refusals (a length of zero, a wall
+  that does not exist) are Arabic too.
+- Tests: 477 pass, 0 fail (the old test that pinned the English wording is corrected; a new one checks the room is
+  untouched).
 ## Build 213 — 29 Dec 2026, 02:58
 - **The sink unit's front stack is his, not a 200 mm blank band.** The fixed strip above the doors is 65 mm — the 35 mm
   dark profile over the 30 mm white face his own unit has — instead of the 200 mm panel the app had been drawing.

@@ -40,7 +40,7 @@ export function roomDimensions(p: Project): { width: number; length: number } {
 
 /** Resize a rectangular room (walls 0 and 1 define width and length). */
 export function setRoomSize(p: Project, width: number, length: number): Project {
-  if (p.room.length !== 4) throw new Error('setRoomSize is for rectangular rooms; use setWallLength');
+  if (p.room.length !== 4) throw new Error('تغيير مقاس الأوضة من هنا للأوضة المستطيلة بس — للأوضة اللي فيها ركنة مايلة غيّر طول كل حيطة لوحدها.');
   let room = setWallLength(p.room, 0, width);
   room = setWallLength(room, 1, length);
   return { ...p, room };
