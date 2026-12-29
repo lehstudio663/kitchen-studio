@@ -2139,14 +2139,26 @@ export function ThreeView({
         // ?edge=outline draws the whole leaf contour (a joint line, like a drawn kitchen), ?edge=arris puts a
         // pale line on the top arris and a dark one on the bottom, which is what the key light actually does.
         if (isLeafPlate) {
-          let mode = 'arris';
-          try { mode = new URLSearchParams(window.location.search).get('edge') ?? 'arris'; } catch { mode = 'arris'; }
+          let mode = 'outline';
+          try { mode = new URLSearchParams(window.location.search).get('edge') ?? 'outline'; } catch { mode = 'outline'; }
           const lineMat = (colour: number, opacity: number) => new THREE.LineBasicMaterial({
             color: colour, transparent: true, opacity,
             polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
           });
           if (mode === 'outline') {
-            const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 35), lineMat(0x111111, 0.42));
+            // The leaf's own contour at its front face, one closed loop. EdgesGeometry was tried first and the
+            // chamfer band's edges are sub-pixel, so they broke into dashes on the corner unit - and a dashed line
+            // is exactly the CAD look this is getting away from. One loop at 0.22 reads as the joint between two
+            // doors, not as an outline drawn round them.
+            const ring = shape.getPoints();
+            // Half a millimetre proud of the face: the arris is coplanar with the front face, and a line lying
+            // exactly on a face z-fights and comes back as dashes.
+            const zf = mm(poly.z1 - poly.z0) + 0.0005;
+            const g = new THREE.BufferGeometry().setFromPoints([
+              ...ring.map((q) => new THREE.Vector3(q.x, q.y, zf)),
+              new THREE.Vector3(ring[0]!.x, ring[0]!.y, zf),
+            ]);
+            const edge = new THREE.Line(g, lineMat(0x111111, 0.22));
             edge.name = `${poly.id}-edge`;
             mesh.add(edge);
           } else if (mode === 'arris') {
