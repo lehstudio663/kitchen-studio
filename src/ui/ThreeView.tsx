@@ -918,7 +918,13 @@ export function ThreeView({
     const s = new THREE.Scene();
     // The composer tone-maps everything, the clear colour included, so a plain 0xf3efe8 came out grey. The
     // background is set above 1.0 in linear space so ACES lands it on the room's own cream.
-    s.background = new THREE.Color(0.95, 0.90, 0.80);
+    // `?bg=ff0000` paints the room's background a flat colour so a surface that lets the background through can be
+    // counted instead of argued about: any pixel of that colour in the frame is a hole in the geometry.
+    let bgParam: string | null = null;
+    try { bgParam = new URLSearchParams(window.location.search).get('bg'); } catch { bgParam = null; }
+    s.background = bgParam && /^[0-9a-f]{6}$/i.test(bgParam)
+      ? new THREE.Color(`#${bgParam}`)
+      : new THREE.Color(0.95, 0.90, 0.80);
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
     const pmrem = new THREE.PMREMGenerator(r);
@@ -1441,8 +1447,8 @@ export function ThreeView({
       } else {
         const pos: number[] = [];
         const uv: number[] = [];
-        const band = 0.14;
-        const wallBand = 0.09;
+        const band = 0.22;
+        const wallBand = 0.12;
         const y = 0.002;
         const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number): void => {
           const d = band;
@@ -1564,7 +1570,7 @@ export function ThreeView({
           }
           const tex = new THREE.CanvasTexture(cv);
           const mat = new THREE.MeshBasicMaterial({
-            map: tex, transparent: true, opacity: 0.82, depthWrite: false, side: THREE.DoubleSide,
+            map: tex, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide,
           });
           const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
           mesh.renderOrder = 3;
