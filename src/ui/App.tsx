@@ -667,14 +667,17 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
           />
         )}
         {!sink && u.category === 'wall' && u.flap && (() => {
-          const advice = flapAdvice(frontSpan(u), Math.max(0, u.height - 8));
+          // The flap's own face: its span across the unit and the leaves' height together, so the area is the area
+          // that is actually made, not the unit's outside size.
+          const faceH = frontsOf(u).reduce((a, f) => a + f.height, 0);
+          const advice = flapAdvice(frontSpan(u), faceH);
           return (
-            <>
+            <div style={{ display: 'block', gridColumn: '1 / -1', width: '100%', clear: 'both' }}>
               <div className="muted" data-testid="flap-advice" style={{ marginTop: 4 }}>{advice.text}</div>
               {advice.code && u.flapMechanism !== advice.code && (
                 <button className="btn sm" data-testid="flap-use-fit" style={{ marginTop: 6 }} onClick={() => up({ flapMechanism: advice.code as 'HK' | 'HL' })}>{t.flapUseFit}</button>
               )}
-            </>
+            </div>
           );
         })()}
         {u.shape === 'corner' ? (

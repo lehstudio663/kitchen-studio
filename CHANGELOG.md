@@ -1,3 +1,10 @@
+## Build 266 — 29 Dec 2026, 08:32
+- **The flap's line sits across the card, and its area is the face that is made.** The advice line was a block inside
+  the card's two-column layout, so it squeezed into one column and read over the mechanism list. It now spans the card,
+  and the area comes from the leaves the unit actually gets (`frontsOf`), not from the unit's outside height.
+- Checked by eye: the card for a 400 flap reads HL (JT216), 380–600, 2–11 kg, 0.32 m², with the one-tap button; a 700
+  flap reads HK (JT217), 450–1000 (and the size field's 300–1000), 0.30 m²; a 300 flap says no mechanism covers it.
+- Tests: 552 pass, 0 fail.
 ## Build 265 — 29 Dec 2026, 08:28
 - **The flap tells him which mechanism it hangs on, and how big it is.** The unit card now carries one line under the
   mechanism list: the mechanism the study's rule picks for that unit's own width, its catalogue code, its range, its
