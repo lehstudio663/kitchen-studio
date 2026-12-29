@@ -254,12 +254,23 @@ export function sinkModel(p: Project, u: Unit) {
   return { shell,hole,cavity,tapFoot,at,w,d,x0,x1,y0,y1,rim,tapR,tapY,bw,bd, box,circle, colour:hexColour(hasSinkBase(u) ? u.sinkUnit.colour : undefined, SINK_COLOUR) };
 }
 
+/**
+ * The height of the bowl's floor, mm above the floor.
+ *
+ * Exported because the carcass needs it too: a sink unit's body is solid up to here and open above it, or the cabinet's
+ * top face closes the bowl and the sink reads as a flat board set in the counter — which is exactly what he saw.
+ */
+export function sinkBowlFloor(u: Unit): number {
+  const deck = u.elevation + u.height;
+  return Math.max(u.elevation + plinthHeight(u) + 24, deck - Math.min(150, Math.max(35, sinkBandHeight(u) * 0.76)));
+}
+
 export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Front[]): BasePart[] {
   const s = sinkModel(p,u);
   if (!s) return [];
   const dedicated = hasSinkBase(u);
   const deck = u.elevation+u.height, top = deck+topThickness;
-  const base = Math.max(u.elevation+plinthHeight(u)+24, deck - Math.min(150,Math.max(35,sinkBandHeight(u)*.76)));
+  const base = sinkBowlFloor(u);
   const out: BasePart[] = [];
   const add = (cue: string, points: Vec[], z0: number, z1: number, colour?: string, metal?: number, holes?: Vec[][]) => {
     if (z1 > z0) out.push({id:`${u.id}-${cue}`,unitId:u.id,points,z0,z1,colour,metal,holes,cue});
@@ -274,12 +285,15 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // The inside of the bowl is darker than the rim it is rolled from: a basin drawn in the rim's own light grey
   // reads as a white hole in the counter, which is what he saw. Steel is a dark metal that reflects the room, not
   // a pale plate, so the bowl keeps a deeper grey and the rim keeps the bright one.
-  const basin = '#8B959B';
+  const basin = '#6E787E';
   add('sink-basin-bottom',s.hole,base,base+4,basin,.88);
   // The bowl's sides as four strips between the opening and the cavity, for the same reason the rim is four strips:
   // a solid block with a hole relies on the renderer cutting the hole, and when it does not the bowl is a filled
   // white plate — the "flat white board" he saw. Four strips cannot fill the bowl whatever the renderer does.
   const bIn = s.rim * 0.48;
+  // The water, inset from the bowl's sides and down at its floor: a sink is a steel bowl first, water second.
+  const wetInset = bIn + 34;
+  add('sink-water', s.box(s.x0 + wetInset, s.y0 + wetInset, s.x1 - wetInset, s.y1 - wetInset), base + 2, base + 4, '#2F6B7C', .3);
   add('sink-basin-side-back', s.box(s.x0, s.y0, s.x1, s.y0 + bIn), base + 4, top + 3, basin, .88);
   add('sink-basin-side-front', s.box(s.x0, s.y1 - bIn, s.x1, s.y1), base + 4, top + 3, basin, .88);
   add('sink-basin-side-left', s.box(s.x0, s.y0, s.x0 + bIn, s.y1), base + 4, top + 3, basin, .88);
@@ -292,24 +306,44 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   add('sink-rim-front', s.box(rx0, s.y1, rx1, ry1), top, top + 6, s.colour, .75);
   add('sink-rim-left', s.box(rx0, s.y0, s.x0, s.y1), top, top + 6, s.colour, .75);
   add('sink-rim-right', s.box(s.x1, s.y0, rx1, s.y1), top, top + 6, s.colour, .75);
-  add('sink-water',s.cavity,base+9,base+11,'#6EB4CF',.12);
-  // A gooseneck tap: a post, then a quarter arc that bends it over the bowl, then a short drop. It was an L — a post
-  // and one horizontal arm — which is a tap for a workshop sink, not the arched one in his kitchens.
+  // The water sits IN the bowl, not across it. It was a pale slab filling the whole cavity 9 mm up, so from above the
+  // sink was a flat pale board inside a dark frame and the steel never showed. It is now a small dark surface at the
+  // bottom of the bowl, and the basin's sides are the dark steel they are rolled from.
+  // A gooseneck tap: a post, then a quarter arc that rises and bends it over the bowl, then a short drop.
+  //
+  // The arc was laid out in PLAN — every segment at the same height, each one a step sideways — so the tap came out as
+  // an L: a post with a horizontal arm at the top. A gooseneck bends in a VERTICAL plane, so each segment now spans its
+  // own two heights and the bend is drawn where it happens.
   const tapX = s.w / 2;
-  const postTop = top + 240;
+  const postTop = top + 190;
   add('sink-tap-post', s.tapFoot, top, postTop, '#BFC9CF', .43);
-  const arcR = 95;
-  const segs = 7;
+  const arcR = 115;
+  const segs = 10;
+  const tube = 11;
+  const centreY = s.tapY - arcR;          // the arc's centre sits one radius in front of the post
+  const arcPoint = (a: number): { y: number; z: number } => ({
+    y: centreY + Math.cos(a) * arcR,
+    z: postTop + Math.sin(a) * arcR,
+  });
   for (let k = 0; k < segs; k++) {
-    const a0 = (k / segs) * (Math.PI / 2), a1 = ((k + 1) / segs) * (Math.PI / 2);
-    const cxx = tapX, cyy = s.tapY;
-    const xA = cxx + Math.sin(a0) * arcR, yA = cyy - arcR + Math.cos(a0) * arcR;
-    const xB = cxx + Math.sin(a1) * arcR, yB = cyy - arcR + Math.cos(a1) * arcR;
-    add(`sink-tap-arc-${k}`, s.box(Math.min(xA, xB) - 12, Math.min(yA, yB) - 12, Math.max(xA, xB) + 12, Math.max(yA, yB) + 12), postTop - 24, postTop, '#C4CDD4', .43);
+    const p0 = arcPoint((k / segs) * (Math.PI / 2));
+    const p1 = arcPoint(((k + 1) / segs) * (Math.PI / 2));
+    add(
+      `sink-tap-arc-${k}`,
+      s.box(tapX - tube, Math.min(p0.y, p1.y) - tube, tapX + tube, Math.max(p0.y, p1.y) + tube),
+      Math.min(p0.z, p1.z),
+      Math.max(p0.z, p1.z) + 2,
+      '#C4CDD4',
+      .43,
+    );
   }
-  add('sink-tap-tip', s.circle(tapX + arcR, s.tapY, s.tapR * 0.7), postTop - 120, postTop - 20, '#C4CDD4', .43);
+  // The spout's short drop over the bowl, so the water falls into it rather than off the end of the bend.
+  const spoutY = centreY;
+  const spoutZ = postTop + arcR;
+  add('sink-tap-drop', s.box(tapX - tube, spoutY - tube, tapX + tube, spoutY + tube), spoutZ - 70, spoutZ, '#C4CDD4', .43);
+  add('sink-tap-tip', s.circle(tapX, spoutY, s.tapR * 0.7), spoutZ - 84, spoutZ - 70, '#C4CDD4', .43);
   // The soap dispenser, beside the tap: the bottle's neck and pump, which every one of these units has.
-  add('sink-soap', s.circle(tapX + arcR + 150, s.tapY, 24), top, top + 105, '#C4CDD4', .5);
+  add('sink-soap', s.circle(tapX + 170, s.tapY, 24), top, top + 105, '#C4CDD4', .5);
   // Plates sit a few millimetres proud of the body so they cannot share the carcass face.
   if (dedicated) fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
   return out;

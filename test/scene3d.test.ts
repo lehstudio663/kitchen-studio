@@ -12,7 +12,10 @@ test('every unit in his kitchen appears in the scene with its own footprint and 
   const p = load();
   const scene = buildScene(p);
   for (const u of p.units) {
-    const box = scene.boxes.find((b) => b.unitId === u.id);
+    // A sink unit's carcass is several boxes — solid up to the bowl's floor, then a ring round the opening — so the
+    // unit's height is the span of its boxes, not the first one's.
+    const boxes = scene.boxes.filter((b) => b.unitId === u.id);
+    const box = boxes[0];
     // the unit's own body polygon, not one of its front plates (id === u.id)
     const poly = scene.polygons.find((b) => b.id === u.id);
     const [z0, z1] = unitZ(u);
@@ -22,7 +25,9 @@ test('every unit in his kitchen appears in the scene with its own footprint and 
     const minY = Math.min(...pts.map((q) => q.y));
     const maxY = Math.max(...pts.map((q) => q.y));
     assert.ok(box || poly, `${u.name} is in the scene`);
-    const zr = box ? [box.min.z, box.max.z] : [poly!.z0, poly!.z1];
+    const zr = boxes.length
+      ? [Math.min(...boxes.map((b) => b.min.z)), Math.max(...boxes.map((b) => b.max.z))]
+      : [poly!.z0, poly!.z1];
     assert.ok(Math.abs(zr[0]! - z0) < 0.5 && Math.abs(zr[1]! - z1) < 0.5, `${u.name} height`);
     if (box) {
       assert.ok(Math.abs(box.min.x - minX) < 0.5 && Math.abs(box.max.x - maxX) < 0.5, `${u.name} x`);

@@ -1,3 +1,13 @@
+## Build 244 — 29 Dec 2026, 06:19
+- **The sink is a bowl, not a flat board.** The carcass was one solid box from the floor to the top, so the cabinet's
+  own top face closed the opening in the worktop: looking down, the sink was a pale board inside a dark rim. A sink
+  unit's body is now solid only up to the bowl's floor and a ring of four boards above it, round the opening — the
+  bowl has depth, its sides are the dark steel they are rolled from, and the water sits in the bottom of it instead of
+  lying across the whole cavity.
+- **The tap is a gooseneck.** Its arc was laid out in plan — every segment at one height, each a step sideways — so the
+  tap came out as an L: a post with a horizontal arm. The arc is drawn in a vertical plane now, ten segments rising and
+  bending over the bowl, with the spout dropping into it.
+- Tests: 533 pass, 0 fail (the scene test now reads a sink unit's height as the span of its boxes).
 ## Build 243 — 29 Dec 2026, 05:46
 - **The panel thickness belongs to the unit.** `panelThickness` is a field on the unit now, default 18, and the section
   reads it for both the board and the back — so a 25 mm box prints 25 mm, instead of a constant on the sheet that no

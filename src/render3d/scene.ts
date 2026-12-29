@@ -4,7 +4,7 @@ import { frameToWorld, wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { pointInPolygon } from '../core/geometry';
 import { mm } from './units';
-import { hasSinkBase, plinthPart, sinkParts, plinthHeight, sinkTowelBar } from '../core/baseDetails';
+import { hasSinkBase, isSinkUnit, plinthPart, sinkBowlFloor, sinkModel, sinkParts, plinthHeight, sinkTowelBar } from '../core/baseDetails';
 import { applianceParts } from '../core/applianceParts';
 import { applianceKindOf } from '../core/applianceNames';
 import { carriesWorktop, WORKTOP_UPSTAND, worktopOf, worktopUpstands } from '../core/worktop';
@@ -602,7 +602,27 @@ export function buildScene(
     }
     // a glazed unit is drawn by its shell, so the bay stays open; a solid box would hide the shelves and the light
     if (bay.length) continue;
-    if (u.shape === 'straight' && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {
+    // A sink unit's carcass is open over the bowl. A box is one solid prism with no way to cut a hole, so the bowl was
+    // closed by the cabinet's own top face and the sink read as a flat board set in the stone. It is solid up to the
+    // bowl's floor and a ring of four boards above it, round the opening.
+    const bowl = isSinkUnit(u) ? sinkModel(p, u) : null;
+    if (u.shape === 'straight' && bowl && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {
+      const floorZ = sinkBowlFloor(u);
+      const hb = bboxOf(bowl.hole);
+      boxes.push({
+        id: u.id, kind: 'unit', unitId: u.id, layer,
+        min: { x: b.minX, y: b.minY, z: z0 },
+        max: { x: b.maxX, y: b.maxY, z: floorZ },
+      });
+      const ring = (id: string, min: { x: number; y: number }, max: { x: number; y: number }): void => {
+        if (max.x - min.x < 0.5 || max.y - min.y < 0.5) return;
+        boxes.push({ id: `${u.id}-${id}`, kind: 'unit', unitId: u.id, layer, min: { ...min, z: floorZ }, max: { ...max, z: z1 } });
+      };
+      ring('ring-back', { x: b.minX, y: b.minY }, { x: b.maxX, y: hb.minY });
+      ring('ring-front', { x: b.minX, y: hb.maxY }, { x: b.maxX, y: b.maxY });
+      ring('ring-left', { x: b.minX, y: hb.minY }, { x: hb.minX, y: hb.maxY });
+      ring('ring-right', { x: hb.maxX, y: hb.minY }, { x: b.maxX, y: hb.maxY });
+    } else if (u.shape === 'straight' && radiusOf(u, 'start') <= 0 && radiusOf(u, 'end') <= 0) {
       boxes.push({
         id: u.id, kind: 'unit', unitId: u.id, layer,
         min: { x: b.minX, y: b.minY, z: z0 },
