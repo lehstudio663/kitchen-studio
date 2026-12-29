@@ -1,3 +1,11 @@
+## Build 263 — 29 Dec 2026, 08:05
+- **The appliance column is stacked, not an empty box.** `applianceKind: 'column'` drew nothing at all — the unit was a
+  carcass with no parts, which the verification desk saw as «١ جزء». It now carries his own order from the reference
+  photos: a 300 drawer bank at the floor, a 600 oven with its handle, a 450 microwave, and the door above them to the
+  top of the unit. Five parts, each at a stated height, asserted in a test.
+- Honest: the stack is proven by the test and by the parts' heights, **not yet by a render** — the camera in my shots
+  kept landing inside a wall or above the room, so the column is not in a picture yet. Open until it is.
+- Tests: 544 pass, 0 fail.
 ## Build 262 — 29 Dec 2026, 08:00
 - **One answer for «does this unit have a front».** `frontsAreDrawn(u)` in `fronts2` is now read by the 3D, the
   elevation and the cut list together. Before, the 3D dropped the leaves of a niche or an open basket column and the

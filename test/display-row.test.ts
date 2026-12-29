@@ -168,3 +168,18 @@ test('an open bay is not cut: no leaf on the drawing means no leaf on the cut li
     assert.equal(frontsAreDrawn(u), false, 'and the one answer says the bay is open');
   }
 });
+
+test('an appliance column is stacked in his order, not left as an empty box', () => {
+  const p = migrateProject({ version: 1, id: 'p23', name: 'col', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 3000, wallThickness: 100, openings: [], columns: [], points: [], settings: { windowClearance: 0, minUnitWidth: 200 },
+    units: [{ shape: 'straight', id: 'k1', name: 'عمود أجهزة', category: 'appliance', applianceKind: 'column', wall: 0, along: 0,
+      width: 600, depth: 600, height: 2200, elevation: 0 }] } as never);
+  const parts = applianceParts(p, p.units[0]!);
+  const at = (cue: string) => parts.find((q) => q.cue === cue)!;
+  assert.ok(parts.length >= 5, `the column has its bands, got ${parts.length} parts`);
+  assert.equal(at('column-drawers').z0, 0, 'the drawer bank is at the bottom');
+  assert.equal(at('column-drawers').z1, 296);
+  assert.equal(at('column-oven').z0, 310, 'the oven above it');
+  assert.equal(at('column-micro').z0, 940, 'and the microwave above the oven');
+  assert.ok(at('column-door'), 'with a door above the appliances');
+});

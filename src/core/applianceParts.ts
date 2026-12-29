@@ -139,6 +139,22 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
       add('chimney', box((w - chimW) / 2, (d - chimD) / 2, (w + chimW) / 2, (d + chimD) / 2), z0 + 60, top, '#aeb6bc', 0.4);
     }
   }
+  if (kind === 'column') {
+    // His own column, in his own order from the reference photos: a drawer bank, a 600 oven, a 450 microwave, a door,
+    // and the box that closes it to the ceiling. A column drawn as one empty box is a cabinet with nothing in it.
+    let z = z0;
+    const band = (cue: string, h: number, colour: string, metal: number): void => {
+      if (h > 20) add(cue, box(4, d + 2, w - 4, d + 6), z, z + h - 4, colour, metal);
+      z += h;
+    };
+    band('column-drawers', 300, '#d8d8d6', 0.25);
+    add('column-oven', box(w * 0.06, d + 2, w * 0.94, d + 8), z + 10, z + 590, '#20242a', 0.15);
+    add('column-oven-handle', box(w * 0.10, d + 8, w * 0.90, d + 26), z + 30, z + 50, '#b9c0c6', 0.6);
+    z += 600;
+    add('column-micro', box(w * 0.08, d + 2, w * 0.92, d + 8), z + 40, z + 410, '#20242a', 0.10);
+    z += 450;
+    band('column-door', Math.max(0, top - z), '#d8d8d6', 0.25);
+  }
   if (kind === 'cooler') {
     // A water cooler sunk into a tall run: a dark dispenser recess with two taps and a drip tray, a vent at the
     // bottom. A plain grey box is a cabinet — the recess is the one thing that says «مبرد مياه».
