@@ -97,7 +97,7 @@ test('the sheet states its scale, and its own width agrees with it', () => {
   // The width is printed to a tenth of a millimetre, so the rounding is a tenth of a millimetre on PAPER, which is
   // `scale / 10` drawing units: a fixed tolerance passed at 1:40 and failed at 1:75 for a sheet that was correct.
   assert.ok(Math.abs(Number(w[1]) * scale - Number(vb[3])) <= scale / 10 + 0.5, 'width in mm does not match the scale');
-  assert.ok(svg.includes(`المقياس: 1:${scale}`), 'the scale is printed on the sheet');
+  assert.ok(svg.includes(`مقياس الواجهة: 1:${scale}`), 'the scale is printed on the sheet, named for its drawing');
   assert.ok(svg.includes('data-kind="sheet-scale"'));
 });
 

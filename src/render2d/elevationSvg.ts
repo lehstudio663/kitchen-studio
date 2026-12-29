@@ -1094,7 +1094,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const height2 = vbBottom - noteTop;
   if (titleRows) {
     titleLines.push(
-      `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(`المقياس: 1:${scale}`)}</text>`,
+      `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(`مقياس الواجهة: 1:${scale}`)}</text>`,
       // Under the scale, where the sheet says what it is: a design drawing, not a fabrication one. In the warning
       // colour, because a workshop that reads this sheet as a cut list cuts to numbers nobody signed off.
       `<text x="${(L + 2700).toFixed(1)}" y="${(200 + titleRows * 190 + 150).toFixed(1)}" font-size="${62 * fontScale}" fill="#B4552A" text-anchor="start" direction="rtl" data-kind="sheet-band">${esc(DESIGN_ONLY_AR)}</text>`,

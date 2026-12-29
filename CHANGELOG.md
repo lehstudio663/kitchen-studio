@@ -1,3 +1,9 @@
+## Build 215 — 29 Dec 2026, 03:00
+- **The two scales no longer read as a contradiction.** The plan and the elevation are picked independently from the
+  same ladder, so a kitchen can print 1:30 on the plan and 1:50 on the elevation and both be right. Printed as a bare
+  «المقياس», the two numbers read as the app disagreeing with itself. Each sheet now names its own drawing:
+  «مقياس المسقط: 1:30» and «مقياس الواجهة: 1:50».
+- Tests: 478 pass, 0 fail (the two tests that pinned the bare label are corrected; a new one holds both labels).
 ## Build 214 — 29 Dec 2026, 02:59
 - **A slanted wall's length now refuses in his own words.** Typing a length on a non-rectilinear wall used to throw
   «setWallLength supports rectilinear rooms only» onto the screen and leave the field showing the old number with no

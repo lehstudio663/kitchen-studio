@@ -5,6 +5,8 @@ import { migrateProject } from '../src/model/project';
 import { plinthPart, plinthSpans, takesPlinth, PLINTH_SETBACK } from '../src/core/baseDetails';
 import { setPlinthEverywhere, removePlinthEverywhere, resizeWall } from '../src/model/commands';
 import { wallFrames } from '../src/core/room';
+import { planSvg } from '../src/render2d/planSvg';
+import { elevationSvg } from '../src/render2d/elevationSvg';
 import { unitFootprint } from '../src/core/units';
 
 const load = () => migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
@@ -155,4 +157,19 @@ test('resizing a slanted wall says so in Arabic and leaves the room alone', () =
   });
   assert.throws(() => resizeWall(0, 3000)(p), /مايلة/);
   assert.deepEqual(p.room, migrateProject(JSON.parse(JSON.stringify(p))).room, 'the room is untouched');
+});
+
+/**
+ * Two drawings, two scales — and each says which drawing it measures.
+ *
+ * The plan and the elevation are picked independently from the same ladder, so they legitimately differ (1:30 against
+ * 1:50). Printed as a bare «المقياس», the two numbers read as the app contradicting itself. Each now names its own
+ * drawing.
+ */
+test('each sheet names the drawing its scale belongs to', () => {
+  const p = migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
+  const plan = planSvg(p, { scale: 30 });
+  const elev = elevationSvg(p, 0);
+  assert.ok(plan.includes('مقياس المسقط: 1:30'), 'the plan says it is the plan');
+  assert.ok(/مقياس الواجهة: 1:\d+/.test(elev), 'the elevation says it is the elevation');
 });
