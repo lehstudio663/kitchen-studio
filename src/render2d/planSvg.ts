@@ -439,8 +439,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       return [...cuts].sort((a, b) => a - b);
     };
     const overallOffset = (sorted: number[]): number => t + (sorted.length > 2 ? 620 : 260);
+    // The wall number sits just outside the overall dimension line, not a metre past it. At 1080 it was the farthest
+    // thing on the sheet, so the frame measured a box 1.7 m beyond the room on every side and could only offer 1:50
+    // for a 3.6 m kitchen that fits at 1:20.
     const badgeOffset = (sorted: number[], opens: number): number =>
-      t + (opens ? openBand + opens * openStep + 320 : sorted.length > 2 ? 1080 : 780);
+      t + (opens ? openBand + opens * openStep + 320 : sorted.length > 2 ? 620 : 420);
     const take = (box: Box): void => { placedBoxes.push(box); };
     /**
      * The box a dimension label really covers.

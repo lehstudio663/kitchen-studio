@@ -8,6 +8,7 @@ import { bidi, westernDigits } from '../core/format';
 import { preflightSvg } from './preflightSheet';
 import { preflight } from '../core/preflight';
 import { planSvg } from '../render2d/planSvg';
+import { legendSvg } from '../render2d/legendSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
@@ -399,9 +400,13 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // ladder and the same A3 box every elevation uses.
   const planBox = viewBoxOf(planSvg(p, { fontScale: 2, legend: true }));
   const planScale = pickScale(planBox.w, planBox.h);
-  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: true, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
+  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
   const plan = await raster(planPage, 2400, 'image/jpeg');
   addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
+  // The key to the plan, on a page of its own.
+  const legendPage = await fitPage(legendSvg(p), 'دليل الرموز');
+  const leg = await raster(legendPage, 1600, 'image/jpeg');
+  addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز');
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freeRaw = freeUnitsSvg(p);
