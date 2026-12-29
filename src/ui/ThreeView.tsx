@@ -57,6 +57,8 @@ interface Props {
   showWalls: boolean;
   /** The technical view: monochrome, walls you can see through, edges carrying the drawing instead of colour. */
   technical?: boolean;
+  /** Keep a print-size frame of this view, in colour, for the sheet's page. The paper mount sets it. */
+  capturePaper?: boolean;
   /**
    * How the fronts stand: shut, every leaf open and every drawer out, or only the picked unit's. A workshop asks for
    * a particular shape of the same kitchen, so this is a control and not a default.
@@ -579,7 +581,7 @@ function PaperMount({ project }: { project: Project }): ReactElement {
   }, []);
   return (
     <ThreeView
-      project={project} selected={null} onSelect={() => {}} showCeiling={false} showWalls technical
+      project={project} selected={null} onSelect={() => {}} showCeiling={false} showWalls capturePaper
       swing="closed" transparent={false} preset="paper" presetSignal={signal} measure={null}
     />
   );
@@ -601,7 +603,9 @@ export async function renderPaperShot(p: Project): Promise<{ dataUrl: string; wi
     // textures arrive a frame or two later, and a capture taken at mount is a white room with nothing in it — which
     // is exactly what the first version of this put on the client's sheet. So a frame is only accepted once the
     // view has had SETTLE_MS to draw, and the capture loop runs every 1.5 s after that.
-    const SETTLE_MS = 1600;
+    // Long enough for the finishes to arrive: the first frames of a fresh mount are untextured, and an untextured
+    // kitchen is a grey kitchen on the client's sheet.
+    const SETTLE_MS = 3200;
     const shot = await new Promise<{ dataUrl: string; width: number; height: number } | null>((resolve) => {
       const t0 = Date.now();
       const tick = (): void => {
@@ -761,7 +765,7 @@ function unitLabel(name: string, size: string): THREE.Sprite {
 }
 
 export function ThreeView({
-  project, selected, onSelect, showCeiling, showWalls, technical = false, swing = 'closed', transparent = false,
+  project, selected, onSelect, showCeiling, showWalls, technical = false, capturePaper = false, swing = 'closed', transparent = false,
   preset, presetSignal, measure, onSize,
 }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
@@ -782,6 +786,12 @@ export function ThreeView({
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
   // back of a carcase reads worse than nothing at all.
   const boxCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
+  /**
+   * Where each unit stands, by unit id, for the cutaway. A unit is drawn from several meshes — its body, its leaf,
+   * its drawers, its appliance — and hiding the body alone left the leaf standing in the air over the cut edge.
+   * The whole unit goes with the wall it is on, so the test is per unit, not per mesh.
+   */
+  const unitCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   // The corner view may not swing round to the back of the kitchen: from there the units stand on the wall the
   // camera is behind, so the cutaway takes them with it and the room reads as an empty white box. The arc is
   // read from where the units actually are — the widest stretch of the plan with no unit in it is where the
@@ -1052,6 +1062,15 @@ export function ThreeView({
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
+    // A unit goes as one piece. Every mesh that belongs to a unit is hidden with it: the body was culled and the
+    // leaf stayed, which is the box floating over the cut edge he saw on the sheet's page.
+    for (const [, m] of meshes.current) {
+      const uid = m.userData.unitId as string | undefined;
+      if (!uid) continue;
+      const u = unitCull.current.get(uid);
+      if (!u) continue;
+      if (u.outward.dot(new THREE.Vector3().subVectors(c.position, u.centre)) > 0.15) m.visible = false;
+    }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
     // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
     for (const [id, m] of sky.current) {
@@ -1069,7 +1088,7 @@ export function ThreeView({
     // that moment the camera had not been placed by the preset yet, so the page came out white and stayed white:
     // the effect never ran again to correct it. The drawing buffer is only readable in the same tick as the render
     // (`preserveDrawingBuffer` keeps it, but the camera has to be right first), so this is the one place it works.
-    if (technical) {
+    if (technical || capturePaper) {
       const rr = renderer.current;
       const now = Date.now();
       if (rr && now - lastPaperAt > 1500) {
@@ -1149,6 +1168,8 @@ export function ThreeView({
     }
     // Walls the camera is behind are cut away in the corner preset: see isNearWall.
     const cutaway = makeCutaway(data, preset, camera.current?.position);
+    /** Units standing on a wall the camera is behind: nothing of them is drawn. */
+    const cutUnits = new Set<string>();
     // A doorway is an opening to the next room, not a window. Every opening used to get glass, a dark frame and
     // a sky card, so the door stood in the room as a pale blue slab lying across the floor and, from outside, as a
     // sheet of sky where the wall had been cut away. A doorway draws as a hole: nothing in it.
@@ -1306,11 +1327,47 @@ export function ThreeView({
       }
       void inner;
     }
+    // One centre per unit, taken from every box the unit is built from: the cutaway needs a single place to test.
+    {
+      const acc = new Map<string, { x: number; y: number; n: number }>();
+      for (const b of data.boxes) {
+        if (!b.unitId) continue;
+        const a = acc.get(b.unitId) ?? { x: 0, y: 0, n: 0 };
+        a.x += (b.min.x + b.max.x) / 2; a.y += (b.min.y + b.max.y) / 2; a.n += 1;
+        acc.set(b.unitId, a);
+      }
+      const roomC = new THREE.Vector3(mm(roomMid.x), 0, planZ(roomMid.y));
+      unitCull.current.clear();
+      for (const [id, a] of acc) {
+        if (!a.n) continue;
+        const centre = new THREE.Vector3(mm(a.x / a.n), 0, planZ(a.y / a.n));
+        const outward = centre.clone().sub(roomC).setY(0);
+        if (outward.lengthSq() < 1e-6) continue;
+        unitCull.current.set(id, { centre, outward: outward.normalize() });
+      }
+    }
+    // A unit on a wall that is cut away is not drawn at all — not its body, not its leaf, not its drawers. Culling
+    // the body alone left the leaf standing in the air over the cut edge, which is the box he saw floating on the
+    // sheet's page. One decision per unit, taken before anything of it is built.
+    {
+      const acc = new Map<string, { x: number; y: number; n: number }>();
+      for (const b of data.boxes) {
+        if (!b.unitId) continue;
+        const a = acc.get(b.unitId) ?? { x: 0, y: 0, n: 0 };
+        a.x += (b.min.x + b.max.x) / 2; a.y += (b.min.y + b.max.y) / 2; a.n += 1;
+        acc.set(b.unitId, a);
+      }
+      for (const [id, a] of acc) {
+        if (!a.n) continue;
+        if (cutaway(a.x / a.n, a.y / a.n)) cutUnits.add(id);
+      }
+    }
     for (const b of data.boxes) {
       // The from-above preset is the one he will use to read a whole layout, and a roof slab over an open box
       // read as broken geometry. Looking down, the ceiling comes off whatever the toggle says.
       if (!drawsBox(b, { preset, showCeiling, showWalls })) continue;
       if (b.kind === 'wall' && cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
+      if (b.unitId && cutUnits.has(b.unitId)) continue;
       wanted.set(b.id, b);
     }
     // Contact shading, baked into the geometry: a band of floor just outside each base unit's footprint,
@@ -2003,6 +2060,10 @@ export function ThreeView({
         disposeMaterial(mesh.material as THREE.Material | THREE.Material[]);
         meshes.current.delete(poly.id);
         mesh = undefined;
+      }
+      if (poly.unitId && cutUnits.has(poly.unitId)) {
+        if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
+        continue;
       }
       if (!mesh) {
         // The shape is drawn in a y-down plane, so it is mirrored in y to land on z = +plan y; reversing the

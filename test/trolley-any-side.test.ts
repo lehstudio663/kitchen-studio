@@ -24,9 +24,12 @@ const trolleyOnWall = (): Unit => {
   return made.unit!;
 };
 
+/** A free-standing unit carries its own placement; the wall form of the same unit has neither. */
+type Placed = Unit & { pos?: { x: number; y: number }; rot?: number };
+
 /** The unit's own outward normal, from the same rotation the renderer uses. */
 const normalOf = (u: Unit): { x: number; y: number } => {
-  const rot = ((u.rot ?? 0) * Math.PI) / 180;
+  const rot = (((u as Placed).rot ?? 0) * Math.PI) / 180;
   return { x: -Math.sin(rot), y: Math.cos(rot) };
 };
 
@@ -48,7 +51,7 @@ const pullOf = (p: Project, u: Unit): { moved: number; out: number; parts: numbe
   return { moved: Math.hypot(d.x, d.y), out: d.x * n.x + d.y * n.y, parts };
 };
 
-const free = (u: Unit, pos: { x: number; y: number }, rot: number): Unit => ({ ...u, shape: 'free', pos, rot } as Unit);
+const free = (u: Unit, pos: { x: number; y: number }, rot: number): Unit => ({ ...u, shape: 'free', pos, rot } as unknown as Unit);
 
 test('the trolley stands on every side of the room, and its box comes out into the room on each', () => {
   const wall = trolleyOnWall();
@@ -86,6 +89,6 @@ test('a trolley on the right wall comes out to the left, and one on the left wal
     assert.ok(f, 'front');
     return f!.points.reduce((a, q) => a + q.x, 0) / f!.points.length;
   };
-  assert.ok(faceX(right) < right.pos!.x, 'the right wall unit opens away from its wall');
-  assert.ok(faceX(left) > left.pos!.x, 'the left wall unit opens away from its wall');
+  assert.ok(faceX(right) < (right as Placed).pos!.x, 'the right wall unit opens away from its wall');
+  assert.ok(faceX(left) > (left as Placed).pos!.x, 'the left wall unit opens away from its wall');
 });

@@ -2227,7 +2227,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} big={elevBig} setBig={setElevBig} />}
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
-        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={paperShotNow} />}
+        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={() => renderPaperShot(p)} />}
       </main>
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}

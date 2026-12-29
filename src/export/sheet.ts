@@ -85,52 +85,23 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
 }
 
 /**
- * The ink pass for the engineering page.
+ * How much of a frame is ink: the share of pixels that are not white.
  *
- * The 3D capture is white faces and one-pixel black edges. At 3200 px across an A4 sheet one pixel is 0.09 mm, so the
- * whole drawing is a set of hairlines: printed, or read at fit-page zoom, page 4 is a blank sheet with a faint smudge
- * on it — which is how it came back («صفحة ٤ A4 فاضية»). Thickening the drawing's own lines to a printable weight is
- * the fix; the same pass measures how much ink the frame carries, so a capture that really did come back white is
- * never printed as an empty page.
- *
- * It only touches the line work: a surface that is not a line keeps the colour it was drawn in, so the window's
- * blue-grey pane and the soft shading on the floor stay as they are.
+ * The engineering page is a photograph of the room, and a photograph that came back white is not a page — an empty
+ * A4 on a client's sheet reads as a fault. This is the guard that keeps one off the sheet; the frame itself goes on
+ * unchanged, in colour, because the workshop reads the kitchen and the other pages carry the line work.
  */
-export function thickenInk(px: Uint8ClampedArray, w: number, h: number, radius = 1, dark = 128): number {
-  const mask = new Uint8Array(w * h);
+export function inkCoverage(px: Uint8ClampedArray, w: number, h: number, dark = 245): number {
   let ink = 0;
   for (let i = 0, p = 0; i < w * h; i++, p += 4) {
-    // Luma, not the average of three channels: the pane is blue-grey and a channel average calls it ink.
     const l = 0.299 * px[p]! + 0.587 * px[p + 1]! + 0.114 * px[p + 2]!;
-    if (l < dark) { mask[i] = 1; ink += 1; }
+    if (l < dark) ink += 1;
   }
-  if (!ink) return 0;
-  // Separable dilation, so the cost is two passes over the frame and not (2r+1)^2 of them.
-  const wide = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const row = y * w;
-    for (let x = 0; x < w; x++) {
-      if (!mask[row + x]) continue;
-      const a = Math.max(0, x - radius), b = Math.min(w - 1, x + radius);
-      for (let k = a; k <= b; k++) wide[row + k] = 1;
-    }
-  }
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (!wide[y * w + x]) continue;
-      const a = Math.max(0, y - radius), b = Math.min(h - 1, y + radius);
-      for (let k = a; k <= b; k++) mask[k * w + x] = 1;
-    }
-  }
-  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
-    if (!mask[i]) continue;
-    px[p] = 0; px[p + 1] = 0; px[p + 2] = 0; px[p + 3] = 255;
-  }
-  return ink / (w * h);
+  return w * h ? ink / (w * h) : 0;
 }
 
-/** The engineering frame, thickened so it prints, or null when the capture carries no drawing at all. */
-async function inkPage(dataUrl: string): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
+/** The engineering frame as a page image, or null when the capture carries no picture at all. */
+async function pageFrame(dataUrl: string): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
   const img = new Image();
   await new Promise<void>((res, rej) => {
     img.onload = () => res();
@@ -144,10 +115,8 @@ async function inkPage(dataUrl: string): Promise<{ bytes: Uint8Array; width: num
   if (!ctx || !canvas.width || !canvas.height) return null;
   ctx.drawImage(img, 0, 0);
   const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const ink = thickenInk(frame.data, canvas.width, canvas.height);
-  // A white frame is not a page: an empty A4 on a client's sheet reads as a fault, and no page at all is honest.
-  if (ink < 0.0005) return null;
-  ctx.putImageData(frame, 0, 0);
+  // A white frame is not a page.
+  if (inkCoverage(frame.data, canvas.width, canvas.height) < 0.01) return null;
   const url = canvas.toDataURL('image/jpeg', 0.95);
   return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
 }
@@ -212,8 +181,8 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   if (technicalShot) {
     // Thickened, and skipped when the capture came back white: the page is a drawing of the kitchen or it is not a
     // page. The index is written from this list, so a dropped page takes its own number with it.
-    const ink = await inkPage(technicalShot.dataUrl);
-    if (ink) addPage({ jpeg: ink.bytes, width: ink.width, height: ink.height }, 'المنظور');
+    const frame = await pageFrame(technicalShot.dataUrl);
+    if (frame) addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
   }
   for (const f of wallFrames(p.room)) {
     const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
