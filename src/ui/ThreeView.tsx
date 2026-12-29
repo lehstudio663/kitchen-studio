@@ -1099,8 +1099,17 @@ export function ThreeView({
     // radius over that is a blur of the wrong scale. Fitted to the room, the same map has 7 mm a texel and the
     // radius grades over the wall instead of over nothing.
     {
+      // From the room's OWN size, centred on the room: a factor on the larger side alone was measured on his 3600
+      // room and would cut the shadow off the edge of his 4100 one.
       const bb = data.bounds;
-      const half = mm(Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY)) * 0.75 + 0.8;
+      const cx = mm((bb.minX + bb.maxX) / 2);
+      const cz = planZ((bb.minY + bb.maxY) / 2);
+      const half = mm(Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY)) / 2 + 1.2;
+      // The light keeps its direction and moves with the room; the shadow camera looks where the room is, not at the
+      // world origin.
+      dir.position.set(cx + 1.1, 3.2, cz - 3.4);
+      dir.target.position.set(cx, 0, cz);
+      s.add(dir.target);
       sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
       sc.updateProjectionMatrix();
     }
