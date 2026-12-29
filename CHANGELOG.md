@@ -1,3 +1,14 @@
+## Build 246 — 29 Dec 2026, 06:40
+- **The spout ends inside the bowl.** It stopped one radius in front of the post — behind the bowl's own back edge —
+  so the water would have landed on the stone. The tap now rises 250, bends forward in the vertical plane, runs over
+  the bowl and drops a third of the way into it, and a test holds the spout's centre inside the worktop's cut-out.
+- **The bowl reads as steel, not a black pit.** The basin and the rim were dark and mirror-like, so the bowl came out
+  almost black and the rim painted a blue reflection along the counter. Both are a lighter grey at half the metalness.
+- The bend is sliced into overlapping discs of one radius — not squares, which read as a stack of coins. It is still a
+  stepped bend: the scene's only primitive is a prism, and a real swept tube needs its own primitive. I built one
+  (a `tubes` array with a TubeGeometry in the view and the GLB), it rendered in the wrong place, and I took it out
+  rather than ship a tap that is a ball on the wall. That work is next.
+- Tests: 533 pass, 0 fail.
 ## Build 245 — 29 Dec 2026, 06:22
 - **The tap is a tube, not a stack of coins.** Ten separate blocks butting each other read as coins; the bend is now
   twenty-six segments, each stretched past its neighbours inside the bend and thinner than its step, so the outline is

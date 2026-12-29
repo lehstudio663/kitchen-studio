@@ -73,8 +73,27 @@ export interface ScenePolygon {
   layer?: 'floor' | 'wall';
 }
 
+/**
+ * A round tube along a path: a tap's gooseneck, and anything else that bends.
+ *
+ * The scene's other primitive is a prism — a plan shape pushed up between two heights — so a bend could only be
+ * sliced, and sliced squares read as a stack of coins. A tube is the shape itself.
+ */
+export interface SceneTube {
+  id: string;
+  kind: SceneKind;
+  /** The path, in room millimetres: x and y in plan, z above the floor. */
+  path: Array<{ x: number; y: number; z: number }>;
+  radiusMm: number;
+  colour?: string;
+  metal?: number;
+  cue?: string;
+  unitId?: string;
+}
+
 export interface Scene {
   boxes: SceneBox[];
+  tubes: SceneTube[];
   polygons: ScenePolygon[];
   /** Room extent in mm, for the camera and the floor. */
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
@@ -213,6 +232,7 @@ export function buildScene(
   // Only what stands ACROSS the room from a door can be hit by it: a unit on the same wall is beside the leaf, and
   // its footprint touches the leaf's hinge line by construction. A corner unit, a run on the opposite wall or an
   // island is the real obstruction.
+  const tubes: SceneTube[] = [];
   const obstacles: Array<{ id: string; wall: number | null; poly: Vec[] }> = [];
   for (const q of p.units) {
     const fp = unitFootprint(p.room, q);
@@ -655,7 +675,7 @@ export function buildScene(
     });
   }
 
-  return { boxes, polygons, bounds: bboxOf(p.room) };
+  return { boxes, polygons, tubes, bounds: bboxOf(p.room) };
 }
 
 /**

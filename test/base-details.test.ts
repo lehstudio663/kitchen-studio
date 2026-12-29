@@ -68,7 +68,19 @@ test('app 3D and GLB have actual worktop cutout, hollow basin, water representat
   // Four side strips, not one block with a hole: the bowl cannot be filled by a renderer that ignores holes.
   assert.equal(parts.filter((g)=>(g.cue??'').startsWith('sink-basin-side')).length, 4);
   assert.ok(parts.some(g=>g.cue==='sink-water' && g.z1<900));
-  assert.ok(parts.some(g=>g.cue==='sink-tap-post' && g.z0===930));
+  // The tap: a post on the worktop, a bend, and a spout that ends INSIDE the bowl — not behind it, where the water
+  // would have landed on the stone.
+  const post = parts.find((g) => g.cue === 'sink-tap-post');
+  assert.ok(post, 'the tap post is in the scene');
+  assert.ok(Math.abs(post!.z0 - 930) < 1, 'the post stands on the worktop');
+  const tip = parts.find((g) => g.cue === 'sink-tap-tip');
+  assert.ok(tip, 'the spout is drawn');
+  const hole = sinkModel(p, u)!.hole;
+  const xs = hole.map((q) => q.x);
+  const ys = hole.map((q) => q.y);
+  const cx = tip!.points.reduce((a, q) => a + q.x, 0) / tip!.points.length;
+  const cy = tip!.points.reduce((a, q) => a + q.y, 0) / tip!.points.length;
+  assert.ok(cx > Math.min(...xs) && cx < Math.max(...xs) && cy > Math.min(...ys) && cy < Math.max(...ys), 'the spout hangs over the bowl');
   assert.ok(parts.some(g=>g.cue==='plinth' && g.z1===80));
   assert.ok(!scene.boxes.some(g=>g.id===u.id),'an opaque unit box must not block the basin');
   const group=sceneGroup(p);
