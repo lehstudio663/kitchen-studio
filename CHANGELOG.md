@@ -1,3 +1,11 @@
+## Build 213 — 29 Dec 2026, 02:58
+- **The sink unit's front stack is his, not a 200 mm blank band.** The fixed strip above the doors is 65 mm — the 35 mm
+  dark profile over the 30 mm white face his own unit has — instead of the 200 mm panel the app had been drawing.
+- **The towel bar exists.** A horizontal bar across the cabinet **less 10 mm at each end** (his own correction: «الماسورة
+  أقل بـ١ سم يمين و١ سم شمال»), **85 mm under the worktop**, 30 mm deep, standing proud of the face. It is in the 3D,
+  on the elevation (`data-kind="towel-bar"` at its real length), and it is drawn from one set of numbers (`SINK_TOWEL`)
+  so the two cannot disagree.
+- Tests: 476 pass, 0 fail (new: the bar is the unit width less 20 mm, 85 mm under the top, in both drawings).
 ## Build 212 — 29 Dec 2026, 02:55
 - **The corner foot keeps its back on the wall.** Build 208 inset the whole pentagon by the setback, which pulled the
   back of the foot 50 mm off the wall too: the strip met the foot, and the foot met nothing, so a void stayed at the

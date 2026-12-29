@@ -1,7 +1,7 @@
 import { Raycaster, Vector3 } from 'three';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canPlinth, hasSinkBase, plinthHeight, plinthPart, sinkBandHeight, sinkModel } from '../src/core/baseDetails';
+import { canPlinth, hasSinkBase, plinthHeight, plinthPart, sinkBandHeight, sinkModel, sinkTowelBar } from '../src/core/baseDetails';
 import { frontProblems, frontsOf } from '../src/core/fronts2';
 import { unitFootprint } from '../src/core/units';
 import { worktopSlabs } from '../src/core/worktop';
@@ -20,11 +20,12 @@ const demo = () => {
   return { p:{...empty,units:[u]}, u };
 };
 
-test('sink base catalogue yields a base, 80 mm plinth, 200 mm fixed front and exactly two doors', () => {
+test('sink base catalogue yields a base, 80 mm plinth, 65 mm fixed front and exactly two doors', () => {
   const {p,u}=demo();
   assert.equal(plinthHeight(u),80);
-  assert.equal(sinkBandHeight(u),200);
-  assert.deepEqual(frontsOf(u).map(f=>[f.kind,f.y,f.height]),[['panel',698,200],['leaf',82,614],['leaf',82,614]]);
+  // The strip is the 35 mm profile over the 30 mm face his own unit has, not a 200 mm blank band.
+  assert.equal(sinkBandHeight(u),65);
+  assert.deepEqual(frontsOf(u).map(f=>[f.kind,f.y,f.height]),[['panel',833,65],['leaf',82,749],['leaf',82,749]]);
   assert.deepEqual(frontProblems(u),[]);
   assert.equal(worktopSlabs(p)[0]?.z0,900);
   assert.equal(worktopSlabs(p)[0]?.z1,930);
@@ -50,7 +51,7 @@ test('the plan shows the real shape and tap; elevation shows fixed band, two doo
   assert.match(plan,/data-cue="tap"/);
   assert.match(plan,/data-kind="plinth-plan"/);
   const elevation=elevationSvg(p,u.wall);
-  assert.match(elevation,/height="200\.0"[^>]+data-kind="sink-fixed-panel"/);
+  assert.match(elevation,/height="65\.0"[^>]+data-kind="sink-fixed-panel"/);
   assert.equal((elevation.match(/data-kind="leaf"/g)??[]).length,2);
   assert.match(elevation,/height="80\.0"[^>]+data-kind="plinth"/);
   assert.match(elevation,/data-kind="sink-tap"/);
@@ -110,4 +111,23 @@ test('base and upper names and curve notes go into the separate elevation schedu
   assert.match(schedule!, /R100/);
   assert.match(schedule!, /وحدة حوض/);
   assert.match(drawing!,/data-kind="curve"/);
+});
+
+/**
+ * The towel bar, from his own sink unit: across the cabinet LESS 10 mm at each end, 85 mm under the worktop and 45 mm
+ * above the doors, standing proud of the face. It is not the full unit width and it is not a groove.
+ */
+test('the towel bar is the unit width less 20 mm, 85 mm under the worktop, and it is on the drawing', () => {
+  const { p, u } = demo();
+  const bar = sinkTowelBar(p, u);
+  assert.ok(bar, 'a sink unit carries a towel bar');
+  assert.equal(bar!.widthMm, u.width - 20, 'the bar is 10 mm short at each end, not the full width');
+  const top = u.elevation + u.height;
+  assert.equal(bar!.z1, top - 85, '85 mm under the worktop');
+  assert.equal(bar!.z0, top - 85 - 30, 'and 30 mm of bar');
+  const scene = buildScene(p);
+  assert.ok(scene.polygons.some((q) => q.cue === 'towel-bar'), 'it is in the 3D');
+  const svg = elevationSvg(p, u.wall);
+  assert.ok(svg.includes('data-kind="towel-bar"'), 'and on the elevation');
+  assert.ok(svg.includes(`data-w="${u.width - 20}"`), 'at the length it is built');
 });

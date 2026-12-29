@@ -1,4 +1,4 @@
-import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel } from '../core/baseDetails';
+import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTowelBar, SINK_TOWEL } from '../core/baseDetails';
 import { applianceKindOf } from '../core/applianceNames';
 import { fmtMm } from '../core/format';
 import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
@@ -246,6 +246,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const isAppliance = drawsAsAppliance(u);
     // A unit with its own colour keeps it; otherwise it takes its layer's finish, which is what «زي الطبقة» means.
     const faceFill = u.colour ?? (layerOf(u) === 'wall' ? '#EDE7DA' : fin.base.colour);
+    // The towel bar of a sink unit, drawn where it is built: across the cabinet less 10 mm at each end, 85 mm under
+    // the worktop. A bar that is not on the elevation is a bar nobody fits.
+    const towel = u.shape === 'straight' ? sinkTowelBar(p, u) : null;
+    if (towel) {
+      // The elevation is drawn in the wall's own along-axis, so the bar is placed from the unit, not from world x.
+      const x0 = u.along + SINK_TOWEL.sideInset, x1 = u.along + u.width - SINK_TOWEL.sideInset;
+      out.push(`<line x1="${Math.min(x0, x1).toFixed(1)}" y1="${y(towel.z1).toFixed(1)}" x2="${Math.max(x0, x1).toFixed(1)}" y2="${y(towel.z1).toFixed(1)}" stroke="#3A3D42" stroke-width="26" data-kind="towel-bar" data-w="${Math.round(towel.widthMm)}"/>`);
+    }
     out.push(rect(u.along, u.elevation, u.width, u.height, isAppliance ? 'app' : layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
     // The tag sits in the unit's top corner on the page (the drawing is mirrored, so that corner is x = along +
     // width), in a filled circle: a reference mark, not a dimension, and the table row carries the same number.

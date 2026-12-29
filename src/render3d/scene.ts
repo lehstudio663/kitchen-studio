@@ -4,7 +4,7 @@ import { frameToWorld, wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { pointInPolygon } from '../core/geometry';
 import { mm } from './units';
-import { hasSinkBase, plinthPart, sinkParts, plinthHeight } from '../core/baseDetails';
+import { hasSinkBase, plinthPart, sinkParts, plinthHeight, sinkTowelBar } from '../core/baseDetails';
 import { applianceParts } from '../core/applianceParts';
 import { applianceKindOf } from '../core/applianceNames';
 import { worktopOf } from '../core/worktop';
@@ -241,6 +241,15 @@ export function buildScene(
     const sink = sinkParts(p,u,worktopOf(p).thickness,frontsOf(u));
     if (sink.length) {
       for (const part of sink) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
+      // The towel bar goes on with the sink's own parts: a dedicated sink base is drawn from `sinkParts`, so the
+      // fronts loop below never runs for it and a bar pushed there would never be drawn at all.
+      const towelPart = sinkTowelBar(p, u);
+      if (towelPart) {
+        polygons.push({
+          id: `${u.id}-towel`, kind: 'unit', layer: layerOf(u), points: towelPart.points,
+          z0: towelPart.z0, z1: towelPart.z1, unitId: u.id, cue: 'towel-bar', colour: '#3A3D42', metal: 0.65,
+        });
+      }
       // A dedicated sink base is drawn by its own parts, hollow for the basin. An older «حوض» keeps its
       // carcass and gains the bowl, the rim and the tap inside it, so the unit does not disappear.
       if (hasSinkBase(u)) continue;
@@ -335,6 +344,13 @@ export function buildScene(
       if (f) {
         const at = (x: number, y: number) => frameToWorld(f, u.along + x, y);
         const openThis = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
+        const towel = sinkTowelBar(p, u);
+        if (towel) {
+          polygons.push({
+            id: `${u.id}-towel`, kind: 'unit', layer, points: towel.points, z0: towel.z0, z1: towel.z1,
+            unitId: u.id, cue: 'towel-bar', colour: '#3A3D42', metal: 0.65,
+          });
+        }
         frontsOf(u).forEach((fr, i) => {
           if (fr.face === 'glass') return;
           let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
@@ -387,6 +403,9 @@ export function buildScene(
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
             ...(u.colour ? { colour: u.colour } : {}),
           });
+          // The towel bar under the worktop of a sink unit: across the cabinet less 10 mm at each end, 85 mm under the
+          // worktop, standing proud of the face. Drawn from the same numbers the elevation uses.
+          // (pushed once per unit, after the fronts loop)
           // The integrated profile: the black strip across the whole leaf that IS the handle in his delivered
           // kitchens. It rides with the leaf (it is built from the leaf's own points, so an open door takes it
           // along), it runs the full width, and it sits on the top edge of a base front and the bottom edge of a

@@ -5,7 +5,18 @@ import { unitFootprint } from './units';
 import { applianceKindOf } from './applianceNames';
 
 export const PLINTH_HEIGHT = 80;
-export const SINK_FIXED_HEIGHT = 200;
+/**
+ * The fixed strip above the doors, mm: a 35 mm dark profile over a 30 mm white face. It was 200, which is a band of
+ * blank door above the sink that his own unit does not have.
+ */
+export const SINK_FIXED_HEIGHT = 65;
+
+/**
+ * The towel bar under the worktop, from his own unit: a horizontal bar across the width of the cabinet, LESS 10 mm at
+ * each end, 85 mm under the worktop and 45 mm above the doors, standing proud of the face. It is not a groove and it is
+ * not the full width of the unit — the two numbers that make it look right are the 20 mm and the 85.
+ */
+export const SINK_TOWEL = { sideInset: 10, belowTop: 85, thickness: 30, proud: 25 } as const;
 export const SINK_COLOUR = '#B7C4CC';
 /**
  * The one sink, measured off his reference: a single rectangular bowl, tap centred behind it. Every sink unit
@@ -196,6 +207,24 @@ function onAWall(p: Project, q: Vec): boolean {
     if (Math.abs(across) <= 1.5 && along >= -1.5 && along <= f.length + 1.5) return true;
   }
   return false;
+}
+
+/** The towel bar of a sink unit, in plan and height, or null when the unit is not a sink. */
+export function sinkTowelBar(p: Project, u: Unit): { points: Vec[]; z0: number; z1: number; widthMm: number } | null {
+  if (!isSinkUnit(u) || u.shape !== 'straight' || u.elevation >= 1000) return null;
+  const frame = wallFrames(p.room)[u.wall];
+  if (!frame) return null;
+  const from = u.along + SINK_TOWEL.sideInset;
+  const to = u.along + u.width - SINK_TOWEL.sideInset;
+  if (to - from < 50) return null;
+  const at = (x: number, y: number): Vec => frameToWorld(frame, x, y);
+  const d = u.depth;
+  const top = u.elevation + u.height;
+  const z1 = top - SINK_TOWEL.belowTop;
+  return {
+    points: [at(from, d), at(to, d), at(to, d + SINK_TOWEL.proud), at(from, d + SINK_TOWEL.proud)],
+    z0: z1 - SINK_TOWEL.thickness, z1, widthMm: u.width - SINK_TOWEL.sideInset * 2,
+  };
 }
 
 /** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */

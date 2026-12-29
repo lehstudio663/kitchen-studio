@@ -89,8 +89,8 @@ test('a fixed panel is cut as one board, with no uprights and no rails', () => {
   const rows = cutListRows(p);
   const phantom = rows.filter((r) => (r.bar === 'قائمة' || r.bar === 'عارضة') && r.lengthMm <= 210);
   assert.equal(phantom.length, 0, 'no upright or rail is cut at the strip size');
-  const board = rows.find((r) => r.bar === 'بانل' && r.lengthMm === 200 && (r.widthMm ?? 0) > 500);
-  assert.ok(board, 'the strip itself is on the sheet as one board 200 high across the unit');
+  const board = rows.find((r) => r.bar === 'بانل' && r.lengthMm === 65 && (r.widthMm ?? 0) > 500);
+  assert.ok(board, 'the strip itself is on the sheet as one board 65 high across the unit');
   assert.equal(board?.count, 1, 'and it is one piece');
   assert.ok(board?.label.includes('وش ثابت'), 'named as a fixed panel, not as leaf 1');
 });
