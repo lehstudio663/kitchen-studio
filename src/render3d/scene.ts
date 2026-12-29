@@ -9,6 +9,7 @@ import { applianceParts } from '../core/applianceParts';
 import { applianceKindOf } from '../core/applianceNames';
 import { carriesWorktop, WORKTOP_UPSTAND, worktopOf, worktopUpstands } from '../core/worktop';
 import { frontsAreDrawn, frontsOf } from '../core/fronts2';
+import { FRONT_GAP } from '../core/fronts';
 import {
   cornerCarcassParts, cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerOpen, leafQuad, leafOutward,
   type CornerOpenLeaf,
@@ -591,6 +592,25 @@ export function buildScene(
           polygons.push({ id: `${u.id}-topdoor-box`, kind: 'unit', layer, points: rect(0, u.width, 0, u.depth), z0: top, z1: top + H, unitId: u.id, cue: 'top-box' });
           polygons.push({ id: `${u.id}-topdoor`, kind: 'unit', layer, points: rect(2, u.width - 2, u.depth, u.depth + 18), z0: top + 2, z1: top + H - 2, unitId: u.id, cue: 'front', ...(u.colour ? { colour: u.colour } : {}) });
         }
+      }
+    }
+    // «الرخام مش لازق في الوحدة»: a leaf stops FRONT_GAP below the unit's top and the worktop's underside is exactly on
+    // that top, so there is a 3 mm slot at the door plane. On a sink unit the carcass is cut down to the bowl (865 on a
+    // 900 top), so that slot had nothing behind it and the paper showed through it as a bright line under the worktop's
+    // front edge. A cabinet has a top rail there; drawn at the carcass plane it closes the slot and reads as a shadow
+    // gap, which is what the reveal between a door and a stone top actually is.
+    if (u.shape === 'straight' && carriesWorktop(u) && frontsAreDrawn(u) && frontsOf(u).length && u.wall !== undefined) {
+      const railFrame = wallFrames(p.room)[u.wall];
+      if (railFrame) {
+        const topRail = u.elevation + u.height;
+        const d1 = u.depth;
+        const d0 = Math.max(0, u.depth - 20);
+        const railAt = (x: number, y: number) => frameToWorld(railFrame, u.along + x, y);
+        polygons.push({
+          id: `${u.id}-top-rail`, kind: 'unit', layer,
+          points: [railAt(0, d0), railAt(u.width, d0), railAt(u.width, d1), railAt(0, d1)],
+          z0: topRail - FRONT_GAP, z1: topRail, unitId: u.id, cue: 'carcass',
+        });
       }
     }
     // The worktop's upstand — «البازة» — where the stone meets the wall: 100 mm high, 20 thick, one strip per run,
