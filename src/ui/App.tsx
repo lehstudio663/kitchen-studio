@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
-import { frontsOf } from '../core/fronts2';
+import { frontsOf, frontSpan } from '../core/fronts2';
+import { flapAdvice } from '../core/liftMechanisms';
 import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
@@ -665,6 +666,17 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             onChange={(v) => up({ flapMechanism: v as 'lift' | 'stay' | 'biFold' | 'HK' | 'HL' })}
           />
         )}
+        {!sink && u.category === 'wall' && u.flap && (() => {
+          const advice = flapAdvice(frontSpan(u), Math.max(0, u.height - 8));
+          return (
+            <>
+              <div className="muted" data-testid="flap-advice" style={{ marginTop: 4 }}>{advice.text}</div>
+              {advice.code && u.flapMechanism !== advice.code && (
+                <button className="btn sm" data-testid="flap-use-fit" style={{ marginTop: 6 }} onClick={() => up({ flapMechanism: advice.code as 'HK' | 'HL' })}>{t.flapUseFit}</button>
+              )}
+            </>
+          );
+        })()}
         {u.shape === 'corner' ? (
           <fieldset className="card" data-testid="corner-mech" style={{ marginTop: 8 }}>
             <legend>{t.cornerMech}</legend>

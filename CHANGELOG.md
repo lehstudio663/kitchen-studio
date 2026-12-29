@@ -1,3 +1,14 @@
+## Build 265 — 29 Dec 2026, 08:28
+- **The flap tells him which mechanism it hangs on, and how big it is.** The unit card now carries one line under the
+  mechanism list: the mechanism the study's rule picks for that unit's own width, its catalogue code, its range, its
+  leaf weight, and the flap's face area in m². When the mechanism he picked is not the one the width earns, one tap on
+  «استخدم الميكانيزم اللي على المقاس» sets it. Nothing changes on its own.
+- **HK's check range is 450–1000, not 300–1000.** The study prints 300–1000 in its size field but 45–100 cm in the
+  usage sentence. The check takes the narrower number: a mechanism sold for a range that reaches the workshop is a
+  wrong part sold, and a clear refusal is cheaper than a wrong accept. The message prints both numbers, so the
+  conflict in the study is his to see.
+- Tests: 552 pass, 0 fail (new: 450 is refused for HK with both numbers in the message, and the card line's mechanism
+  and area for a 900 flap, a 500 flap and a 250 one).
 ## Build 263 — 29 Dec 2026, 08:05
 - **The appliance column is stacked, not an empty box.** `applianceKind: 'column'` drew nothing at all — the unit was a
   carcass with no parts, which the verification desk saw as «١ جزء». It now carries his own order from the reference

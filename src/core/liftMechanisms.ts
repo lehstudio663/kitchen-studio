@@ -18,8 +18,15 @@ export interface LiftMechanism {
   /** The supplier's catalogue code, exactly as the study prints it. */
   catalogue: string;
   ar: string;
-  /** The unit width it fits, mm — the study's `size_or_spec`. */
+  /** The unit width the check accepts, mm. The narrower of the study's two numbers — see `specWidthMm`. */
   unitWidthMm: { min: number; max: number };
+  /**
+   * The width the study prints in its size field, when that differs from what the app accepts. HK carries both: the
+   * size field says 300-1000, the usage sentence says 45-100 cm. The check takes the narrower 450, because a
+   * mechanism sold for a narrower range that reaches the workshop is a wrong part sold; the message prints both
+   * numbers so the conflict is his to see.
+   */
+  specWidthMm?: { min: number; max: number };
   /** The leaf weight the mechanism is sold for, kg. Three classes; the study does not print where they split. */
   loadKg: { min: number; max: number; classes: number };
   /** The mechanism body, mm: length x height x depth. */
@@ -34,7 +41,8 @@ export const LIFT_MECHANISMS: Record<LiftCode, LiftMechanism> = {
     code: 'HK',
     catalogue: 'JT217 · 273686',
     ar: 'ميكانيزم قلاب HK',
-    unitWidthMm: { min: 300, max: 1000 },
+    unitWidthMm: { min: 450, max: 1000 },
+    specWidthMm: { min: 300, max: 1000 },
     loadKg: { min: 2, max: 11, classes: 3 },
     bodyMm: { length: 370, height: 275, depth: 140 },
     travelDeg: { from: -5, to: 45 },
@@ -76,7 +84,44 @@ export function liftProblem(code: LiftCode, widthMm: number): string | null {
   if (inside(m, widthMm)) return null;
   const other = liftMechanismFor(widthMm);
   const swap = other && other.code !== code ? ` اللي بيغطي العرض ده ${other.ar} (${other.catalogue}).` : '';
-  return `${m.ar} (${m.catalogue}) مش بينفع للوحدة دي: العرض لازم ${m.unitWidthMm.min}–${m.unitWidthMm.max} مم، والوحدة دي ${Math.round(widthMm)} مم.${swap} المصدر: دراسة جاست توب.`;
+  return `${m.ar} (${m.catalogue}) مش بينفع للوحدة دي: العرض لازم ${m.unitWidthMm.min}–${m.unitWidthMm.max} مم، والوحدة دي ${Math.round(widthMm)} مم.${swap}${specNote(m)} المصدر: دراسة جاست توب.`;
+}
+
+/** The study's other width number, printed beside the one the check uses, so the conflict is his to see. */
+function specNote(m: LiftMechanism): string {
+  if (!m.specWidthMm) return '';
+  return ` (خانة المقاس في الدراسة بتقول ${m.specWidthMm.min}–${m.specWidthMm.max} مم.)`;
+}
+
+export interface FlapAdvice {
+  /** The mechanism the study's rule picks for this width, or null when neither covers it. */
+  code: LiftCode | null;
+  /** The flap's own face area, m², to two decimals — what the leaf's weight is made of. */
+  areaM2: number;
+  /** One line for the unit card: the mechanism, its range and load, and the flap's area. */
+  text: string;
+}
+
+/**
+ * What the flap on this unit will hang on, in one line he can read on the card: the mechanism the study's rule picks
+ * for this width with its range and load, and the flap's own area in square metres.
+ */
+export function flapAdvice(widthMm: number, heightMm: number): FlapAdvice {
+  const m = liftMechanismFor(widthMm);
+  const areaM2 = Math.round((Math.max(0, widthMm) / 1000) * (Math.max(0, heightMm) / 1000) * 100) / 100;
+  const area = `مساحة القلاب ${areaM2.toFixed(2)} م².`;
+  if (!m) {
+    return {
+      code: null,
+      areaM2,
+      text: `مفيش ميكانيزم من الدراسة بيغطي العرض ده: HK ${LIFT_MECHANISMS.HK.unitWidthMm.min}–${LIFT_MECHANISMS.HK.unitWidthMm.max}${specNote(LIFT_MECHANISMS.HK)} وHL ${LIFT_MECHANISMS.HL.unitWidthMm.min}–${LIFT_MECHANISMS.HL.unitWidthMm.max} مم. ${area}`,
+    };
+  }
+  return {
+    code: m.code,
+    areaM2,
+    text: `${m.ar} (${m.catalogue}) — وحدة ${m.unitWidthMm.min}–${m.unitWidthMm.max} مم${specNote(m)} · ضلفة ${m.loadKg.min}–${m.loadKg.max} كجم. ${area}`,
+  };
 }
 
 /** The mechanism's own line on the hardware list: one per flap, with the study's numbers on it. */
