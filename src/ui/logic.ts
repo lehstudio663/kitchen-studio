@@ -15,7 +15,8 @@ export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
   | 'hood' | 'sink' | 'sinkUnit' | 'fridge' | 'washer' | 'cooker' | 'duct'
   | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar' | 'tower'
-  | 'cornerCarousel' | 'cornerLemans' | 'cornerMagic' | 'cornerDrawers' | 'trolley';
+  | 'cornerCarousel' | 'cornerLemans' | 'cornerMagic' | 'cornerDrawers' | 'trolley'
+  | 'basketColumn' | 'cooler' | 'applianceColumn';
 
 export interface CatalogueItem {
   key: CatalogueKey;
@@ -48,6 +49,9 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'cornerMagic', ar: 'ركنة ماجيك كورنر', en: 'Magic Corner' },
   { key: 'cornerDrawers', ar: 'ركنة أدراج', en: 'Corner drawer bank' },
   { key: 'trolley', ar: 'ترولي', en: 'Trolley (pull-out box)' },
+  { key: 'basketColumn', ar: 'عمود سلات', en: 'Basket column' },
+  { key: 'cooler', ar: 'مبرد مياه غاطس', en: 'Water cooler' },
+  { key: 'applianceColumn', ar: 'عمود أجهزة', en: 'Appliance column' },
 ];
 
 /** Intervals [from,to] on `wall` already used by units of `layer` (corner units included via unitSpans). */
@@ -250,6 +254,9 @@ export function catalogueWidth(key: CatalogueKey): number {
     case 'bar': return 1400;
     case 'fridge': return 700;
     case 'trolley': return 450;
+    case 'basketColumn': return 300;
+    case 'cooler': return 300;
+    case 'applianceColumn': return 600;
     case 'cornerCarousel': return 900;
     case 'cornerLemans': return 900;
     case 'cornerMagic': return 900;
@@ -351,6 +358,39 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       return { unit: {
         shape: 'straight', id, name, category: 'appliance', applianceKind: key, wall, along: spot,
         ...spec,
+      } };
+    }
+    // Three units his reference kitchens have and the catalogue did not: a column of pull-out baskets, a water
+    // cooler sunk into the run, and an appliance column. He asked for them as UNITS he drops from the list, not as a
+    // pile of toggles, so each one arrives with its own size and its own parts.
+    case 'basketColumn': {
+      const width = 300;
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return { refusal: full };
+      return { unit: {
+        shape: 'straight', id, name, category: 'base', wall, along: spot,
+        width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0,
+        baskets: { count: 3, open: true },
+        plinth: { height: PLINTH_HEIGHT, colour: finishesOf(p).base.colour },
+      } };
+    }
+    case 'cooler': {
+      // Sunk into a tall run: it stands on the worktop line and reads as an appliance, never as a cabinet.
+      const spec = { width: 300, depth: 400, height: 900, elevation: 850 };
+      const spot = firstFreeSpotZ(p, wall, spec.width, spec.elevation, spec.elevation + spec.height, Math.max(spec.depth, 600));
+      if (spot === null) return { refusal: fullFor('floor') };
+      return { unit: {
+        shape: 'straight', id, name, category: 'appliance', applianceKind: 'cooler', wall, along: spot, ...spec,
+      } };
+    }
+    case 'applianceColumn': {
+      // A tall carcass for a stack of appliances; the niche switch in the panel opens the bay they sit in.
+      const width = 600;
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return { refusal: full };
+      return { unit: {
+        shape: 'straight', id, name, category: 'tall', wall, along: spot,
+        width, depth: STD.baseDepth, height: 2200, elevation: 0, doors: 1, leaves: 1,
       } };
     }
     case 'spacer': {

@@ -4,7 +4,11 @@ export type Layer = 'floor' | 'wall';
 export type Category = 'base' | 'wall' | 'tall' | 'appliance';
 
 /** The appliances he asked for by name, each placed on its own with its real dimensions. */
-export type ApplianceKind = 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct';
+// The kinds a unit can be: the first six are the ones the catalogue builds, and the rest are recognised by name so a
+// water cooler or an appliance column is never drawn as a cabinet.
+export type ApplianceKind =
+  | 'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct'
+  | 'dishwasher' | 'heater' | 'microwave' | 'freezer' | 'cooler' | 'column';
 
 /** Door or window sitting in wall `wall`, `along` mm from that wall's start point. */
 export interface Opening {

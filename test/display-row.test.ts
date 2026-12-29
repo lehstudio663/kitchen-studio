@@ -5,6 +5,7 @@ import { buildScene } from '../src/render3d/scene';
 import { applianceKindOf } from '../src/core/applianceNames';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
+import { newUnitOr } from '../src/ui/logic';
 
 /**
  * The glass display row, from his own kitchens: it sits ON TOP of the wall cabinet, never instead of it — a plain white
@@ -120,4 +121,19 @@ test('an integrated fridge carries its vent grille and the door above it', () =>
   assert.equal(grille!.z1 - grille!.z0, 100, 'the grille is a 100 mm band, not a panel');
   assert.equal(topDoor!.z0, 2002, 'the door hangs on a cabinet that starts at the unit top');
   assert.ok(scene.polygons.some((q) => q.id.includes('topdoor-box')), 'and that cabinet is there, so the door is not a plate in the air');
+});
+
+test('the three new units arrive from the catalogue with their own size and parts', () => {
+  // He asked for them as units he drops from the list, not as a pile of switches.
+  const p = migrateProject({ version: 1, id: 'p20', name: 'cat', room: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 3000, wallThickness: 100, openings: [], columns: [], points: [], units: [], settings: { windowClearance: 0, minUnitWidth: 200 } } as never);
+  const baskets = newUnitOr(p, 'basketColumn', 0, 'عمود سلات').unit!;
+  assert.equal(baskets.width, 300, 'a basket column is 300 wide');
+  assert.deepEqual(baskets.baskets, { count: 3, open: true }, 'three baskets, open, no door');
+  const cooler = newUnitOr(p, 'cooler', 0, 'مبرد مياه').unit!;
+  assert.equal(cooler.applianceKind, 'cooler', 'the cooler is an appliance, not a cabinet');
+  assert.equal(cooler.height, 900);
+  const column = newUnitOr(p, 'applianceColumn', 0, 'عمود أجهزة').unit!;
+  assert.equal(column.category, 'tall', 'the appliance column is a tall carcass');
+  assert.equal(column.height, 2200);
 });
