@@ -1,3 +1,16 @@
+## Build 202 — 29 Dec 2026, 02:05
+- **The crash is closed at four levels, not one.** He builds 600/600/600/600 and that is exactly the size a 135 corner
+  cannot hold: its two far plan points land on each other and the geometry has a zero-length edge.
+  1. **The edit is refused.** The check runs on the RESULT of every command (`Store.apply`), so a shorter leg, a deeper
+     carcass or a drag are all caught, and the model keeps the size it had. The message names the numbers he typed.
+     A corner that came in already broken stays editable, so he can type his way out of it.
+  2. **The import opens and says which corner is wrong**, instead of loading into a dead screen.
+  3. **`ErrorBoundary` around the whole app**: any drawing fault leaves the shell on screen with «حصلت مشكلة في
+     الرسم» and one button back to the newest project that opens.
+  4. **IndexedDB**: a project that will not open is no longer left as «current» — the app drops that pointer, opens the
+     newest one that does open, and deletes nothing.
+- Tests: 458 pass, 0 fail (2 new: 600/600/600/600 refused / 700/600/600/700 accepted; the store refuses the edit and
+  keeps the old leg). tsc clean.
 ## Build 201 — 29 Dec 2026, 02:03
 - **A broken corner file no longer takes the app down.** A corner whose leg was exactly as long as its depth had no
   front to hang a door on, the geometry had a zero-length vector to normalise, `unit()` threw, React caught nothing

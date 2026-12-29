@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { createProject } from './model/project';
 import { App } from './ui/App';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Store } from './ui/store';
 import './ui/style.css';
 
@@ -12,7 +13,11 @@ void store.init();
 const flush = (): void => store.flush();
 window.addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
-createRoot(document.getElementById('root')!).render(<App store={store} />);
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <App store={store} />
+  </ErrorBoundary>,
+);
 if ('serviceWorker' in navigator && !(window as unknown as { Capacitor?: unknown }).Capacitor) {
   navigator.serviceWorker.register('./sw.js').catch(() => undefined);
 }

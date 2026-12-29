@@ -5,6 +5,9 @@ import { checkProject } from '../src/core/checks';
 import { buildScene } from '../src/render3d/scene';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { cutListRows } from '../src/render2d/cutListSvg';
+import { cornerProblem } from '../src/core/units';
+import { Store } from '../src/ui/store';
+import { updateUnit } from '../src/model/commands';
 
 /**
  * A corner whose leg is exactly as long as its depth has no front to hang a door on. The geometry had a zero-length
@@ -33,4 +36,36 @@ test('unit() answers a zero vector instead of throwing, so one bad unit cannot e
   const p = migrateProject(JSON.parse(JSON.stringify(bad)));
   const scene = buildScene(p);
   assert.ok(scene.polygons.length + scene.boxes.length >= 0);
+});
+
+/**
+ * The same corner, edited in the app rather than imported.
+ *
+ * He builds at 60 cm: 600/600/600/600 is his normal size, not a strange one. Typing it must not be possible without
+ * the app saying why, and typing a size that works must be possible straight after — a refusal that also blocks the
+ * repair is a dead end.
+ */
+const mkCorner = (patch: Record<string, number> = {}) => {
+  const p = migrateProject(JSON.parse(JSON.stringify(bad)));
+  p.units[0] = { ...p.units[0]!, ...patch } as typeof p.units[0];
+  return p;
+};
+
+test('600/600/600/600 is refused with the numbers, and 700/600/600/700 is accepted', () => {
+  const p = mkCorner();
+  const why = cornerProblem(p.room, p.units[0]!);
+  assert.ok(why && why.includes('الركنة دي مقاسها غلط'), 'the message is Arabic and names the fault');
+  assert.ok(why && why.includes('600'), 'the message carries the numbers he typed');
+  const good = mkCorner({ legA: 700, legB: 700 });
+  assert.equal(cornerProblem(good.room, good.units[0]!), null, '700/600/600/700 has a front on both legs');
+  assert.doesNotThrow(() => buildScene(good), 'and it draws');
+});
+
+test('the store refuses an edit that breaks a corner and keeps the old size', () => {
+  const store = new Store(mkCorner({ legA: 900, legB: 900 }));
+  assert.equal(store.apply(updateUnit('c1', { legA: 600 })), false, 'the edit is refused');
+  assert.equal((store.project.units[0] as { legA: number }).legA, 900, 'the unit keeps its old leg');
+  assert.ok(store.ui.message.includes('الركنة دي مقاسها غلط'), 'and he is told why');
+  assert.equal(store.apply(updateUnit('c1', { legA: 700 })), true, 'a size that works goes in');
+  assert.equal((store.project.units[0] as { legA: number }).legA, 700);
 });

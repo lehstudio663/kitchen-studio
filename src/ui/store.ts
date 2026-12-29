@@ -3,6 +3,7 @@ import type { Vec } from '../core/geometry';
 import type { Project } from '../core/types';
 import { History } from '../model/history';
 import { createProject, deserializeProject, newId, serializeProject } from '../model/project';
+import { cornerProblem } from '../core/units';
 import type { Lang } from '../i18n/messages';
 import { isPrev, versionPlan, type VersionRow } from './versions';
 
@@ -76,9 +77,37 @@ export class Store {
     this.listeners.forEach((l) => l());
   }
 
+  /**
+   * Every corner unit whose size cannot hold a front, with the Arabic reason, keyed by unit id.
+   *
+   * A 135 corner whose leg is not longer than the depth it meets has no chamfer to hang a door on: the two far
+   * points of its plan fall on each other and the geometry that builds it has a zero-length edge. 600/600/600/600 is
+   * exactly that case, and it is the size he builds, so the app has to say so in words instead of drawing nothing.
+   */
+  badCorners(p: Project): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const u of p.units) {
+      const why = cornerProblem(p.room, u);
+      if (why) out.set(u.id, `${u.name}: ${why}`);
+    }
+    return out;
+  }
+
   /** Every document edit goes through here as a pure command. */
   apply(cmd: Cmd): boolean {
     try {
+      // The check runs on the RESULT, not on the field he typed in: a corner goes wrong from either side (the leg
+      // gets shorter or the depth gets deeper), and a drag can make it wrong without a field at all. An edit that
+      // would take a corner from sound to unsound is refused with the numbers, and the model keeps the old size.
+      // A corner that was already unsound when the file came in stays editable, so he can type his way out of it.
+      const next = cmd(this.history.present);
+      const was = this.badCorners(this.history.present);
+      for (const [id, why] of this.badCorners(next)) {
+        if (was.has(id)) continue;
+        this.ui.message = `${why} — التعديل اترفض، المقاس القديم زي ما هو.`;
+        this.emit();
+        return false;
+      }
       this.history.apply(cmd);
       this.draft = null;
       this.ui.message = '';
@@ -136,9 +165,25 @@ export class Store {
       }
       if (repaired) console.info(`repaired ${repaired} saved project(s)`);
       const hit = all.find((r) => r.id === cur) ?? all.sort((a, b) => b.updated - a.updated)[0];
-      if (hit) this.history = new History(deserializeProject(hit.json));
+      if (hit) {
+        try {
+          this.history = new History(deserializeProject(hit.json));
+        } catch (e) {
+          // A project the app cannot open must never stay the one it boots into: every reload would hit the same
+          // error, and the only way back would be clearing site data, which takes every other project with it.
+          await this.db.delete('meta', 'current');
+          const other = all.filter((r) => r.id !== hit.id).sort((a, b) => b.updated - a.updated)[0];
+          this.ui.message = `المشروع «${this.nameOf(hit.json)}» مش بيفتح (${e instanceof Error ? e.message : String(e)}). `
+            + (other ? `فتحت اللي قبله: «${this.nameOf(other.json)}».` : 'ومفيش مشروع تاني محفوظ.');
+          if (other) this.history = new History(deserializeProject(other.json));
+        }
+      }
       const lang = (await this.db.get('meta', 'lang')) as Lang | undefined;
       if (lang) this.ui.lang = lang;
+      // A file that came in with a corner the app cannot build opens and says which corner it is, instead of
+      // drawing nothing and leaving him to guess.
+      const bad = this.badCorners(this.history.present);
+      if (bad.size) this.ui.message = [...bad.values()].join(' · ');
       await this.saveNow();
     } catch (e) {
       this.saveState = 'error';
@@ -165,6 +210,31 @@ export class Store {
     if (!this.db) return;
     void this.saveNow();
   }
+  /**
+   * The way back when the screen falls over anyway.
+   *
+   * Drops the project the app boots into, opens the newest one that still opens, and keeps every other project
+   * where it is. Nothing is deleted: the file that will not open stays in the list to be exported or repaired.
+   */
+  async recover(): Promise<boolean> {
+    if (!this.db) return false;
+    try {
+      const all = (await this.db.getAll('projects')) as Array<{ id: string; json: string; updated: number }>;
+      await this.db.delete('meta', 'current');
+      const good = all.sort((a, b) => b.updated - a.updated).filter((r) => {
+        try { deserializeProject(r.json); return true; } catch { return false; }
+      })[0];
+      this.history = new History(good ? deserializeProject(good.json) : createProject({ name: 'مطبخ جديد', width: 4100, length: 3600 }));
+      this.ui.message = good ? `فتحت «${this.nameOf(good.json)}».` : 'مفيش مشروع سليم — فتحت مشروع جديد.';
+      await this.saveNow();
+      return true;
+    } catch (e) {
+      this.ui.message = 'الرجوع فشل: ' + (e instanceof Error ? e.message : String(e));
+      this.emit();
+      return false;
+    }
+  }
+
   async saveNow(): Promise<void> {
     if (!this.db) return;
     const p = this.history.present;
@@ -238,6 +308,10 @@ export class Store {
     this.history = new History(p);
     this.draft = null;
     this.ui = { ...this.ui, selUnit: null, selOpening: null, message: '', sheet: null };
+    // A file that comes in with a corner the app cannot build opens anyway and names the corner: an import that
+    // says «الركنة دي مقاسها غلط» is a file he can repair, a file that takes the screen down is not.
+    const bad = this.badCorners(this.history.present);
+    if (bad.size) this.ui.message = [...bad.values()].join(' · ');
     await this.saveNow();
   }
   async openById(id: string): Promise<void> {
