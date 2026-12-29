@@ -8,6 +8,8 @@ import { unitFootprint, unitSpans } from '../src/core/units';
 import { addUnit, rotateUnit, updateUnit } from '../src/model/commands';
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
+import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
+import { migrateProject } from '../src/model/project';
 
 const free = (over: Partial<FreeUnit> = {}): FreeUnit => ({
   shape: 'free', id: 'island', name: 'island', category: 'base', height: 900, elevation: 0,
@@ -117,4 +119,29 @@ test('units inside an L room are not reported outside it', () => {
   const withUnits = addUnit({ shape: 'straight', id: 's1', name: 'a', category: 'base', wall: 1, along: 0, width: 600, depth: 600, height: 900, elevation: 0 })(p);
   const both = addUnit({ shape: 'straight', id: 's2', name: 'b', category: 'base', wall: 4, along: 0, width: 600, depth: 600, height: 900, elevation: 0 })(withUnits);
   assert.deepEqual(checkProject(both).filter((i) => i.code === 'OUTSIDE_ROOM'), []);
+});
+
+
+/** A kitchen with one trolley in the middle of the room, or none. */
+const withTrolley = (withFree: boolean) => migrateProject({
+  version: 1, id: 'p17', name: 'free', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+  ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: withFree ? [{
+    shape: 'free', id: 'tr1', name: 'ترولي', category: 'base', pos: { x: 2000, y: 1500 }, rot: 0,
+    width: 446, depth: 600, height: 816, elevation: 0, pullout: { appliance: 'generic' }, drawers: 1, handleStyle: 'integrated',
+  }] : [],
+  settings: { windowClearance: 0, minUnitWidth: 200 },
+} as never);
+
+test('a free unit gets a sheet of its own, with its face and its size', () => {
+  const svg = freeUnitsSvg(withTrolley(true))!;
+  assert.ok(svg, 'there is a sheet');
+  assert.ok(svg.includes('data-kind="free-units-sheet"'));
+  assert.ok(svg.includes('data-kind="free-unit" data-id="tr1"'), 'the unit is drawn');
+  assert.ok(svg.includes('ترولي'), 'named');
+  assert.ok(svg.includes('٤٤٦') || svg.includes('446'), 'with its size');
+  assert.ok(svg.includes('data-kind="free-profile"'), 'and the handle on its face');
+});
+
+test('a kitchen with no free units has no free-unit sheet', () => {
+  assert.equal(freeUnitsSvg(withTrolley(false)), null);
 });

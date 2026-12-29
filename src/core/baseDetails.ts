@@ -276,12 +276,40 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // a pale plate, so the bowl keeps a deeper grey and the rim keeps the bright one.
   const basin = '#8B959B';
   add('sink-basin-bottom',s.hole,base,base+4,basin,.88);
-  add('sink-basin-side',s.hole,base+4,top+3,basin,.88,[s.cavity]);
-  add('sink-rim',s.shell,top,top+6,s.colour,.75,[s.cavity]);
+  // The bowl's sides as four strips between the opening and the cavity, for the same reason the rim is four strips:
+  // a solid block with a hole relies on the renderer cutting the hole, and when it does not the bowl is a filled
+  // white plate — the "flat white board" he saw. Four strips cannot fill the bowl whatever the renderer does.
+  const bIn = s.rim * 0.48;
+  add('sink-basin-side-back', s.box(s.x0, s.y0, s.x1, s.y0 + bIn), base + 4, top + 3, basin, .88);
+  add('sink-basin-side-front', s.box(s.x0, s.y1 - bIn, s.x1, s.y1), base + 4, top + 3, basin, .88);
+  add('sink-basin-side-left', s.box(s.x0, s.y0, s.x0 + bIn, s.y1), base + 4, top + 3, basin, .88);
+  add('sink-basin-side-right', s.box(s.x1 - bIn, s.y0, s.x1, s.y1), base + 4, top + 3, basin, .88);
+  // The rim as FOUR STRIPS, not one plate with a hole in it. A plate relies on the renderer cutting the hole; when
+  // it does not, the sink reads as a white board set in a dark frame — which is exactly what he saw. Four strips
+  // cannot close the opening whatever the renderer does with holes.
+  const rx0 = s.x0 - s.rim, rx1 = s.x1 + s.rim, ry0 = s.y0 - s.rim, ry1 = s.y1 + s.rim;
+  add('sink-rim-back', s.box(rx0, ry0, rx1, s.y0), top, top + 6, s.colour, .75);
+  add('sink-rim-front', s.box(rx0, s.y1, rx1, ry1), top, top + 6, s.colour, .75);
+  add('sink-rim-left', s.box(rx0, s.y0, s.x0, s.y1), top, top + 6, s.colour, .75);
+  add('sink-rim-right', s.box(s.x1, s.y0, rx1, s.y1), top, top + 6, s.colour, .75);
   add('sink-water',s.cavity,base+9,base+11,'#6EB4CF',.12);
-  add('sink-tap-post',s.tapFoot,top,top+126,'#BFC9CF',.43);
-  add('sink-tap-spout',s.box(s.w/2-s.tapR*.7,s.tapY,s.w/2+s.tapR*.7,s.tapY+150),top+108,top+126,'#C4CDD4',.43);
-  add('sink-tap-tip',s.circle(s.w/2,s.tapY+147,s.tapR*.66),top+88,top+126,'#C4CDD4',.43);
+  // A gooseneck tap: a post, then a quarter arc that bends it over the bowl, then a short drop. It was an L — a post
+  // and one horizontal arm — which is a tap for a workshop sink, not the arched one in his kitchens.
+  const tapX = s.w / 2;
+  const postTop = top + 240;
+  add('sink-tap-post', s.tapFoot, top, postTop, '#BFC9CF', .43);
+  const arcR = 95;
+  const segs = 7;
+  for (let k = 0; k < segs; k++) {
+    const a0 = (k / segs) * (Math.PI / 2), a1 = ((k + 1) / segs) * (Math.PI / 2);
+    const cxx = tapX, cyy = s.tapY;
+    const xA = cxx + Math.sin(a0) * arcR, yA = cyy - arcR + Math.cos(a0) * arcR;
+    const xB = cxx + Math.sin(a1) * arcR, yB = cyy - arcR + Math.cos(a1) * arcR;
+    add(`sink-tap-arc-${k}`, s.box(Math.min(xA, xB) - 12, Math.min(yA, yB) - 12, Math.max(xA, xB) + 12, Math.max(yA, yB) + 12), postTop - 24, postTop, '#C4CDD4', .43);
+  }
+  add('sink-tap-tip', s.circle(tapX + arcR, s.tapY, s.tapR * 0.7), postTop - 120, postTop - 20, '#C4CDD4', .43);
+  // The soap dispenser, beside the tap: the bottle's neck and pump, which every one of these units has.
+  add('sink-soap', s.circle(tapX + arcR + 150, s.tapY, 24), top, top + 105, '#C4CDD4', .5);
   // Plates sit a few millimetres proud of the body so they cannot share the carcass face.
   if (dedicated) fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
   return out;

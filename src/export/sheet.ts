@@ -4,9 +4,11 @@
  */
 import type { Project } from '../core/types';
 import { wallFrames } from '../core/room';
+import { bidi } from '../core/format';
 import { planSvg } from '../render2d/planSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
+import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -45,7 +47,9 @@ function withHeading(svg: string, text: string): string {
   if (!m) return svg;
   const x = Number(m[1]), y = Number(m[2]), w = Number(m[3]);
   const fs = w / 38;
-  const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // The heading is the one string on the sheet that never went through the isolate: «مطبخ تجربة AA0A6» came out with
+  // the id torn off and the «#» at the start of the line. bidi() pins every Latin and digit run where it was written.
+  const safe = bidi(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const node = `<text x="${(x + fs * 0.5).toFixed(1)}" y="${(y + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
   // Appended last: the plan paints a white sheet first, so anything before it would be covered.
   return svg.replace(/<\/svg>\s*$/, node + '</svg>');
@@ -115,6 +119,13 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   const planPage = withHeading(planSvg(p, { fontScale: 2, legend: true, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
   const plan = await raster(planPage, 2400, 'image/jpeg');
   pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) });
+  // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
+  // workshop with pieces on the cut list and no drawing is a workshop guessing.
+  const freePage = freeUnitsSvg(p);
+  if (freePage) {
+    const free = await raster(freePage, 2400, 'image/jpeg');
+    pages.push({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) });
+  }
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
   if (technicalShot) {

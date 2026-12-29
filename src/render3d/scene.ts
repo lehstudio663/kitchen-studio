@@ -359,13 +359,6 @@ export function buildScene(
             polygons.push({ id: `${u.id}-topbox`, kind: 'unit', layer, points: plan(0, u.depth), z0: z, z1: z + u.topBox.heightMm, unitId: u.id, cue: 'top-box' });
           }
         }
-        const towel = sinkTowelBar(p, u);
-        if (towel) {
-          polygons.push({
-            id: `${u.id}-towel`, kind: 'unit', layer, points: towel.points, z0: towel.z0, z1: towel.z1,
-            unitId: u.id, cue: 'towel-bar', colour: '#3A3D42', metal: 0.65,
-          });
-        }
         // A niche has no front at all: it is an open bay, so the leaves are not drawn and the inside is what is seen.
         if (u.niche) {
           polygons.push({ id: `${u.id}-niche-led`, kind: 'unit', layer, points: [at(u.along + 30, u.depth - 60), at(u.along + u.width - 30, u.depth - 60), at(u.along + u.width - 30, u.depth - 30), at(u.along + 30, u.depth - 30)], z0: u.elevation + u.height - 24, z1: u.elevation + u.height - 12, unitId: u.id, cue: 'led-strip' });
@@ -414,7 +407,20 @@ export function buildScene(
         }
         frontsOf(u).forEach((fr, i) => {
           if (u.niche || u.baskets?.open || u.openShelves) return;
-          if (fr.face === 'glass') return;
+          // A glass leaf carries the integrated profile too: the cut list already cuts it, and a bar that is cut and
+          // not drawn is a bar the workshop fits to a drawing that does not show it.
+          if (fr.face === 'glass') {
+            if (u.handleStyle === 'integrated') {
+              const x0 = fr.x, x1 = fr.x + fr.width;
+              polygons.push({
+                id: `${u.id}-profile-glass${i}`, kind: 'unit', layer,
+                points: [at(x0, u.depth), at(x1, u.depth), at(x1, u.depth + PROFILE_PROUD_MM), at(x0, u.depth + PROFILE_PROUD_MM)],
+                z0: bottom + fr.y + fr.height - PROFILE_MM, z1: bottom + fr.y + fr.height,
+                unitId: u.id, cue: 'profile', colour: PROFILE_COLOUR, metal: 0.25,
+              });
+            }
+            return;
+          }
           let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
           if (openThis) {
             if (fr.kind === 'drawer') {

@@ -27,7 +27,9 @@ test('the older «حوض» carries a worktop with a real opening centred on it',
 test('the bowl, the tap and the water are in the exported scene under that opening', () => {
   const sc = exportScene(his()) as unknown as { baseDetails?: Array<{ unitId: string; cue: string }> };
   const parts = (sc.baseDetails ?? []).filter((b) => b.unitId === 'u_us18sj5f').map((b) => b.cue);
-  for (const cue of ['sink-rim', 'sink-basin-side', 'sink-water', 'sink-tap-post', 'sink-tap-spout']) assert.ok(parts.includes(cue), cue);
+  // The rim is four strips now, not one plate with a hole in it: a plate that relies on the renderer cutting the
+  // hole draws the sink as a white board in a dark frame when it does not.
+  for (const cue of ['sink-rim-back', 'sink-rim-front', 'sink-rim-left', 'sink-rim-right', 'sink-basin-side-back', 'sink-basin-side-left', 'sink-water', 'sink-tap-post', 'sink-tap-tip', 'sink-soap']) assert.ok(parts.includes(cue), cue);
 });
 
 test('every appliance in his kitchen carries a body, and every part stays inside its own unit', () => {

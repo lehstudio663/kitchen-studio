@@ -898,7 +898,7 @@ export function ThreeView({
     const s = new THREE.Scene();
     // The composer tone-maps everything, the clear colour included, so a plain 0xf3efe8 came out grey. The
     // background is set above 1.0 in linear space so ACES lands it on the room's own cream.
-    s.background = new THREE.Color(1.55, 1.47, 1.33);
+    s.background = new THREE.Color(0.95, 0.90, 0.80);
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
     const pmrem = new THREE.PMREMGenerator(r);
@@ -914,7 +914,7 @@ export function ThreeView({
     // A hard key drew a straight-edged diagonal across the base run and a crease across the floor. The light
     // that makes an interior read is the window, not the key: the key is now a soft top light and the fill is
     // raised so a face turned away from it keeps its shape instead of falling into a shadow with a cut edge.
-    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.08 * gainRef.current);
+    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.03 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
     const dir = new THREE.DirectionalLight(0xfff4e2, 1.4 * gainRef.current);
@@ -929,7 +929,7 @@ export function ThreeView({
     sc.near = 0.5; sc.far = 40;
     s.add(dir);
     shadowKey.current = dir;
-    const fill = new THREE.DirectionalLight(0xdce7ff, 0.12 * gainRef.current);
+    const fill = new THREE.DirectionalLight(0xdce7ff, 0.05 * gainRef.current);
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);

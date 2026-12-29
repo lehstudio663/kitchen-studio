@@ -911,7 +911,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // numbers; any other shape keeps its size per wall, where it is already printed.
     const roomFrames = wallFrames(p.room);
     if (roomFrames.length === 4 && roomFrames[0] && roomFrames[1]) {
-      rows.push(['الأوضة', `${fmtMm(roomFrames[0].length)}×${fmtMm(roomFrames[1].length)} مم`]);
+      // The room's size in the order the ROOM gives it: width along the first wall, then the second. It was printed
+      // the other way round on every sheet — «٣٠٠٠×٣٦٠٠» on a room that is ٣٦٠٠×٣٠٠٠ — and a workshop reading a size
+      // backwards builds a room backwards.
+      const [first, second] = roomFrames;
+      const longest = Math.max(first.length, second.length);
+      const shortest = Math.min(first.length, second.length);
+      rows.push(['الأوضة', `${fmtMm(longest)}×${fmtMm(shortest)} مم`]);
     }
     rows.push(
       ['العميل', p.client && p.client.trim() ? p.client.trim() : '—'],

@@ -89,6 +89,18 @@ export function cutListRows(p: Project): Row[] {
     if (u.shape === 'corner') {
       // The L corner's two legs are leaves of their own, hinged together on one corner unit.
       for (const fr of cornerFronts(u)) take(fr, `${u.name} · ضلفة ${fr.side}`);
+      // The corner's leaves carry the integrated profile like every other leaf, and the sheet has to cut it: this
+      // `continue` used to jump the profile block below, so five profiles were drawn in the 3D and never appeared on
+      // the sheet the workshop cuts from — four bars short of the drawing.
+      if (u.handleStyle === 'integrated') {
+        for (const fr of cornerFronts(u)) {
+          const w = Math.round(fr.width);
+          const key = `بروفايل|${w}||${CUT_END_SQUARE}`;
+          const had = bySize.get(key);
+          if (had) { had.count += 1; had.leaves += 1; had.totalMm = had.count * had.lengthMm; }
+          else bySize.set(key, { label: `بروفايل مدمج · ${u.name}`, bar: 'بروفايل', lengthMm: w, count: 1, endCut: CUT_END_SQUARE, leaves: 1, totalMm: w });
+        }
+      }
       continue;
     }
     // A fridge or a washing machine is a space, not a cabinet: it has no aluminium front to cut. A sink unit is a

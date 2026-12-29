@@ -12,5 +12,10 @@ export function fmtMm(n: number): string {
  * pins it in place. The characters are invisible in print; they only stop the reordering.
  */
 export function bidi(text: string): string {
-  return text.replace(/[A-Za-z0-9#._-]+/g, (run) => `\u2066${run}\u2069`);
+  // Latin and Western digits, AND the Arabic-Indic digits with the separators between them. «٣٦٠٠×٣٠٠٠» is a run of
+  // its own: isolating only the Latin side left every room size to reorder on the sheet, and a size printed
+  // backwards builds a room backwards.
+  return text
+    .replace(/[A-Za-z0-9#._-]+/g, (run) => `\u2066${run}\u2069`)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9][\u0660-\u0669\u06F0-\u06F9×xX*.,:/ -]*[\u0660-\u0669\u06F0-\u06F9]/g, (run) => `\u2066${run.trimEnd()}\u2069${run.match(/\s*$/)?.[0] ?? ''}`);
 }

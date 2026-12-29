@@ -1,3 +1,17 @@
+## Build 232 — 29 Dec 2026, 04:15
+- **The sheet and the drawing now agree on every profile.** The corner branch in the cut list `continue`d past the
+  profile block, so five profiles were drawn in the 3D and never appeared on the sheet; and a glass leaf's profile was
+  cut but not drawn. Both fixed: the corner's leaves are cut, and a glass leaf carries its profile in the 3D too.
+- **The room's size is printed the right way round.** The title block wrote the two walls in the wrong order on every
+  sheet — «٣٠٠٠×٣٦٠٠» on a ٣٦٠٠×٣٠٠٠ room. It now prints the room's own longer-then-shorter, and `bidi()` isolates
+  Arabic-Indic digit runs (with the × and separators between them) as well as Latin ones, so a size cannot reorder.
+- **The page heading goes through `bidi()`**: it was the one string on the sheet that never did, which is how
+  «مطبخ تجربة AA0A6» came out with its id torn off and the «#» at the start of the line.
+- **The free units have a sheet of their own** (`src/render2d/freeUnitsSvg.ts`, added to the PDF): each free unit's face
+  with its size, its fronts and its handle. A trolley belongs to no wall, so no wall elevation showed it, and the cut
+  list had pieces with no drawing to answer to.
+- **The towel bar is drawn once**, not twice under the same id.
+- Tests: 505 pass, 0 fail.
 ## Build 231 — 29 Dec 2026, 04:04
 - **The upstand is stone, and it is bedded on the slab.** Two faults his eye caught in the render: the upstand was
   painted with the cabinet's own finish, so a marble top stood on a **brown skirt**, and it met the slab on exactly the
