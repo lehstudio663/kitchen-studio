@@ -156,6 +156,12 @@ export interface Finishes {
    * absent on every project written before that chart existed, which is what keeps their frame the same black.
    */
   glassFrame: { colour: string; kind?: string };
+  /**
+   * The aluminium the window is framed in. A window frame is a fitting of its own, not the glass door's frame: he
+   * picks it off the aluminium chart, and it was drawing in the glass leaf's colour. A project written before this
+   * field existed opens on the colour its glass frame already had, so nothing he has drawn changes.
+   */
+  aluminium: { colour: string };
   /** One gloss per surface: a matt lacquer front and a polished top are not the same answer. */
   gloss: { fronts: Gloss; worktop: Gloss; floor: Gloss; wall: Gloss };
 }
@@ -176,7 +182,8 @@ export const DEFAULT_FINISHES: Finishes = {
   sides: { colour: '#D9D4CB' },
   ceiling: { colour: '#F5F3EE' },
   appliance: { family: 'steel_light' },
-  glassFrame: { colour: '#3C4043' },
+  glassFrame: { colour: '#8E9296' },
+  aluminium: { colour: '#8E9296' },
   gloss: { fronts: 'matt', worktop: 'satin', floor: 'satin', wall: 'matt' },
 };
 
@@ -266,6 +273,8 @@ export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
     ceiling: reconcileSurface(f?.ceiling, DEFAULT_FINISHES.ceiling),
     appliance: { family: (f?.appliance?.family ?? DEFAULT_FINISHES.appliance.family) },
     glassFrame: reconcileSurface(f?.glassFrame, DEFAULT_FINISHES.glassFrame),
+    // An old file has no aluminium of its own; the frame it already drew keeps its colour.
+    aluminium: reconcileSurface(f?.aluminium ?? f?.glassFrame, DEFAULT_FINISHES.aluminium),
     gloss: { ...DEFAULT_FINISHES.gloss, ...(f?.gloss ?? {}) },
   };
 }

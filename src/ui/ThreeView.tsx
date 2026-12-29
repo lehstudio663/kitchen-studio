@@ -701,7 +701,9 @@ export function polygonColour(
   if ((poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash')) return colourHex(fin.worktop.colour);
   // A window frame is its own fitting, not the cabinet beside it: it was falling through to `fin.base` and a grey
   // kitchen got a grey frame on a white pane, which reads as no frame at all.
-  if (poly.kind === 'frame') return colourHex(fin.glassFrame.colour);
+  // A window frame is aluminium he picks off the chart, not the glass leaf's own frame: it was drawing in
+  // `fin.glassFrame` and a dark glass door made every window frame dark with it.
+  if (poly.kind === 'frame') return colourHex(fin.aluminium.colour);
   if (poly.kind === 'sill') return colourHex(fin.worktop.colour);
   // «كل الضلف لازم تاخد نفس الخامة المختارة»: a drawer front is the same panel to the eye as a door, and the ones the
   // old test missed fell through to the carcass colour — a run of fronts printed wood, white, wood, white.

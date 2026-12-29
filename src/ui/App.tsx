@@ -1947,7 +1947,8 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
           ['door', t.surfDoor],
           ['sides', t.surfSides],
           ['ceiling', t.surfCeiling],
-          ['glassFrame', t.surfAluminium],
+          ['aluminium', t.surfAluminium],
+          ['glassFrame', t.surfGlassFrame],
         ] as const).map(([key, label]) => {
           const surf = fin[key];
           return (

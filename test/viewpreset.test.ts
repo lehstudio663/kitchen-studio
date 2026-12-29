@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { drawsBox, polygonColour } from '../src/ui/ThreeView';
+import { colourHex, DEFAULT_FINISHES, reconcileFinishes } from '../src/core/finish';
 import type { ViewPreset } from '../src/ui/ThreeView';
 
 const o = (preset: ViewPreset, showCeiling = true, showWalls = true) => ({ preset, showCeiling, showWalls });
@@ -40,4 +41,31 @@ test('a base cabinet front is drawn in the base finish, not the floor colour', (
   assert.equal(polygonColour({ kind: 'unit', layer: 'wall' }, fin), 0xfffdf6);
   assert.equal(polygonColour({ kind: 'floor', layer: 'floor' }, fin), 0xefe9dd);
   assert.equal(polygonColour({ kind: 'unit', layer: 'floor', colour: '#123456' }, fin), 0x123456);
+});
+
+/**
+ * A window frame is aluminium, and he picks that colour off the chart.
+ *
+ * The fault this pins: `kind: 'frame'` fell through to the glass leaf's own frame, so a kitchen with dark glass
+ * doors drew dark window frames, and the white window he approved came out with a grey hole in it.
+ */
+test('the window frame takes the aluminium colour, not the glass door frame', () => {
+  const fin = { ...DEFAULT_FINISHES, aluminium: { colour: '#C9A227' }, glassFrame: { colour: '#101010' } };
+  assert.equal(polygonColour({ kind: 'frame' }, fin), colourHex('#C9A227'));
+  // The glass leaf keeps its own channel: nothing here may rewrite it.
+  assert.equal(fin.glassFrame.colour, '#101010');
+});
+
+test('a project written before the aluminium field opens on the frame colour it already had', () => {
+  const old = reconcileFinishes({ glassFrame: { colour: '#3C4043' } });
+  assert.equal(old.aluminium.colour, '#3C4043');
+  assert.equal(old.glassFrame.colour, '#3C4043');
+  assert.equal(polygonColour({ kind: 'frame' }, old), colourHex('#3C4043'));
+  // And a file with neither takes today's default, so a new project is not framed in black.
+  assert.equal(reconcileFinishes({}).aluminium.colour, DEFAULT_FINISHES.aluminium.colour);
+});
+
+test('the sill is stone, whatever the frame is', () => {
+  const fin = { ...DEFAULT_FINISHES, aluminium: { colour: '#C9A227' }, worktop: { ...DEFAULT_FINISHES.worktop, colour: '#EFEAE1' } };
+  assert.equal(polygonColour({ kind: 'sill' }, fin), colourHex('#EFEAE1'));
 });
