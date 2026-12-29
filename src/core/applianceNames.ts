@@ -5,7 +5,7 @@ import type { Unit } from './types';
  * normalised name table serves the plan symbols, the scene export and the sink bowl. One table, so a unit
  * that draws as a sink is a sink everywhere.
  */
-export type ApplianceKind = 'fridge' | 'washer' | 'cooker' | 'sink' | 'dishwasher' | 'hood' | 'heater' | 'microwave' | 'freezer' | 'duct';
+export type ApplianceKind = 'fridge' | 'washer' | 'cooker' | 'sink' | 'dishwasher' | 'hood' | 'heater' | 'microwave' | 'freezer' | 'duct' | 'cooler' | 'column';
 
 export const APPLIANCE_ALIAS: Record<ApplianceKind, string[]> = {
   fridge: ['تلاجه', 'ثلاجه', 'براد', 'fridge', 'refrigerator'],
@@ -18,6 +18,10 @@ export const APPLIANCE_ALIAS: Record<ApplianceKind, string[]> = {
   microwave: ['ميكروويف', 'مايكروويف', 'ميكرويف', 'microwave'],
   freezer: ['فريزر', 'ديب فريزر', 'مجمد', 'ديب فريز', 'freezer', 'chest freezer'],
   duct: ['ماسوره شفاط', 'دكت', 'duct', 'extractor duct'],
+  // A water cooler sunk into the run, and an appliance column: a tower of oven, microwave and fridge in one carcass.
+  // Both are appliances with no kitchen door in front of them, which is what the kind means here.
+  cooler: ['مبرد مياه', 'كولر', 'مبرد مايه', 'water cooler', 'cooler', 'water dispenser'],
+  column: ['عمود اجهزه', 'عمود أجهزة', 'تاور', 'appliance column', 'appliance tower', 'oven column'],
 };
 
 /** Names compared without diacritics, tatweel, alef forms or ta marbuta, so «وحدة حوض» meets «وحده حوض». */

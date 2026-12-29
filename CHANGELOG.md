@@ -1,3 +1,9 @@
+## Build 220 — 29 Dec 2026, 03:05
+- **A water cooler and an appliance column are recognised appliances.** `cooler` («مبرد مياه» / «كولر» / water cooler)
+  and `column` («عمود أجهزة» / appliance column / appliance tower) join the appliance kinds, so a unit named that way is
+  drawn as an appliance with no kitchen door in front of it, the same rule a fridge follows. The other appliances he
+  asked for — microwave, dishwasher, freezer — were already kinds.
+- Tests: 487 pass, 0 fail (new: the names resolve, and a cooler is not treated as a cabinet).
 ## Build 219 — 29 Dec 2026, 03:04
 - **An open niche with light.** A wall unit can be an open bay: the button «نيش مفتوح بإضاءة» drops its front and draws
   what is inside instead — shelves and a warm LED strip under the top, the way a niche is built between two cabinets.

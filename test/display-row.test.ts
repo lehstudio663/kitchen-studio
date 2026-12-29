@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
+import { applianceKindOf } from '../src/core/applianceNames';
 
 /**
  * The glass display row, from his own kitchens: it sits ON TOP of the wall cabinet, never instead of it — a plain white
@@ -44,4 +45,15 @@ test('a niche has no front: shelves and a warm LED inside instead', () => {
   assert.equal(fronts.length, 0, 'an open bay has no doors');
   assert.ok(scene.polygons.some((q) => q.cue === 'led-strip'), 'and it is lit');
   assert.ok(scene.polygons.filter((q) => q.cue === 'shelf').length >= 1, 'with shelves inside');
+});
+
+test('a water cooler and an appliance column are appliances the app recognises by name', () => {
+  for (const name of ['مبرد مياه', 'كولر', 'water cooler']) {
+    assert.equal(applianceKindOf({ name } as never), 'cooler', `${name} is a water cooler`);
+  }
+  for (const name of ['عمود أجهزة', 'appliance column']) {
+    assert.equal(applianceKindOf({ name } as never), 'column', `${name} is an appliance column`);
+  }
+  // And a cooler is an appliance, not a cabinet: it is drawn as an appliance, with no kitchen door in front of it.
+  assert.notEqual(applianceKindOf({ name: 'مبرد مياه', category: 'base' } as never), null);
 });
