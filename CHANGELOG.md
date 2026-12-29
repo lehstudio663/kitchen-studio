@@ -1,3 +1,8 @@
+## Build 236 — 29 Dec 2026, 04:22
+- **The points schedule.** `src/render2d/pointsScheduleSvg.ts`: every water, gas and electric point with its wall, its
+  distance from each end of that wall and its height above the floor — one page for the electrician and the plumber
+  instead of measuring off a drawing at 1:50. In the PDF and in the index.
+- Tests: 513 pass, 0 fail (2 new).
 ## Build 235 — 29 Dec 2026, 04:20
 - **The door schedule.** `src/render2d/doorScheduleSvg.ts`: every leaf and drawer front in the kitchen, one row each —
   the unit, its position on the unit, the size, the face (بانل/زجاج), which side it is hinged on, and the handle it

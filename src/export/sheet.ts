@@ -11,6 +11,7 @@ import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { unitDetailSvg } from '../render2d/unitDetailSvg';
 import { doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
+import { pointsScheduleSvg, pointRows } from '../render2d/pointsScheduleSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -154,6 +155,12 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const d = await raster(doors, 2400, 'image/jpeg');
     pages.push({ jpeg: d.bytes, width: d.width, height: d.height });
   }
+  // The points schedule: water, gas and electric, one page for the trades that need it.
+  const points = pointsScheduleSvg(p);
+  if (points) {
+    const pt = await raster(points, 2400, 'image/jpeg');
+    pages.push({ jpeg: pt.bytes, width: pt.width, height: pt.height });
+  }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
   // One page per section of the list: a workshop cuts the uprights, then the rails, and carries only that page.
@@ -170,6 +177,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   for (const f of wallFrames(p.room)) entries.push(`${entries.length + 1} · واجهة حيطة ${f.index}`);
   const detailCount = p.units.filter((u) => unitDetailSvg(p, u.id)).length;
   if (detailCount) entries.push(`${entries.length + 1}–${entries.length + detailCount} · تفصيل الوحدات (${detailCount} وحدة)`);
+  if (pointRows(p).length) entries.push(`${entries.length + 1} · جدول النقاط (${pointRows(p).length} نقطة)`);
   if (doorRows(p).length) entries.push(`${entries.length + 1} · جدول الضلف (${doorRows(p).length} ضلفة)`);
   const cutCount = cutListPages(p).length;
   for (let i = 0; i < cutCount; i += 1) entries.push(`${entries.length + 1} · قايمة القص — صفحة ${i + 1} من ${cutCount}`);
