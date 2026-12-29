@@ -67,7 +67,7 @@ export function withHeading(svg: string, text: string): string {
   // not the 8 mm a printer needs - the page is the drawing's own size, so a pad in drawing units is a pad in
   // millimetres times the scale. A sheet that declares its scale gets 8 mm a side; one that does not keeps the 2%.
   const sc = Number((/data-scale="(\d+)"/.exec(svg) ?? [])[1] ?? 0);
-  const pad = sc > 0 ? Math.round(8 * sc * 10) / 10 : Math.round(w * 0.02 * 10) / 10;
+  const pad = sc > 0 ? Math.round(10 * sc * 10) / 10 : Math.round(w * 0.02 * 10) / 10;
   // The drawing's real extent, not the box it declares. A sheet can print a line of legend a millimetre below its own
   // viewBox - the plan did - and the 8 mm margin was eaten by exactly that much. Every coordinate the sheet carries
   // is read here, and the page is the union of the declared box and the ink, plus the margin on all four sides.
@@ -82,6 +82,16 @@ export function withHeading(svg: string, text: string): string {
   }
   for (const attr of ['y', 'y1', 'y2', 'cy'] as const) {
     for (const hit of svg.matchAll(new RegExp(`\\s${attr}="(-?[0-9.]+)"`, 'g'))) grow(Number(hit[1]), 'y');
+  }
+  // A rectangle's far corner is its own extent, and a circle's is its centre plus its radius: a section drawn to the
+  // bottom of the sheet carries its bottom in `height`, not in `y`, and that is what put ink 6 mm from the paper.
+  for (const hit of svg.matchAll(/<rect\b[^>]*\sx="(-?[0-9.]+)"[^>]*\sy="(-?[0-9.]+)"[^>]*\swidth="([0-9.]+)"[^>]*\sheight="([0-9.]+)"/g)) {
+    grow(Number(hit[1]) + Number(hit[3]), 'x');
+    grow(Number(hit[2]) + Number(hit[4]), 'y');
+  }
+  for (const hit of svg.matchAll(/<circle\b[^>]*\scx="(-?[0-9.]+)"[^>]*\scy="(-?[0-9.]+)"[^>]*\sr="([0-9.]+)"/g)) {
+    grow(Number(hit[1]) - Number(hit[3]), 'x'); grow(Number(hit[1]) + Number(hit[3]), 'x');
+    grow(Number(hit[2]) - Number(hit[3]), 'y'); grow(Number(hit[2]) + Number(hit[3]), 'y');
   }
   // Text is the other half of the overflow: a glyph reaches above its baseline and below it, and none of that is in
   // the x/y attributes. The largest type size on the sheet is the allowance, so a line set at the edge of the box
@@ -205,7 +215,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.
   const pf = preflight(p);
   if (pf.some((r) => r.status !== 'pass')) {
-    const reportSvg = preflightSvg(p, pf);
+    const reportSvg = withHeading(preflightSvg(p, pf), 'تقرير الفحص');
     const rep = await raster(reportSvg, 1600, 'image/jpeg');
     addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
   }
@@ -220,8 +230,9 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
-  const freePage = freeUnitsSvg(p);
-  if (freePage) {
+  const freeRaw = freeUnitsSvg(p);
+  if (freeRaw) {
+    const freePage = withHeading(freeRaw, 'الوحدات الحرة');
     const free = await raster(freePage, 2400, 'image/jpeg');
     addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
   }
@@ -241,33 +252,40 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // One page per cabinet: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
   // A separator has no page of its own — it is a 20 mm board, and the separators have one page together below.
   for (const u of p.units) {
-    const svg = unitDetailSvg(p, u.id);
-    if (!svg) continue;
+    const raw = unitDetailSvg(p, u.id);
+    if (!raw) continue;
+    // Every page takes the margin, not only the plan and the elevations: the detail sheets were added straight from
+    // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
+    const svg = withHeading(raw, `تفصيل ${u.name}`);
     const det = await raster(svg, 2400, 'image/jpeg');
     addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
-  const doors = doorScheduleSvg(p);
-  if (doors) {
+  const doorsRaw = doorScheduleSvg(p);
+  if (doorsRaw) {
+    const doors = withHeading(doorsRaw, 'جدول الضلف');
     const d = await raster(doors, 2400, 'image/jpeg');
     addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف (${doorRows(p).length} ضلفة)`);
   }
   // Where every unit stands: the wall, the offset from each end, the width and the height off the floor, one page.
   // A reader who has to find one cabinet otherwise walks three pages to do it.
-  const positions = unitPositionsSvg(p);
-  if (positions) {
+  const positionsRaw = unitPositionsSvg(p);
+  if (positionsRaw) {
+    const positions = withHeading(positionsRaw, 'موقع كل وحدة');
     const pos = await raster(positions, 2400, 'image/jpeg');
     addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة (${unitPositionRows(p).length} صف)`);
   }
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
-  const seps = separatorsSvg(p);
-  if (seps) {
+  const sepsRaw = separatorsSvg(p);
+  if (sepsRaw) {
+    const seps = withHeading(sepsRaw, 'الفواصل');
     const sp = await raster(seps, 2400, 'image/jpeg');
     addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
-  const points = pointsScheduleSvg(p);
-  if (points) {
+  const pointsRaw = pointsScheduleSvg(p);
+  if (pointsRaw) {
+    const points = withHeading(pointsRaw, 'جدول النقاط');
     const pt = await raster(points, 2400, 'image/jpeg');
     addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
   }
@@ -275,13 +293,14 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
   // One page per section of the list: a workshop cuts the uprights, then the rails, and carries only that page.
   if (cutListRows(p).length) {
-    for (const svg of cutListPages(p)) {
+    for (const raw of cutListPages(p)) {
+      const svg = withHeading(raw, 'قايمة القص');
       const cut = await raster(svg, 2400, 'image/jpeg');
-      addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height }, 'قايمة القص');
+      addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص');
     }
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
-  const indexPage = indexSvg(p, indexEntries(labels));
+  const indexPage = withHeading(indexSvg(p, indexEntries(labels)), 'الفهرس');
   const index = await raster(indexPage, 2400, 'image/jpeg');
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.

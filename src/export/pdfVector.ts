@@ -37,11 +37,11 @@ export function shapeLine(font: Font, text: string, direction?: Direction): Glyp
   buf.guessSegmentProperties();
   if (direction) buf.setDirection(direction);
   shape(font, buf);
-  const out = buf.getGlyphInfosAndPositions();
+  const out = buf.getGlyphInfosAndPositions() as Array<{ codepoint: number; xAdvance?: number; cluster?: number }>;
   return {
-    gids: out.map((g) => g.codepoint),
-    advances: out.map((g) => g.xAdvance ?? 0),
-    clusters: out.map((g) => g.cluster ?? 0),
+    gids: out.map((g: { codepoint: number }) => g.codepoint),
+    advances: out.map((g: { xAdvance?: number }) => g.xAdvance ?? 0),
+    clusters: out.map((g: { cluster?: number }) => g.cluster ?? 0),
   };
 }
 
