@@ -44,7 +44,7 @@ export function defaultFronts(u: Unit): Front[] {
     const face = u.doorType ?? u.leafTypes?.[0] ?? 'panel';
     // A bi-fold flap is two leaves that fold once as it rises: the upper leaf is hinged on the unit, the lower one on
     // the upper. It is drawn as two fronts because that is what gets made and what the hinge count is for.
-    if (u.flapMechanism === 'biFold') {
+    if (u.flapMechanism === 'biFold' || u.flapMechanism === 'HK' || u.flapMechanism === 'HL') {
       const h = height / 2;
       return [
         { kind: 'leaf', x: frontLeft(u), y: FRONT_GAP + h, width: span, height: h, face, hinge: 'top', handle: 'none' },

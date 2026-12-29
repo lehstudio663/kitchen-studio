@@ -661,8 +661,8 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
           <Select
             label={t.flapMech}
             value={u.flapMechanism ?? 'lift'}
-            options={[['lift', t.flapLift], ['stay', t.flapStay], ['biFold', t.flapBiFold]]}
-            onChange={(v) => up({ flapMechanism: v as 'lift' | 'stay' | 'biFold' })}
+            options={[['lift', t.flapLift], ['stay', t.flapStay], ['biFold', t.flapBiFold], ['HK', t.flapHK], ['HL', t.flapHL]]}
+            onChange={(v) => up({ flapMechanism: v as 'lift' | 'stay' | 'biFold' | 'HK' | 'HL' })}
           />
         )}
         {u.shape === 'corner' ? (

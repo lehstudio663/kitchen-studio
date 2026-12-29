@@ -3,6 +3,7 @@ import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
 import { mechanismProblem } from './mechanismLimits';
+import { liftProblem } from './liftMechanisms';
 import { cornerProblem, layerOf, stripFor, unitFootprint, unitFootprintParts, unitSpans, unitZ, wallStripSpans } from './units';
 import { cornerMechOf, cornerMechProblem } from './corner';
 import { STD } from './standards';
@@ -41,7 +42,9 @@ function mechanismOfUnit(u: Unit): string | null {
   }
   const flap = (u as { flap?: boolean }).flap;
   if (!flap) return null;
-  const kind = (u as { flapMechanism?: 'lift' | 'stay' | 'biFold' }).flapMechanism;
+  const kind = (u as { flapMechanism?: 'lift' | 'stay' | 'biFold' | 'HK' | 'HL' }).flapMechanism;
+  // HK and HL are the Just Top study's own bi-fold mechanisms: their range is the study's, not the older catalogue's.
+  if (kind === 'HK' || kind === 'HL') return liftProblem(kind, u.width);
   const code = kind === 'biFold' ? 'JT26' : kind === 'stay' ? 'JT34' : 'JT25';
   return mechanismProblem(code, { widthMm: u.width, heightMm: u.height, depthMm: u.depth });
 }

@@ -109,10 +109,11 @@ interface UnitBase {
   flap?: boolean;
   /**
    * How a flap is held up. Left out is his own design: a lift-up flap with a pair of stays. `stay` is a single
-   * Lift-Up Stay per leaf, `biFold` is a two-leaf flap that folds once as it rises. The accessory is named on the
-   * hardware line, so the workshop orders what the drawing shows.
+   * Lift-Up Stay per leaf, `biFold` is a two-leaf flap that folds once as it rises. `HK` and `HL` are the two bi-fold
+   * mechanisms the Just Top study prints — same two-leaf flap, each with its own width range and catalogue code. The
+   * accessory is named on the hardware line, so the workshop orders what the drawing shows.
    */
-  flapMechanism?: 'lift' | 'stay' | 'biFold';
+  flapMechanism?: 'lift' | 'stay' | 'biFold' | 'HK' | 'HL';
   /**
    * This unit's own face colour. Absent means «زي الطبقة»: the unit takes the base or wall finish, and changing that
    * finish changes it too. Set, the unit keeps its own colour and a change to the layer leaves it alone.

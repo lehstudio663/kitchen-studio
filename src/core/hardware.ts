@@ -6,6 +6,8 @@
  * every 500 mm above that, and never fewer than two — a single hinge on a door is a door that drops. A drawer front
  * is one pair of runners, and a wall unit is two brackets.
  */
+import { liftHardwareRow } from './liftMechanisms';
+
 export interface HardwareRow {
   item: string;
   spec: string;
@@ -44,7 +46,7 @@ export interface HardwareFront {
   elevation: number;
   flap: boolean;
   /** The flap's mechanism, when it has one. Left out is his own: a lift-up flap with a pair of stays. */
-  flapMechanism?: 'lift' | 'stay' | 'biFold';
+  flapMechanism?: 'lift' | 'stay' | 'biFold' | 'HK' | 'HL';
   /** Corner mechanisms only: this front is hung on, or carries, one of these. */
   hardware?: CornerHardware;
 }
@@ -80,5 +82,13 @@ export function hardwareRows(fronts: HardwareFront[]): HardwareRow[] {
   if (liftFlaps) out.push({ item: 'مسند قلاب', spec: 'زوج لكل قلاب', count: liftFlaps * 2 });
   if (stayFlaps) out.push({ item: 'Lift-Up Stay', spec: 'واحد لكل ضلفة قلاب', count: stayFlaps });
   if (biFoldFlaps) out.push({ item: 'مسند قلاب مزدوج', spec: 'زوج لكل قلاب bi-fold', count: biFoldFlaps });
+  // HK and HL are a named mechanism, one per flap: the study sells it as a single arm that folds the leaf in two. The
+  // row carries the catalogue code and the study's own width and weight, so the workshop orders the right one.
+  // A flap on HK or HL is always two leaves (fronts2), so the leaves are halved back into flaps: one mechanism holds
+  // one flap, and ordering two for a single flap is a part he pays for and never fits.
+  for (const code of ['HK', 'HL'] as const) {
+    const leafCount = leaves.filter((f) => f.flap && f.flapMechanism === code).length;
+    if (leafCount) out.push(liftHardwareRow(code, Math.ceil(leafCount / 2)));
+  }
   return out;
 }
