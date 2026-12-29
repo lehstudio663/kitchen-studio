@@ -110,3 +110,20 @@ test('the 45° corner can carry drawer fronts instead of a door', () => {
   assert.ok(door.length >= 1, 'the diagonal door is there');
   assert.ok(drawers.length > door.length, `the drawer face carries more fronts than one door (${drawers.length} vs ${door.length})`);
 });
+
+test('an open shelf column has no front, and a wall unit can carry a utensil rail', () => {
+  const p = migrateProject({
+    version: 1, id: 'p15', name: 'shelves', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [
+      { shape: 'straight', id: 't1', name: 'عمود', category: 'tall', wall: 0, along: 0, width: 600, depth: 600, height: 2200, elevation: 0, openShelves: true },
+      { shape: 'straight', id: 'w1', name: 'علوي', category: 'wall', wall: 1, along: 0, width: 900, depth: 350, height: 700, elevation: 1450, doors: 2, rail: true },
+    ],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  } as never);
+  const scene = buildScene(p);
+  assert.ok(scene.polygons.filter((q) => q.unitId === 't1' && q.cue === 'shelf').length >= 2, 'shelves up the column');
+  assert.equal(scene.polygons.some((q) => q.unitId === 't1' && (q.cue ?? '') === 'front'), false, 'and no front on it');
+  const rail = scene.polygons.find((q) => q.cue === 'utensil-rail');
+  assert.ok(rail, 'the rail is on the wall under the unit');
+  assert.ok(rail!.z1 < 1450, 'below the wall unit, where the tools hang');
+});

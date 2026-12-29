@@ -1,3 +1,8 @@
+## Build 229 — 29 Dec 2026, 03:54
+- **An open shelf column and a utensil rail.** A tall or base unit can be an open column — no front, a shelf every
+  350 mm up the carcass — and a wall unit can carry a utensil rail: one bar 20 mm off the wall, below the cabinet, where
+  the tools hang. Two buttons in the unit panel.
+- Tests: 501 pass, 0 fail (new: the column has shelves and no front, the rail sits below the wall unit).
 ## Build 228 — 29 Dec 2026, 03:53
 - **The 45° corner with drawer fronts is verified, not assumed.** The `drawers` mechanism on a 135° chamfer was already
   in the code; a test now holds it: the drawer face carries more fronts than the single diagonal door, and both draw on

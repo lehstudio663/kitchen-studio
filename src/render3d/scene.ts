@@ -396,8 +396,24 @@ export function buildScene(
             });
           }
         }
+        // An open shelf column: no front at all, and a shelf every 350 mm up the carcass.
+        if (u.openShelves) {
+          const n = Math.max(2, Math.round(u.height / 350));
+          for (let k = 1; k < n; k++) {
+            const z = bottom + (u.height * k) / n;
+            polygons.push({ id: `${u.id}-oshelf${k}`, kind: 'unit', layer, points: [at(20, 20), at(u.width - 20, 20), at(u.width - 20, u.depth - 20), at(20, u.depth - 20)], z0: z, z1: z + 18, unitId: u.id, cue: 'shelf' });
+          }
+        }
+        // The utensil rail: one bar under a wall unit, 20 mm off the wall, that the tools hang from.
+        if (u.rail) {
+          polygons.push({
+            id: `${u.id}-rail`, kind: 'unit', layer,
+            points: [at(u.along + 40, 20), at(u.along + u.width - 40, 20), at(u.along + u.width - 40, 45), at(u.along + 40, 45)],
+            z0: u.elevation - 40, z1: u.elevation - 20, unitId: u.id, cue: 'utensil-rail', metal: 0.8,
+          });
+        }
         frontsOf(u).forEach((fr, i) => {
-          if (u.niche || u.baskets?.open) return;
+          if (u.niche || u.baskets?.open || u.openShelves) return;
           if (fr.face === 'glass') return;
           let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
           if (openThis) {

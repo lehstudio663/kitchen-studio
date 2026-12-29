@@ -581,6 +581,16 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 )}
               </div>
             )}
+            {(u.category === 'tall' || u.category === 'base') && u.shape === 'straight' && (
+              <div className="grid2" data-testid="open-shelves">
+                <button className="btn sm" data-testid="open-shelves-toggle" onClick={() => up({ openShelves: !u.openShelves })}>
+                  {u.openShelves ? 'رجّع الوش' : 'عمود رفوف مفتوح'}
+                </button>
+                <button className="btn sm" data-testid="rail-toggle" onClick={() => up({ rail: !u.rail })}>
+                  {u.rail ? 'شيل ماسورة الأدوات' : 'ماسورة أدوات حائطية'}
+                </button>
+              </div>
+            )}
             {u.category === 'wall' && (
               <div className="grid2" data-testid="display-row">
                 <button className="btn sm" data-testid="display-row-toggle"

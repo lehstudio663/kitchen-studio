@@ -134,6 +134,10 @@ interface UnitBase {
    * panel on the side. His own kitchens have both: with a front, and open beside the run.
    */
   baskets?: { count: number; open: boolean };
+  /** A tall unit as an open shelf column: no front, shelves all the way up — a pantry he can see into. */
+  openShelves?: boolean;
+  /** A utensil rail on the wall under a wall unit: one bar, 20 mm off the wall, that the tools hang from. */
+  rail?: boolean;
   /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
