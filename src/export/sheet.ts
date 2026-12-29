@@ -431,7 +431,21 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     }
   }
   for (const f of wallFrames(p.room)) {
-    const svg = await fitPage(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
+    // The wall gets its own page: the elevation, its levels column, its dimensions and the axis marks. The notes
+    // block, the key, the unit table and the 1:2 aluminium section used to share the sheet, and between them they held
+    // a 3.6 m wall to 48 mm on the paper. Everything outside this box is clipped off the page — the unit table is on
+    // the cut list, the key has its own page, and the section is a detail of a profile, not of a wall.
+    const box = `viewBox="-2300 -1000 ${(f.length + 3000).toFixed(1)} ${(p.ceilingHeight + 1300).toFixed(1)}"`;
+    const wallSvg = elevationSvg(p, f.index, { fontScale: 2 })
+      // The title block belongs to the plan, which carries the project, the client, the date and the finishes. On the
+      // wall page it sat to the right of the drawing and a clipped half of it printed along the edge.
+      .replace(/<g data-kind="title-block">[\s\S]*?<\/g>/, '')
+      // The design-only line is written at the sheet's far right, outside this page's box, and a clipped half of it
+      // printed along the edge. The warning is on the plan and on the cut list, where it belongs: the wall page is a
+      // view of a wall.
+      .replace(/<text[^>]*data-kind="sheet-band"[^>]*>[^<]*<\/text>/, '')
+.replace(/viewBox="[^"]*"/, box);
+    const svg = await fitPage(wallSvg, `حيطة ${f.index}`);
     const el = await raster(svg, 2400, 'image/jpeg');
     addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة حيطة ${f.index}`);
   }
