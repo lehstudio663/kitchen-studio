@@ -2,8 +2,9 @@ import { convexPenetration, overhangsOutside, round } from './geometry';
 import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
+import { mechanismProblem } from './mechanismLimits';
 import { cornerProblem, layerOf, stripFor, unitFootprint, unitFootprintParts, unitSpans, unitZ, wallStripSpans } from './units';
-import { cornerMechProblem } from './corner';
+import { cornerMechOf, cornerMechProblem } from './corner';
 import { STD } from './standards';
 import { frontProblems } from './fronts2';
 import { finishesOf, tileSize } from './finish';
@@ -20,6 +21,30 @@ export type IssueCode =
   | 'OPENING_OUT_OF_WALL'
   | 'FRONT_PROBLEM'
   | 'TILE_MISMATCH';
+
+/**
+ * The published limit a unit's own mechanism has to fit, checked against the unit's own size.
+ *
+ * The flap's code follows the mechanism he picked: a plain lift flap is the folding JT25, a two-leaf folding flap is
+ * the adjustable JT26. A corner carousel is the 900 mm turning basket. Nothing is checked when the catalogue gives no
+ * number for that side.
+ */
+function mechanismOfUnit(u: Unit): string | null {
+  if (u.shape === 'corner') {
+    // The turning basket is sold for a 900 unit, and the catalogue's smallest rotating basket needs 564 mm of leg.
+    // Below that there is no basket on the market that turns inside the corner, and the carousel is a drawing of
+    // something nobody can buy. Between 564 and 900 the app already picks a smaller tray, so it says nothing.
+    if (cornerMechOf(u) === 'carousel' && Math.max(u.legA, u.legB) < 564) {
+      return `سلة الركنة الدوارة مش بينفع تركب هنا: أصغر سلة دوارة في الكتالوج بتاخد ${564} مم على الأقل، والركنة دي ${Math.round(Math.max(u.legA, u.legB))} مم. الكتالوج صفحة 132.`;
+    }
+    return null;
+  }
+  const flap = (u as { flap?: boolean }).flap;
+  if (!flap) return null;
+  const kind = (u as { flapMechanism?: 'lift' | 'stay' | 'biFold' }).flapMechanism;
+  const code = kind === 'biFold' ? 'JT26' : kind === 'stay' ? 'JT34' : 'JT25';
+  return mechanismProblem(code, { widthMm: u.width, heightMm: u.height, depthMm: u.depth });
+}
 
 export interface Issue {
   code: IssueCode;
@@ -191,6 +216,12 @@ export function checkProject(p: Project): Issue[] {
   for (const u of p.units) {
     // A stored mechanism that this body or layer cannot take is a corner that will not be built as drawn.
     const mechBad = u.shape === 'corner' ? cornerMechProblem(u) : null;
+    // A flap or a carousel outside the range the catalogue publishes is refused with the range and its page: the
+    // mechanism does not hold the leaf, and the kitchen comes back.
+    const limitBad = mechanismOfUnit(u);
+    if (limitBad) {
+      issues.push({ code: 'BAD_CORNER_UNIT', severity: 'warning', unitIds: [u.id], data: { name: u.name, reason: limitBad } });
+    }
     const bad = cornerProblem(p.room, u) ?? mechBad;
     if (bad) {
       issues.push({

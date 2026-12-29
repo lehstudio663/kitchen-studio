@@ -1,3 +1,13 @@
+## Build 204 — 29 Dec 2026, 02:08
+- **The mechanisms now carry the supplier's published limits.** `src/core/mechanismLimits.ts` holds the catalogue's
+  own rows with the page each came from: JT25 (400–1200 wide, 600–1300 high, 220 clear inside, p.95), JT26 (600–1000 /
+  700+, p.94), JT33 (≤1000 / 350–700 / 261 clear, p.102), JT34 (300–1800, p.103), JT130AL900 (900 unit, 600–750, p.108),
+  JT56AL (900–1000, p.112), JTU43AL-B (564 min, p.132), JTT39AL (500–600, p.208), S218 (1310–1620, p.222).
+- A flap or a corner basket outside its range is refused in Arabic with the number he has, the range the catalogue
+  allows and the page, instead of being drawn as if it worked. On the kitchen the carousel below 564 mm — smaller than
+  the smallest turning basket sold — is called out as a warning, not an error, because between 564 and 900 the app
+  already fits a smaller tray and that kitchen is buildable.
+- Tests: 463 pass, 0 fail (4 new). tsc clean.
 ## Build 203 — 29 Dec 2026, 02:07
 - **The phantom pieces are gone.** A fixed panel (the 200 mm strip beside a sink) is a board, not a door: the cut list
   ran it through the leaf cut and the sheet carried two uprights, two rails and an infill for a piece nobody hinges.
