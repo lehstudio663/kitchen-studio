@@ -37,6 +37,8 @@ export interface UiState {
   wall: number;
   lang: Lang;
   selUnit: string | null;
+  /** The control a «إصلاح» button sent him to: scrolled to and ringed, so he lands on the field and not the tab. */
+  focusField: string | null;
   selOpening: string | null;
   message: string;
   sheet: null | 'projects' | 'issues';
@@ -52,7 +54,7 @@ type Cmd = (p: Project) => Project;
 export class Store {
   history: History<Project>;
   draft: Project | null = null;
-  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, selOpening: null, message: '', sheet: null, measure: { on: false, a: null, b: null } };
+  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, message: '', sheet: null, measure: { on: false, a: null, b: null } };
   projects: ProjectMeta[] = [];
   saveState: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
   version = 0;

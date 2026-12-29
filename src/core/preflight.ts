@@ -4,6 +4,7 @@ import { finishesOf } from './finish';
 import { layerOf, unitSpans } from './units';
 import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
+import { cornerMechInfo, cornerMechOf } from './corner';
 import type { Project } from './types';
 
 /**
@@ -112,7 +113,14 @@ export function preflight(p: Project): RuleResult[] {
     const corners = p.units.filter((u) => u.shape === 'corner');
     if (!corners.length) out.push({ rule: 4, titleAr: TITLES[4]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
     else {
-      const blind = corners.filter((u) => u.shape === 'corner' && !u.doorSide);
+      // «مين بيغطي مين» is a question only where a door hangs on ONE leg: a folding or diagonal corner carries its
+      // leaves on both faces, and a drawer corner carries none — asking those for a door side asks for a number that
+      // does not exist, and the screen could not even show the control to answer it.
+      const needsSide = (u: (typeof corners)[number]): boolean => {
+        const d = cornerMechInfo(cornerMechOf(u)).door;
+        return d === 'two' || d === 'blind';
+      };
+      const blind = corners.filter((u) => u.shape === 'corner' && needsSide(u) && !u.doorSide);
       out.push(blind.length
         ? {
           rule: 4, titleAr: TITLES[4]!, status: 'fail',

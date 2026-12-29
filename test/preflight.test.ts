@@ -58,9 +58,10 @@ test('2: a remainder under 200 mm warns, exactly 200 does not', () => {
 });
 
 test('4: a corner that does not say which leg the door is on fails', () => {
+  // A folding corner hangs its leaves on both faces, so it has no «which leg» to answer; a Le Mans corner does.
   const corner = (doorSide?: 'A' | 'B'): CornerUnit => ({
     shape: 'corner', id: 'c', name: 'ركنة', category: 'base', vertex: 0, legA: 900, legB: 900,
-    depthA: 600, depthB: 600, height: 850, elevation: 0, ...(doorSide ? { doorSide } : {}),
+    cornerKind: 'lFold', depthA: 600, depthB: 600, height: 850, elevation: 0, mech: 'lemans', ...(doorSide ? { doorSide } : {}),
   });
   const p = (doorSide?: 'A' | 'B'): Project => ({ ...createProject({ name: 't', width: 4100, length: 3600 }), units: [corner(doorSide)] });
   assert.equal(rule(p(), 4).status, 'fail');
@@ -91,15 +92,15 @@ test('the screen gets one summary status: the worst of the twenty', () => {
     { rule: 1, titleAr: '', status: 'pass', messageAr: '', walls: [], unitIds: [] },
     { rule: 2, titleAr: '', status: 'warn', messageAr: 'x', walls: [], unitIds: [] },
   ]), 'warn');
-  assert.equal(worstStatus(preflight(sampleKitchen())), 'fail', 'a kitchen with nothing wrong but a remainder is a warn, not a block');
+  assert.equal(worstStatus(preflight(sampleKitchen())), 'pass', 'the sample kitchen blocks nothing and warns nothing');
 });
 
 test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
-  assert.deepEqual(blocks.map((r) => r.rule), [4], 'the sample has corners with no door side and nothing else');
-  assert.equal(unavailable(rs).length, 13, 'thirteen rules are waiting for a field (7 has no points on this kitchen)');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 14, 'six pass, fourteen do not: one blocks, thirteen wait');
+  assert.deepEqual(blocks.map((r) => r.rule), [], 'nothing with real data is wrong on the sample');
+  assert.equal(unavailable(rs).length, 13, 'thirteen rules are waiting for a field');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 13, 'seven pass, thirteen wait for a field');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');

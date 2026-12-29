@@ -259,7 +259,9 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         ))}
       </div>
       <div className="muted" style={{ marginTop: 4 }}>{t.pointNote}</div>
-      {pointsOf(p).map((pt) => <PointCard key={pt.id} store={store} p={p} pt={pt} t={t} wallOpts={wallOpts} />)}
+      <div data-testid="points-list">
+        {pointsOf(p).map((pt) => <PointCard key={pt.id} store={store} p={p} pt={pt} t={t} wallOpts={wallOpts} />)}
+      </div>
     </>
   );
 }
@@ -558,6 +560,25 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         {!sink ? (
           <>
             {!u.flap && <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />}
+            {/* «ناحية المفصلة» per leaf: the pair default is left and right on the outer edges, and his own choice wins
+                where he made one. The workshop hangs from this, so it is a field on the unit and not a guess on site. */}
+            {!u.flap && (u.leaves ?? u.doors ?? 0) > 0 && (
+              <div data-testid="unit-leaf-hinges" style={{ marginTop: 4 }}>
+                <div className="muted">ناحية المفصلة</div>
+                <div className="grid2">
+                  {Array.from({ length: Math.min(4, Math.max(1, Math.round(u.leaves ?? u.doors ?? 1))) }, (_, i) => (
+                    <Select key={i} testId={`unit-leaf-hinge-${i}`} label={`${t.leafW} ${i + 1}`}
+                      value={u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right')}
+                      options={[['left', 'شمال'], ['right', 'يمين']] as Array<['left' | 'right', string]>}
+                      onChange={(v) => {
+                        const cur = [...(u.leafHinges ?? Array.from({ length: Math.max(1, Math.round(u.leaves ?? u.doors ?? 1)) }, (_, k) => (k % 2 === 0 ? 'left' : 'right') as 'left' | 'right'))];
+                        cur[i] = v;
+                        up({ leafHinges: cur });
+                      }} />
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid2" data-testid="unit-colour">
               <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <span>لون الوحدة</span>
@@ -696,12 +717,12 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
               <>
                 <Select label={`${t.doorType} — ${t.leafW} 1`} value={u.leafTypes?.[0] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [v, u.leafTypes?.[1] ?? doorFace(u)] })} />
                 <Select label={`${t.doorType} — ${t.leafW} 2`} value={u.leafTypes?.[1] ?? doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up({ leafTypes: [u.leafTypes?.[0] ?? doorFace(u), v] })} />
-                <Select label={t.cornerDoorSide} value={u.doorSide ?? 'A'} options={[['A', t.legA], ['B', t.legB]]} onChange={(v) => up({ doorSide: v === 'B' ? 'B' : 'A' })} />
+                <Select testId="corner-door-side" label={t.cornerDoorSide} value={u.doorSide ?? 'A'} options={[['A', t.legA], ['B', t.legB]]} onChange={(v) => up({ doorSide: v === 'B' ? 'B' : 'A' })} />
               </>
             ) : null}
             {cornerMechInfo(cornerMechOf(u)).door === 'blind' ? (
               <>
-                <Select label={t.cornerDoorSide} value={u.doorSide ?? 'A'} options={[['A', t.legA], ['B', t.legB]]} onChange={(v) => up({ doorSide: v === 'B' ? 'B' : 'A' })} />
+                <Select testId="corner-door-side" label={t.cornerDoorSide} value={u.doorSide ?? 'A'} options={[['A', t.legA], ['B', t.legB]]} onChange={(v) => up({ doorSide: v === 'B' ? 'B' : 'A' })} />
                 <Select label={t.cornerHinge} value={u.hinge ?? 'corner'} options={[['corner', t.hingeCorner], ['end', t.hingeEnd]]} onChange={(v) => up({ hinge: v === 'end' ? 'end' : 'corner' })} />
                 <div className="muted">{t.cornerBlindNote}</div>
               </>
@@ -1374,10 +1395,16 @@ function PreflightPanel({ store, p }: { store: Store; p: Project }) {
     : st === 'warn' ? { bg: '#fffbeb', bd: '#b45309' }
       : st === 'nodata' ? { bg: '#f4f4f5', bd: '#9ca3af' } : { bg: '#eef7ee', bd: '#15803d' };
   // Where a rule is fixed: the tab that owns the number, and the unit when the rule names one.
+  // Each rule knows the control that fixes it, so «إصلاح» lands on the field: the width of the unit that overruns, the
+  // corner's door side, a point's level, the leaf product that is wood, the worktop thickness.
+  const FIELD: Record<number, string> = {
+    1: 'unit-width', 2: 'unit-width', 4: 'corner-door-side', 5: 'unit-leaf-hinges', 7: 'points-list',
+    10: 'finish-door-product', 19: 'unit-width',
+  };
   const goto = (rule: number, unitId?: string): void => {
     const tab: Tab = rule === 10 ? 'materials' : rule === 9 ? 'elev' : [3, 7, 11, 12, 13, 14].includes(rule) ? 'room'
       : [15, 16, 17, 20].includes(rule) ? 'export' : 'units';
-    store.setUi({ tab, ...(unitId ? { selUnit: unitId } : {}) });
+    store.setUi({ tab, ...(unitId ? { selUnit: unitId } : {}), focusField: FIELD[rule] ?? null });
   };
   return (
     <div data-testid="preflight" style={{ marginBottom: 10 }}>
@@ -2182,6 +2209,23 @@ function FirstRunNotice({ t }: { t: Strings }) {
 
 /* ---------------- app ---------------- */
 export function App({ store }: { store: Store }) {
+  // «إصلاح» takes him to the field, not only to the tab: the control the rule names is scrolled into view and ringed for
+  // a few seconds, so the thing to change is under his thumb instead of somewhere on the page.
+  const focusField = store.ui.focusField;
+  useEffect(() => {
+    if (!focusField) return;
+    const t = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(`[data-testid="${focusField}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const prev = el.style.outline;
+      el.style.outline = '3px solid #b91c1c';
+      el.style.outlineOffset = '2px';
+      setTimeout(() => { el.style.outline = prev; el.style.outlineOffset = ''; }, 3200);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [focusField]);
+
   // The camera controls fold away so the 3D drawing can take the whole screen.
   const [panelClosed, setPanelClosed] = useState(false);
   // The elevations tab can take the plan's half of the screen for the drawing. Phone only: on a wide screen the

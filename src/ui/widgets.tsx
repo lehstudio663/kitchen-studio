@@ -44,11 +44,11 @@ export function NumField(props: { label: string; value: number; onCommit: (n: nu
   );
 }
 
-export function Select<T extends string | number>(props: { label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
+export function Select<T extends string | number>(props: { label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void; testId?: string }) {
   return (
     <label className="f">
       {props.label}
-      <select value={String(props.value)} onChange={(e) => {
+      <select data-testid={props.testId} value={String(props.value)} onChange={(e) => {
         const raw = e.target.value;
         const hit = props.options.find(([v]) => String(v) === raw);
         if (hit) props.onChange(hit[0]);

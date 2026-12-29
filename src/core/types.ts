@@ -169,6 +169,12 @@ interface UnitBase {
   leaves?: number;
   /** Explicit leaf widths in mm (they must add up to the clear front width). Omitted = equal split. */
   leafWidths?: number[];
+  /**
+   * The hinge side of each leaf, in the order the leaves are drawn. Unset means the pair default: the first leaf on the
+   * left edge and the second on the right, which is how two doors on one cabinet are hung. His own kitchen carries the
+   * choice per leaf, so the workshop reads it off the unit instead of guessing.
+   */
+  leafHinges?: Array<'left' | 'right'>;
   /** Where the drawer bank sits in the front. Defaults to `top`. */
   drawerAt?: 'top' | 'bottom';
   /**
