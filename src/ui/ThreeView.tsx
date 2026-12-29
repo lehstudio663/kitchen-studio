@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
-import type { Project } from '../core/types';
+import type { Opening, Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
 import { worktopOf, WORKTOP_EDGE_ROUND_MM } from '../core/worktop';
@@ -83,8 +83,11 @@ function brushedTexture(): THREE.Texture {
   const g = c.getContext('2d')!;
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 128, 128);
+  // Seeded: one kitchen must draw the same brushed direction on every load and in every export. `Math.random` gave
+  // a different metal in every frame, which makes two renders of the same project impossible to compare.
+  const rb = seeded(20241218);
   for (let y = 0; y < 128; y += 1) {
-    const v = 226 + Math.round(Math.random() * 29);
+    const v = 226 + Math.round(rb() * 29);
     g.strokeStyle = `rgb(${v},${v},${v})`;
     g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(128, y + 0.5); g.stroke();
   }
@@ -133,14 +136,16 @@ function skyTexture(): THREE.Texture {
 }
 
 function stoneTexture(): THREE.Texture {
+  // Seeded, like the brushed map: the same project draws the same marble every time it is opened or exported.
+  const rs = seeded(90210);
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const g = c.getContext('2d')!;
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 900; i += 1) {
-    const x = Math.random() * 256, y = Math.random() * 256, r = 0.4 + Math.random() * 2.4;
-    const v = 196 + Math.round(Math.random() * 59);
+    const x = rs() * 256, y = rs() * 256, r = 0.4 + rs() * 2.4;
+    const v = 196 + Math.round(rs() * 59);
     g.fillStyle = `rgba(${v},${v},${v},0.5)`;
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
@@ -150,11 +155,11 @@ function stoneTexture(): THREE.Texture {
   for (let i = 0; i < 9; i += 1) {
     const wide = i === 0;
     g.strokeStyle = wide ? 'rgba(88,88,90,0.46)' : 'rgba(104,104,108,0.32)';
-    g.lineWidth = wide ? 4.0 : 0.8 + Math.random() * 1.4;
+    g.lineWidth = wide ? 4.0 : 0.8 + rs() * 1.4;
     g.beginPath();
-    let x = Math.random() * 256, y = -10;
+    let x = rs() * 256, y = -10;
     g.moveTo(x, y);
-    while (y < 266) { x += (Math.random() - 0.5) * (wide ? 26 : 46); y += 10 + Math.random() * 18; g.lineTo(x, y); }
+    while (y < 266) { x += (rs() - 0.5) * (wide ? 26 : 46); y += 10 + rs() * 18; g.lineTo(x, y); }
     g.stroke();
     if (wide) {
       g.strokeStyle = 'rgba(255,255,255,0.30)';
@@ -193,14 +198,16 @@ function seeded(seed: number): () => number {
 function boardTexture(wMm: number, hMm: number, look: { base: string; vein: string; veins: number; speckle?: number; bands?: number }, jointWanted: number, seedKey: string): THREE.Texture {
   const cellPx = 256;
   const c = document.createElement('canvas');
-  c.width = cellPx * 2;
-  c.height = Math.max(16, Math.round((cellPx * 2 * hMm) / wMm));
+  // The repeat maths divides by `TILE_CELLS` (4) because the tile texture draws four tiles across. This one drew
+  // two, so every catalogue tile printed at double its module on the wall.
+  c.width = cellPx * TILE_CELLS;
+  c.height = Math.max(16, Math.round((cellPx * TILE_CELLS * hMm) / wMm));
   const g = c.getContext('2d')!;
   let seed = 0;
   for (let i = 0; i < seedKey.length; i += 1) seed = (seed * 31 + seedKey.charCodeAt(i)) % 2147483647;
   const rnd = seeded(seed);
   const joint = Math.max(1.5, (jointWanted * cellPx) / wMm);
-  const cw = c.width / 2, ch = c.height / 2;
+  const cw = c.width / TILE_CELLS, ch = c.height / TILE_CELLS;
   g.fillStyle = look.base;
   g.fillRect(0, 0, c.width, c.height);
   // The stone: a few veins that wander, and a speckle for a granite.
@@ -229,8 +236,8 @@ function boardTexture(wMm: number, hMm: number, look: { base: string; vein: stri
   }
   // The joint, on the module he bought.
   g.fillStyle = '#B4AFA5';
-  for (let i = 0; i < 2; i += 1) {
-    for (let j = 0; j < 2; j += 1) {
+  for (let i = 0; i < TILE_CELLS; i += 1) {
+    for (let j = 0; j < TILE_CELLS; j += 1) {
       g.fillRect(i * cw, j * ch, joint / 2, ch);
       g.fillRect(i * cw, j * ch, cw, joint / 2);
     }
@@ -707,6 +714,45 @@ export function polygonColour(
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
 
+/** A hole in the splash band: `a`..`b` along the wall, `from`..`to` above the floor. */
+export interface SplashHole { a: number; b: number; from: number; to: number }
+
+/**
+ * «السيراميك بيعدّي قدام فتحة الشباك»: the splash band is the wall's own band, so it is cut like the wall — one shape
+ * with a hole for every opening on that wall. The hole starts at the SILL, not at the bottom of the band: an opening
+ * whose sill sits above the worktop keeps its tiles underneath, and cutting from the worktop up took 970 mm out of a
+ * 400 mm window. An opening that starts above the band never reaches it and leaves no hole.
+ */
+export function splashHoles(
+  openings: ReadonlyArray<Pick<Opening, 'wall' | 'along' | 'width' | 'sill' | 'head'>>,
+  wall: number,
+  along0: number,
+  along1: number,
+  bandTop: number,
+): SplashHole[] {
+  const out: SplashHole[] = [];
+  for (const o of openings) {
+    if (o.wall !== wall) continue;
+    if (o.sill >= bandTop) continue;
+    const a = Math.max(along0, Math.min(along1, o.along));
+    const b = Math.max(along0, Math.min(along1, o.along + o.width));
+    if (b - a > 1) out.push({ a, b, from: o.sill, to: o.head });
+  }
+  return out;
+}
+
+/**
+ * The catalogue's texture sets, freed. Six finishes are loaded as three maps each; `three` never frees a texture the
+ * renderer uploaded, so every mount left 18 images on the card and the export path mounts and unmounts repeatedly.
+ */
+export function disposeTextureSets(sets: ReadonlyArray<ReadonlyArray<{ dispose(): void }> | undefined>): number {
+  let n = 0;
+  for (const set of sets) {
+    for (const tex of set ?? []) { tex.dispose(); n += 1; }
+  }
+  return n;
+}
+
 export function drawsBox(
   b: { kind: string },
   o: { preset: ViewPreset; showCeiling: boolean; showWalls: boolean },
@@ -1079,6 +1125,13 @@ export function ThreeView({
       envTexRef.current = null;
       skyTex.current?.dispose();
       skyTex.current = null;
+      // The six catalogue sets the renderer loads: three maps each, all GPU memory the renderer does not free.
+      disposeTextureSets([pbr.current.metal, pbr.current.stone, pbr.current.wall, pbr.current.floor, pbr.current.tile, pbr.current.leaf]);
+      pbr.current = {};
+      for (const ref of [contact, ceilGrad, splashLine, glow]) {
+        const m = (ref as { current: THREE.Mesh | null }).current;
+        if (m) { m.geometry.dispose(); disposeMaterial(m.material as THREE.Material | THREE.Material[]); (ref as { current: THREE.Mesh | null }).current = null; }
+      }
       stone.current?.dispose();
       stone.current = null;
       brushed.current?.dispose();
@@ -1502,8 +1555,10 @@ export function ThreeView({
                 pos.push(xa, y0, zf, xb, y0, zf, xc, y1, zf, xa, y0, zf, xc, y1, zf, xd, y1, zf);
                 uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
               };
-              strip(a - wallBand, a - wallBand, a, a);
-              strip(c, c, c + wallBand, c + wallBand);
+              // Outer edge then inner edge: two coincident corners made the first triangle zero-area and the UV
+              // gradient flat, so the corner band had no gradient in it at all.
+              strip(a - wallBand, a, a, a - wallBand);
+              strip(c, c + wallBand, c + wallBand, c);
               // above the unit
               const topZ = y1;
               pos.push(a, topZ, zf, c, topZ, zf, c, topZ + wallBand, zf, a, topZ, zf, c, topZ + wallBand, zf, a, topZ + wallBand, zf);
@@ -1515,8 +1570,10 @@ export function ThreeView({
                 pos.push(xf, y0, za, xf, y0, zb, xf, y1, zc, xf, y0, za, xf, y1, zc, xf, y1, zd);
                 uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
               };
-              strip(a - wallBand, a - wallBand, a, a);
-              strip(c, c, c + wallBand, c + wallBand);
+              // Outer edge then inner edge: two coincident corners made the first triangle zero-area and the UV
+              // gradient flat, so the corner band had no gradient in it at all.
+              strip(a - wallBand, a, a, a - wallBand);
+              strip(c, c + wallBand, c + wallBand, c);
               pos.push(xf, y1, a, xf, y1, c, xf, y1 + wallBand, c, xf, y1, a, xf, y1 + wallBand, c, xf, y1 + wallBand, a);
               uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
             }
@@ -1968,15 +2025,8 @@ export function ThreeView({
         // «السيراميك بيعدّي قدام فتحة الشباك»: the band ran the full length of the wall and crossed the opening, so
         // 400 mm of tile hung in the air in front of the glass. It is the wall's own band, so it is cut like the wall:
         // one shape with a hole for every opening that reaches above the worktop.
-        const holes: Array<{ a: number; b: number; top: number }> = [];
-        for (const o of project.openings) {
-          if (o.wall !== f.index) continue;
-          if (o.head <= worktopTop) continue;
-          const a = Math.max(along0, Math.min(along1, o.along));
-          const b = Math.max(along0, Math.min(along1, o.along + o.width));
-          if (b - a > 1) holes.push({ a, b, top: o.head });
-        }
-        const splashGeoSig = `${along0}:${along1}:${height}:${holes.map((h) => `${h.a}-${h.b}@${h.top}`).join(',')}`;
+        const holes = splashHoles(project.openings, f.index, along0, along1, top);
+        const splashGeoSig = `${along0}:${along1}:${height}:${holes.map((h) => `${h.a}-${h.b}@${h.from}-${h.to}`).join(',')}`;
         let mesh = meshes.current.get(key);
         if (!mesh) {
           mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff }));
@@ -2026,9 +2076,11 @@ export function ThreeView({
           for (const h of holes) {
             const x0 = (h.a - along0) / W;
             const x1 = (h.b - along0) / W;
-            const y1 = Math.min(1, (h.top - worktopTop) / height);
+            const y0 = Math.max(0, (h.from - worktopTop) / height);
+            const y1 = Math.min(1, (h.to - worktopTop) / height);
+            if (y1 - y0 < 0.001) continue;
             const hole = new THREE.Path();
-            hole.moveTo(x0, 0); hole.lineTo(x1, 0); hole.lineTo(x1, y1); hole.lineTo(x0, y1); hole.lineTo(x0, 0);
+            hole.moveTo(x0, y0); hole.lineTo(x1, y0); hole.lineTo(x1, y1); hole.lineTo(x0, y1); hole.lineTo(x0, y0);
             shape.holes.push(hole);
           }
           const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
@@ -2273,7 +2325,9 @@ export function ThreeView({
         }
         pm.needsUpdate = true;
       }
-      if (!technical && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
+      // A glazed leaf is glass, not lacquer: this branch wrote the leaf's roughness and its reflection over the
+      // pane's own material, so a glass door answered the light like a painted panel.
+      if (!technical && !glassPoly && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
         const pm = material as THREE.MeshPhysicalMaterial;
         pm.roughness = fin.gloss.fronts === 'gloss' ? 0.14 : fin.gloss.fronts === 'satin' ? 0.28 : 0.42;
         pm.metalness = 0;
@@ -2336,7 +2390,9 @@ export function ThreeView({
           pm.needsUpdate = true;
         }
       }
-      if (!technical && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
+      // A glazed leaf is glass, not lacquer: this branch wrote the leaf's roughness and its reflection over the
+      // pane's own material, so a glass door answered the light like a painted panel.
+      if (!technical && !glassPoly && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
         reflect.current.push({ mesh, kind: 'front' });
       }
       // The floor is a polygon, not a box, so the tile he picked is dressed here. It was one flat colour, and the
