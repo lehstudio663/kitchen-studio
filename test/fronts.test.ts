@@ -168,5 +168,5 @@ test('the reveal a sink front owes is one per gap between leaves, so a single le
   // A front that is genuinely wider than its opening is still a problem.
   const tooWide = frontProblems(u({ leaves: 2, doors: 2, leafWidths: [400, 400] })).filter((p) => p.code === 'WIDTH');
   assert.equal(tooWide.length, 1, 'a leaf larger than its opening still fires');
-  assert.match(tooWide[0]!.message, /leaves 800(\.0)? mm, opening 896(\.0)? mm/);
+  assert.match(tooWide[0]!.message, /الضلف بعرض 800(\.0)? مم والفتحة 896(\.0)? مم/);
 });

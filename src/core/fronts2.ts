@@ -177,13 +177,21 @@ export function frontProblems(u: Unit): FrontProblem[] {
   // widths across the unit (only meaningful for a full-height bank; leaves and drawers are compared separately)
   const leafRow = fronts.filter((f) => isSinkUnit(u) ? f.kind === 'leaf' : f.kind !== 'drawer');
   if (leafRow.length) {
-    const leafTotal = leafRow.reduce((sum, f) => sum + f.width, 0);
+    // Leaves that stack on the same width are one width, not two. A bi-fold flap is drawn as an upper and a lower
+    // leaf, each the full front, one above the other: adding their widths accused every flap of being a whole leaf
+    // too wide. Distinct x-intervals are what crosses the opening; leaves side by side each add their own.
+    const columns = new Map<string, number>();
+    for (const f of leafRow) {
+      const key = `${Math.round(f.x * 10)}:${Math.round(f.width * 10)}`;
+      columns.set(key, f.width);
+    }
+    const leafTotal = [...columns.values()].reduce((a, b) => a + b, 0);
     // A sink unit's leaves are separated by one reveal each and take none at the edges, so the reveal owed is
     // one per gap between leaves — zero for a single leaf. Charging a flat FRONT_GAP accused a one-leaf sink of
     // being 2 mm wide of an opening it fills exactly. A leaf larger than its opening still fails.
-    const owed = isSinkUnit(u) ? FRONT_GAP * Math.max(0, leafRow.length - 1) : 0;
+    const owed = isSinkUnit(u) ? FRONT_GAP * Math.max(0, columns.size - 1) : 0;
     if (Math.abs(leafTotal - span + owed) > FRONT_TOL) {
-      out.push({ code: 'WIDTH', message: `leaves ${leafTotal.toFixed(1)} mm, opening ${span.toFixed(1)} mm`, value: leafTotal - span });
+      out.push({ code: 'WIDTH', message: `الضلف بعرض ${leafTotal.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: leafTotal - span });
     }
   }
   const drawerTotal = fronts.filter((f) => f.kind === 'drawer').reduce((sum, f) => sum + f.height, 0);
@@ -192,7 +200,7 @@ export function frontProblems(u: Unit): FrontProblem[] {
   // drawers take their band and the doors take the rest, so comparing the drawers with the whole front was a
   // warning on every ordinary drawer-under-doors unit — his sink and his cleaner's tall unit among them.
   if (drawerTotal > 0 && !hasLeaves && Math.abs(drawerTotal - usable) > FRONT_TOL) {
-    out.push({ code: 'HEIGHT', message: `drawers ${drawerTotal.toFixed(1)} mm, height ${usable.toFixed(1)} mm`, value: drawerTotal - usable });
+    out.push({ code: 'HEIGHT', message: `الأدراج ${drawerTotal.toFixed(1)} مم والارتفاع ${usable.toFixed(1)} مم`, value: drawerTotal - usable });
   }
   // Whatever the mix, the fronts together have to reach from the bottom gap to the top of the unit.
   if (fronts.length) {
@@ -201,13 +209,13 @@ export function frontProblems(u: Unit): FrontProblem[] {
     // The bottom of the front is the top of the plinth, not the floor.
     const baseY = plinthHeight(u) + FRONT_GAP;
     if (low > baseY + FRONT_TOL || high < top - FRONT_TOL) {
-      out.push({ code: 'HEIGHT', message: `fronts run ${low.toFixed(1)} to ${high.toFixed(1)} mm of a ${usable.toFixed(1)} mm front`, value: high - top });
+      out.push({ code: 'HEIGHT', message: `الواجهة من ${low.toFixed(1)} لـ ${high.toFixed(1)} مم في ارتفاع ${usable.toFixed(1)} مم`, value: high - top });
     }
   }
   for (let i = 0; i < fronts.length; i++) {
     const a = fronts[i]!;
     if (a.x < FRONT_GAP - FRONT_TOL || a.y < FRONT_GAP - FRONT_TOL || a.x + a.width > FRONT_GAP + span + FRONT_TOL || a.y + a.height > top + FRONT_TOL) {
-      out.push({ code: 'OUTSIDE', message: `front ${i + 1} at ${a.x.toFixed(0)},${a.y.toFixed(0)} ${a.width.toFixed(0)}x${a.height.toFixed(0)} leaves the unit`, value: 0 });
+      out.push({ code: 'OUTSIDE', message: `الضلفة ${i + 1} عند ${a.x.toFixed(0)}،${a.y.toFixed(0)} بمقاس ${a.width.toFixed(0)}×${a.height.toFixed(0)} طالعة برة الوحدة`, value: 0 });
     }
     for (let j = i + 1; j < fronts.length; j++) {
       const b = fronts[j]!;

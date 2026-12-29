@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIFT_MECHANISMS, flapAdvice, liftMechanismFor, liftProblem } from '../src/core/liftMechanisms';
-import { frontsOf } from '../src/core/fronts2';
+import { frontProblems, frontsOf } from '../src/core/fronts2';
 import { hardwareRows } from '../src/core/hardware';
 import { checkProject } from '../src/core/checks';
 import { createProject } from '../src/model/project';
@@ -102,4 +102,16 @@ test('the kitchen warns on a 1200 HK flap and stays quiet on a 900 one', () => {
   assert.match(String(hit!.data.reason), /450–1000/);
   const quiet = checkProject(withUnits([flapUnit(900, { flapMechanism: 'HK' })]));
   assert.ok(!quiet.some((i) => String(i.data.reason ?? '').includes('HK')), '900 is inside HK and says nothing');
+});
+
+test('a bi-fold flap is not "too wide": its two leaves are one width', () => {
+  // The fault the desk found: an upper and a lower leaf, each the full front, added up to twice the opening and the
+  // app refused every flap on HK, HL and the generic bi-fold.
+  for (const mech of ['HK', 'HL', 'biFold'] as const) {
+    const u = flapUnit(400, { flapMechanism: mech, height: 792 });
+    const problems = frontProblems(u);
+    assert.deepEqual(problems, [], `${mech}: no front problem on a flap that fills its opening`);
+  }
+  const ok = frontProblems(flapUnit(400, { flapMechanism: 'HL', height: 792 }));
+  assert.ok(!ok.some((p) => p.code === 'WIDTH'), 'no width complaint');
 });

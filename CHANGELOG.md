@@ -1,3 +1,16 @@
+## Build 269 — 29 Dec 2026, 08:48
+- **A bi-fold flap is not "too wide".** The width check added every leaf's width and compared the total with the
+  opening. A bi-fold flap is an upper and a lower leaf, each the full front, one above the other, so 396 + 396 read as
+  792 against a 396 opening and **every** flap on HK, HL and the generic bi-fold was refused with «الواجهة مش مظبوطة».
+  Leaves that share a width are counted once now; leaves side by side still each add their own. On the desk's own file
+  (30 units) an HL flap on the 400 unit goes from one false error to none, and the 48-unit expanded kitchen stays at
+  zero problems.
+- The front messages are Arabic. They read «الضلف بعرض … والفتحة …» where they used to say `leaves … opening …`
+  inside an Arabic sentence.
+- Still honest about the other two: on a 400 unit HK and the generic bi-fold now refuse for a real reason (HK is
+  450–1000, JT26 is 600–1000), not because of the sum. Whether the generic bi-fold should stay in the picker at all
+  now that HK and HL are there is his call.
+- Tests: 553 pass, 0 fail (new: an HK, an HL and a bi-fold flap that fills its opening report no front problem).
 ## Build 268 — 29 Dec 2026, 08:43
 - **The overlapping labels were buttons spilling out of a fixed height, not a label spacing problem.** `.btn` and
   `.btn.sm` were `height: 34/44px`, so a long label («ضيف بوكس علوي (١٨ سم)») wrapped and its second and third lines
