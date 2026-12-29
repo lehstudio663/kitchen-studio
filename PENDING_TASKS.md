@@ -1,3 +1,10 @@
+## Open in build 263
+
+- **A free-standing water cooler or appliance column draws as one empty box.** The parts are built only when the unit
+  sits on a wall: on wall 0 `cool1` gives 7 parts and `col1` gives 6, but the same units set free in the middle of the
+  room give 1 part each. A water cooler standing on its own is a real arrangement, and the app already supports free
+  units (the trolley). Found by the verification desk on 263; not fixed yet — logged here, HK/HL came first.
+
 ## Open in build 179
 
 - **The zoom is per panel and resets when the wall changes.** Deliberate for now: a level that follows you across walls
