@@ -2278,13 +2278,17 @@ export function ThreeView({
         // A display row is smoked glass in a black frame, not a clear pane: the pale glass the doors use came back
         // as a light grey panel and the black frame round it read as an aluminium trim.
         const smoke = (poly.cue ?? '').includes('display-glass');
+        // A window pane looks at nothing: frosted, so the wall keeps its wall and the room keeps its light. A clear
+        // pane showed the sky card and turned the window into a picture.
+        const frosted = (poly.cue ?? '').includes('frosted');
         const mat = isGlass
           ? new THREE.MeshPhysicalMaterial({
               // Smoked glass, not a mirror: a smooth low-roughness pane reflects the white room and comes back pale
               // whatever its colour is, which is exactly what the black frame and the dark pane kept doing.
-              color: smoke ? 0x151b1f : 0xb9c9d2, roughness: smoke ? 0.42 : 0.04, metalness: smoke ? 0.0 : 0.15,
-              transparent: true, opacity: smoke ? 0.9 : 0.62,
-              envMapIntensity: smoke ? 0.2 : 2.4, side: THREE.DoubleSide,
+              color: smoke ? 0x151b1f : frosted ? 0xdbe6ea : 0xb9c9d2,
+              roughness: smoke ? 0.42 : frosted ? 0.72 : 0.04, metalness: smoke ? 0.0 : frosted ? 0.0 : 0.15,
+              transparent: !frosted, opacity: smoke ? 0.9 : frosted ? 1 : 0.62,
+              envMapIntensity: smoke ? 0.2 : frosted ? 0.5 : 2.4, side: THREE.DoubleSide,
             })
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);

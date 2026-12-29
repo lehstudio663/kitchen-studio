@@ -179,6 +179,11 @@ function drawerBox(
  * measures a frame against a cabinet all read it from here.
  */
 export const FRAME_MM = 50;
+/** The meeting stile between two leaves, and the sash each leaf carries inside it. */
+export const MULLION_MM = 60;
+export const SASH_MM = 40;
+/** How much deeper in the wall the sashes sit than the outer frame: the reveal that buries the window. */
+export const SASH_DEPTH_MM = 25;
 
 export function buildScene(
   p: Project,
@@ -887,8 +892,8 @@ export function buildScene(
     // printed as a white rectangle with a hard edge and nothing holding the glass - the one thing in the frame that
     // read as a picture with a piece cut out of it, and he named it before anything else.
     const at = (u: number, v: number) => ({ x: f.a.x + f.u.x * u + f.n.x * v, y: f.a.y + f.u.y * u + f.n.y * v });
-    const quad = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, id: string, kind: 'frame' | 'sill') =>
-      polygons.push({ id, kind, points: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], z0, z1 });
+    const quad = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, id: string, kind: 'frame' | 'sill', cue?: string) =>
+      polygons.push({ id, kind, points: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], z0, z1, ...(cue ? { cue } : {}) });
     // A doorway to the next room is not a window: no bars and no sill, or the room reads as a shop window.
     if (!(o.sill <= 5 && o.head >= 1900)) {
       // «الحلق 10 سنتي حوالين الشباك»: the bar was 55 mm and it was drawn OUTSIDE the opening, so the aluminium
@@ -903,6 +908,24 @@ export function buildScene(
       quad(u0, u1, 0, FD, o.sill, o.sill + FW, `${o.id}-frame-bottom`, 'frame');
       quad(u0, u0 + FW, 0, FD, o.sill + FW, o.head - FW, `${o.id}-jamb-a`, 'frame');
       quad(u1 - FW, u1, 0, FD, o.sill + FW, o.head - FW, `${o.id}-jamb-b`, 'frame');
+      // His reference: two leaves with a meeting stile between them, and each leaf has its own sash inside it — four
+      // thin lines, not one thick frame. The sashes sit deeper in the wall than the outer frame, so the reveal reads
+      // and the window is buried in the masonry instead of pasted on its face.
+      const uc = (u0 + u1) / 2;
+      quad(uc - MULLION_MM / 2, uc + MULLION_MM / 2, 0, FD, o.sill + FW, o.head - FW, `${o.id}-mullion`, 'frame');
+      const inA: [number, number] = [u0 + FW, uc - MULLION_MM / 2];
+      const inB: [number, number] = [uc + MULLION_MM / 2, u1 - FW];
+      const leafTop = o.head - FW;
+      const leafSill = o.sill + FW;
+      ([['a', inA], ['b', inB]] as Array<[string, [number, number]]>).forEach(([tag, [a, b]]) => {
+        const v0 = SASH_DEPTH_MM, v1 = SASH_DEPTH_MM + FD;
+        quad(a, b, v0, v1, leafTop - SASH_MM, leafTop, `${o.id}-sash-${tag}-top`, 'frame');
+        quad(a, b, v0, v1, leafSill, leafSill + SASH_MM, `${o.id}-sash-${tag}-bottom`, 'frame');
+        quad(a, a + SASH_MM, v0, v1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-l`, 'frame');
+        quad(b - SASH_MM, b, v0, v1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-r`, 'frame');
+        // Frosted: his window looks at nothing, and a pane that shows sky turns a wall into a picture.
+        quad(a + SASH_MM, b - SASH_MM, SASH_DEPTH_MM + 12, SASH_DEPTH_MM + 18, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-pane-${tag}`, 'frame', 'frosted-glass');
+      });
       // The sill board: 30 mm thick, standing 60 mm into the room, under the frame and never over a cabinet beside it.
       quad(u0, u1, -10, 60, o.sill - 30, o.sill, `${o.id}-sill`, 'sill');
     }

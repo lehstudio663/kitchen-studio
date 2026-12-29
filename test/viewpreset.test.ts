@@ -56,12 +56,13 @@ test('the window frame takes the aluminium colour, not the glass door frame', ()
   assert.equal(fin.glassFrame.colour, '#101010');
 });
 
-test('a project written before the aluminium field opens on the frame colour it already had', () => {
+test('a window frame opens in light wood, and the glass door keeps its own frame', () => {
+  // عبده's spec: the black went. The frame opens on the honey of his window, and the glass leaf's own frame is a
+  // separate channel that this must not touch.
   const old = reconcileFinishes({ glassFrame: { colour: '#3C4043' } });
-  assert.equal(old.aluminium.colour, '#3C4043');
+  assert.equal(old.aluminium.colour, DEFAULT_FINISHES.aluminium.colour);
   assert.equal(old.glassFrame.colour, '#3C4043');
-  assert.equal(polygonColour({ kind: 'frame' }, old), colourHex('#3C4043'));
-  // And a file with neither takes today's default, so a new project is not framed in black.
+  assert.equal(polygonColour({ kind: 'frame' }, old), colourHex(DEFAULT_FINISHES.aluminium.colour));
   assert.equal(reconcileFinishes({}).aluminium.colour, DEFAULT_FINISHES.aluminium.colour);
 });
 

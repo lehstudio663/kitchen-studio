@@ -183,7 +183,9 @@ export const DEFAULT_FINISHES: Finishes = {
   ceiling: { colour: '#F5F3EE' },
   appliance: { family: 'steel_light' },
   glassFrame: { colour: '#8E9296' },
-  aluminium: { colour: '#8E9296' },
+  // «لون خشبي فاتح»: the aluminium chart's honey, the frame in the window he sent. It used to open on the glass
+  // door's own frame colour, which made every window frame black.
+  aluminium: { colour: '#C8A165' },
   gloss: { fronts: 'matt', worktop: 'satin', floor: 'satin', wall: 'matt' },
 };
 
@@ -273,8 +275,7 @@ export function reconcileFinishes(f: Partial<Finishes> | undefined): Finishes {
     ceiling: reconcileSurface(f?.ceiling, DEFAULT_FINISHES.ceiling),
     appliance: { family: (f?.appliance?.family ?? DEFAULT_FINISHES.appliance.family) },
     glassFrame: reconcileSurface(f?.glassFrame, DEFAULT_FINISHES.glassFrame),
-    // An old file has no aluminium of its own; the frame it already drew keeps its colour.
-    aluminium: reconcileSurface(f?.aluminium ?? f?.glassFrame, DEFAULT_FINISHES.aluminium),
+    aluminium: reconcileSurface(f?.aluminium, DEFAULT_FINISHES.aluminium),
     gloss: { ...DEFAULT_FINISHES.gloss, ...(f?.gloss ?? {}) },
   };
 }
