@@ -187,10 +187,16 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const heading = `<text x="${(paperW / 2).toFixed(1)}" y="${(pad + fs * 1.1).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
   // «اطبع ١٠٠٪»: a workshop that prints a set with "fit to page" turns every printed scale into a lie, and no number
   // on the sheet can warn them if they do not read it. This is the line that says it in the corner of every page.
-  const actual = `<text x="${(paperW - pad).toFixed(1)}" y="${(paperH - pad - 22).toFixed(1)}" text-anchor="end" font-size="${(34).toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع بمقاس حقيقي 100%')}</text>`;
+  const actual = `<text x="${(pad + 170).toFixed(1)}" y="${(paperH - pad - 22).toFixed(1)}" text-anchor="middle" font-size="${(34).toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع بمقاس حقيقي 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
-  const relabelled = svg.replace(/(مقياس\s+[^<>:]*:\s*1:)\d+/g, `$1${printedScale}`);
+  // Every `1:nn` on the sheet becomes the scale the fit produced. The Arabic label carries direction marks between
+  // its characters, so a pattern built round the word مقياس never matched it and the page kept printing 1:20 while
+  // it was drawn at 1:14. `1:nn` is unambiguous on these sheets: it is the scale, and nothing else is written that way.
+  // The digits may be separated from the colon by a direction mark: bidi() pins Latin runs inside an Arabic line and
+  // the marks it inserts broke a plain `1:nn` pattern, so the sheet kept printing the scale it was drawn at before.
+  const stripped = svg.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, "");
+  const relabelled = stripped.replace(/1:(\d+)/g, `1:${printedScale}`).replace(/(\d+):1(?!\d)/g, `${printedScale}:1`);
   const body = relabelled.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
