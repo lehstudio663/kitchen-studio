@@ -67,3 +67,7 @@
   cap uses the trim's colour but its own fixed width.
 
 
+- **The trolley's eye-level render is not shot yet (build 278).** The 3D now draws the appliance's own face as the box's
+  front when the box is pulled out (test: `the trolley pulled out shows its appliance at eye level`), but the picture
+  that proves it at eye level has to be taken in a room with floor in front of the pulled box: in `splash.kcad.json`
+  the trolley sits 290 mm from the opposite wall, so nothing can stand in front of it. Open item, not a code fault.

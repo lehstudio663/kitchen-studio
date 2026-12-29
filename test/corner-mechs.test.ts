@@ -273,6 +273,38 @@ test('the trolley in the 3D: the box comes out with the appliance inside it', ()
   assert.ok(Math.hypot(moved.x - at.x, moved.y - at.y) > 300, 'the front really came out');
 });
 
+test('the trolley pulled out shows its appliance at eye level, not a plate of the box', () => {
+  // His ruling, 29 Dec 11:11: «لما الترولي مسحوب: وش الصندوق يبقى وش الجهاز نفسه — الجهاز باين من مستوى العين، مش
+  // مخفي ورا لوح كامل. لما الترولي مقفول: الشكل يبقى زي أي وحدة — وش نضيف من بره، مفيش فراغات.» The first pass drew
+  // the box's own full plate in front of the appliance, so the appliance could only be seen from directly above.
+  const p = room();
+  const u = newUnitOr(p, 'trolley', 0, 'ترولي').unit!;
+  const project = addUnit(u)(p);
+  const shut = buildScene(project);
+  const open = buildScene(project, { swing: { mode: 'all' } });
+  const boxWidth = (u as unknown as { width: number }).width;
+  const face = (sc: typeof shut): { width: number; height: number; depth: number; colour: string | undefined } => {
+    const q = sc.polygons.find((x) => x.id === `${u.id}-front0`)!;
+    const xs = q.points.map((v) => v.x), ys = q.points.map((v) => v.y);
+    return { width: Math.max(...xs) - Math.min(...xs), height: Math.max(...q.points.map((v) => v.y)) - Math.min(...q.points.map((v) => v.y)), depth: Math.max(...ys), colour: q.colour };
+  };
+  const s = face(shut), o = face(open);
+  // Shut: one clean full face — the box's own front, no gaps.
+  assert.ok(Math.abs(s.width - (boxWidth - 4)) < 2, `the shut front covers the box face (${s.width})`);
+  assert.equal(s.colour, undefined, 'and it is the plain unit front, not an appliance face');
+  // Pulled out: the box's own plate is gone; the appliance's face is the front, at the mouth.
+  assert.ok(o.width < s.width - 60, `the pulled front is the appliance, not a full plate (${o.width} of ${s.width})`);
+  assert.ok(o.colour !== undefined, 'and it carries the appliance face, not the board colour');
+  const body = open.polygons.find((q) => q.id === `${u.id}-pull-appliance`)!;
+  assert.ok(body, 'the appliance body is there');
+  const bodyDepth = Math.max(...body.points.map((v) => v.y));
+  assert.ok(bodyDepth > o.depth - 10, `the appliance stands in the box mouth, not behind it (${bodyDepth} vs ${o.depth})`);
+  // The box keeps its sides and its back.
+  for (const part of ['pull-left', 'pull-right', 'pull-back', 'pull-bottom']) {
+    assert.ok(open.polygons.some((q) => q.id === `${u.id}-${part}`), `the box keeps its ${part}`);
+  }
+});
+
 test('the carousel tray is a size the trade sells, not a fraction of the leg', () => {
   // Kesseböhmer Arena / Vauth-Sagel COR: 24", 28", 32" — 610, 710, 810 mm.
   assert.deepEqual([...CAROUSEL_TRAY_MM], [810, 710, 610]);

@@ -698,27 +698,35 @@ export function buildScene(
         const push = (id: string, points: Vec[], a: number, b: number, colour: string, metal: number, cue: string): void => {
           if (b > a) polygons.push({ id: `${u.id}-${id}`, kind: 'unit', layer, points, z0: a, z1: b, colour, metal, cue, unitId: u.id });
         };
-        // the front: one full-height plate, the box's own face
+        // The front. Shut, it is one full-height plate — a clean face like any other unit, no gaps.
+        // Pulled out, the front IS the appliance's own face. He reads the trolley as «علبة بتتشد زي الدرج جواها
+        // جهاز»: a plate of the box's own in front of the appliance hides it, and a box whose appliance cannot be
+        // seen or reached at eye level is a cupboard with a hole in it. So the box's front panel is dropped when the
+        // box comes out and the appliance's face takes its place at the mouth; the sides and the back stay as they
+        // were, and the whole thing still rides on the unit's own axes, free-standing.
+        const ax0 = 46, ax1 = w - 46;
+        const applianceFace = pullOpen && ax1 - ax0 > 120;
         polygons.push({
           id: `${u.id}-front0`, kind: 'unit', layer,
-          points: rect(2, w - 2, d + pull, d + T + pull), z0: z0 + 2, z1: z1 - 2, unitId: u.id, cue: 'front',
+          points: applianceFace ? rect(ax0, ax1, d + pull - 6, d + pull) : rect(2, w - 2, d + pull, d + T + pull),
+          z0: applianceFace ? z0 + 60 : z0 + 2, z1: applianceFace ? z1 - 76 : z1 - 2, unitId: u.id, cue: 'front',
+          ...(applianceFace ? { colour: '#2A3036', metal: 0.12 } : {}),
         });
         if (pullOpen) {
           const side = 18;
-          // The box travels out with its front: it runs from the front plate back into the carcass by its own depth.
+          // The box travels out with its front: it runs from the mouth back into the carcass by its own depth.
           const backY = Math.max(20, d + pull - Math.min(d * 0.8, pull));
           push('pull-bottom', rect(20, w - 20, backY, d + pull), z0 + 16, z0 + 34, board, 0.08, 'drawer-box');
           push('pull-left', rect(20, 20 + side, backY, d + pull), z0 + 16, z1 - 16, board, 0.08, 'drawer-box');
           push('pull-right', rect(w - 20 - side, w - 20, backY, d + pull), z0 + 16, z1 - 16, board, 0.08, 'drawer-box');
           push('pull-back', rect(20, w - 20, backY, backY + 18), z0 + 16, z1 - 16, board, 0.08, 'drawer-box');
-          // the appliance the box carries
-          const ax0 = 46, ax1 = w - 46;
-          const ay0 = backY + 24, ay1 = d + pull - 60;
+          // the appliance the box carries: its body runs from the mouth back into the box, and its own face is the
+          // front panel above, so it reads as the appliance and not as a board
+          const ay0 = backY + 24, ay1 = d + pull - 6;
           if (ax1 - ax0 > 120 && ay1 - ay0 > 120) {
-            // Steel with a dark glass face: the pale body of the first pass read as an empty white box.
             push('pull-appliance', rect(ax0, ax1, ay0, ay1), z0 + 46, z1 - 60, '#9FA8AE', 0.5, 'appliance');
-            push('pull-appliance-face', rect(ax0 + 6, ax1 - 6, ay1 - 6, ay1 + 4), z0 + 70, z1 - 90, '#2A3036', 0.12, 'appliance');
-            push('pull-appliance-band', rect(ax0 + 6, ax1 - 6, ay1 + 4, ay1 + 8), z1 - 130, z1 - 90, '#3A4046', 0.3, 'appliance');
+            push('pull-appliance-band', rect(ax0, ax1, d + pull - 12, d + pull - 6), z1 - 126, z1 - 86, '#3A4046', 0.3, 'appliance');
+            push('pull-appliance-lip', rect(ax0, ax1, d + pull - 14, d + pull - 4), z1 - 86, z1 - 76, '#C9CFD4', 0.45, 'appliance');
           }
         }
       }
