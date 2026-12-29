@@ -2781,7 +2781,19 @@ export function ThreeView({
     }
     draw();
     (window as unknown as Record<string, unknown>).__three = {
-      orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight],
+      orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(),
+      /** What is actually under a point of the canvas: the mesh ids and colours, nearest first. A dark patch in a
+       *  frame is guessed at from a colour and hunted for by elimination otherwise; this answers it in one call. */
+      pick: (nx: number, ny: number) => {
+        const cam = camera.current;
+        if (!cam) return [];
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(nx, ny), cam);
+        return rc.intersectObjects([...meshes.current.values()], false).slice(0, 4).map((h) => {
+          const m = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          return { id: h.object.name, colour: m.color ? m.color.getHexString() : null, metal: m.metalness, dist: +h.distance.toFixed(2) };
+        });
+      }, size: [host.current?.clientWidth, host.current?.clientHeight],
 
       /**
        * What the frame actually costs: draw calls and triangles for one render, and the frame rate the browser
