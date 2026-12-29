@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BOARD, MIN_UNIT_MM, preflight, worstStatus } from '../src/core/preflight';
+import { createProject } from '../src/model/project';
+import { sampleKitchen } from '../src/model/sample';
+import type { CornerUnit, Project, ServicePoint, StraightUnit } from '../src/core/types';
+
+/**
+ * «قايمة فحص تتصدّر قبل أي تصدير» — twenty rules, PASS / WARN / FAIL, and a rule whose data is missing is a FAIL
+ * that says «مفيش بيانات», never a green tick.
+ */
+
+const base = (id: string, along: number, width: number): StraightUnit => ({
+  shape: 'straight', id, name: id, category: 'base', wall: 0, along, width, depth: 600, height: 850, elevation: 0,
+});
+
+const withUnits = (units: StraightUnit[]): Project => ({
+  ...createProject({ name: 't', width: 4100, length: 3600 }),
+  units,
+});
+
+const rule = (p: Project, n: number) => preflight(p).find((r) => r.rule === n)!;
+
+test('twenty rules, numbered 1..20 in his order', () => {
+  const rs = preflight(sampleKitchen());
+  assert.equal(rs.length, 20);
+  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 20 }, (_, i) => i + 1));
+  for (const r of rs) assert.ok(r.titleAr.length > 0, `rule ${r.rule} has a title`);
+});
+
+test('a rule with no data behind it is a FAIL that says so, never PASS', () => {
+  const rs = preflight(sampleKitchen());
+  // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
+  for (const n of [5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20]) {
+    const r = rs.find((x) => x.rule === n)!;
+    assert.equal(r.status, 'fail', `rule ${n} must not pass without data`);
+    assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
+  }
+  // Every non-pass rule carries a message a person can read.
+  for (const r of rs) if (r.status !== 'pass') assert.ok(r.messageAr.length > 10, `rule ${r.rule} explains itself`);
+});
+
+test('1: an overrun fails with both numbers', () => {
+  const p = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
+  const r = rule(p, 1);
+  assert.equal(r.status, 'fail');
+  assert.match(r.messageAr, /4300 مم/);
+  assert.match(r.messageAr, /4100 مم/);
+  assert.deepEqual(r.walls, [1]);
+  assert.equal(rule(withUnits([base('a', 0, 900), base('b', 900, 3200)]), 1).status, 'pass');
+});
+
+test('2: a remainder under 200 mm warns, exactly 200 does not', () => {
+  const sliver = rule(withUnits([base('a', 0, 900), base('b', 900, 3060)]), 2);
+  assert.equal(sliver.status, 'warn');
+  assert.match(sliver.messageAr, /140 مم/);
+  assert.equal(rule(withUnits([base('a', 0, 900), base('b', 900, 3000)]), 2).status, 'pass');
+});
+
+test('4: a corner that does not say which leg the door is on fails', () => {
+  const corner = (doorSide?: 'A' | 'B'): CornerUnit => ({
+    shape: 'corner', id: 'c', name: 'ركنة', category: 'base', vertex: 0, legA: 900, legB: 900,
+    depthA: 600, depthB: 600, height: 850, elevation: 0, ...(doorSide ? { doorSide } : {}),
+  });
+  const p = (doorSide?: 'A' | 'B'): Project => ({ ...createProject({ name: 't', width: 4100, length: 3600 }), units: [corner(doorSide)] });
+  assert.equal(rule(p(), 4).status, 'fail');
+  assert.match(rule(p(), 4).messageAr, /مش محدد/);
+  assert.equal(rule(p('A'), 4).status, 'pass');
+});
+
+test('7: a point without a level fails, a point with one passes', () => {
+  const point = (height: number): ServicePoint => ({ id: 's1', kind: 'electric', wall: 0, along: 1200, height });
+  const p = (pts: ServicePoint[]): Project => ({ ...createProject({ name: 't', width: 4100, length: 3600 }), points: pts });
+  assert.equal(rule(p([]), 7).status, 'fail', 'no points is missing data, not a pass');
+  assert.match(rule(p([point(0)]), 7).messageAr, /من غير منسوب/);
+  assert.equal(rule(p([point(1100)]), 7).status, 'pass');
+});
+
+test('19: a unit nobody can build, or one bigger than the board', () => {
+  assert.equal(rule(withUnits([base('a', 0, 120)]), 19).status, 'fail');
+  assert.match(rule(withUnits([base('a', 0, 120)]), 19).messageAr, /120 مم/);
+  const huge = base('b', 0, BOARD.length + 100);
+  assert.equal(rule(withUnits([huge]), 19).status, 'fail');
+  assert.equal(rule(withUnits([base('c', 0, 600)]), 19).status, 'pass');
+  assert.equal(MIN_UNIT_MM, 150);
+});
+
+test('the screen gets one summary status: the worst of the twenty', () => {
+  assert.equal(worstStatus([{ rule: 1, titleAr: '', status: 'pass', messageAr: '', walls: [], unitIds: [] }]), 'pass');
+  assert.equal(worstStatus([
+    { rule: 1, titleAr: '', status: 'pass', messageAr: '', walls: [], unitIds: [] },
+    { rule: 2, titleAr: '', status: 'warn', messageAr: 'x', walls: [], unitIds: [] },
+  ]), 'warn');
+  assert.equal(worstStatus(preflight(sampleKitchen())), 'fail', 'the sample still has rules with no data');
+});

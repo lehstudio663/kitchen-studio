@@ -159,7 +159,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     if (wallLayer) {
       out.push(`<polygon points="${pts(fp)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="6" stroke-dasharray="34 22"/>`);
     } else {
-      const fill = u.panel ? '#3d3a33' : u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : '#8C7A55';
+      // A 20 mm spacer is part of the run, not a dark block in it: the cabinet colour with its own outline, so the
+      // line is read as a joint between two units instead of a hole the plan does not explain.
+      const fill = u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : (u.colour ?? '#8C7A55');
       out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
     }
     const appliance = planAppliance(u);

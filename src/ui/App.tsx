@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
+import { preflight } from '../core/preflight';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { frontsOf, frontSpan } from '../core/fronts2';
@@ -1287,6 +1288,10 @@ function hasFlap(p: Project): boolean {
 function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strings; onShot: () => Promise<{ dataUrl: string; width: number; height: number } | null> }) {
   const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
   const exportSheet = async (): Promise<void> => {
+    // «الورقة الناقصة متطلعش من التطبيق أصلًا»: a rule that failed stops the PDF and names itself. «صدّر على أي حال»
+    // is still his call to make — the gate asks, it does not lock the door.
+    const failed = preflight(p).filter((r) => r.status === 'fail');
+    if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
     setBusy('pdf');
     try {
       // NOT YET: the page is still the frame the paper view last drew. The fresh-render path (paperFrameFor +
@@ -1329,6 +1334,7 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       {/* Before anything leaves the app: every warning the kitchen carries, on the page he exports from. A mechanism
           outside its published range that only lives in the checks tab ships as a PDF nobody read. */}
       <ExportWarnings p={p} />
+      <PreflightPanel store={store} p={p} />
       <div className="muted" data-testid="backup-real" style={{ marginBottom: 6 }}><b>{t.backupReal}</b></div>
       <div className="grid2">
         <button className="btn pri tall" data-testid="export-json" onClick={() => download(`${p.name}.kcad.json`, serializeProject(p), 'application/json')}>{t.exportJson}</button>
@@ -1348,6 +1354,55 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
       <DesignTakeoffView p={p} t={t} />
     </>
+  );
+}
+
+
+/**
+ * «افحص قبل التصدير»: twenty rules, PASS / WARN / FAIL, and every FAIL names the place to go and fix it. A rule the
+ * model cannot answer yet says «مفيش بيانات» in those words — the sheet must not leave the app looking checked when
+ * nobody could check it.
+ */
+function PreflightPanel({ store, p }: { store: Store; p: Project }) {
+  const [open, setOpen] = useState(false);
+  const rs = useMemo(() => preflight(p), [p]);
+  const fails = rs.filter((r) => r.status === 'fail');
+  const warns = rs.filter((r) => r.status === 'warn');
+  const passes = rs.filter((r) => r.status === 'pass');
+  const colour = (st: string): { bg: string; bd: string } => st === 'fail'
+    ? { bg: '#fdecec', bd: '#b91c1c' }
+    : st === 'warn' ? { bg: '#fffbeb', bd: '#b45309' } : { bg: '#eef7ee', bd: '#15803d' };
+  // Where a rule is fixed: the tab that owns the number, and the unit when the rule names one.
+  const goto = (rule: number, unitId?: string): void => {
+    const tab: Tab = rule === 10 ? 'materials' : rule === 9 ? 'elev' : [3, 7, 11, 12, 13, 14].includes(rule) ? 'room'
+      : [15, 16, 17, 20].includes(rule) ? 'export' : 'units';
+    store.setUi({ tab, ...(unitId ? { selUnit: unitId } : {}) });
+  };
+  return (
+    <div data-testid="preflight" style={{ marginBottom: 10 }}>
+      <button className="btn pri" data-testid="preflight-btn" onClick={() => setOpen((v) => !v)}>
+        {open ? 'اقفل قايمة الفحص' : `افحص قبل التصدير (${fails.length} يمنع · ${warns.length} تحذير · ${passes.length} تمام)`}
+      </button>
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          {rs.map((r) => {
+            const c = colour(r.status);
+            return (
+              <div key={r.rule} data-testid={`preflight-${r.rule}`} data-status={r.status}
+                style={{ border: `1px solid ${c.bd}`, background: c.bg, borderRadius: 8, padding: 8, marginBottom: 6 }}>
+                <div style={{ fontWeight: 700, fontSize: 14 }}>{r.rule}. {r.titleAr}</div>
+                {r.messageAr && <div style={{ fontSize: 13, marginTop: 2 }}>{r.messageAr}</div>}
+                {r.noData
+                  ? <div style={{ fontSize: 12, color: '#555', marginTop: 4 }}>محتاج حقل في الموديل قبل ما القاعدة تشتغل</div>
+                  : r.status !== 'pass' && (
+                    <button className="btn sm" style={{ marginTop: 6 }} data-testid={`preflight-fix-${r.rule}`} onClick={() => goto(r.rule, r.unitIds[0])}>إصلاح</button>
+                  )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 

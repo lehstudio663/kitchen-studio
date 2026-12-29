@@ -23,7 +23,8 @@ export type IssueCode =
   | 'OPENING_OUT_OF_WALL'
   | 'FRONT_PROBLEM'
   | 'TILE_MISMATCH'
-  | 'DRAWER_BOX_TOO_LONG';
+  | 'DRAWER_BOX_TOO_LONG'
+  | 'RUN_REMAINDER';
 
 /**
  * The published limit a unit's own mechanism has to fit, checked against the unit's own size.
@@ -76,6 +77,13 @@ export interface RunReport {
 
 /** Tolerances in mm. */
 export const TOL = { overrun: 0.5, overlap: 0.5, outside: 0.5 };
+
+/**
+ * «بقية الرصّة أقل من ٢٠٠ مم»: the least piece of wall worth a cabinet. A run that stops with less than this in hand
+ * leaves a sliver nobody can fill — the last unit is 140 mm short of the corner and no maker sells a 140 — and the
+ * kitchen comes back with a gap at the end. He asked for it as a warning with the number, not a silent drawing.
+ */
+export const MIN_REMAINDER_MM = 200;
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -316,6 +324,18 @@ export function checkProject(p: Project): Issue[] {
         wall: r.wall,
         unitIds: r.unitIds,
         data: { wall: r.wall, layer: r.layer, used: r.used, available: r.available, overrun: r.overrun },
+      });
+      continue;
+    }
+    // A remainder under the smallest useful cabinet is a gap at the end of the run: said once per wall and layer,
+    // with the number left over and the limit, so the fix is one width to change.
+    if (r.free > TOL.overrun && r.free < MIN_REMAINDER_MM) {
+      issues.push({
+        code: 'RUN_REMAINDER',
+        severity: 'warning',
+        wall: r.wall,
+        unitIds: r.unitIds,
+        data: { wall: r.wall, layer: r.layer, free: r.free, min: MIN_REMAINDER_MM },
       });
     }
   }

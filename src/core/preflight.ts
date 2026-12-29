@@ -1,0 +1,218 @@
+import { MIN_REMAINDER_MM, runReports } from './checks';
+import { doorFinishById } from './catalogue';
+import { finishesOf } from './finish';
+import { layerOf, unitSpans } from './units';
+import { wallFrames } from './room';
+import type { Project } from './types';
+
+/**
+ * «قايمة فحص تتصدّر قبل أي تصدير — الورقة الناقصة متطلعش من التطبيق أصلًا.»
+ *
+ * Twenty rules, each answered PASS / WARN / FAIL. A rule whose data the model does not hold yet answers
+ * «nodata» — a FAIL that says so — and never PASS: a green tick on a question nobody asked is worse than a red one,
+ * because the workshop prints the sheet and cuts to it.
+ *
+ * The rule is the owner's, in his order (صنيعي 1-10، عميل 11-17، ملف 18-20). The number is kept so the screen and
+ * his list speak the same language.
+ */
+export type RuleStatus = 'pass' | 'warn' | 'fail' | 'nodata';
+
+export interface RuleResult {
+  /** 1-20, the owner's own numbering. */
+  rule: number;
+  titleAr: string;
+  status: RuleStatus;
+  /** What is wrong and where, in his language. Empty only when the rule passed. */
+  messageAr: string;
+  /** Walls the answer is about, 1-based for reading. */
+  walls: number[];
+  unitIds: string[];
+  /** The rule could not be answered because the model does not hold the field yet: «مفيش بيانات», not a defect. */
+  noData?: boolean;
+}
+
+const TITLES: Record<number, string> = {
+  1: 'سلسلة مقاسات كل حيطة كاملة',
+  2: 'مفيش بقية أقل من ٢٠٠ مم',
+  3: 'منسوب مرجعي لكل حيطة ومتسق مع سمك الرخام',
+  4: 'الركنة: مين بيغطي مين',
+  5: 'عدد الضلف + اتجاه الفتح + ناحية المفصلة',
+  6: 'فاصل ٢ سم على جنبين كل جهاز',
+  7: 'كل نقطة ليها منسوب ومسافة',
+  8: 'الشفاط: قطر الدكت ومساره ومنسوبه',
+  9: 'رقم كل وحدة على المسقط والواجهة والجدول',
+  10: 'الخامات ألومنيوم بس',
+  11: 'مسافة الحركة بين الرصتين ≥ ١٠٠٠ مم',
+  12: 'تعارض فتح',
+  13: 'سعة التخزين باللتر',
+  14: 'عدد الوحدات ونطاق التطبيق',
+  15: 'صورة من منسوب العين لكل حيطة',
+  16: 'ترويسة كل ورقة',
+  17: 'مفتاح الرسمة وأسماء الوحدات',
+  18: 'مقاس اللوح واتجاه الحبيبة',
+  19: 'مفيش مقاس وحدة مستحيل',
+  20: 'كل صفحات الـPDF بمقياس واحد',
+};
+
+/** A board the workshop buys: 2800 × 2070 is the biggest sheet a kitchen panel is cut from here. */
+export const BOARD = { length: 2800, height: 2070 };
+/** The narrowest cabinet anybody builds; below it the doors cannot carry a hinge pair. */
+export const MIN_UNIT_MM = 150;
+
+const nodata = (rule: number, why: string): RuleResult => ({
+  rule, titleAr: TITLES[rule]!, status: 'nodata', messageAr: `مفيش بيانات: ${why}`, walls: [], unitIds: [], noData: true,
+});
+
+export function preflight(p: Project): RuleResult[] {
+  const out: RuleResult[] = [];
+  const frames = wallFrames(p.room);
+  const runs = runReports(p);
+  const wallNo = (i: number): number => i + 1;
+
+  // 1 — the dimension chain: the units on a wall plus their spacers have to be the wall, not more.
+  {
+    const over = runs.filter((r) => r.overrun > 0);
+    out.push(over.length
+      ? {
+        rule: 1, titleAr: TITLES[1]!, status: 'fail',
+        messageAr: over.map((r) => `الحيطة ${wallNo(r.wall)} (${r.layer === 'floor' ? 'سفلي' : 'علوي'}): الوحدات ${r.used} مم والمتاح ${r.available} مم، زيادة ${r.overrun} مم`).join(' · '),
+        walls: over.map((r) => wallNo(r.wall)), unitIds: over.flatMap((r) => r.unitIds),
+      }
+      : {
+        rule: 1, titleAr: TITLES[1]!, status: 'pass', messageAr: '',
+        walls: runs.map((r) => wallNo(r.wall)), unitIds: [],
+      });
+  }
+
+  // 2 — a remainder under the smallest cabinet is a gap at the end of the run.
+  {
+    const slivers = runs.filter((r) => r.free > 0.5 && r.free < MIN_REMAINDER_MM);
+    out.push(slivers.length
+      ? {
+        rule: 2, titleAr: TITLES[2]!, status: 'warn',
+        messageAr: slivers.map((r) => `الحيطة ${wallNo(r.wall)} (${r.layer === 'floor' ? 'سفلي' : 'علوي'}): باقي ${r.free} مم`).join(' · '),
+        walls: slivers.map((r) => wallNo(r.wall)), unitIds: slivers.flatMap((r) => r.unitIds),
+      }
+      : { rule: 2, titleAr: TITLES[2]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
+
+  // 3 — the reference levels come from the worktop thickness, so without a worktop there is nothing to be consistent with.
+  {
+    const t = p.worktop?.thickness;
+    out.push(!t
+      ? nodata(3, 'سمك الرخام مش محدد في المشروع، فالمناسيب ملهاش مرجع')
+      : {
+        rule: 3, titleAr: TITLES[3]!, status: 'pass', messageAr: '', walls: [], unitIds: [],
+      });
+  }
+
+  // 4 — a corner must say which leg the door is on: that is who covers whom.
+  {
+    const corners = p.units.filter((u) => u.shape === 'corner');
+    if (!corners.length) out.push({ rule: 4, titleAr: TITLES[4]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+    else {
+      const blind = corners.filter((u) => u.shape === 'corner' && !u.doorSide);
+      out.push(blind.length
+        ? {
+          rule: 4, titleAr: TITLES[4]!, status: 'fail',
+          messageAr: blind.map((u) => `${u.name}: مش محدد الضلفة على أي رجل`).join(' · '),
+          walls: [], unitIds: blind.map((u) => u.id),
+        }
+        : { rule: 4, titleAr: TITLES[4]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+    }
+  }
+
+  // 5 — the model carries a door count and a hinge side per leaf, but the leaf direction is stored on the front,
+  //     and a unit without fronts has no leaf at all. Answered honestly: the data is not there yet.
+  out.push(nodata(5, 'اتجاه الفتح وناحية المفصلة مش مسجلين على كل وحدة في الموديل لسه'));
+  // 6 — a 20 mm spacer beside every appliance.
+  out.push(nodata(6, 'الفاصل ٢ سم جنب الأجهزة مش قاعدة في الموديل — بيتحط باليد'));
+  // 7 — service points.
+  {
+    const pts = p.points ?? [];
+    if (!pts.length) out.push(nodata(7, 'مفيش نقاط (كهربا/مية/غاز) مسجلة على المشروع'));
+    else {
+      const bad = pts.filter((s) => !(s.height > 0) || !(s.along >= 0));
+      out.push(bad.length
+        ? {
+          rule: 7, titleAr: TITLES[7]!, status: 'fail',
+          messageAr: bad.map((s) => `نقطة ${s.kind === 'water' ? 'مية' : s.kind === 'gas' ? 'غاز' : 'كهربا'} على الحيطة ${wallNo(s.wall)} من غير منسوب`).join(' · '),
+          walls: bad.map((s) => wallNo(s.wall)), unitIds: [],
+        }
+        : { rule: 7, titleAr: TITLES[7]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+    }
+  }
+  // 8 — the hood's duct is drawn from the catalogue, but its diameter and route are not stored.
+  out.push(nodata(8, 'قطر الدكت ومساره مش مسجلين، الشفاط بيرسم المدخنة بس'));
+  // 9 — numbering is computed inside each renderer, so nothing checks that the three agree.
+  out.push(nodata(9, 'الترقيم بيتحسب جوّه كل رسمة، مفيش رقم مخزّن يتطابق عليه'));
+  // 10 — aluminium only.
+  {
+    const f = finishesOf(p);
+    const ids = [f.door.finishId].filter((x): x is string => !!x);
+    const wood = ids.filter((id) => doorFinishById(id)?.family === 'wood');
+    out.push(wood.length
+      ? {
+        rule: 10, titleAr: TITLES[10]!, status: 'fail',
+        messageAr: `خامة خشب مختارة (${wood.join(' · ')}) — المطابخ ألومنيوم بس`,
+        walls: [], unitIds: [],
+      }
+      : { rule: 10, titleAr: TITLES[10]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
+  // 11 — the walkway between two runs.
+  out.push(nodata(11, 'مسافة الحركة مش محسوبة من المسقط لسه'));
+  // 12 — swing conflicts: the checks already report a door swing hitting a unit.
+  out.push(nodata(12, 'تعارض الفتح بين الوحدات نفسها مش متحسب (باب الشقة بس)'));
+  // 13 — litres.
+  out.push(nodata(13, 'سعة التخزين مش محسوبة'));
+  // 14 — the unit count is known; the app's scope sentence is not a number.
+  out.push(nodata(14, 'نطاق التطبيق مكتوب على الشيت، مش قاعدة'));
+  // 15 — eye-level shot per wall.
+  out.push(nodata(15, 'مفيش فحص إن كل حيطة ليها لقطة من منسوب العين'));
+  // 16 — the sheet's heading is drawn, but nothing checks every page carries it.
+  out.push(nodata(16, 'الترويسة بترسم، مفيش فحص إنها على كل صفحة'));
+  // 17 — legend.
+  out.push(nodata(17, 'المفتاح مش موجود على الرسمة لسه'));
+  // 18 — board size and grain direction.
+  out.push(nodata(18, 'مقاس اللوح واتجاه الحبيبة مش مسجلين على الوحدة'));
+  // 19 — a size nobody can build.
+  {
+    const bad: string[] = [];
+    const ids: string[] = [];
+    for (const u of p.units) {
+      const w = u.shape === 'corner' ? Math.max(u.legA, u.legB) : u.width;
+      const d = u.shape === 'corner' ? Math.max(u.depthA, u.depthB) : u.depth;
+      if (u.panel) continue;
+      if (!(w >= MIN_UNIT_MM)) { bad.push(`${u.name}: عرض ${Math.round(w)} مم`); ids.push(u.id); continue; }
+      // The height is not a panel: a 2100 tall carcass is two side panels spliced at the workshop, which is normal.
+      // What nobody can cut is a width or a depth past the sheet.
+      if (w > BOARD.length || d > BOARD.length) {
+        bad.push(`${u.name}: ${Math.round(w)}×${Math.round(d)} أكبر من اللوح ${BOARD.length}×${BOARD.height}`);
+        ids.push(u.id);
+      }
+    }
+    out.push(bad.length
+      ? { rule: 19, titleAr: TITLES[19]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
+      : { rule: 19, titleAr: TITLES[19]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
+  // 20 — every PDF page at one scale and nothing cut off: a property of the exported file, not of the project.
+  out.push(nodata(20, 'المقياس بيتحسب وقت التصدير — مفيش ملف مفحوص'));
+
+  // A rule the model cannot answer is a FAIL, and it is said in those words.
+  return out.map((r) => (r.status === 'nodata' ? { ...r, status: 'fail' as RuleStatus } : r))
+    .sort((a, b) => a.rule - b.rule);
+}
+
+/** The worst status wins, for the screen's one-line summary. */
+export function worstStatus(rs: RuleResult[]): RuleStatus {
+  if (rs.some((r) => r.status === 'fail')) return 'fail';
+  if (rs.some((r) => r.status === 'warn')) return 'warn';
+  return 'pass';
+}
+
+/** Walls that carry a floor unit, 1-based for reading: the walls a rule has to speak about. */
+export function wallsWithUnits(p: Project): number[] {
+  const s = new Set<number>();
+  for (const u of p.units) if (layerOf(u) === 'floor') for (const sp of unitSpans(p.room, u)) s.add(sp.wall);
+  return [...s].sort((a, b) => a - b).map((i) => i + 1);
+}

@@ -18,6 +18,7 @@ const templates: Record<Lang, Record<IssueCode, string>> = {
     OPENING_OUT_OF_WALL: 'The {kind} on wall {wall} does not fit inside the wall',
     TILE_MISMATCH: 'The floor and the splashback are the same tile in two sizes: floor {floorTile} mm at a {floorJoint} mm joint, wall {wallTile} mm at {wallJoint} mm',
     DRAWER_BOX_TOO_LONG: '{name}: the drawer box does not fit ({reason})',
+    RUN_REMAINDER: 'Wall {wall} ({layer} run): {free} mm left over, under {min} mm — nothing fits there',
   },
   ar: {
     RUN_OVERRUN: 'الحيطة {wall} ({layer}): الوحدات {used} مم والمتاح {available} مم، زيادة {overrun} مم',
@@ -32,6 +33,7 @@ const templates: Record<Lang, Record<IssueCode, string>> = {
     OPENING_OUT_OF_WALL: '{kind} على الحيطة {wall} مش داخل في طول الحيطة',
     TILE_MISMATCH: 'الأرضية والسيراميك نفس البلاطة بمقاسين: الأرضية {floorTile} مم بفاصل {floorJoint} مم، والحيطة {wallTile} مم بفاصل {wallJoint} مم',
     DRAWER_BOX_TOO_LONG: '{name}: صندوق الدرج مش داخل ({reason})',
+    RUN_REMAINDER: 'الحيطة {wall} ({layer}): باقي {free} مم، أقل من {min} مم — مفيش حاجة بتقعد فيه',
   },
 };
 
