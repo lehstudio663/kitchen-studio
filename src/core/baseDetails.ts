@@ -292,8 +292,8 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // white plate — the "flat white board" he saw. Four strips cannot fill the bowl whatever the renderer does.
   const bIn = s.rim * 0.48;
   // The water, inset from the bowl's sides and down at its floor: a sink is a steel bowl first, water second.
-  const wetInset = bIn + 34;
-  add('sink-water', s.box(s.x0 + wetInset, s.y0 + wetInset, s.x1 - wetInset, s.y1 - wetInset), base + 2, base + 4, '#2F6B7C', .3);
+  const wetInset = bIn + 62;
+  add('sink-water', s.box(s.x0 + wetInset, s.y0 + wetInset, s.x1 - wetInset, s.y1 - wetInset), base + 2, base + 3, '#9AA7AB', .12);
   add('sink-basin-side-back', s.box(s.x0, s.y0, s.x1, s.y0 + bIn), base + 4, top + 3, basin, .88);
   add('sink-basin-side-front', s.box(s.x0, s.y1 - bIn, s.x1, s.y1), base + 4, top + 3, basin, .88);
   add('sink-basin-side-left', s.box(s.x0, s.y0, s.x0 + bIn, s.y1), base + 4, top + 3, basin, .88);
@@ -318,8 +318,10 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   const postTop = top + 190;
   add('sink-tap-post', s.tapFoot, top, postTop, '#BFC9CF', .43);
   const arcR = 115;
-  const segs = 10;
-  const tube = 11;
+  // Many short segments that OVERLAP: ten separate blocks read as a stack of coins. Each one is stretched along the
+  // bend so its neighbour is inside it, and the tube is thinner than the step, so the outline is a curve.
+  const segs = 26;
+  const tube = 9;
   const centreY = s.tapY - arcR;          // the arc's centre sits one radius in front of the post
   const arcPoint = (a: number): { y: number; z: number } => ({
     y: centreY + Math.cos(a) * arcR,
@@ -328,11 +330,13 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   for (let k = 0; k < segs; k++) {
     const p0 = arcPoint((k / segs) * (Math.PI / 2));
     const p1 = arcPoint(((k + 1) / segs) * (Math.PI / 2));
+    // The segment is stretched past both its ends so it meets its neighbours inside the bend instead of butting them.
+    const overlap = tube * 1.6;
     add(
       `sink-tap-arc-${k}`,
-      s.box(tapX - tube, Math.min(p0.y, p1.y) - tube, tapX + tube, Math.max(p0.y, p1.y) + tube),
-      Math.min(p0.z, p1.z),
-      Math.max(p0.z, p1.z) + 2,
+      s.box(tapX - tube, Math.min(p0.y, p1.y) - overlap, tapX + tube, Math.max(p0.y, p1.y) + overlap),
+      Math.min(p0.z, p1.z) - overlap,
+      Math.max(p0.z, p1.z) + overlap,
       '#C4CDD4',
       .43,
     );
@@ -345,6 +349,9 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // The soap dispenser, beside the tap: the bottle's neck and pump, which every one of these units has.
   add('sink-soap', s.circle(tapX + 170, s.tapY, 24), top, top + 105, '#C4CDD4', .5);
   // Plates sit a few millimetres proud of the body so they cannot share the carcass face.
-  if (dedicated) fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height));
+  // The strip and the doors are leaves, so they carry the leaf's colour: left bare they came out in the carcass's pale
+  // tone and a light band ran across the front of the unit under the stone.
+  const leafColour = u.colour;
+  if (dedicated) fronts.forEach((f,i) => add(`sink-front-${i}`,s.box(f.x,s.d-1,f.x+f.width,s.d+3),u.elevation+f.y,u.elevation+f.y+f.height, leafColour));
   return out;
 }

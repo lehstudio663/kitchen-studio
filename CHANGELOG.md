@@ -1,3 +1,12 @@
+## Build 245 — 29 Dec 2026, 06:22
+- **The tap is a tube, not a stack of coins.** Ten separate blocks butting each other read as coins; the bend is now
+  twenty-six segments, each stretched past its neighbours inside the bend and thinner than its step, so the outline is
+  a curve.
+- **The stainless is the hero.** The water was a turquoise slab filling the bowl and the eye read a swimming pool. It
+  is a thin, calm, matt layer at the bottom of the bowl now, and the basin's grey steel carries the sink.
+- **The pale band across the front is gone.** A sink unit's strip and doors are leaves, and they were drawn without a
+  colour — so they came out in the carcass's pale tone and a light strip ran under the stone.
+- Tests: 533 pass, 0 fail.
 ## Build 244 — 29 Dec 2026, 06:19
 - **The sink is a bowl, not a flat board.** The carcass was one solid box from the floor to the top, so the cabinet's
   own top face closed the opening in the worktop: looking down, the sink was a pale board inside a dark rim. A sink
