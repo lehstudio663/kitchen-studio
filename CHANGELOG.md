@@ -1,3 +1,16 @@
+## Build 271 — 29 Dec 2026, 09:03
+- **The stone that runs up the wall is the slab's own stone.** The upstand and «رخام طالع على الحيطة» took the
+  worktop's colour and nothing else — flat, roughness 0.9, no veins and no polish — so a marble top stood beside a
+  grey board in the same frame. They now wear the slab's map, clear coat, sheen and stone relief off the same
+  numbers, so the two cannot drift apart again.
+- **The stone splash can be seen at all.** It and the tile band both ended on the wall's own face, so they shared
+  one plane and the tiles won the depth test: the stone ran up the wall in the drawing and never once in the
+  picture. The stone now stands 2 mm proud of the tiles.
+- **The mechanism picker shows the mechanism.** The closed list cut «تصميمي: قلاب بمسند» down to «تصميمي: …», so the
+  one word that says which mechanism is fitted was the word that disappeared. Every label now starts with the
+  mechanism's own name («قلاب بمسند — تصميمي», «قلاب HK — JT217», «قلاب HL — JT216»). A native select can only cut
+  at the end, so the name was moved to the start rather than a custom listbox being built for it.
+- Tests: 553 pass, 0 fail.
 ## Build 270 — 29 Dec 2026, 08:49
 - **Nothing is taken off his list.** The generic bi-fold stays in the mechanism picker and now says what it is on its
   own line: «قلاب bi-fold قديم — JT26 (٦٠٠–١٠٠٠ مم)», so it reads as the older mechanism beside HK and HL rather than

@@ -2068,6 +2068,27 @@ export function ThreeView({
         pm.envMapIntensity = 0.55;
         pm.needsUpdate = true;
       }
+      // The stone that runs up the wall — the upstand and «رخام طالع على الحيطة» — is the SAME stone as the slab it
+      // stands on. It had the slab's colour and nothing else: flat chalk at roughness 0.9, no veins, no polish, so it
+      // read as a grey board next to a marble top in the same frame. It wears the slab's own map, coat and sheen now,
+      // off the same numbers, so the two cannot drift apart again.
+      const stonePoly = (poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash');
+      if (!technical && stonePoly && !glassPoly) {
+        const pm = material as THREE.MeshPhysicalMaterial;
+        pm.map = stone.current ?? null;
+        pm.roughness = fin.gloss.worktop === 'gloss' ? 0.1 : fin.gloss.worktop === 'satin' ? 0.26 : 0.62;
+        pm.metalness = fin.gloss.worktop === 'gloss' ? 0.08 : 0.03;
+        pm.clearcoat = 1;
+        pm.clearcoatRoughness = fin.gloss.worktop === 'gloss' ? 0.04 : 0.2;
+        pm.envMapIntensity = 1.6;
+        const stoneSet2 = pbr.current?.stone;
+        if (stoneSet2) {
+          pm.normalMap = stoneSet2[2] ?? null;
+          pm.normalScale = new THREE.Vector2(0.45, 0.45);
+          pm.roughnessMap = stoneSet2[1] ?? null;
+        }
+        pm.needsUpdate = true;
+      }
       if (!technical && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
         const pm = material as THREE.MeshPhysicalMaterial;
         pm.roughness = fin.gloss.fronts === 'gloss' ? 0.14 : fin.gloss.fronts === 'satin' ? 0.28 : 0.42;

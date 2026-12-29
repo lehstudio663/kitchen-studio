@@ -627,7 +627,10 @@ export function buildScene(
           const at3 = (x: number, y: number) => frameToWorld(f3, x, y);
           polygons.push({
             id: `${u.id}-stone-splash`, kind: 'unit', layer,
-            points: [at3(u.along, 0), at3(u.along + u.width, 0), at3(u.along + u.width, WORKTOP_UPSTAND.thicknessMm), at3(u.along, WORKTOP_UPSTAND.thicknessMm)],
+            // 2 mm proud of the tile band behind it: both slabs end on the wall's own face, so the two surfaces sat in
+            // the same plane and the tiles won the depth test — the stone ran up the wall in the drawing and never
+            // once in the picture.
+            points: [at3(u.along, 0), at3(u.along + u.width, 0), at3(u.along + u.width, WORKTOP_UPSTAND.thicknessMm + 2), at3(u.along, WORKTOP_UPSTAND.thicknessMm + 2)],
             z0, z1: top, unitId: u.id, cue: 'stone-splash',
           });
         }
