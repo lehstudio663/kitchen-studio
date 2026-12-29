@@ -201,12 +201,18 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // A corner's centroid sits in the bend, against the wall; step it into the open room so the
       // word lands on its own body and not across the next unit.
       let tx = c.x, ty = c.y;
+      let leaderFrom: { x: number; y: number } | null = null;
       if (u.shape === 'corner') {
         const rc = centroid(p.room);
-        const dx = rc.x - c.x, dy = rc.y - c.y;
-        const d = Math.hypot(dx, dy) || 1;
-        tx = c.x + (dx / d) * size * 1.8;
-        ty = c.y + (dy / d) * size * 1.8;
+        // The bend of a corner is full: the carousel, its baskets, the post. Nudged 1.8 em in, the name landed on the
+        // tray's circle and there is no third place inside the unit to try. It goes outside on a leader, the way a
+        // 20 mm spacer's width already does, instead of being squeezed onto a symbol.
+        const anchor = fp.reduce((best, q) => (Math.hypot(q.x - rc.x, q.y - rc.y) < Math.hypot(best.x - rc.x, best.y - rc.y) ? q : best), fp[0]!);
+        const ax = rc.x - anchor.x, ay = rc.y - anchor.y;
+        const ad = Math.hypot(ax, ay) || 1;
+        tx = anchor.x + (ax / ad) * size * 2.6;
+        ty = anchor.y + (ay / ad) * size * 2.6;
+        leaderFrom = { x: anchor.x, y: anchor.y };
       }
       // A straight unit's name sits toward the BACK of its own body, clear of the front symbol — the door line, the
       // drawer line, the sink's bowl. At the centroid it landed on the symbol's top edge and the two read as one smudge.
@@ -252,12 +258,23 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           const tagSize = Math.max(40, fitSize * 0.75);
           // Two ems above the name's centre: a text's bbox is its em box, so anything closer prints the number on the
           // name. On a shallow wall unit it then sits at the cabinet's back edge, which is the wall.
-          const tyTag = ty - fitSize * 2.0;
+          // Outside on the leader there is room across, so the number stands beside the name instead of above it.
+          const nameHalfTag = (label.length * fitSize * 0.56) / 2;
+          const tagHalfTag = Math.max(tagSize, String(no).length * tagSize * 0.56) / 2;
+          const tagX = leaderFrom ? tx + nameHalfTag + tagHalfTag + fitSize * 0.35 : tx;
+          const tyTag = leaderFrom ? ty : ty - fitSize * 2.0;
+          if (leaderFrom) {
+            const dx = tx - leaderFrom.x, dy = ty - leaderFrom.y;
+            const dd = Math.hypot(dx, dy) || 1;
+            const sx = tx - (dx / dd) * (nameHalfTag + fitSize * 0.75);
+            const sy = ty - (dy / dd) * (nameHalfTag + fitSize * 0.75);
+            out.push(`<line x1="${leaderFrom.x.toFixed(1)}" y1="${leaderFrom.y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#1f2933" stroke-width="${(3 * fontScale).toFixed(1)}" data-kind="corner-leader" data-id="${esc(u.id)}"/>`);
+          }
           out.push(
-            `<text x="${tx.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
+            `<text x="${tagX.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
           );
-          const tagHalf = Math.max(tagSize, String(no).length * tagSize * 0.56) / 2;
-          roomLabels.push({ x0: tx - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
+          const tagHalf = tagHalfTag;
+          roomLabels.push({ x0: tagX - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
         }
       }
       // The size line only where there is room for it: a small unit or a corner keeps just its name.
