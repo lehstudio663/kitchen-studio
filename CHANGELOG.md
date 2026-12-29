@@ -1,3 +1,8 @@
+## Build 228 — 29 Dec 2026, 03:53
+- **The 45° corner with drawer fronts is verified, not assumed.** The `drawers` mechanism on a 135° chamfer was already
+  in the code; a test now holds it: the drawer face carries more fronts than the single diagonal door, and both draw on
+  the chamfer. He asked for «ركن ٤٥° بواجهات درج» as an item, and this is the evidence it does what it says.
+- **500 tests pass, 0 fail.**
 ## Build 227 — 29 Dec 2026, 03:52
 - **The vegetable baskets.** Three wire baskets that pull out, in a base unit, and the bay can be left **open** — no
   door, with a mesh panel on its side — which is how his own kitchens show them. Two buttons in the unit panel:

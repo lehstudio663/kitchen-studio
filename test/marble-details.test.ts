@@ -95,3 +95,18 @@ test('three vegetable baskets, and an open bay with a mesh panel instead of a do
   assert.equal(open.some((q) => (q.cue ?? '') === 'front'), false, 'an open bay has no door');
   assert.ok(open.some((q) => q.cue === 'mesh-panel'), 'and it carries a mesh panel on the side');
 });
+
+test('the 45° corner can carry drawer fronts instead of a door', () => {
+  const mk = (mech: 'diagonal' | 'drawers') => migrateProject({
+    version: 1, id: 'p14', name: 'corner45', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [{
+      shape: 'corner', id: 'c1', name: 'ركنة ٤٥', category: 'base', vertex: 1, cornerKind: 'chamfer135',
+      legA: 900, legB: 900, depthA: 600, depthB: 600, height: 820, elevation: 80, doors: 1, mech,
+    }],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  } as never);
+  const door = buildScene(mk('diagonal')).polygons.filter((q) => q.unitId === 'c1' && (q.cue ?? '').includes('front'));
+  const drawers = buildScene(mk('drawers')).polygons.filter((q) => q.unitId === 'c1' && (q.cue ?? '').includes('front'));
+  assert.ok(door.length >= 1, 'the diagonal door is there');
+  assert.ok(drawers.length > door.length, `the drawer face carries more fronts than one door (${drawers.length} vs ${door.length})`);
+});
