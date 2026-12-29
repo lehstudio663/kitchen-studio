@@ -141,7 +141,12 @@ export function frontsOf(u: Unit): Front[] {
   const raw = u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
   const h = plinthHeight(u);
   if (!h) return raw;
-  // Keep the top of the existing front bank in place and fit it above the plinth, without mutating persisted fronts.
+  // Only when the plinth is part of the unit's OWN height — that is, a unit whose carcass starts on the floor and
+  // carries its plinth inside `height`. A unit standing on a plinth (elevation > 0) already begins above it, so
+  // scaling its fronts by the plinth ratio lifted every door twice: an 80 mm plinth put the leaf at 163.8 mm and left
+  // 84 mm of bare carcass under every door in the kitchen. The carcass bottom is the elevation; the leaf starts a gap
+  // above it, in the 3D and on the sheet alike.
+  if (u.elevation > 0) return raw;
   const ratio = (u.height - h) / u.height;
   return raw.map(f => ({ ...f, y: h + f.y * ratio, height: f.height * ratio }));
 }
