@@ -41,7 +41,8 @@ test('the rule answers for real', () => {
 });
 
 test('the positions table carries the same number, in its own column', () => {
-  const svg = unitPositionsSvg(p);
+  const svg = unitPositionsSvg(p) ?? '';
+  assert.ok(svg.length > 0, 'the positions table is drawn');
   const nums = unitNumbers(p);
   const heads = svg.match(/>الرقم</g) ?? [];
   assert.ok(heads.length >= 1, 'the table has a «الرقم» column');
