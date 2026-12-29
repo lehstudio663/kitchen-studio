@@ -244,7 +244,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fitSize = Math.min(nameSize, fits);
       if (fitSize >= nameSize * 0.5) {
         out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#1f2933" ${halo}${spin} data-kind="unit-name" data-id="${esc(u.id)}" data-unit="${pts(fp)}">${esc(bidi(label))}</text>`,
+          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#1f2933" ${halo}${spin} data-unit="${pts(fp)}" data-kind="unit-name" data-id="${esc(u.id)}">${esc(bidi(label))}</text>`,
         );
         const halfW = (label.length * fitSize * 0.56) / 2;
         roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });
@@ -271,7 +271,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
             out.push(`<line x1="${leaderFrom.x.toFixed(1)}" y1="${leaderFrom.y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#1f2933" stroke-width="${(3 * fontScale).toFixed(1)}" data-kind="corner-leader" data-id="${esc(u.id)}"/>`);
           }
           out.push(
-            `<text x="${tagX.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}" data-unit="${pts(fp)}">${no}</text>`,
+            `<text x="${tagX.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-unit="${pts(fp)}" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
           );
           const tagHalf = tagHalfTag;
           roomLabels.push({ x0: tagX - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
@@ -570,7 +570,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   }
 
   out.push(`</svg>`);
-  const svg = placeLabelsByInk(out.join('\n')).svg;
+  const inkPass = placeLabelsByInk(out.join('\n'));
+  const svg = inkPass.svg;
   return opt.scale ? withSheetScale(svg, opt.scale, vb) : svg;
 }
 
@@ -619,36 +620,62 @@ type InkRect = { x0: number; y0: number; x1: number; y1: number };
 
 const overlapRect = (a: InkRect, b: InkRect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-/** Everything drawn that is not a label: symbols, hatch, unit borders, dimension lines. */
-function inkRectsOf(svg: string): InkRect[] {
-  const out: InkRect[] = [];
+/**
+ * Everything drawn that is not a label: symbols, the wall hatch, unit bodies, dimension lines.
+ *
+ * Each rectangle remembers the polygon it came from, so a label may stand on its OWN unit's body — that is where a name
+ * belongs — while the same body blocks every other unit's label. The hatch is a ring path, and its bounding box is the
+ * whole sheet; taken as a box it blocked nothing and the names moved onto the wall.
+ */
+type InkItem = { r: InkRect; pts: string };
+
+function inkRectsOf(svg: string): InkItem[] {
+  const out: InkItem[] = [];
   const num = (s: string, k: string): number => {
     const m = new RegExp(`\\b${k}="(-?[\\d.]+)"`).exec(s);
     return m ? +m[1]! : 0;
   };
+  const bboxOf = (pts: string): InkRect | null => {
+    const xy = pts.trim().split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2 && q.every((v) => Number.isFinite(v)));
+    if (xy.length < 3) return null;
+    const xs = xy.map((q) => q[0]!), ys = xy.map((q) => q[1]!);
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  };
   for (const m of svg.matchAll(/<(polygon|line|circle|rect|path)\b([^>]*)>/g)) {
     const [, tag, attrs] = m as unknown as [string, string, string];
     if (/\bdata-kind="(sheet-scale|point)"/.test(attrs)) continue;
+    if (tag === 'path') {
+      const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? '';
+      const rings = d.split(/[Zz]/).map((r) => r.replace(/[A-Za-z]/g, ' ').trim()).filter(Boolean);
+      const boxes = rings.map((r) => bboxOf(r.replace(/\s+/g, ' ').replace(/ (-?[\d.]+) (-?[\d.]+)/g, ' $1,$2'))).filter((b): b is InkRect => !!b);
+      if (boxes.length >= 2) {
+        // A band: the wall between the outer ring and the room inside it. Block the ring, never the room.
+        const o = boxes[0]!, i2 = boxes[1]!;
+        out.push({ r: { x0: o.x0, y0: o.y0, x1: o.x1, y1: i2.y0 }, pts: 'hatch' });
+        out.push({ r: { x0: o.x0, y0: i2.y1, x1: o.x1, y1: o.y1 }, pts: 'hatch' });
+        out.push({ r: { x0: o.x0, y0: i2.y0, x1: i2.x0, y1: i2.y1 }, pts: 'hatch' });
+        out.push({ r: { x0: i2.x1, y0: i2.y0, x1: o.x1, y1: i2.y1 }, pts: 'hatch' });
+      } else if (boxes[0]) out.push({ r: boxes[0], pts: 'path' });
+      continue;
+    }
     if (tag === 'polygon') {
       const pts = /points="([^"]*)"/.exec(attrs)?.[1] ?? '';
-      const xy = pts.trim().split(/\s+/).map((q) => q.split(',').map(Number));
-      if (!xy.length || xy[0]!.length < 2) continue;
-      const xs = xy.map((q) => q[0]!), ys = xy.map((q) => q[1]!);
-      out.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+      const b = bboxOf(pts);
+      if (b && (b.x1 - b.x0) * (b.y1 - b.y0) < 1e6) out.push({ r: b, pts });
     } else if (tag === 'line') {
       const w = Math.max(2, num(attrs, 'stroke-width')) / 2;
       const x1 = num(attrs, 'x1'), y1 = num(attrs, 'y1'), x2 = num(attrs, 'x2'), y2 = num(attrs, 'y2');
-      out.push({ x0: Math.min(x1, x2) - w, y0: Math.min(y1, y2) - w, x1: Math.max(x1, x2) + w, y1: Math.max(y1, y2) + w });
+      out.push({ r: { x0: Math.min(x1, x2) - w, y0: Math.min(y1, y2) - w, x1: Math.max(x1, x2) + w, y1: Math.max(y1, y2) + w }, pts: 'line' });
     } else if (tag === 'circle') {
       const r = num(attrs, 'r'), cx = num(attrs, 'cx'), cy = num(attrs, 'cy');
-      out.push({ x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r });
+      out.push({ r: { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r }, pts: 'circle' });
     } else if (tag === 'rect') {
       const x = num(attrs, 'x'), y = num(attrs, 'y'), w = num(attrs, 'width'), h = num(attrs, 'height');
-      if (w * h > 0) out.push({ x0: x, y0: y, x1: x + w, y1: y + h });
+      // The sheet's own background is paper, not ink: taken as a box it blocked the whole page.
+      if (w * h > 0 && w * h < 1e6) out.push({ r: { x0: x, y0: y, x1: x + w, y1: y + h }, pts: 'rect' });
     }
   }
-  // The floor and the sheet are the paper, not ink: a label over the floor is the normal case.
-  return out.filter((r) => (r.x1 - r.x0) * (r.y1 - r.y0) < 1.2e7);
+  return out;
 }
 
 const insidePoly = (poly: number[][], x: number, y: number): boolean => {
@@ -682,18 +709,25 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   // not: a name was measured against ink only, and «قاعدة ٥٨٠» printed across a chain number.
   for (const t of texts) {
     if (t.kind === 'unit-name' || t.kind === 'unit-number') continue;
-    const w = Math.max(t.size * 0.5, t.body.length * t.size * 0.56);
-    ink.push({ x0: t.x - w / 2, y0: t.y - t.size * 0.62, x1: t.x + w / 2, y1: t.y + t.size * 0.62 });
+    // A label on a wall that runs up the page is drawn rotated, so its width runs down the page. Measured as if it
+    // were written across, it cleared a name that the printed sheet had inside it.
+    const turned = /rotate\(\s*-?(90|270)/.test(t.attrs);
+    const w = Math.max(t.size, t.body.length * t.size * 0.66);
+    const hw2 = (turned ? t.size : w) / 2, hh2 = (turned ? w : t.size * 1.24) / 2;
+    ink.push({ r: { x0: t.x - hw2, y0: t.y - hh2, x1: t.x + hw2, y1: t.y + hh2 }, pts: 'text' });
   }
   const labels = texts.filter((t) => t.kind === 'unit-name' || t.kind === 'unit-number');
   if (!labels.length) return { svg, report };
   const boxOf = (t: { body: string; size: number; x: number; y: number }): InkRect => {
-    const w = Math.max(t.size * 0.5, t.body.length * t.size * 0.56);
-    // A text's box is its em box, not its ink: Arabic glyphs with their marks reach the full line height, and a
-    // 0.5 em box measured a number as clear of the name when the printed sheet had them touching.
-    return { x0: t.x - w / 2, y0: t.y - t.size * 0.62, x1: t.x + w / 2, y1: t.y + t.size * 0.62 };
+    // Generous on purpose: Arabic shaping is wider than a glyph count suggests and the marks reach the full line
+    // height, so a box that only fits the ink it hopes to draw is a box that passes a label printed on a symbol.
+    const w = Math.max(t.size, t.body.length * t.size * 0.78) + t.size * 0.3;
+    const h = t.size * 1.4;
+    return { x0: t.x - w / 2, y0: t.y - h / 2, x1: t.x + w / 2, y1: t.y + h / 2 };
   };
-  const free = (b: InkRect): boolean => !ink.some((r) => overlapRect(b, r)) && !placed.some((r) => overlapRect(b, r));
+  // Its own unit's body is where a name belongs; every other body is an obstacle.
+  const free = (b: InkRect, own = ''): boolean =>
+    !ink.some((i) => i.pts !== own && overlapRect(b, i.r)) && !placed.some((r) => overlapRect(b, r));
   const placed: InkRect[] = [];
   const moved = new Map<string, { x: number; y: number; leader: string }>();
   const polyOf = (t: { unit: string }): number[][] =>
@@ -713,7 +747,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
         const cand = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
         const corners = [[cand.x0, cand.y0], [cand.x1, cand.y0], [cand.x0, cand.y1], [cand.x1, cand.y1], [cx, cy]];
         if (!corners.every(([px, py]) => insidePoly(poly, px!, py!))) continue;
-        if (!free(cand)) continue;
+        if (!free(cand, t.unit)) continue;
         const d = Math.hypot(cx - t.x, cy - t.y);
         if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
       }
@@ -734,7 +768,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
         const cx = cx0 + Math.cos(ang) * (hw + hh + t.size * 1.3 * k);
         const cy = cy0 + Math.sin(ang) * (hw + hh + t.size * 1.3 * k);
         const cand = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
-        if (!free(cand)) continue;
+        if (!free(cand, t.unit)) continue;
         const d = Math.hypot(cx - t.x, cy - t.y);
         if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
       }
@@ -769,7 +803,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   const numbers = labels.filter((t) => t.kind === 'unit-number');
   for (const t of names) {
     const b = boxOf(t);
-    if (free(b)) { settle(t, b, null, false); continue; }
+    if (free(b, t.unit)) { settle(t, b, null, false); continue; }
     const inside = insideUnit(t, b);
     settle(t, b, inside ?? outsideUnit(t, b), !inside);
     if (!inside && !placedById.get(t.id)) report.unfixable.push(t.body);
@@ -777,7 +811,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   for (const t of numbers) {
     const b = boxOf(t);
     const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2;
-    if (free(b)) { settle(t, b, null, false); continue; }
+    if (free(b, t.unit)) { settle(t, b, null, false); continue; }
     // Beside its own name first — right, left, above, below — then the unit, then outside on a leader.
     const nb = placedById.get(t.id);
     let at: { x: number; y: number } | null = null;
@@ -791,7 +825,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
         { x: cx, y: cy + nameH + hh + t.size * 0.45 },
       ]) {
         const cand = { x0: c.x - hw, y0: c.y - hh, x1: c.x + hw, y1: c.y + hh };
-        if (!free(cand)) continue;
+        if (!free(cand, t.unit)) continue;
         const poly = polyOf(t);
         const corners = [[cand.x0, cand.y0], [cand.x1, cand.y0], [cand.x0, cand.y1], [cand.x1, cand.y1]];
         if (poly.length >= 3 && !corners.every(([px, py]) => insidePoly(poly, px!, py!))) continue;
