@@ -1,5 +1,6 @@
 import { bidi, fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
+import { cornerFronts } from '../core/fronts';
 import { plinthHeight } from '../core/baseDetails';
 import type { Project, Unit } from '../core/types';
 
@@ -32,12 +33,23 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     heightMm: Math.round(u.height),
     depthMm: Math.round(depth),
     plinthMm: Math.round(plinthHeight(u)),
-    fronts: frontsOf(u).map((fr) => ({
-      kind: fr.kind,
-      widthMm: Math.round(fr.width),
-      heightMm: Math.round(fr.height),
-      fromBottomMm: Math.round(fr.y),
-    })),
+    // A corner's leaves are ITS OWN: `frontsOf()` answers an empty list for a corner, and the detail used to fall
+    // back to splitting the leg in two — so the sheet printed two 448×736 doors on a 135° corner whose one door is
+    // 418×814, against every other page in the same PDF. `cornerFronts()` is the one place that knows a corner's
+    // leaves, and the detail, the cut list, the door schedule and the 3D all read it.
+    fronts: u.shape === 'corner'
+      ? cornerFronts(u).map((leaf) => ({
+          kind: leaf.side === 'face' ? 'ضلفة قطرية' : `ضلفة ${leaf.side}`,
+          widthMm: Math.round(leaf.width),
+          heightMm: Math.round(leaf.height),
+          fromBottomMm: 0,
+        }))
+      : frontsOf(u).map((fr) => ({
+          kind: fr.kind,
+          widthMm: Math.round(fr.width),
+          heightMm: Math.round(fr.height),
+          fromBottomMm: Math.round(fr.y),
+        })),
   };
 }
 
@@ -49,6 +61,7 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const W = 3000;
   const H = 2400;
+  const sheetScale = 20;
   const faceX = 300, faceY = 500, faceH = 1400;
   const scale = Math.min(faceH / Math.max(1, n.heightMm), 1400 / Math.max(1, n.widthMm));
   const fw = n.widthMm * scale, fh = n.heightMm * scale;
@@ -57,12 +70,15 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const out: string[] = [];
   // The face.
   out.push(`<rect x="${faceX}" y="${faceY}" width="${fw}" height="${fh}" fill="#f6f3ec" stroke="#24303a" stroke-width="8" data-kind="detail-face"/>`);
+  // Every front takes its own place across the face. The x was multiplied by zero, so every leaf drew on the same
+  // point and a 600 unit with two doors showed one 298 door and half a blank unit.
+  let fx = 0;
   for (const fr of n.fronts) {
-    const fx = faceX + fr.widthMm * scale * 0 + 0;
-    void fx;
     const y = faceY + fh - (fr.fromBottomMm + fr.heightMm) * scale;
-    out.push(`<rect x="${faceX + 2}" y="${y}" width="${fr.widthMm * scale - 4}" height="${fr.heightMm * scale - 4}" fill="none" stroke="#5b6670" stroke-width="5" data-kind="detail-front"/>`);
-    out.push(`<text x="${faceX + fr.widthMm * scale / 2}" y="${y + fr.heightMm * scale / 2}" text-anchor="middle" font-size="46" fill="#24303a">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)}`))}</text>`);
+    const w = fr.widthMm * scale;
+    out.push(`<rect x="${faceX + fx + 2}" y="${y}" width="${w - 4}" height="${fr.heightMm * scale - 4}" fill="none" stroke="#5b6670" stroke-width="5" data-kind="detail-front"/>`);
+    out.push(`<text x="${faceX + fx + w / 2}" y="${y + fr.heightMm * scale / 2}" text-anchor="middle" font-size="46" fill="#24303a">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)}`))}</text>`);
+    fx += w;
   }
   out.push(`<text x="${faceX + fw / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">الوش</text>`);
   out.push(`<text x="${faceX + fw / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`${fmtMm(n.widthMm)} مم`))}</text>`);
@@ -75,10 +91,13 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   }
   out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-kind="unit-detail" data-id="${esc(u.id)}">`
+  // The page declares its own scale, like every other sheet: without it the PDF falls back to a default page whose
+  // proportions cut the title and the date off the right-hand edge.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / sheetScale).toFixed(1)}mm" height="${(H / sheetScale).toFixed(1)}mm" data-scale="${sheetScale}" data-kind="unit-detail" data-id="${esc(u.id)}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 120}" y="170" text-anchor="end" direction="rtl" font-size="90" font-weight="700" fill="#24303a">${esc(bidi(`تفصيل وحدة — ${u.name}`))}</text>`
     + `<text x="${W - 120}" y="250" text-anchor="end" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
+    + `<text x="${W - 120}" y="${H - 90}" text-anchor="end" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس التفصيل: 1:${sheetScale}`))}</text>`
     + out.join('')
     + `</svg>`;
 }

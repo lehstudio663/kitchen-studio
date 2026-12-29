@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { doorRows, doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
+import { applianceKindOf } from '../src/core/applianceNames';
+import { isSinkUnit } from '../src/core/baseDetails';
 
 /**
  * The door schedule: every leaf and drawer front, one row each — which unit, where on it, the size, the face, the hinge
@@ -41,4 +43,14 @@ test('a kitchen with no fronts has no door schedule', () => {
     settings: { windowClearance: 0, minUnitWidth: 200 },
   } as never);
   assert.equal(doorScheduleSvg(empty), null);
+});
+
+test('an appliance asks for no doors: a cooker is a space, not a cabinet', () => {
+  const p = kitchen();
+  const applianceNames = p.units.filter((u) => !isSinkUnit(u) && applianceKindOf(u)).map((u) => u.name);
+  assert.ok(applianceNames.length > 0, 'his kitchen has appliances');
+  const rows = doorRows(p);
+  for (const name of applianceNames) {
+    assert.equal(rows.some((r) => r.unit === name), false, `${name}: an appliance has no leaves in the schedule`);
+  }
 });

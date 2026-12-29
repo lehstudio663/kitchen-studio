@@ -1,6 +1,8 @@
 import { bidi, fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
+import { applianceKindOf } from '../core/applianceNames';
+import { isSinkUnit } from '../core/baseDetails';
 import type { Project } from '../core/types';
 
 /**
@@ -27,6 +29,9 @@ export function doorRows(p: Project): DoorRow[] {
   const out: DoorRow[] = [];
   for (const u of p.units) {
     if (u.panel) continue;
+    // An appliance is a space, not a cabinet: the cut list already refuses it, and the schedule asking for two doors
+    // on a cooker and two on a fridge is a workshop building doors that do not exist.
+    if (!isSinkUnit(u) && applianceKindOf(u)) continue;
     if (u.shape === 'corner') {
       // A corner's leaves are its own kind: a side and a face, not a front list.
       for (const leaf of cornerFronts(u)) {
@@ -63,9 +68,11 @@ export function doorScheduleSvg(p: Project, opt: { date?: Date } = {}): string |
   if (!rows.length) return null;
   const today = opt.date ?? new Date();
   const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const W = 2600, rowH = 110, head = 420;
+  const W = 2900, rowH = 110, head = 420;
   const H = head + rows.length * rowH + 200;
-  const cols = [W - 220, W - 620, W - 1000, W - 1300, W - 1560, W - 1820, W - 2060];
+  // Wide enough apart that «شمال» and «بروفايل مدمج» do not read as one line: the last two columns were 240 apart
+  // and the two words ran together.
+  const cols = [W - 200, W - 640, W - 1010, W - 1310, W - 1560, W - 1760, W - 2010];
   const titles = ['الوحدة', 'الموضع', 'العرض', 'الارتفاع', 'الوش', 'المفصلة', 'المقبض'];
   const cells = rows.map((r, i) => {
     const y = head + (i + 1) * rowH;

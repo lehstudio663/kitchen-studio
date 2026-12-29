@@ -192,7 +192,9 @@ function indexSvg(p: Project, entries: string[]): string {
   const rowH = 170;
   const H = 520 + entries.length * rowH + 220;
   const rows = entries.map((e, i) => `<text x="${W - 220}" y="${420 + i * rowH}" text-anchor="end" direction="rtl" font-size="86" fill="#24303a">${e.replace(/&/g, '&amp;')}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-kind="sheet-index">`
+  // The index declares its own scale too: without it the page fell back to a default size and the whole contents
+  // list printed cut off at the right-hand edge — an index nobody can read is worse than no index.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-kind="sheet-index">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 220}" y="240" text-anchor="end" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
     + `<text x="${W - 220}" y="320" text-anchor="end" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`

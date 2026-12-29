@@ -1,3 +1,20 @@
+## Build 238 — 29 Dec 2026, 05:17
+- **P0 — the PDF no longer contradicts itself.**
+  1. **A corner is detailed with its own leaves.** The detail read `frontsOf()`, which answers an empty list for a
+     corner, so it split the leg in two and printed two 448×736 doors on a 135° corner whose one door is 418×814 —
+     against the cut list, the door schedule, the elevation and the 3D in the same file. It reads `cornerFronts()` now,
+     the one place that knows a corner's leaves, and a test holds the detail and the cut list to the same numbers.
+  2. **Every front takes its own place across the face.** `x` was multiplied by zero, so all the leaves of a unit drew
+     on one point: a 600 unit with two doors showed one 298 door and half a blank unit, and a sink unit showed one 397
+     door instead of two.
+  3. **The door schedule asks for no doors on an appliance.** A cooker, a hood, a fridge and a washer were each listed
+     with two doors; the cut list had refused them since build 191 with `!isSinkUnit && applianceKindOf`, and the
+     schedule now uses the same rule.
+- **P1 — the pages are no longer cut off.** The index and the unit detail declare `data-scale` and print their own
+  scale, so the PDF sizes the page to the drawing instead of falling back to a default and slicing the title; and the
+  door schedule is wider, with its hinge and handle columns far enough apart to read as two.
+- Tests: 518 pass, 0 fail (5 new: the corner's leaves match the cut list, every front has its own x, the detail states
+  its scale, an appliance has no rows in the schedule).
 ## Build 237 — 29 Dec 2026, 04:23
 - **The free-unit sheet declares and prints its scale.** It had none, so the PDF fell back to a default page whose
   proportions did not match the drawing's and the title was cut off the right-hand edge, the date with it. It now
