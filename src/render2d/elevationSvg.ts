@@ -1,3 +1,4 @@
+import { unitNumbers } from '../core/numbering';
 import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTowelBar, SINK_TOWEL } from '../core/baseDetails';
 import { applianceKindOf } from '../core/applianceNames';
 import { hoodDuctTop } from '../core/applianceParts';
@@ -243,10 +244,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // D13: every unit on the wall carries a number, and its row in the table starts with the same number. The table
   // was a list of names, so a row could not be found on the drawing. The count runs along the wall, base run first,
   // then the uppers, and it skips the 20 mm separators: those are spacers, not items to build.
-  const numbered = [...onWall]
-    .filter((u) => !u.panel)
-    .sort((a, b) => (Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall')) || (a.along - b.along));
-  const numberOf = new Map<string, number>(numbered.map((u, i) => [u.id, i + 1]));
+  // One numbering for the whole kitchen, shared with the plan and the schedule: a number on this wall identifies the same
+  // cabinet on every page. It used to restart at 1 on each wall.
+  const numberOf = unitNumbers(p);
   // Curves are geometry on the drawing; their measurements go in the schedule.
   const curveOut: string[] = [];
   for (const u of onWall) {

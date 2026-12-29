@@ -1,3 +1,4 @@
+import { unitNumbers } from '../core/numbering';
 import { bidi, fmtMm } from '../core/format';
 import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
 import { doorSwingPolygon, hingePoint } from '../core/openings';
@@ -225,8 +226,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fits = (w - 90) / Math.max(1, label.length * 0.56);
       const fitSize = Math.min(nameSize, fits);
       if (fitSize >= nameSize * 0.5) {
+        // «الرقم ظاهر على المسقط والواجهة وجدول الوحدات بنفس الرقم»: the number the elevation tags and the table lists is
+        // printed on the plan too, in front of the name. It came from one function for the whole kitchen.
+        const no = unitNumbers(p).get(u.id);
+        const withNo = no === undefined ? bidi(label) : `${no} · ${bidi(label)}`;
         out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(bidi(label))}</text>`,
+          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(withNo)}</text>`,
         );
         const halfW = (label.length * fitSize * 0.56) / 2;
         roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });

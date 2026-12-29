@@ -31,7 +31,7 @@ test('twenty rules, numbered 1..20 in his order', () => {
 test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
-  for (const n of [8, 9, 12, 14, 15, 16, 17, 18, 20]) {
+  for (const n of [8, 12, 14, 15, 16, 17, 18, 20]) {
     const r = rs.find((x) => x.rule === n)!;
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
@@ -99,8 +99,8 @@ test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
   assert.deepEqual(blocks.map((r) => r.rule), [6], 'the sample\'s cooker stands between two cabinets with no filler');
-  assert.equal(unavailable(rs).length, 10, 'ten rules are waiting for a field');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 11, 'nine pass, ten wait for a field, one blocks');
+  assert.equal(unavailable(rs).length, 9, 'nine rules are waiting for a field');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 10, 'ten pass, nine wait for a field, one blocks');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');

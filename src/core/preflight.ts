@@ -6,6 +6,7 @@ import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
 import { cornerMechInfo, cornerMechOf } from './corner';
 import { applianceKindOf } from './applianceNames';
+import { unitNumbers } from './numbering';
 import { applianceVolumes, countsAsCabinet, storageOf } from './storage';
 import type { Project, StraightUnit } from './types';
 
@@ -216,8 +217,31 @@ export function preflight(p: Project): RuleResult[] {
   }
   // 8 — the hood's duct is drawn from the catalogue, but its diameter and route are not stored.
   out.push(nodata(8, 'قطر الدكت ومساره مش مسجلين، الشفاط بيرسم المدخنة بس'));
-  // 9 — numbering is computed inside each renderer, so nothing checks that the three agree.
-  out.push(nodata(9, 'الترقيم بيتحسب جوّه كل رسمة، مفيش رقم مخزّن يتطابق عليه'));
+  // 9 — one number per cabinet, the same on the plan, the elevation and the table. The numbering is computed once
+  // (`unitNumbers`) and every drawing reads it; the rule asks that every unit that gets built has one and that no two
+  // share a number.
+  {
+    const numbers = unitNumbers(p);
+    const missing = p.units.filter((u) => !u.panel && !numbers.has(u.id));
+    const seen = new Map<number, string>();
+    const dupes: string[] = [];
+    for (const [id, n] of numbers) {
+      const other = seen.get(n);
+      if (other) dupes.push(`${n}: ${other} و${p.units.find((u) => u.id === id)?.name ?? id}`);
+      else seen.set(n, p.units.find((u) => u.id === id)?.name ?? id);
+    }
+    out.push(missing.length || dupes.length
+      ? {
+        rule: 9, titleAr: TITLES[9]!, status: 'fail',
+        messageAr: [...missing.map((u) => `${u.name}: من غير رقم`), ...dupes.map((d) => `رقم مكرر ${d}`)].join(' · '),
+        walls: [], unitIds: missing.map((u) => u.id),
+      }
+      : {
+        rule: 9, titleAr: TITLES[9]!, status: 'pass',
+        messageAr: `${numbers.size} وحدة، رقم لكل واحدة، ونفس الرقم على المسقط والواجهة والجدول`,
+        walls: [], unitIds: [],
+      });
+  }
   // 10 — aluminium only.
   {
     const f = finishesOf(p);

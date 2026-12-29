@@ -5,6 +5,7 @@ import { test } from 'node:test';
 /** The sheet's text without the invisible bidi isolates: what a reader sees. */
 const plain = (svg: string): string => svg.replace(/[\u200e\u2066\u2069]/g, '');
 import { wallFrames } from '../src/core/room';
+import { unitNumbers } from '../src/core/numbering';
 import { migrateProject } from '../src/model/project';
 import { applianceKindOf } from '../src/core/applianceNames';
 import type { StraightUnit } from '../src/core/types';
@@ -199,9 +200,12 @@ test('every unit carries a number, and its row in the table starts with it (D13)
       const units = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === f.index && !u.panel);
       const circles = svg.match(/data-kind="unit-number" data-id="[^"]+"\/>/g) ?? [];
       assert.equal(circles.length, units.length, `${p.name} wall ${f.index}: one tag per unit`);
-      const nums = [...svg.matchAll(/data-kind="unit-number" data-id="[^"]+"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
-      // The tags are emitted in the drawing's own order, so the set is what has to be 1..n, each number once.
-      assert.deepEqual([...nums].sort((a, b) => a - b), units.map((_, i) => i + 1), `${p.name} wall ${f.index}: numbered 1..n along the wall`);
+      const nums = [...svg.matchAll(/data-kind="unit-number" data-id="([^"]+)"[^>]*>(\d+)</g)].map((m) => Number(m[2]));
+      // ONE numbering for the whole kitchen: a number identifies the same cabinet on every wall and on the plan. It used to
+      // restart at 1 on each wall, so «رقم 1» was four different units.
+      const shared = unitNumbers(p);
+      assert.deepEqual([...nums].sort((a, b) => a - b), units.map((u) => shared.get(u.id)!).sort((a, b) => a - b),
+        `${p.name} wall ${f.index}: the numbers are the kitchen's own`);
       for (const n of nums) assert.ok(svg.includes(`${n}) `), `${p.name} wall ${f.index}: the table row starts with ${n}`);
     }
   }
