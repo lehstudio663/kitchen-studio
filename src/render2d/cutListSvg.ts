@@ -30,7 +30,13 @@ export interface CutListOptions {
   barMm?: number;
 }
 
-export type Row = ReturnType<typeof cutRows>[number] & { leaves: number; totalMm: number };
+export type Row = ReturnType<typeof cutRows>[number] & {
+  leaves: number;
+  totalMm: number;
+  /** Every unit this size belongs to. Identical sizes are one row — a workshop orders «18 قائمة 736» — and the row
+   *  has to say WHERE those pieces go, or the bench holds a count it cannot place. */
+  units: string[];
+};
 
 /** One section of the page: all the uprights, all the rails, or all the infills. */
 export interface CutSection {
@@ -62,7 +68,7 @@ const SECTION_TITLE: Record<CutPiece, string> = {
  */
 export function cutListRows(p: Project): Row[] {
   const bySize = new Map<string, Row>();
-  const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string): void => {
+  const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string, unit: string): void => {
     // A solid front's infill is «بانل»; only a glass front carries «زجاج».
     const face = fr.face === 'glass' ? 'glass' : 'panel';
     // A FIXED panel is a board, not a door: the 200 mm strip beside a sink has no uprights and no rails, and cutting
@@ -78,8 +84,9 @@ export function cutListRows(p: Project): Row[] {
         had.count += r.count;
         had.leaves += 1;
         had.totalMm = had.count * had.lengthMm;
+        if (!had.units.includes(unit)) had.units.push(unit);
       } else {
-        bySize.set(key, { ...r, leaves: 1, totalMm: r.count * r.lengthMm });
+        bySize.set(key, { ...r, leaves: 1, totalMm: r.count * r.lengthMm, units: [unit] });
       }
     }
   };
@@ -88,7 +95,7 @@ export function cutListRows(p: Project): Row[] {
     if (u.panel) continue;
     if (u.shape === 'corner') {
       // The L corner's two legs are leaves of their own, hinged together on one corner unit.
-      for (const fr of cornerFronts(u)) take(fr, `${u.name} · ضلفة ${fr.side}`);
+      for (const fr of cornerFronts(u)) take(fr, `${u.name} · ضلفة ${fr.side}`, u.name);
       // The corner's leaves carry the integrated profile like every other leaf, and the sheet has to cut it: this
       // `continue` used to jump the profile block below, so five profiles were drawn in the 3D and never appeared on
       // the sheet the workshop cuts from — four bars short of the drawing.
@@ -98,7 +105,7 @@ export function cutListRows(p: Project): Row[] {
           const key = `بروفايل|${w}||${CUT_END_SQUARE}`;
           const had = bySize.get(key);
           if (had) { had.count += 1; had.leaves += 1; had.totalMm = had.count * had.lengthMm; }
-          else bySize.set(key, { label: `بروفايل مدمج · ${u.name}`, bar: 'بروفايل', lengthMm: w, count: 1, endCut: CUT_END_SQUARE, leaves: 1, totalMm: w });
+          else bySize.set(key, { label: `بروفايل مدمج · ${u.name}`, bar: 'بروفايل', lengthMm: w, count: 1, endCut: CUT_END_SQUARE, leaves: 1, totalMm: w, units: [u.name] });
         }
       }
       continue;
@@ -111,7 +118,7 @@ export function cutListRows(p: Project): Row[] {
     // on the sheet. A cabinet is cut whatever it is called; an appliance is skipped whatever it is called.
     if (u.category === 'appliance' && !isSinkUnit(u)) continue;
     // A fixed panel is not leaf 1 of anything: it is the strip that never opens, and the sheet names it that way.
-    frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`));
+    frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`, u.name));
     // The integrated profile is cut to the leaf's own width, one per leaf: it runs the whole way across, so its
     // length IS the leaf width and a workshop cuts it from the same number it cuts the bars from.
     if (u.handleStyle === 'integrated') {
@@ -121,7 +128,7 @@ export function cutListRows(p: Project): Row[] {
         const key = `بروفايل|${w}||${CUT_END_SQUARE}`;
         const had = bySize.get(key);
         if (had) { had.count += 1; had.leaves += 1; had.totalMm = had.count * had.lengthMm; }
-        else bySize.set(key, { label: `بروفايل مدمج · ${u.name}`, bar: 'بروفايل', lengthMm: w, count: 1, endCut: CUT_END_SQUARE, leaves: 1, totalMm: w });
+        else bySize.set(key, { label: `بروفايل مدمج · ${u.name}`, bar: 'بروفايل', lengthMm: w, count: 1, endCut: CUT_END_SQUARE, leaves: 1, totalMm: w, units: [u.name] });
       }
     }
   }
@@ -208,6 +215,9 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
       out.push(cell(block, fx[2]!, yy, String(r.count)));
       out.push(cell(block, fx[3]!, yy, r.endCut));
       out.push(cell(block, fx[4]!, yy, String(r.leaves)));
+      // Where these pieces go, in a line of its own: a count with no place is a number the bench cannot use.
+      const where = r.units.length > 3 ? `${r.units.slice(0, 3).join(' · ')} +${r.units.length - 3}` : r.units.join(' · ');
+      out.push(cell(block, fx[1]!, yy + 32, where, 24, 400, '#3b4652'));
     });
     const tableBottom = top + perCol * rowH;
     out.push(`<rect x="12" y="${(head - 10).toFixed(1)}" width="${width - 24}" height="${(tableH - 10).toFixed(1)}" fill="none" stroke="#928878" stroke-width="3"/>`);

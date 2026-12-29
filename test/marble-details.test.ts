@@ -183,3 +183,14 @@ test('a cabinet is cut whatever it is called; an appliance is skipped whatever i
   const only = cutListRows({ ...room(), units: [fridge] });
   assert.equal(only.length, 0, 'an appliance has no aluminium front to cut');
 });
+
+test('every row of the cut list says which units its pieces go to', () => {
+  // Identical sizes are one row — that is how a workshop orders — but the row used to name only the first unit, so
+  // three cabinets with the same door looked like three cabinets nobody cuts.
+  const a = newUnitOr(room(), 'base', 0, 'قاعدة تحت الشباك ٦٠٠').unit!;
+  const b = newUnitOr(room(), 'base', 0, 'قاعدة تانية').unit!;
+  const rows = cutListRows({ ...room(), units: [a, b] });
+  const joined = rows.map((r) => r.units.join('|')).join(' || ');
+  assert.ok(joined.includes('قاعدة تحت الشباك ٦٠٠'), 'the first unit is named');
+  assert.ok(joined.includes('قاعدة تانية'), 'and so is the second, on the same row');
+});

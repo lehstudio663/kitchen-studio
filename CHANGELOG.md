@@ -1,3 +1,9 @@
+## Build 256 — 29 Dec 2026, 07:28
+- **Every cut-list row says which units its pieces go to.** Identical sizes are one row — a workshop orders «18 قائمة
+  736» — but the row named only the first unit, so three cabinets with the same door looked like three cabinets nobody
+  cuts. Each row now carries the unit names under its size, and the check that matches a unit's name against a row
+  finds all of them.
+- Tests: 537 pass, 0 fail (new: two units with the same door are both named on the one row).
 ## Build 255 — 29 Dec 2026, 07:25
 - **The 2 mm chamfer is pulled back out.** It made the fault worse, not better: the upstand's edge went from 17 dashes
   to 33. The edge was never the problem — a sub-pixel line with MSAA off at dpr 2 is, and no shape fixes sampling.
