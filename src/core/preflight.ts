@@ -6,6 +6,7 @@ import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
 import { cornerMechInfo, cornerMechOf } from './corner';
 import { applianceKindOf } from './applianceNames';
+import { storageOf } from './storage';
 import type { Project, StraightUnit } from './types';
 
 /**
@@ -263,8 +264,25 @@ export function preflight(p: Project): RuleResult[] {
   }
   // 12 — swing conflicts: the checks already report a door swing hitting a unit.
   out.push(nodata(12, 'تعارض الفتح بين الوحدات نفسها مش متحسب (باب الشقة بس)'));
-  // 13 — litres.
-  out.push(nodata(13, 'سعة التخزين مش محسوبة'));
+  // 13 — litres. The number is the inside of the cabinet, so it needs a depth to exist at all: a unit whose carcass is
+  // no deeper than its door has no storage and cannot be built.
+  {
+    const rows = storageOf(p);
+    const empty = p.units.filter((u) => u.shape !== 'corner' && !u.panel && frontsAreDrawn(u) && frontsOf(u).length)
+      .filter((u) => !rows.some((r) => r.unitId === u.id));
+    const total = rows.reduce((s, r) => s + r.litres, 0);
+    out.push(empty.length
+      ? {
+        rule: 13, titleAr: TITLES[13]!, status: 'fail',
+        messageAr: empty.map((u) => `${u.name}: مفيش عمق داخلي، مفيش تخزين`).join(' · '),
+        walls: [], unitIds: empty.map((u) => u.id),
+      }
+      : {
+        rule: 13, titleAr: TITLES[13]!, status: 'pass',
+        messageAr: `إجمالي التخزين ${total} لتر على ${rows.length} وحدة (الصافي من جوّه: العرض ناقص لوحين، والعمق الداخلي، والارتفاع ناقص لوحين)`,
+        walls: [], unitIds: [],
+      });
+  }
   // 14 — the unit count is known; the app's scope sentence is not a number.
   out.push(nodata(14, 'نطاق التطبيق مكتوب على الشيت، مش قاعدة'));
   // 15 — eye-level shot per wall.
