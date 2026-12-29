@@ -58,6 +58,8 @@ const TITLES: Record<number, string> = {
 
 /** A board the workshop buys: 2800 × 2070 is the biggest sheet a kitchen panel is cut from here. */
 export const BOARD = { length: 2800, height: 2070 };
+/** The clear space two facing runs leave between them, below which the kitchen does not work. */
+export const WALKWAY_MM = 1000;
 /** The narrowest cabinet anybody builds; below it the doors cannot carry a hinge pair. */
 export const MIN_UNIT_MM = 150;
 
@@ -196,8 +198,37 @@ export function preflight(p: Project): RuleResult[] {
       }
       : { rule: 10, titleAr: TITLES[10]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
-  // 11 — the walkway between two runs.
-  out.push(nodata(11, 'مسافة الحركة مش محسوبة من المسقط لسه'));
+  // 11 — the walkway between two facing runs. On a four-wall room the clear distance is the wall-to-wall distance less
+  // the deepest cabinet standing on each of the two runs; under 1000 mm two people cannot pass and a drawer cannot open
+  // against the run behind it. Anything that is not four straight walls says so instead of guessing.
+  {
+    const fr = wallFrames(p.room);
+    if (fr.length !== 4) out.push(nodata(11, 'مسافة الحركة بتتحسب على أوضة أربع حيطان بس'));
+    else {
+      const deep = (wall: number): number => Math.max(0, ...p.units
+        .filter((u) => u.shape === 'straight' && layerOf(u) === 'floor' && u.wall === wall)
+        .map((u) => (u as { depth: number }).depth));
+      const tight: string[] = [];
+      const walls: number[] = [];
+      for (const a of fr) {
+        const b = fr[(a.index + 2) % fr.length]!;
+        if (a.index > b.index) continue;
+        const da = deep(a.index);
+        const db = deep(b.index);
+        if (!da && !db) continue;
+        // The clear span between the two wall faces, then the two runs come off it.
+        const span = Math.abs((b.a.x - a.a.x) * a.n.x + (b.a.y - a.a.y) * a.n.y);
+        const clear = Math.round(span - da - db);
+        if (clear < WALKWAY_MM) {
+          tight.push(`بين الحيطة ${a.index + 1} والحيطة ${b.index + 1}: ${clear} مم`);
+          walls.push(a.index + 1, b.index + 1);
+        }
+      }
+      out.push(tight.length
+        ? { rule: 11, titleAr: TITLES[11]!, status: 'warn', messageAr: tight.join(' · '), walls, unitIds: [] }
+        : { rule: 11, titleAr: TITLES[11]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+    }
+  }
   // 12 — swing conflicts: the checks already report a door swing hitting a unit.
   out.push(nodata(12, 'تعارض الفتح بين الوحدات نفسها مش متحسب (باب الشقة بس)'));
   // 13 — litres.
