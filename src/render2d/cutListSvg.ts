@@ -2,7 +2,7 @@ import { cutRows, ALU_SECTION, CUT_END_SQUARE, MIN_SASH_W, STANDARD_BAR_MM, type
 import { bidi, fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
-import { applianceKindOf } from '../core/applianceNames';
+
 import { isSinkUnit } from '../core/baseDetails';
 import type { Project } from '../core/types';
 import { DESIGN_ONLY_AR } from '../core/takeoff';
@@ -105,7 +105,11 @@ export function cutListRows(p: Project): Row[] {
     }
     // A fridge or a washing machine is a space, not a cabinet: it has no aluminium front to cut. A sink unit is a
     // cabinet with two doors under a fixed strip, so it is in.
-    if (!isSinkUnit(u) && applianceKindOf(u)) continue;
+    //
+    // The test is the unit's CATEGORY, not its name. Reading the name skipped any cabinet whose name happened to read
+    // as an appliance — «قاعدة تحت الشباك», «علوي قلاب» — and left three units with doors on the drawing and no rows
+    // on the sheet. A cabinet is cut whatever it is called; an appliance is skipped whatever it is called.
+    if (u.category === 'appliance' && !isSinkUnit(u)) continue;
     // A fixed panel is not leaf 1 of anything: it is the strip that never opens, and the sheet names it that way.
     frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`));
     // The integrated profile is cut to the leaf's own width, one per leaf: it runs the whole way across, so its

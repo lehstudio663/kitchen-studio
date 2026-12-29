@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { cutListRows } from '../src/render2d/cutListSvg';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
@@ -172,4 +173,19 @@ test('the upstand stands ON the slab, with no gap, on his own kitchen', () => {
     }
   }
   assert.ok(checked > 0, 'the check ran on real units');
+});
+
+test('a cabinet is cut whatever it is called; an appliance is skipped whatever it is called', () => {
+  // Three units were on the drawing with doors and had no rows on the cut list: the list decided by the unit's NAME,
+  // and a base called «قاعدة تحت الشباك» or a wall called «علوي قلاب» read as an appliance. The category decides.
+  const base = newUnitOr(room(), 'base', 0, 'قاعدة تحت الشباك ٦٠٠').unit!;
+  const wall = newUnitOr(room(), 'wall', 0, 'علوي قلاب ٤٠٠').unit!;
+  const project = { ...room(), units: [base, wall] };
+  const labels = cutListRows(project).map((r) => r.label).join(' | ');
+  assert.ok(labels.includes('قاعدة تحت الشباك'), 'a base cabinet named after the window is still cut');
+  assert.ok(labels.includes('علوي قلاب'), 'and so is a wall cabinet');
+  // And an appliance stays out of the list, whatever it is called.
+  const fridge = newUnitOr(room(), 'appliance', 0, 'تلاجة').unit!;
+  const only = cutListRows({ ...room(), units: [fridge] });
+  assert.equal(only.length, 0, 'an appliance has no aluminium front to cut');
 });

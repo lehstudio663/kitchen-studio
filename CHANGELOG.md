@@ -1,3 +1,10 @@
+## Build 254 — 29 Dec 2026, 07:21
+- **The cut list decides by category, not by name.** A unit was skipped when its NAME read as an appliance, so a base
+  called «قاعدة تحت الشباك» or a wall called «علوي قلاب» stood on the drawing with its doors and had no rows on the
+  sheet the workshop cuts from. A cabinet is cut whatever it is called; an appliance is skipped whatever it is called
+  (`u.category === 'appliance'`). His own file is unchanged: the only units it skips are the five real appliances.
+- Tests: 536 pass, 0 fail (new: a base named after the window and a wall named «علوي قلاب» both reach the list, and an
+  appliance does not).
 ## Build 253 — 29 Dec 2026, 07:19
 - **The detail page draws a glazed leaf as glass.** `unitDetailSvg` had no glass in it at all: every front came out as a
   plain leaf in the cabinet's own colour, so the page titled «علوي زجاج» went to the bench as a painted door — no
