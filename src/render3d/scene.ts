@@ -585,7 +585,11 @@ export function buildScene(
           polygons.push({ id: `${u.id}-grille`, kind: 'unit', layer, points: rect(30, u.width - 30, u.depth, u.depth + 8), z0: top - 120, z1: top - 20, unitId: u.id, cue: 'grille' });
         }
         if (u.integration.topDoor) {
-          polygons.push({ id: `${u.id}-topdoor`, kind: 'unit', layer, points: rect(2, u.width - 2, u.depth, u.depth + 20), z0: top, z1: top + 400, unitId: u.id, cue: 'front', ...(u.colour ? { colour: u.colour } : {}) });
+          // A cabinet above the fridge, with its door — not a plate standing in the air. A 20 mm panel hung on the
+          // unit's front edge read as a board floating off the top of the run: the door needs the box it hangs on.
+          const H = 400;
+          polygons.push({ id: `${u.id}-topdoor-box`, kind: 'unit', layer, points: rect(0, u.width, 0, u.depth), z0: top, z1: top + H, unitId: u.id, cue: 'top-box' });
+          polygons.push({ id: `${u.id}-topdoor`, kind: 'unit', layer, points: rect(2, u.width - 2, u.depth, u.depth + 18), z0: top + 2, z1: top + H - 2, unitId: u.id, cue: 'front', ...(u.colour ? { colour: u.colour } : {}) });
         }
       }
     }

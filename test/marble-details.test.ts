@@ -63,8 +63,9 @@ test('an integrated fridge gets its ventilation grille and the door above it', (
   assert.ok(grille, 'a built-in fridge has a grille');
   assert.equal(grille!.z1, 1800 - 20, 'at the top of the housing');
   assert.equal(grille!.z1 - grille!.z0, 100, 'and 100 mm tall');
-  const top = scene.polygons.filter((q) => q.unitId === 'f1' && q.cue === 'front').find((q) => q.z0 === 1800);
+  const top = scene.polygons.filter((q) => q.unitId === 'f1' && q.cue === 'front').find((q) => q.z0 >= 1800);
   assert.ok(top, 'and a small door above it, so the run closes to the ceiling');
+  assert.ok(scene.polygons.some((q) => q.id.includes('topdoor-box')), 'hung on a cabinet, not floating over the unit');
 });
 
 test('the ceiling hood is a choice beside the wall hood, with no chimney', () => {

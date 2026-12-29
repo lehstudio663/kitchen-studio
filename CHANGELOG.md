@@ -1,3 +1,8 @@
+## Build 259 — 29 Dec 2026, 07:43
+- **The door above an integrated fridge hangs on a cabinet.** It was a 20 mm plate standing on the unit's front edge with
+  nothing behind it, so the render showed a board floating off the top of the run — his eye caught it at once. The
+  cabinet above the fridge is drawn full depth with its door on the face, 400 mm to the ceiling.
+- Tests: 539 pass, 0 fail (the door hangs on the cabinet, and the cabinet is there).
 ## Build 258 — 29 Dec 2026, 07:40
 - **An integrated fridge can be switched on in the app.** The grille and the small door above it were drawn in the 3D
   since the geometry went in, but nothing in the panel set them: a fridge that cooks in a closed box, or a hole above

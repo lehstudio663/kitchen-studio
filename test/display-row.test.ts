@@ -118,5 +118,6 @@ test('an integrated fridge carries its vent grille and the door above it', () =>
   assert.ok(grille, 'the vent grille is drawn at the top of the unit');
   assert.ok(topDoor, 'and the door above it');
   assert.equal(grille!.z1 - grille!.z0, 100, 'the grille is a 100 mm band, not a panel');
-  assert.equal(topDoor!.z0, 2000, 'the door sits on the unit, not in it');
+  assert.equal(topDoor!.z0, 2002, 'the door hangs on a cabinet that starts at the unit top');
+  assert.ok(scene.polygons.some((q) => q.id.includes('topdoor-box')), 'and that cabinet is there, so the door is not a plate in the air');
 });
