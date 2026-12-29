@@ -38,6 +38,8 @@ export function hingeHeights(leafHeightMm: number, count = hingeCount(leafHeight
  * wide-angle hinge the carcass leaf hangs on, the swivel arm of a Le Mans or a Magic Corner, and the post a carousel
  * turns on. Without these the drawing shows a folding door and the list orders hinges for a flat one.
  */
+import { DRAWER_BOXES, type DrawerBoxId } from './drawerBoxes';
+
 export type CornerHardware = 'bifold' | 'wide-angle' | 'swivel' | 'carousel';
 
 export interface HardwareFront {
@@ -49,6 +51,8 @@ export interface HardwareFront {
   flapMechanism?: 'lift' | 'stay' | 'biFold' | 'HK' | 'HL';
   /** Corner mechanisms only: this front is hung on, or carries, one of these. */
   hardware?: CornerHardware;
+  /** The drawer box this front runs on, when the unit names one. Absent is the app's plain slide line. */
+  drawerBox?: DrawerBoxId;
 }
 
 /** The hardware for one wall's fronts, counted. */
@@ -71,7 +75,17 @@ export function hardwareRows(fronts: HardwareFront[]): HardwareRow[] {
   const carousel = fronts.filter((f) => f.hardware === 'carousel').length;
   if (carousel) out.push({ item: 'عمود كاروسيل', spec: 'عمود وقاعدة دوران', count: carousel });
   if (hinges) out.push({ item: 'مفصلة', spec: '٢ لكل ضلفة لحد ٩٠٠ مم · +١ كل ٥٠٠ مم · على ٨٠ مم من الحرف', count: hinges });
-  if (drawers.length) out.push({ item: 'مجرى درج', spec: 'زوج لكل درج', count: drawers.length });
+  // A drawer that names its box is ordered by that box: the study's own code, its load and its length. A drawer that
+  // names none keeps the app's plain slide line, so a file written before the boxes existed reads as it always did.
+  if (drawers.length) {
+    const plainDrawers = drawers.filter((f) => !f.drawerBox).length;
+    for (const box of DRAWER_BOXES) {
+      const count = drawers.filter((f) => f.drawerBox === box.id).length;
+      if (!count) continue;
+      out.push({ item: box.nameAr, spec: `${box.code} · تحميل ${box.loadKg} كجم · ${box.noteAr}`, count });
+    }
+    if (plainDrawers) out.push({ item: 'مجرى درج', spec: 'زوج لكل درج', count: plainDrawers });
+  }
   const wallUnits = fronts.filter((f) => f.elevation > 0).length;
   if (wallUnits) out.push({ item: 'كابولي', spec: 'اتنين لكل وحدة معلقة', count: wallUnits * 2 });
   // A flap is held by a stay, and the mechanism he picked decides which one is ordered. His own design is a lift-up

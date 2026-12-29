@@ -3,6 +3,7 @@ import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { frontsOf, frontSpan } from '../core/fronts2';
 import { flapAdvice } from '../core/liftMechanisms';
+import { DRAWER_BOXES, type DrawerBoxId } from '../core/drawerBoxes';
 import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
@@ -775,6 +776,16 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             />
           ))}
         </div>
+      )}
+      {(u.drawers ?? 0) > 0 && (
+        // What carries the drawers. The study's own boxes, with the length the unit has to take: a box that does not
+        // fit is refused on the warnings line, not silently drawn.
+        <Select
+          label={t.drawerBox}
+          value={u.drawerBox ?? ''}
+          options={[['', t.drawerBoxNone], ...DRAWER_BOXES.map((b) => [b.id, b.nameAr] as [string, string])]}
+          onChange={(v) => up({ drawerBox: v ? (v as DrawerBoxId) : undefined })}
+        />
       )}
       {front && <div className="err" data-testid="front-problem" style={{ marginTop: 8 }}>{t.frontProblem}: {formatFrontProblem(front, lang)}</div>}
       {u.shape === 'free' && (

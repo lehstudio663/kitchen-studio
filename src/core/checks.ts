@@ -8,6 +8,7 @@ import { cornerProblem, layerOf, stripFor, unitFootprint, unitFootprintParts, un
 import { cornerMechOf, cornerMechProblem } from './corner';
 import { STD } from './standards';
 import { frontProblems } from './fronts2';
+import { drawerBoxProblem } from './drawerBoxes';
 import { finishesOf, tileSize } from './finish';
 
 export type IssueCode =
@@ -21,7 +22,8 @@ export type IssueCode =
   | 'BAD_CORNER_UNIT'
   | 'OPENING_OUT_OF_WALL'
   | 'FRONT_PROBLEM'
-  | 'TILE_MISMATCH';
+  | 'TILE_MISMATCH'
+  | 'DRAWER_BOX_TOO_LONG';
 
 /**
  * The published limit a unit's own mechanism has to fit, checked against the unit's own size.
@@ -222,6 +224,12 @@ export function checkProject(p: Project): Issue[] {
     // A flap or a carousel outside the range the catalogue publishes is refused with the range and its page: the
     // mechanism does not hold the leaf, and the kitchen comes back.
     const limitBad = mechanismOfUnit(u);
+    // A drawer box longer than the unit's own inside is a box the workshop cannot fit: the reason carries both
+    // numbers so the fix is one number.
+    const boxBad = drawerBoxProblem(u as never);
+    if (boxBad) {
+      issues.push({ code: 'DRAWER_BOX_TOO_LONG', severity: 'warning', unitIds: [u.id], data: { name: u.name, reason: boxBad } });
+    }
     if (limitBad) {
       issues.push({ code: 'BAD_CORNER_UNIT', severity: 'warning', unitIds: [u.id], data: { name: u.name, reason: limitBad } });
     }

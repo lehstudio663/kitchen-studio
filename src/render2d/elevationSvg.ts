@@ -367,7 +367,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         }
         if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
         cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}درج ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
-        hw.push({ kind: 'drawer', height: s.height, elevation: u.elevation, flap: false });
+        hw.push({ kind: 'drawer', height: s.height, elevation: u.elevation, flap: false, drawerBox: u.drawerBox });
         // Handleless: the drawer is pulled by the grip groove along its top edge, the same groove the doors carry.
         // A screwed-on bar was never on this kitchen; the groove is what the workshop cuts in the rail.
         if (s.handle === 'none') {

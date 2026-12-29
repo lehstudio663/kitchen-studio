@@ -1,3 +1,12 @@
+## Build 273 — 29 Dec 2026, 09:37 (branch build/191, not merged)
+- **The drawer box is a part, not a line.** The study's confirmed boxes are in the app: Blum TANDEMBOX Antaro M 350
+  and M 400, the inner 500, and the 45 cm Egyptian slide, each with its own length, load, catalogue code and page.
+  A drawer unit now names the box its drawers run on, and the hardware line orders that box — «صندوق درج تاندم أنتارو
+  M 400 · BLUM-TB-M400 · تحميل ٣٠ كجم» — instead of the generic «مجرى درج». A unit that names no box keeps the
+  generic line, so every file written before this reads exactly as it did.
+- **A box longer than the unit's inside is refused.** The check compares the box's length plus its clearance with the
+  unit's clear depth and names both numbers in the reason, so the fix is one number rather than a search.
+- Tests: 559 pass, 0 fail (5 new, in `test/drawer-boxes.test.ts`).
 ## Build 272 — 29 Dec 2026, 09:24
 - **One stone on the sheet.** The rising stone slab was drawn with a colour written into the code — fill `#e6e0d4`,
   edge `#928878` — while the marble under it was `#CDBF9F` from a second constant in the same file, and neither was

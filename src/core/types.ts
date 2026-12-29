@@ -1,4 +1,5 @@
 import type { Vec } from './geometry';
+import type { DrawerBoxId } from './drawerBoxes';
 
 export type Layer = 'floor' | 'wall';
 export type Category = 'base' | 'wall' | 'tall' | 'appliance';
@@ -170,6 +171,12 @@ interface UnitBase {
   leafWidths?: number[];
   /** Where the drawer bank sits in the front. Defaults to `top`. */
   drawerAt?: 'top' | 'bottom';
+  /**
+   * What carries the drawers — the study's own box systems: a Blum TANDEMBOX Antaro 350 or 400, an inner 500, or the
+   * 45 cm Egyptian slide. Absent means the app's plain «مجرى درج» line, which is what every file written before this
+   * says, so nothing changes for a project that never picked one.
+   */
+  drawerBox?: DrawerBoxId;
   /** Height of each drawer front in mm, bottom drawer first. Omitted = the bank is split equally. */
   drawerHeights?: number[];
   /**
