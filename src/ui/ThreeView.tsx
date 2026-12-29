@@ -1160,7 +1160,9 @@ export function ThreeView({
         const inward = new THREE.Vector3(roomC.x - w.position.x, 0, roomC.z - w.position.z);
         if (inward.lengthSq() > 1e-6) w.position.addScaledVector(inward.normalize(), 0.35);
         w.lookAt(roomC);
-        w.intensity = 3.2 * Math.max(1, (1.4 / Math.max(width, height)) ** 0.5);
+        // A window is a lamp, not a flash: at 3.2 the wall beside it went to pure white and lost every joint.
+        // Measured on the phone's own frame, the share of pixels above 245 has to stay under 5%.
+        w.intensity = 1.25 * Math.min(1.6, Math.max(1, (1.4 / Math.max(width, height)) ** 0.5));
         w.visible = true;
       } else if (w) {
         w.visible = false;
@@ -2366,10 +2368,12 @@ export function ThreeView({
       const rr = renderer.current;
       if (rr) {
         rr.toneMapping = technical ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-        rr.toneMappingExposure = technical ? 1 : 0.86;
+        rr.toneMappingExposure = technical ? 1 : 0.78;
       }
       const ss = scene.current;
-      if (ss) ss.background = technical ? new THREE.Color(1, 1, 1) : new THREE.Color(1.55, 1.47, 1.33);
+      // The room's cream, held below 1: at 1.55 every opening looked out on pure white and the frame read as a
+      // burnt hole. A background is a colour, not a light.
+      if (ss) ss.background = technical ? new THREE.Color(1, 1, 1) : new THREE.Color(0.93, 0.90, 0.84);
     }
     if (technical) {
       // One grey for every surface, walls included: his reference has solid grey walls, and a wall drawn as a

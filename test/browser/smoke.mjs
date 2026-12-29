@@ -54,6 +54,28 @@ try {
   });
   if (!canvas || !canvas.w) fail('the 3D canvas did not mount');
 
+  // The frame he opens the tab on: a white wall has to keep its detail, so the share of blown-out pixels is measured,
+  // not judged. His number: no more than 5% of the frame above 245 on every channel. The room's own background was
+  // 1.55 and every opening looked out on pure white, which is what put a burnt hole in the middle of the picture.
+  const light = await page.evaluate(() => {
+    const c = document.querySelector('.stage canvas');
+    const flat = document.createElement('canvas');
+    flat.width = c.width; flat.height = c.height;
+    const g = flat.getContext('2d');
+    g.drawImage(c, 0, 0);
+    const d = g.getImageData(0, 0, flat.width, flat.height).data;
+    let hot = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) hot += 1;
+      if (d[i] < 25 && d[i + 1] < 25 && d[i + 2] < 25) dark += 1;
+    }
+    const n = d.length / 4;
+    return { hot: hot / n, dark: dark / n };
+  });
+  console.log('frame', JSON.stringify({ hot: light.hot.toFixed(3), dark: light.dark.toFixed(3) }));
+  if (light.hot > 0.05) fail(`the frame is blown out: ${(light.hot * 100).toFixed(1)}% of it is above 245`);
+  if (light.dark > 0.15) fail(`the frame is crushed: ${(light.dark * 100).toFixed(1)}% of it is below 25`);
+
   if (errors.length) fail(`the page threw: ${errors.slice(0, 3).join(' | ')}`);
   console.log('SMOKE OK: boot, import, plan, 3D canvas', JSON.stringify(canvas));
 } finally {

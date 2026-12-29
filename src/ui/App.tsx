@@ -2133,7 +2133,9 @@ export function App({ store }: { store: Store }) {
   // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
   // the top of the frame, and what he sees must not change without his word. The switch works in every preset; it
   // is only unavailable in «من فوق», where the button says so.
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }>({ preset: 'eye', signal: 0, ceiling: false, walls: true, technical: false, swing: 'closed', transparent: false });
+  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }>(// The tab opens on the view that shows the whole kitchen. It opened at eye level, and from inside a 3 m room a
+  // 64 degree lens shows a third of the run: he opened the tab on a close crop and called the render bad.
+  { preset: 'corner', signal: 0, ceiling: false, walls: true, technical: false, swing: 'closed', transparent: false });
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();
