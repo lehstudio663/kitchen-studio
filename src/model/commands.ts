@@ -34,13 +34,33 @@ export const setPlinthEverywhere =
   (height: number, colour: string) =>
   (p: Project): Project => ({
     ...p,
-    units: p.units.map((u) => (takesPlinth(u) ? ({ ...u, plinth: { height: Math.min(height, u.height - 50), colour } } as Unit) : u)),
+    // The plinth is a choice and its height is his to set (80 by default; 60, 100 and 120 are the common ones). The
+    // BODY moves with it: a taller plinth under the same carcass lifts the worktop, and a worktop that climbs with
+    // every plinth is a kitchen that no longer matches the drawing. So the top of the body stays where it was and the
+    // body loses exactly what the plinth gained.
+    units: p.units.map((u) => {
+      if (!takesPlinth(u)) return u;
+      const h = Math.max(40, Math.min(height, 200));
+      const top = u.elevation + u.height;
+      return { ...u, elevation: h, height: Math.max(300, top - h), plinth: { height: h, colour } } as Unit;
+    }),
   });
 
+/**
+ * Take the plinth off, and put the body back on the floor.
+ *
+ * A kitchen with no plinth stands its carcass on the floor: elevation 0 and the height it had above the old plinth,
+ * so the worktop stays at the same level it was drawn at.
+ */
 export const removePlinthEverywhere = (p: Project): Project => ({
   ...p,
-  units: p.units.map((u) => (u.plinth ? ({ ...u, plinth: undefined } as Unit) : u)),
+  units: p.units.map((u) => {
+    if (!u.plinth) return u;
+    const top = u.elevation + u.height;
+    return { ...u, elevation: 0, height: top, plinth: undefined } as Unit;
+  }),
 });
+
 
 export const removeUnit =
   (id: string) =>

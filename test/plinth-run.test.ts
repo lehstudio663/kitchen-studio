@@ -63,3 +63,37 @@ test('one button gives every base cabinet a plinth and leaves the appliances alo
   const off = removePlinthEverywhere(withPlinth);
   assert.ok(off.units.every((u) => !u.plinth), 'and one button takes it away again');
 });
+
+/**
+ * The plinth is a choice, and its height is his to set.
+ *
+ * He said it plainly: «أيوه اختار أنا السوكلو، وأعدّل في ارتفاعه كمان». 80 is the default; 60, 100 and 120 are the
+ * ones that come up. What must not happen is the worktop climbing with the plinth: the body moves with the strip, so
+ * the top of the cabinet stays at the level the drawing was measured at.
+ */
+test('setting the plinth height moves the body, never the worktop level', () => {
+  const base = migrateProject({
+    version: 1, id: 'p5', name: 'plinth height', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [
+      { shape: 'straight', id: 'b1', name: 'سفلي', category: 'base', wall: 0, along: 0, width: 900, depth: 600, height: 820, elevation: 80 },
+    ],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  });
+  const top = (p: typeof base): number => p.units[0]!.elevation + p.units[0]!.height;
+  assert.equal(top(base), 900, 'the kitchen starts at a 900 worktop');
+
+  const tall = setPlinthEverywhere(120, '#111')(base);
+  assert.equal(tall.units[0]!.plinth?.height, 120, 'the strip is 120');
+  assert.equal(tall.units[0]!.elevation, 120, 'and the body stands on it');
+  assert.equal(top(tall), 900, 'the worktop has not moved');
+  assert.equal(tall.units[0]!.height, 780, 'the body lost exactly what the plinth gained');
+
+  const low = setPlinthEverywhere(60, '#111')(base);
+  assert.equal(top(low), 900);
+  assert.equal(low.units[0]!.height, 840);
+
+  const none = removePlinthEverywhere(setPlinthEverywhere(120, '#111')(base));
+  assert.equal(none.units[0]!.plinth, undefined, 'no strip');
+  assert.equal(none.units[0]!.elevation, 0, 'the body stands on the floor');
+  assert.equal(top(none), 900, 'and the worktop is still at 900');
+});

@@ -1,3 +1,12 @@
+## Build 206 — 29 Dec 2026, 02:18
+- **The plinth is a choice, and its height is his to set** — «أيوه اختار أنا السوكلو، وأعدّل في ارتفاعه كمان». 80 mm
+  stays the default; the field in the room tab takes 60, 100 or 120 and anything in between.
+- **The body moves with the strip, the worktop does not.** A taller plinth under the same carcass lifts the worktop,
+  and a worktop that climbs with every plinth is a kitchen that no longer matches the drawing: setting the height puts
+  the body on the new strip and takes the same amount off its height, so the top stays at 900.
+- **«بدون سوكلو» now puts the carcass on the floor**: elevation 0, its height restored, worktop still at 900. Before,
+  it only removed the strip and left the cabinet hanging 80 mm in the air.
+- Tests: 468 pass, 0 fail (new: 120/60/no plinth all keep the worktop at 900 and the body takes the difference).
 ## Build 205 — 29 Dec 2026, 02:14
 - **The integrated handle: «مدمج — بروفايل بعرض الضلفة».** The black strip across the whole leaf that he pointed at in
   the delivered kitchens is now a handle style of its own, not a groove in the rail and not a bar in the middle:

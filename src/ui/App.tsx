@@ -139,6 +139,12 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
           onClick={() => store.apply(setPlinthEverywhere(PLINTH_HEIGHT, finishesOf(p).base.colour))}>{t.plinthAll}</button>
         <button className="btn" data-testid="plinth-none" onClick={() => store.apply(removePlinthEverywhere)}>{t.plinthAllOff}</button>
       </div>
+      {/* The height is his to set. 80 is the default and the one the trade builds; 60, 100 and 120 are the ones that
+          come up. The body moves with it, so the worktop keeps its level. */}
+      <div className="grid2" style={{ marginTop: 8 }}>
+        <NumField testId="plinth-height" label="ارتفاع السوكلو (mm)" value={plinthHeightOf(p)} min={40}
+          onCommit={(n) => store.apply(setPlinthEverywhere(n, finishesOf(p).base.colour))} />
+      </div>
       <h3>{t.settings}</h3>
       <div className="grid2" data-testid="fill-settings">
         <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
@@ -1240,6 +1246,15 @@ function ExportWarnings({ p }: { p: Project }) {
       ))}
     </div>
   );
+}
+
+/** The plinth height the kitchen is built at now: the most common height on its base units, 80 when it has none. */
+function plinthHeightOf(p: Project): number {
+  const heights = p.units.filter((u) => u.plinth).map((u) => u.plinth!.height);
+  if (!heights.length) return PLINTH_HEIGHT;
+  const counts = new Map<number, number>();
+  for (const h of heights) counts.set(h, (counts.get(h) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
 function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
