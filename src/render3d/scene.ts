@@ -480,7 +480,10 @@ export function buildScene(
           // «سكتش مش صورة»: every leaf butted its neighbour exactly, so a run of doors read as one grey slab with no
           // joints. A 2 mm reveal round each leaf is what a real cabinet has, and it is what makes the fronts read as
           // separate doors instead of a painted wall.
-          const JOINT = 2;
+          // 2 mm is what a cabinet has, but on his phone 2 mm is under half a pixel: the slot rendered as a dashed
+          // line - a sketch mark - instead of a joint. 4 mm reads as a solid shadow gap at 390 px and is still a
+          // joint, not a gap.
+          const JOINT = 6;
           const jx0 = fr.width > 3 * JOINT ? fr.x + JOINT : fr.x;
           const jx1 = fr.width > 3 * JOINT ? fr.x + fr.width - JOINT : fr.x + fr.width;
           let pts = [at(jx0, u.depth), at(jx1, u.depth), at(jx1, u.depth + 20), at(jx0, u.depth + 20)];
@@ -583,6 +586,22 @@ export function buildScene(
               z0, z1: z0 + PROFILE_MM, unitId: u.id, cue: 'profile', colour: PROFILE_COLOUR, metal: 0.25,
             });
           }
+        });
+      }
+    }
+    // The joint between two leaves is a GAP, not a drawn line: a 2 mm slot with nothing dark behind it showed the
+    // pale carcass and read as no joint at all, and the line drawn over the face to stand in for it came back
+    // dashed - a drawn line at sub-pixel is a dashed line, and a dashed line is a sketch. A near-black plate 4 mm
+    // behind the leaf plane makes every slot between leaves a solid shadow gap, in geometry.
+    if (u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length && u.wall !== undefined) {
+      const frs = frontsOf(u);
+      const fBack = unitFaceOf(p, u);
+      if (fBack) {
+        polygons.push({
+          id: `${u.id}-front-shadow`, kind: 'unit', layer,
+          points: [fBack(0, u.depth - 6), fBack(u.width, u.depth - 6), fBack(u.width, u.depth - 4), fBack(0, u.depth - 4)],
+          z0: bottom + Math.min(...frs.map((q) => q.y)), z1: bottom + Math.max(...frs.map((q) => q.y + q.height)),
+          unitId: u.id, cue: 'front-shadow', colour: '#161616',
         });
       }
     }
