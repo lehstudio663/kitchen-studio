@@ -44,3 +44,21 @@ test('a sink unit slab reaches 15 mm past the front, the run 20', () => {
   const runFront = Math.max(...run.points.map((q) => q.y)) - Math.min(...run.points.map((q) => q.y));
   assert.ok(Math.abs(runFront - (600 + 20)) < 1, `a plain run keeps 20, got ${runFront}`);
 });
+
+test('an integrated fridge gets its ventilation grille and the door above it', () => {
+  const p = migrateProject({
+    version: 1, id: 'p11', name: 'fridge', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [{
+      shape: 'straight', id: 'f1', name: 'تلاجة', category: 'appliance', wall: 0, along: 0, width: 900, depth: 700,
+      height: 1800, elevation: 0, integration: { grille: true, topDoor: true },
+    }],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  } as never);
+  const scene = buildScene(p);
+  const grille = scene.polygons.find((q) => q.cue === 'grille');
+  assert.ok(grille, 'a built-in fridge has a grille');
+  assert.equal(grille!.z1, 1800 - 20, 'at the top of the housing');
+  assert.equal(grille!.z1 - grille!.z0, 100, 'and 100 mm tall');
+  const top = scene.polygons.filter((q) => q.unitId === 'f1' && q.cue === 'front').find((q) => q.z0 === 1800);
+  assert.ok(top, 'and a small door above it, so the run closes to the ceiling');
+});

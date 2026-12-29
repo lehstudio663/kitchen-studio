@@ -1,3 +1,8 @@
+## Build 223 — 29 Dec 2026, 03:46
+- **A fridge built into the run**: `integration` on the unit draws the **ventilation grille** at the top of the housing
+  (100 mm, 20 mm below the top) and the **small door above it**, so the appliance breathes and the run still closes to
+  the ceiling. An integrated fridge with no grille is a fridge cooking in a box; one with no top door leaves a hole.
+- Tests: 493 pass, 0 fail (new: the grille is at the top of the housing and the door is above it).
 ## Build 222 — 29 Dec 2026, 03:42
 - **The stone's upstand — «البازة» — is built.** One strip per run along the wall where the worktop meets it: **100 mm
   high, 20 thick**, standing on the slab (his own kitchens' numbers). Drawn once per merged run, not once per unit.

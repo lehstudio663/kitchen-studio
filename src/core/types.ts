@@ -120,6 +120,11 @@ interface UnitBase {
   /** An open bay with no front: shelves and a warm LED inside, the way a niche is built between two cabinets. */
   niche?: boolean;
   /**
+   * A fridge built into the run: a ventilation grille at the top of the housing and a small door above it, so the
+   * appliance breathes and the run still closes to the ceiling the way a joined-up kitchen does.
+   */
+  integration?: { grille: boolean; topDoor: boolean };
+  /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
    * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.

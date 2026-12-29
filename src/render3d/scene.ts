@@ -454,6 +454,21 @@ export function buildScene(
         });
       }
     }
+    // A fridge built into the run: a ventilation grille at the top and the small door above it. An integrated fridge
+    // with no grille is a fridge cooking in a box, and one with no top door leaves a hole above it.
+    if (u.integration && applianceKindOf(u) === 'fridge' && (u.shape === 'straight' || u.shape === 'free')) {
+      const face = unitFace(p, u);
+      if (face) {
+        const top = u.elevation + u.height;
+        const rect = (x0: number, x1: number, y0: number, y1: number): Vec[] => [face(x0, y0), face(x1, y0), face(x1, y1), face(x0, y1)];
+        if (u.integration.grille) {
+          polygons.push({ id: `${u.id}-grille`, kind: 'unit', layer, points: rect(30, u.width - 30, u.depth, u.depth + 8), z0: top - 120, z1: top - 20, unitId: u.id, cue: 'grille' });
+        }
+        if (u.integration.topDoor) {
+          polygons.push({ id: `${u.id}-topdoor`, kind: 'unit', layer, points: rect(2, u.width - 2, u.depth, u.depth + 20), z0: top, z1: top + 400, unitId: u.id, cue: 'front', ...(u.colour ? { colour: u.colour } : {}) });
+        }
+      }
+    }
     // The worktop's upstand — «البازة» — where the stone meets the wall: 100 mm high, 20 thick, one strip per run,
     // drawn with the slab because it is part of the stone and not a wall finish.
     if (u.shape === 'straight' && carriesWorktop(u) && u.wall !== undefined) {
