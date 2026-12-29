@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
+import { isSinkUnit } from '../src/core/baseDetails';
 import { cornerFronts } from '../src/core/fronts';
 import { frontsOf } from '../src/core/fronts2';
 
@@ -59,13 +60,44 @@ test('a corner unit is detailed with its own leaves, the ones the cut list cuts'
   }
 });
 
-test('the fronts are laid out across the face, not stacked on one point', () => {
+test('every front is drawn where the unit draws it, inside the face', () => {
   const p = kitchen();
-  const u = p.units.find((x) => x.shape === 'straight' && x.category === 'base' && frontsOf(x).length >= 2)!;
-  const svg = unitDetailSvg(p, u.id)!;
-  const xs = [...svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="[\d.]+" height="[\d.]+" fill="none" stroke="#5b6670"/g)].map((m) => Number(m[1]));
-  assert.ok(xs.length >= 2, 'more than one front is drawn');
-  assert.equal(new Set(xs).size, xs.length, 'each front has its own x');
+  for (const u of p.units) {
+    const svg = unitDetailSvg(p, u.id);
+    if (!svg) continue;
+    const face = /<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" fill="#f6f3ec"/.exec(svg);
+    assert.ok(face, `${u.name}: the face is drawn`);
+    const faceX = Number(face[1]);
+    const faceW = Number(face[2]);
+    const n = unitDetailNumbers(p, u);
+    const scale = faceW / Math.max(1, n.widthMm);
+    const rects = [...svg.matchAll(/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)" height="[\d.]+" fill="none" stroke="#5b6670"/g)];
+    assert.equal(rects.length, n.fronts.length, `${u.name}: one rect per front`);
+    const drawn = rects.map((m) => Number(m[1])).sort((a, b) => a - b);
+    const expected = n.fronts.map((f) => faceX + f.xMm * scale).sort((a, b) => a - b);
+    drawn.forEach((x, i) => assert.ok(Math.abs(x - expected[i]!) < 3, `${u.name}: front ${i} sits at its own offset (${x} vs ${expected[i]})`));
+    // Nothing may be drawn outside the face: a leaf that lands on the section is off the sheet on paper.
+    for (const m of rects) {
+      const x = Number(m[1]);
+      const w = Number(m[2]);
+      assert.ok(x >= faceX - 1 && x + w <= faceX + faceW + 1, `${u.name}: a front stays inside the face (${x}..${x + w} vs ${faceX}..${faceX + faceW})`);
+    }
+  }
+});
+
+test('a sink unit draws its two doors under the fixed strip, not beside the unit', () => {
+  const p = kitchen();
+  const sink = p.units.find((u) => isSinkUnit(u));
+  if (!sink) return;
+  const n = unitDetailNumbers(p, sink);
+  const strip = n.fronts.find((f) => f.kind === 'panel' || f.kind === 'بانل')!;
+  const doors = n.fronts.filter((f) => f.kind === 'leaf' || f.kind === 'ضلفة');
+  assert.ok(strip && doors.length >= 2, `the sink has a strip and its doors (${doors.length})`);
+  // The doors hang UNDER the strip: they start where the strip starts and sit side by side, they do not queue up
+  // after it — which is what put them past the face and into the section on the old sheet.
+  assert.equal(doors[0]!.xMm, strip.xMm, 'the first door starts with the strip');
+  assert.ok(doors[1]!.xMm > doors[0]!.xMm, 'the second door stands beside the first');
+  for (const d of doors) assert.ok(d.widthMm < n.widthMm, 'a door is narrower than the unit');
 });
 
 test('the detail page declares its scale and prints it', () => {

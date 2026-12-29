@@ -43,13 +43,13 @@ export function pointsScheduleSvg(p: Project, opt: { date?: Date } = {}): string
   const body = rows.map((r, i) => {
     const y = head + (i + 1) * rowH;
     const vals = [r.kind, String(r.wall), fmtMm(r.fromStartMm), fmtMm(r.fromEndMm), fmtMm(r.heightMm), ''];
-    return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="end" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
+    return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
   }).join('');
-  const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${head}" text-anchor="end" direction="rtl" font-size="48" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
+  const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${head}" text-anchor="start" direction="rtl" font-size="48" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-kind="points-schedule" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 220}" y="180" text-anchor="end" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول النقاط</text>`
-    + `<text x="${W - 220}" y="260" text-anchor="end" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} نقطة`))}</text>`
+    + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول النقاط</text>`
+    + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} نقطة`))}</text>`
     + headRow + body
     + `</svg>`;
 }

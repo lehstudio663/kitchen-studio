@@ -44,9 +44,9 @@ export function freeUnitsSvg(p: Project, opt: FreeViewOptions = {}): string | nu
   // the title off the right-hand edge, and a drawing with no scale printed is a picture, not a sheet.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / scale).toFixed(1)}mm" height="${(H / scale).toFixed(1)}mm" data-scale="${scale}" data-kind="free-units-sheet">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - pad}" y="150" text-anchor="end" font-size="84" font-weight="700" fill="#24303a" direction="rtl">${esc(opt.title ?? 'الوحدات الحرة')}</text>`
-    + `<text x="${W - pad}" y="220" text-anchor="end" font-size="52" fill="#3b4652" direction="rtl">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
-    + `<text x="${W - pad}" y="${H - 90}" text-anchor="end" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس الوحدات الحرة: 1:${scale}`))}</text>`
+    + `<text x="${W - pad}" y="150" text-anchor="start" font-size="84" font-weight="700" fill="#24303a" direction="rtl">${esc(opt.title ?? 'الوحدات الحرة')}</text>`
+    + `<text x="${W - pad}" y="220" text-anchor="start" font-size="52" fill="#3b4652" direction="rtl">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
+    + `<text x="${W - pad}" y="${H - 90}" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس الوحدات الحرة: 1:${scale}`))}</text>`
     + parts.join('')
     + `</svg>`;
 }

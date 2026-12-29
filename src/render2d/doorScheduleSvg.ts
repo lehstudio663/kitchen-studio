@@ -77,13 +77,13 @@ export function doorScheduleSvg(p: Project, opt: { date?: Date } = {}): string |
   const cells = rows.map((r, i) => {
     const y = head + (i + 1) * rowH;
     const vals = [r.unit, r.where, fmtMm(r.widthMm), fmtMm(r.heightMm), r.face, r.hinge, r.handle];
-    return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="end" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
+    return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
   }).join('');
-  const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${head}" text-anchor="end" direction="rtl" font-size="50" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-kind="door-schedule" data-rows="${rows.length}">`
+  const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${head}" text-anchor="start" direction="rtl" font-size="50" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-kind="door-schedule" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 220}" y="180" text-anchor="end" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
-    + `<text x="${W - 220}" y="260" text-anchor="end" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} ضلفة`))}</text>`
+    + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
+    + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} ضلفة`))}</text>`
     + headRow + cells
     + `</svg>`;
 }

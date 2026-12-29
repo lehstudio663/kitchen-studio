@@ -22,7 +22,7 @@ export interface UnitDetailNumbers {
   heightMm: number;
   depthMm: number;
   plinthMm: number;
-  fronts: Array<{ kind: string; widthMm: number; heightMm: number; fromBottomMm: number }>;
+  fronts: Array<{ kind: string; xMm: number; widthMm: number; heightMm: number; fromBottomMm: number }>;
 }
 
 export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
@@ -40,12 +40,14 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     fronts: u.shape === 'corner'
       ? cornerFronts(u).map((leaf) => ({
           kind: leaf.side === 'face' ? 'ضلفة قطرية' : `ضلفة ${leaf.side}`,
+          xMm: Math.round(leaf.along),
           widthMm: Math.round(leaf.width),
           heightMm: Math.round(leaf.height),
           fromBottomMm: 0,
         }))
       : frontsOf(u).map((fr) => ({
           kind: fr.kind,
+          xMm: Math.round(fr.x),
           widthMm: Math.round(fr.width),
           heightMm: Math.round(fr.height),
           fromBottomMm: Math.round(fr.y),
@@ -70,15 +72,16 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const out: string[] = [];
   // The face.
   out.push(`<rect x="${faceX}" y="${faceY}" width="${fw}" height="${fh}" fill="#f6f3ec" stroke="#24303a" stroke-width="8" data-kind="detail-face"/>`);
-  // Every front takes its own place across the face. The x was multiplied by zero, so every leaf drew on the same
-  // point and a 600 unit with two doors showed one 298 door and half a blank unit.
-  let fx = 0;
+  // Every front takes its own place across the face, from the offset it has on the unit. The x used to be
+  // multiplied by zero, so every leaf drew on one point; then the leaves were stacked one after the other, which put
+  // a sink unit's two doors to the right of the face — inside the section and off the sheet. A front's place is the
+  // one the app draws it at, so the detail reads it instead of inventing an order.
   for (const fr of n.fronts) {
     const y = faceY + fh - (fr.fromBottomMm + fr.heightMm) * scale;
+    const x = faceX + fr.xMm * scale;
     const w = fr.widthMm * scale;
-    out.push(`<rect x="${faceX + fx + 2}" y="${y}" width="${w - 4}" height="${fr.heightMm * scale - 4}" fill="none" stroke="#5b6670" stroke-width="5" data-kind="detail-front"/>`);
-    out.push(`<text x="${faceX + fx + w / 2}" y="${y + fr.heightMm * scale / 2}" text-anchor="middle" font-size="46" fill="#24303a">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)}`))}</text>`);
-    fx += w;
+    out.push(`<rect x="${x + 2}" y="${y}" width="${w - 4}" height="${fr.heightMm * scale - 4}" fill="none" stroke="#5b6670" stroke-width="5" data-kind="detail-front"/>`);
+    out.push(`<text x="${x + w / 2}" y="${y + fr.heightMm * scale / 2}" text-anchor="middle" font-size="46" fill="#24303a">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)}`))}</text>`);
   }
   out.push(`<text x="${faceX + fw / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">الوش</text>`);
   out.push(`<text x="${faceX + fw / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`${fmtMm(n.widthMm)} مم`))}</text>`);
@@ -95,9 +98,9 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   // proportions cut the title and the date off the right-hand edge.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / sheetScale).toFixed(1)}mm" height="${(H / sheetScale).toFixed(1)}mm" data-scale="${sheetScale}" data-kind="unit-detail" data-id="${esc(u.id)}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 120}" y="170" text-anchor="end" direction="rtl" font-size="90" font-weight="700" fill="#24303a">${esc(bidi(`تفصيل وحدة — ${u.name}`))}</text>`
-    + `<text x="${W - 120}" y="250" text-anchor="end" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
-    + `<text x="${W - 120}" y="${H - 90}" text-anchor="end" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس التفصيل: 1:${sheetScale}`))}</text>`
+    + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="90" font-weight="700" fill="#24303a">${esc(bidi(`تفصيل وحدة — ${u.name}`))}</text>`
+    + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
+    + `<text x="${W - 120}" y="${H - 90}" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس التفصيل: 1:${sheetScale}`))}</text>`
     + out.join('')
     + `</svg>`;
 }

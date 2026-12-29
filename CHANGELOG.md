@@ -1,3 +1,18 @@
+## Build 239 — 29 Dec 2026, 05:28
+- **The clipped title, fixed once for every page.** The headings were drawn `text-anchor="end"` with
+  `direction="rtl"`, and in RTL "end" is the LEFT edge of the text: every right-hand heading was thrown off the
+  page to the right and cut. One rule now — an RTL line that must end at the page edge is anchored `start`, so its
+  right edge sits on the margin. 23 headings across the index, the door schedule, the points schedule, the free
+  units page and all the unit details.
+- **The sink unit's doors are back inside the face.** The detail stacked the fronts one after another instead of
+  putting each at its own offset, so a sink unit's two 397×614 doors were drawn to the right of the 800 face, inside
+  the section and off the sheet. Each front is drawn at the x the unit gives it.
+- **New page: موقع كل وحدة.** Every cabinet on one page — the wall, the layer, the distance from each end of the
+  wall, the width, the height and the height off the floor, one row per leg of a corner. A free-standing body is
+  listed with no wall and no distances rather than an invented one.
+- The door schedule declares its scale and its columns are further apart.
+- Tests: 523 pass, 0 fail (5 new: every front sits at its own offset and stays inside the face, a sink's doors hang
+  under its strip, every unit has a position row, a corner is two rows on two walls, a free body has no wall).
 ## Build 238 — 29 Dec 2026, 05:17
 - **P0 — the PDF no longer contradicts itself.**
   1. **A corner is detailed with its own leaves.** The detail read `frontsOf()`, which answers an empty list for a

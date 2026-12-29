@@ -12,6 +12,7 @@ import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { unitDetailSvg } from '../render2d/unitDetailSvg';
 import { doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
 import { pointsScheduleSvg, pointRows } from '../render2d/pointsScheduleSvg';
+import { unitPositionsSvg, unitPositionRows } from '../render2d/unitPositionsSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -155,6 +156,13 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const d = await raster(doors, 2400, 'image/jpeg');
     pages.push({ jpeg: d.bytes, width: d.width, height: d.height });
   }
+  // Where every unit stands: the wall, the offset from each end, the width and the height off the floor, one page.
+  // A reader who has to find one cabinet otherwise walks three pages to do it.
+  const positions = unitPositionsSvg(p);
+  if (positions) {
+    const pos = await raster(positions, 2400, 'image/jpeg');
+    pages.push({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) });
+  }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const points = pointsScheduleSvg(p);
   if (points) {
@@ -177,6 +185,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   for (const f of wallFrames(p.room)) entries.push(`${entries.length + 1} · واجهة حيطة ${f.index}`);
   const detailCount = p.units.filter((u) => unitDetailSvg(p, u.id)).length;
   if (detailCount) entries.push(`${entries.length + 1}–${entries.length + detailCount} · تفصيل الوحدات (${detailCount} وحدة)`);
+  if (unitPositionRows(p).length) entries.push(`${entries.length + 1} · موقع كل وحدة (${unitPositionRows(p).length} صف)`);
   if (pointRows(p).length) entries.push(`${entries.length + 1} · جدول النقاط (${pointRows(p).length} نقطة)`);
   if (doorRows(p).length) entries.push(`${entries.length + 1} · جدول الضلف (${doorRows(p).length} ضلفة)`);
   const cutCount = cutListPages(p).length;
@@ -191,13 +200,13 @@ function indexSvg(p: Project, entries: string[]): string {
   const W = 2400;
   const rowH = 170;
   const H = 520 + entries.length * rowH + 220;
-  const rows = entries.map((e, i) => `<text x="${W - 220}" y="${420 + i * rowH}" text-anchor="end" direction="rtl" font-size="86" fill="#24303a">${e.replace(/&/g, '&amp;')}</text>`).join('');
+  const rows = entries.map((e, i) => `<text x="${W - 220}" y="${420 + i * rowH}" text-anchor="start" direction="rtl" font-size="86" fill="#24303a">${e.replace(/&/g, '&amp;')}</text>`).join('');
   // The index declares its own scale too: without it the page fell back to a default size and the whole contents
   // list printed cut off at the right-hand edge — an index nobody can read is worse than no index.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-kind="sheet-index">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 220}" y="240" text-anchor="end" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
-    + `<text x="${W - 220}" y="320" text-anchor="end" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`
+    + `<text x="${W - 220}" y="240" text-anchor="start" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
+    + `<text x="${W - 220}" y="320" text-anchor="start" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`
     + rows
     + `</svg>`;
 }
