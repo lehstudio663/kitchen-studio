@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
-import { slabFor, WORKTOP_UPSTAND, worktopUpstands, worktopOf, SINK_OVERHANG_MM } from '../src/core/worktop';
+import { slabFor, WORKTOP_UPSTAND, worktopUpstands, worktopOf, worktopSlabs, SINK_OVERHANG_MM } from '../src/core/worktop';
 import { planSvg } from '../src/render2d/planSvg';
 import { newUnitOr } from '../src/ui/logic';
 
@@ -26,7 +26,8 @@ test('the upstand is one strip per run, 100 mm high, standing on the worktop', (
   assert.equal(spans.length, 1, 'two touching units make one upstand, not two with a joint');
   assert.equal(spans[0]!.from, 0);
   assert.equal(spans[0]!.to, 1800);
-  assert.equal(spans[0]!.z0, 80 + 820 + 30, 'it starts on top of the slab');
+  // Bedded 2 mm into the slab: two faces on the same plane leave a hairline that reads as a gap at phone size.
+  assert.equal(spans[0]!.z0, 80 + 820 + 30 - 2, 'it starts on the slab, bedded 2 mm into it');
   assert.equal(spans[0]!.z1 - spans[0]!.z0, WORKTOP_UPSTAND.heightMm, 'and is 100 mm high');
   const scene = buildScene(p);
   const ups = scene.polygons.filter((q) => q.cue === 'upstand');
@@ -148,4 +149,20 @@ test('the stone edge is round by default, square on request, and the 45° joint 
   assert.ok(svg.includes('data-angle="45"'));
   const plain = planSvg(p, {});
   assert.equal(plain.includes('data-kind="stone-joint"'), false, 'a straight run has no joint');
+});
+
+test('the upstand stands ON the slab, with no gap, on his own kitchen', () => {
+  const p = migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
+  const slabs = new Map(worktopSlabs(p).map((s) => [s.unitId, s]));
+  let checked = 0;
+  for (const u of p.units) {
+    if (u.shape !== 'straight' || u.wall === undefined) continue;
+    const slab = slabs.get(u.id);
+    if (!slab) continue;
+    for (const sp of worktopUpstands(p, u.wall)) {
+      assert.equal(sp.z0, slab.z1 - 2, `${u.name}: the upstand is bedded 2 mm into the slab, never floating above it`);
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 0, 'the check ran on real units');
 });

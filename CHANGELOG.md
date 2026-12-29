@@ -1,3 +1,11 @@
+## Build 231 — 29 Dec 2026, 04:04
+- **The upstand is stone, and it is bedded on the slab.** Two faults his eye caught in the render: the upstand was
+  painted with the cabinet's own finish, so a marble top stood on a **brown skirt**, and it met the slab on exactly the
+  same plane, where the hairline between two faces reads as a gap at phone size. It now takes the **worktop's colour**
+  and starts **2 mm into the slab**.
+- Verified twice: a test walks his own kitchen and asserts the upstand starts 2 mm into every slab it stands on, and a
+  close-up render of the wall/stone junction shows one stone surface with no band and no gap.
+- Tests: 503 pass, 0 fail.
 ## Build 230 — 29 Dec 2026, 04:00
 - **The stone edge and the 45° cut.** `Worktop.edge` is `round` by default — the eased nose his kitchens have, 8 mm over
   four steps in the 3D — with `square` for a flat-polished arris, chosen in the room tab. Both come from one number, so

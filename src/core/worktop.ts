@@ -49,7 +49,9 @@ export function worktopUpstands(p: Project, wall: number): Array<{ from: number;
     .sort((a, b) => a.along - b.along);
   const spans: Array<{ from: number; to: number; z0: number; z1: number }> = [];
   for (const u of units) {
-    const z0 = u.elevation + u.height + worktopOf(p).thickness;
+    // Two millimetres into the slab, not exactly on top of it: two faces meeting on the same plane leave a hairline
+    // that reads as a gap at phone size, and a stone upstand is bedded on the slab anyway, not balanced on it.
+    const z0 = u.elevation + u.height + worktopOf(p).thickness - 2;
     const z1 = z0 + WORKTOP_UPSTAND.heightMm;
     const last = spans[spans.length - 1];
     if (last && u.along - last.to <= 30 && last.z0 === z0) last.to = Math.max(last.to, u.along + u.width);

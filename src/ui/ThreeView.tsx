@@ -682,6 +682,9 @@ export function polygonColour(
   if (poly.kind === 'floor') return COLOURS.floor!;
   // A leaf is a leaf on a base cabinet and on a wall cabinet alike: one door channel, not one per layer. Everything
   // else keeps the finish it had, so a file written before the channels existed draws exactly as it did.
+  // The upstand is STONE: it was painted with the cabinet's own finish, so a black granite top stood on a brown
+  // skirt. It belongs to the worktop's material, like the slab it stands on.
+  if ((poly.cue ?? '').includes('upstand')) return colourHex(fin.worktop.colour);
   const isLeaf = (poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front');
   if (isLeaf) return colourHex(fin.door.colour);
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
@@ -844,9 +847,9 @@ export function ThreeView({
   const gainRef = useRef(gain);
   gainRef.current = gain;
   useEffect(() => {
-    if (skyLight.current) skyLight.current.intensity = 0.08 * gain;
+    if (skyLight.current) skyLight.current.intensity = 0.035 * gain;
     if (shadowKey.current) shadowKey.current.intensity = 1.4 * gain;
-    if (fillLight.current) fillLight.current.intensity = 0.12 * gain;
+    if (fillLight.current) fillLight.current.intensity = 0.05 * gain;
     if (windowLight.current) windowLight.current.intensity = 20 * gain;
     // No draw call here on purpose: this effect is declared before the scene effect, which re-runs whenever the
     // project does, so the levels are in place before that draw. Rendering on demand means a draw called here would
