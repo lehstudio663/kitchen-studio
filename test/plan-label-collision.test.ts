@@ -64,3 +64,48 @@ test('the overall length of the wall is its own number, alone', () => {
   const total = ds.filter((d) => d.text === '3000');
   assert.equal(total.length, 1, 'one overall length on the 3000 wall');
 });
+
+/** The box a text covers, from its own attributes: a rotated label's width runs down the page. */
+function textBoxes(svg: string, kind: string): Array<{ text: string; box: { x0: number; y0: number; x1: number; y1: number } }> {
+  const out: Array<{ text: string; box: { x0: number; y0: number; x1: number; y1: number } }> = [];
+  for (const m of svg.matchAll(new RegExp(`<text([^>]*)data-kind="${kind}"[^>]*>([^<]*)</text>`, 'g'))) {
+    const a = m[1]!;
+    const x = Number(/x="([-\d.]+)"/.exec(a)![1]);
+    const y = Number(/y="([-\d.]+)"/.exec(a)![1]);
+    const size = Number(/font-size="([\d.]+)"/.exec(a)![1]);
+    const rot = /rotate\(-?9?0/.test(a) && !/rotate\(360/.test(a);
+    const w = Math.max(size, m[2]!.length * size * 0.56);
+    const bw = rot ? size : w;
+    const bh = rot ? w : size;
+    out.push({ text: m[2]!, box: { x0: x - bw / 2, y0: y - bh / 2, x1: x + bw / 2, y1: y + bh / 2 } });
+  }
+  return out;
+}
+
+test('a unit number lands on nothing: not on its name, not on a dimension', () => {
+  const p = greyMatt();
+  const svg = planSvg(p, { fontScale: 2, legend: true });
+  const numbers = textBoxes(svg, 'unit-number');
+  const names = textBoxes(svg, 'unit-name');
+  const sizes = textBoxes(svg, 'unit-size');
+  const ds = dims(svg).map(box);
+  assert.ok(numbers.length > 0, 'the plan prints a number per unit');
+  assert.ok(numbers.length >= names.length, 'every named unit carries its number; a unit too small for a name keeps the number');
+  const bad: string[] = [];
+  for (const n of numbers) {
+    for (const o of [...names, ...sizes]) if (overlaps(n.box, o.box)) bad.push(`رقم ${n.text} على «${o.text}»`);
+    for (const d of ds) if (overlaps(n.box, d)) bad.push(`رقم ${n.text} على مقاس`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('a unit name never lands on a dimension number', () => {
+  const p = greyMatt();
+  const svg = planSvg(p, { fontScale: 2, legend: true });
+  const ds = dims(svg).map(box);
+  const names = textBoxes(svg, 'unit-name');
+  assert.ok(names.length > 0, 'the plan carries unit names');
+  const bad: string[] = [];
+  for (const n of names) for (const d of ds) if (overlaps(n.box, d)) bad.push(`«${n.text}» على مقاس`);
+  assert.deepEqual(bad, []);
+});

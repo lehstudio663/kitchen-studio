@@ -26,7 +26,8 @@ test('the plan prints the same number the elevation tags', () => {
   const plan = planSvg(p, { fontScale: 2 });
   for (const u of p.units.filter((x) => x.shape === 'straight' && !x.panel && x.wall === 0).slice(0, 3)) {
     const n = nums.get(u.id)!;
-    assert.ok(plan.includes(`${n} · `), `the plan names ${u.name} as «${n} · …»`);
+    // The number is its own line above the name, tagged so a reader (and this test) can find it by unit.
+    assert.ok(plan.includes(`data-kind="unit-number" data-id="${u.id}">${n}</text>`), `the plan prints ${n} on ${u.name}`);
     const el = elevationSvg(p, 0);
     assert.ok(el.includes(`data-kind="unit-number" data-id="${u.id}"`), 'and the elevation tags it');
   }

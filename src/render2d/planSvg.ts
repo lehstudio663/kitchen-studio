@@ -220,21 +220,33 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         }
       }
       const nameSize = appliance && appliance !== 'generic' ? Math.min(size, 67) : size;
+      // «الرقم ظاهر على المسقط والواجهة وجدول الوحدات بنفس الرقم»: the number the elevation tags and the table lists is
+      // printed on the plan too, in front of the name. It came from one function for the whole kitchen.
+      const no = unitNumbers(p).get(u.id);
       // A name that does not fit its own unit spills over the wall and lands on the dimension chain — two numbers
       // touching, on a drawing a client reads. It shrinks to fit, and below half size it is not drawn at all: an
       // unreadable word is worse than none, and the symbol already says what the unit is.
       const fits = (w - 90) / Math.max(1, label.length * 0.56);
       const fitSize = Math.min(nameSize, fits);
       if (fitSize >= nameSize * 0.5) {
-        // «الرقم ظاهر على المسقط والواجهة وجدول الوحدات بنفس الرقم»: the number the elevation tags and the table lists is
-        // printed on the plan too, in front of the name. It came from one function for the whole kitchen.
-        const no = unitNumbers(p).get(u.id);
-        const withNo = no === undefined ? bidi(label) : `${no} · ${bidi(label)}`;
         out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${esc(withNo)}</text>`,
+          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin} data-kind="unit-name" data-id="${esc(u.id)}">${esc(bidi(label))}</text>`,
         );
         const halfW = (label.length * fitSize * 0.56) / 2;
         roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });
+        // «الرقم ظاهر على المسقط والواجهة وجدول الوحدات بنفس الرقم». The number is its own line ABOVE the name, at its
+        // own size, and it claims its box like every other label. Written into the name it made the name 40% longer, the
+        // name shrank to half size, and the chain's «700» was placed on top of it — a label measured as something else,
+        // the same fault as the overall length and the spacer before it.
+        if (no !== undefined) {
+          const tagSize = Math.max(40, fitSize * 0.8);
+          const tyTag = ty - fitSize * 1.35;
+          out.push(
+            `<text x="${tx.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
+          );
+          const tagHalf = Math.max(tagSize, String(no).length * tagSize * 0.56) / 2;
+          roomLabels.push({ x0: tx - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
+        }
       }
       // The size line only where there is room for it: a small unit or a corner keeps just its name.
       const sizeLine = u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? '' : `${fmtMm(u.width)}×${fmtMm(u.depth)}`;
@@ -243,9 +255,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // At the phone's scale the plan carries the names and the symbols; the width under every name is the first
       // thing to go, because at 390 px two lines per unit is a smear. The printed sheet (fontScale 2) keeps it.
       const dense = fontScale < 1.6;
-      if (!dense && sizeLine && w >= 700 && fitSize >= nameSize * 0.999) {
+      if (!dense && sizeLine && w >= 700 && fitSize >= nameSize * 0.8) {
         out.push(
-          `<text x="${c.x.toFixed(1)}" y="${(ty + fitSize * 1.1).toFixed(1)}" font-size="${(size * 0.78).toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin}>${sizeLine}</text>`,
+          `<text x="${c.x.toFixed(1)}" y="${(ty + fitSize * 1.28).toFixed(1)}" font-size="${(size * 0.78).toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin} data-kind="unit-size" data-id="${esc(u.id)}">${sizeLine}</text>`,
         );
       }
       });
