@@ -1037,7 +1037,9 @@ export function ThreeView({
     // The shadow does not change when the camera moves, only when the room does: it is re-rendered on a
     // geometry change (see the scene-contents effect), not on every frame.
     r.shadowMap.autoUpdate = false;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    // PCF, not PCFSoft: the soft variant ignores `shadow.radius`, so the shadow edge was one hard pixel — measured
+    // at 58 levels in a single pixel on the wall under the wall units. PCF takes the radius and the edge grades.
+    r.shadowMap.type = THREE.PCFShadowMap;
     el.appendChild(r.domElement);
     const s = new THREE.Scene();
     // The composer tone-maps everything, the clear colour included, so a plain 0xf3efe8 came out grey. The
@@ -1089,9 +1091,19 @@ export function ThreeView({
     dir.shadow.mapSize.set(1024, 1024);
     dir.shadow.bias = -0.0006;
     dir.shadow.normalBias = 0.02;
-    dir.shadow.radius = 4;
+    // «ظل ناعم متدرّج»: the radius is what grades the edge, and it only works on PCF.
+    dir.shadow.radius = 6;
     const sc = dir.shadow.camera;
     sc.near = 0.5; sc.far = 40;
+    // The camera was left at its default ±5 m, so 1024 pixels were spread over 10 m of room: 10 mm a texel, and a
+    // radius over that is a blur of the wrong scale. Fitted to the room, the same map has 7 mm a texel and the
+    // radius grades over the wall instead of over nothing.
+    {
+      const bb = data.bounds;
+      const half = mm(Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY)) * 0.75 + 0.8;
+      sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
+      sc.updateProjectionMatrix();
+    }
     s.add(dir);
     shadowKey.current = dir;
     const fill = new THREE.DirectionalLight(0xdce7ff, 0.24 * gainRef.current);
