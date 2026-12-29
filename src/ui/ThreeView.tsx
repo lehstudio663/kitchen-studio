@@ -943,6 +943,8 @@ export function ThreeView({
   const splashLine = useRef<THREE.Mesh | null>(null);
   /** The warm wash under the wall units, on the wall it lights. */
   const glow = useRef<THREE.Mesh | null>(null);
+  /** One warm lamp per glazed bay: a shelf lights the glasses under it, and an emissive mesh lights nothing. */
+  const bayLights = useRef(new Map<string, THREE.PointLight>());
   const skyOut = useRef(new Map<string, { x: number; y: number }>());
   const skyNear = useRef(new Map<string, boolean>());
   const brushed = useRef<THREE.Texture | null>(null);
@@ -1215,6 +1217,8 @@ export function ThreeView({
       // The six catalogue sets the renderer loads: three maps each, all GPU memory the renderer does not free.
       disposeTextureSets([pbr.current.metal, pbr.current.stone, pbr.current.wall, pbr.current.floor, pbr.current.tile, pbr.current.leaf]);
       pbr.current = {};
+      for (const [, l] of bayLights.current) { l.dispose(); }
+      bayLights.current.clear();
       for (const ref of [contact, ceilGrad, splashLine, glow]) {
         const m = (ref as { current: THREE.Mesh | null }).current;
         if (m) { m.geometry.dispose(); disposeMaterial(m.material as THREE.Material | THREE.Material[]); (ref as { current: THREE.Mesh | null }).current = null; }
@@ -2274,6 +2278,38 @@ export function ThreeView({
             cap.visible = !bandCut;
           }
         }
+      }
+    }
+    // «الرف اللي فوق بيضيء اللي تحته»: a glazed bay had no light in it — the strips are emissive meshes, and an
+    // emissive mesh lights nothing around it. One warm lamp per bay, a short distance so it dies before the next
+    // shelf, which is what makes the glasses read instead of a flat orange panel.
+    {
+      const bays = new Map<string, { x: number; y: number; y0: number; y1: number }>();
+      for (const poly of data.polygons) {
+        if (!(poly.cue ?? '').includes('glass-pane') || !poly.unitId) continue;
+        const xs = poly.points.map((q) => q.x);
+        const ys = poly.points.map((q) => q.y);
+        bays.set(poly.unitId, {
+          x: (Math.min(...xs) + Math.max(...xs)) / 2,
+          y: (Math.min(...ys) + Math.max(...ys)) / 2,
+          y0: poly.z0,
+          y1: poly.z1,
+        });
+      }
+      for (const [id, l] of bayLights.current) {
+        if (bays.has(id)) continue;
+        s.remove(l);
+        l.dispose();
+        bayLights.current.delete(id);
+      }
+      for (const [id, b] of bays) {
+        let lamp = bayLights.current.get(id);
+        if (!lamp) {
+          lamp = new THREE.PointLight(0xffb066, 1.1, 0.85, 2);
+          s.add(lamp);
+          bayLights.current.set(id, lamp);
+        }
+        lamp.position.set(mm(b.x), mm((b.y0 + b.y1) / 2), planZ(b.y));
       }
     }
     // corner units as extruded footprints
