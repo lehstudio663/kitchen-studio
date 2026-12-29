@@ -1,3 +1,9 @@
+## Build 209 — 29 Dec 2026, 02:21
+- **The sink unit's specification is written down in the repo** (`docs/sink-unit-spec.md`), with his own correction in
+  it: the towel bar is the unit width LESS 20 mm (10 mm in from each side), while the integrated door profile runs the
+  full leaf width. The two are different lengths and must not be built from the same number. Every dimension carries
+  where it came from, and the two the photos cannot show (the bar's colour and thickness, the display row's depth) are
+  marked as assumptions rather than filled in.
 ## Build 208 — 29 Dec 2026, 02:20
 - **The plinth no longer steps at the corner.** The wall runs are inset 50 mm behind the door face; the corner's own
   foot was drawn at its full footprint, so it stood 50 mm proud of the strips on both sides and the strip read as a
