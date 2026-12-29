@@ -2,7 +2,7 @@ import type { BasePart } from './baseDetails';
 import { applianceKindOf } from './applianceNames';
 import { frameToWorld, wallFrames } from './room';
 import type { Project, Unit } from './types';
-import { unitFootprint } from './units';
+import { unitFaceOf, unitFootprint } from './units';
 import type { Vec } from './geometry';
 
 /**
@@ -22,11 +22,15 @@ import type { Vec } from './geometry';
  */
 export function applianceParts(p: Project, u: Unit): BasePart[] {
   const kind = applianceKindOf(u);
-  if (!kind || kind === 'generic' || u.panel || u.shape !== 'straight') return [];
+  if (!kind || kind === 'generic' || u.panel) return [];
+  // Only the two bodies with a front of their own: a corner is read from its legs, not from a face.
+  if (u.shape !== 'straight' && u.shape !== 'free') return [];
   if (!(u.width > 0 && u.depth > 0 && u.height > 0)) return [];
-  const wall = wallFrames(p.room)[u.wall];
-  if (!wall) return [];
-  const at = (x: number, y: number): Vec => frameToWorld(wall, u.along + x, y);
+  // A free-standing appliance is the same appliance. The face came off the wall frame only, so a cooler standing in
+  // the middle of the room was one plain box while the same cooler on wall 0 was seven parts.
+  const face = unitFaceOf(p, u);
+  if (!face) return [];
+  const at = (x: number, y: number): Vec => face(x, y);
   const box = (x0: number, y0: number, x1: number, y1: number): Vec[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
   const disc = (cx: number, cy: number, r: number): Vec[] =>
     Array.from({ length: 14 }, (_, i) => at(cx + Math.cos((i * Math.PI) / 7) * r, cy + Math.sin((i * Math.PI) / 7) * r));

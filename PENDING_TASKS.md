@@ -1,3 +1,11 @@
+## Open in build 275
+
+- **A free-standing appliance column has no door leaf.** Its body and plinth are built for a free unit, but the leaf
+  is drawn by the fronts block, which reads its frame off the wall: the same column is 3 parts on wall 0 and 1 part in
+  the middle of the room. The water cooler is fixed (its parts are built in core off `unitFaceOf`); this is the same
+  fault one layer up, and the fix is to give the fronts block the unit's own face instead of the wall's.
+  Found on 274 by the free-unit check in `test/free-unit-parts.test.ts`.
+
 ## Open in build 263
 
 - **A free-standing water cooler or appliance column draws as one empty box.** The parts are built only when the unit

@@ -1,3 +1,11 @@
+## Build 275 — 29 Dec 2026, 10:20 (branch build/191, not merged)
+- **A free-standing water cooler is the same cooler.** Its parts — body, dark face, band — were built off the wall
+  frame, so the same unit that was seven parts on wall 0 was one plain box in the middle of the room. The face frame
+  now lives in core (`unitFaceOf`) and every part builder reads it, so a free unit gets its own parts.
+- **The rule is a test, not a habit**: `test/free-unit-parts.test.ts` builds a cooler and a trolley on a wall and free
+  in the middle of the room and compares the part counts. The appliance column is still short — its door leaf is drawn
+  by the fronts block, which reads the wall — and it is logged in `PENDING_TASKS.md` rather than quietly passed.
+- Tests: 561 pass, 0 fail.
 ## Build 274 — 29 Dec 2026, 10:12 (branch build/191, not merged)
 - **«وحدة أدراج» is a unit of its own in the picker.** He asked for the drawer unit as a catalogue item, not as a
   drawer count typed onto a base cabinet: it is added as one whole unit — 600 wide, three drawers, no door leaf —

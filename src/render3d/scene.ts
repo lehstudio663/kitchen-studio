@@ -1,5 +1,5 @@
 import type { Front, Project, Unit } from '../core/types';
-import { radiusOf, unitFootprint, unitZ, layerOf } from '../core/units';
+import { radiusOf, unitFootprint, unitZ, layerOf, unitFaceOf } from '../core/units';
 import { frameToWorld, wallFrames } from '../core/room';
 import type { Vec } from '../core/geometry';
 import { pointInPolygon } from '../core/geometry';
@@ -577,7 +577,7 @@ export function buildScene(
     // A fridge built into the run: a ventilation grille at the top and the small door above it. An integrated fridge
     // with no grille is a fridge cooking in a box, and one with no top door leaves a hole above it.
     if (u.integration && applianceKindOf(u) === 'fridge' && (u.shape === 'straight' || u.shape === 'free')) {
-      const face = unitFace(p, u);
+      const face = unitFaceOf(p, u);
       if (face) {
         const top = u.elevation + u.height;
         const rect = (x0: number, x1: number, y0: number, y1: number): Vec[] => [face(x0, y0), face(x1, y0), face(x1, y1), face(x0, y1)];
@@ -641,7 +641,7 @@ export function buildScene(
     // shell is a cupboard with a hole in it.
     const pullOpen = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
     if (u.pullout && (u.shape === 'straight' || u.shape === 'free')) {
-      const at = unitFace(p, u);
+      const at = unitFaceOf(p, u);
       const w = u.shape === 'straight' || u.shape === 'free' ? u.width : 0;
       const d = u.shape === 'straight' || u.shape === 'free' ? u.depth : 0;
       if (at && w > 0 && d > 0) {
@@ -735,28 +735,6 @@ export function buildScene(
   }
 
   return { boxes, polygons, tubes, bounds: bboxOf(p.room) };
-}
-
-/**
- * A unit's own face frame: x across its width, y into its depth. Straight units are read from their wall, free
- * units from their own position and rotation, so a free-standing box has a front and a back like any other.
- */
-function unitFace(p: Project, u: Unit): ((x: number, y: number) => Vec) | null {
-  if (u.shape === 'straight') {
-    const f = wallFrames(p.room)[u.wall];
-    return f ? (x, y) => frameToWorld(f, u.along + x, y) : null;
-  }
-  if (u.shape === 'free') {
-    const r = (u.rot * Math.PI) / 180;
-    const ex = { x: Math.cos(r), y: Math.sin(r) };
-    const ey = { x: -Math.sin(r), y: Math.cos(r) };
-    const origin = {
-      x: u.pos.x - (ex.x * u.width) / 2 - (ey.x * u.depth) / 2,
-      y: u.pos.y - (ex.y * u.width) / 2 - (ey.y * u.depth) / 2,
-    };
-    return (x, y) => ({ x: origin.x + ex.x * x + ey.x * y, y: origin.y + ex.y * x + ey.y * y });
-  }
-  return null;
 }
 
 /** Everything the 3D draws for one unit, in metres, ready for the renderer. */

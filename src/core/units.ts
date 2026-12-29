@@ -1,7 +1,7 @@
 import type { Vec } from './geometry';
 import { add, clipPolygonToBox, dot, isConvex, scale, sub, unit as unitVec } from './geometry';
 import { frameToWorld, interiorAngle, wallFrames } from './room';
-import type { CornerUnit, Layer, Span, Unit } from './types';
+import type { CornerUnit, Layer, Project, Span, Unit } from './types';
 
 /**
  * How deep a layer's units stand from the wall face: the deepest unit each layer holds, so the strip test
@@ -268,4 +268,31 @@ export function isSymmetric135(u: Unit): boolean {
 export function unitSizeMm(u: Unit): { w: number; d: number; h: number } {
   if (u.shape === 'corner') return { w: u.legA, d: u.legB, h: u.height };
   return { w: u.width, d: u.depth, h: u.height };
+}
+
+/**
+ * A unit's own face frame: x across its width, y into its depth. Straight units are read from their wall, free units
+ * from their own position and rotation, so a free-standing box has a front and a back like any other.
+ *
+ * It lives here, not in the 3D module, because the parts a unit is built from — an appliance's body, a pull-out box,
+ * a sink bowl — are computed in core and every one of them needs the same frame. The copy in the 3D module is what a
+ * free-standing appliance went without: its parts were only built for a unit on a wall, so the same water cooler that
+ * was seven parts on wall 0 was one plain box in the middle of the room.
+ */
+export function unitFaceOf(p: Project, u: Unit): ((x: number, y: number) => Vec) | null {
+  if (u.shape === 'straight') {
+    const f = wallFrames(p.room)[u.wall];
+    return f ? (x, y) => frameToWorld(f, u.along + x, y) : null;
+  }
+  if (u.shape === 'free') {
+    const r = (u.rot * Math.PI) / 180;
+    const ex = { x: Math.cos(r), y: Math.sin(r) };
+    const ey = { x: -Math.sin(r), y: Math.cos(r) };
+    const origin = {
+      x: u.pos.x - (ex.x * u.width) / 2 - (ey.x * u.depth) / 2,
+      y: u.pos.y - (ex.y * u.width) / 2 - (ey.y * u.depth) / 2,
+    };
+    return (x, y) => ({ x: origin.x + ex.x * x + ey.x * y, y: origin.y + ex.y * x + ey.y * y });
+  }
+  return null;
 }
