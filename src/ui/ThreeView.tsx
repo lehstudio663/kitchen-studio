@@ -819,6 +819,9 @@ export function ThreeView({
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
   // door stood in front of the room as a pale slab lying across the floor.
   const contact = useRef<THREE.Mesh | null>(null);
+  // The wall-face half of the contact shading, in its own mesh: one mesh carrying every band in the room was drawn
+  // over the whole scene at a raised render order, so it covered whatever stood behind it — a window among them.
+  const contactWalls = useRef<THREE.Mesh | null>(null);
   /** Meshes that take the room's own cube map: the window lies across a door, a tile and a stone top the same way. */
   const reflect = useRef<Array<{ mesh: THREE.Mesh; kind: 'front' | 'floor' | 'top' }>>([]);
   const ceilGrad = useRef<THREE.Mesh | null>(null);
@@ -1028,6 +1031,10 @@ export function ThreeView({
     // Dev-only handle for the frames I measure: a render that does not show the sky has to be asked which mesh is
     // missing rather than guessed at. Stripped from a production build by the import.meta.env guard.
     if (import.meta.env.DEV) (window as unknown as { __scene?: THREE.Scene }).__scene = s;
+    // Dev-only, same guard: the raycaster that names the surface under a pixel. Without it a black rectangle in a
+    // frame is a guess; with it, the answer is the mesh's own name.
+    if (import.meta.env.DEV) (window as unknown as { __THREE?: typeof THREE }).__THREE = THREE;
+    if (import.meta.env.DEV) (window as unknown as { __renderer?: THREE.WebGLRenderer }).__renderer = r;
     if (import.meta.env.DEV) {
       const dbg = window as unknown as Record<string, unknown>;
       dbg.__scene = s;
@@ -1037,6 +1044,7 @@ export function ThreeView({
       dbg.__info = (): { calls: number; tris: number } => ({ calls: r.info.render.calls, tris: r.info.render.triangles });
     }
     camera.current = cam;
+    if (import.meta.env.DEV) (window as unknown as { __camera?: THREE.PerspectiveCamera }).__camera = cam;
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth, h = el.clientHeight;
       if (!w || !h) return;
@@ -1417,9 +1425,16 @@ export function ThreeView({
       const on = contactWanted();
       if (!on) {
         if (contact.current) { s.remove(contact.current); contact.current.geometry.dispose(); contact.current = null; }
+        if (contactWalls.current) { s.remove(contactWalls.current); contactWalls.current.geometry.dispose(); contactWalls.current = null; }
       } else {
-        const pos: number[] = [];
-        const uv: number[] = [];
+        // Two buckets, not one: the floor bands lie on the floor, the wall bands on a wall face. Kept in one mesh they
+        // had to be drawn as one object, and an object that spans the room can only be layered over the scene as a
+        // whole — which is what put a dark film over the window.
+        const floorB = { pos: [] as number[], uv: [] as number[] };
+        const wallB = { pos: [] as number[], uv: [] as number[] };
+        let cur = floorB;
+        const pos = { push: (...v: number[]) => cur.pos.push(...v) };
+        const uv = { push: (...v: number[]) => cur.uv.push(...v) };
         const band = 0.22;
         const wallBand = 0.12;
         const y = 0.002;
@@ -1453,6 +1468,7 @@ export function ThreeView({
             { mx: b.max.x, my: (b.min.y + b.max.y) / 2, ox: 1, oz: 0 },
           ];
           const y0 = mm(b.min.z), y1 = mm(b.max.z);
+          cur = wallB;
           for (const sd of sides) {
             if (!againstWall(sd.mx + sd.ox * 45, sd.my + sd.oz * 45)) continue;
             // the wall face sits on the unit's own side plane, 2 mm into the room
@@ -1484,10 +1500,12 @@ export function ThreeView({
               uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
             }
           }
+          cur = floorB;
         }
         // Wall corners and the ceiling line. A wall met its neighbour, and the ceiling, at one flat value: the room
         // read as a set of planes with nothing in the corners, which is the last thing a photograph of a room has.
         // The same fade as the floor's contact band, drawn on the wall's own inner face.
+        cur = wallB;
         for (const w of walls) {
           const dx = w.max.x - w.min.x, dy = w.max.y - w.min.y;
           if (dx < 1 || dy < 1) continue;
@@ -1544,13 +1562,20 @@ export function ThreeView({
             g2.fillRect(0, 0, 4, 64);
           }
           const tex = new THREE.CanvasTexture(cv);
+          // No render order and no depthWrite:false. A transparent decal raised above the scene and forbidden to write
+          // depth is a film over everything behind it - it hid the window, and it would have hidden anything else
+          // that stood in the room. In the scene's own order it is a band on a surface, and it is occluded like one.
           const mat = new THREE.MeshBasicMaterial({
-            map: tex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide,
+            map: tex, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
           });
           const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-          mesh.renderOrder = 3;
+          mesh.name = 'contact-floor';
           s.add(mesh);
           contact.current = mesh;
+          const wallMesh = new THREE.Mesh(new THREE.BufferGeometry(), mat.clone());
+          wallMesh.name = 'contact-walls';
+          s.add(wallMesh);
+          contactWalls.current = wallMesh;
         }
         // The splashback line: the worktop butts into the tiles and that junction was one flat value. A 25 mm
         // band on the tile face, faint and fading upward. Deliberately thin: a band here that reads as a separate
@@ -1589,10 +1614,14 @@ export function ThreeView({
           splashLine.current.visible = spPos.length > 0;
         }
         const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(floorB.pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(floorB.uv, 2));
         contact.current.geometry.dispose();
         contact.current.geometry = geo;
+        const geoW = new THREE.BufferGeometry();
+        geoW.setAttribute('position', new THREE.Float32BufferAttribute(wallB.pos, 3));
+        geoW.setAttribute('uv', new THREE.Float32BufferAttribute(wallB.uv, 2));
+        if (contactWalls.current) { contactWalls.current.geometry.dispose(); contactWalls.current.geometry = geoW; }
         // The light under a wall unit, on the wall it lights. The strips were drawn as an emissive line and lit
         // nothing: a kitchen photograph is mostly that warm wash running down the tiles. A soft additive band, 340 mm
         // tall under each wall unit, bright at the strip and gone by the bottom of it.

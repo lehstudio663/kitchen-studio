@@ -871,6 +871,11 @@ export function buildScene(
       { x: a1.x - f.n.x * t, y: a1.y - f.n.y * t },
       { x: a0.x - f.n.x * t, y: a0.y - f.n.y * t },
     ];
+    // His number, 12:34am: «حلق الشباك خليه مثلا ١٠ سنتي» — and his correction: «الحلق علي الجنب مش في الفاضي» —
+    // the bar is fixed ON the wall around the opening, not inside it. The opening keeps its full 1200 x 1000 and the
+    // glass fills all of it; the frame ADDS 100 mm of surround on the wall face, four sides the same.
+    const FRAME_MM = 100;
+    const framed = !(o.sill <= 5 && o.head >= 1900);
     const b = bboxOf(pts);
     boxes.push({
       id: o.id, kind: 'opening',
@@ -888,18 +893,22 @@ export function buildScene(
       // A doorway is a way into the next room, so there has to be a next room: a dim card a little behind the wall.
       // With nothing there the opening showed the clear colour, and the door read as a white rectangle standing on
       // the floor - a hole cut in the picture rather than a room you could walk into.
-      quad(o.along, o.along + o.width, -t - 40, -t - 60, 0, o.head, `${o.id}-beyond`, 'wall', '#6a6158');
+      // Lit, not black: a card at near-black read as a hole cut in the picture. This is a room you cannot see into
+      // yet, and the eye wants a dim surface, not an absence.
+      quad(o.along, o.along + o.width, -t - 40, -t - 60, 0, o.head, `${o.id}-beyond`, 'wall', '#9a9086');
     }
     if (!(o.sill <= 5 && o.head >= 1900)) {
-      const FW = 55; // the face width of the bar, in millimetres
+      const FW = FRAME_MM; // the face width of the bar, in millimetres — 100 on all four sides
       const FD = 45; // how far the bar stands into the room
       const u0 = o.along;
       const u1 = o.along + o.width;
+      // The bars stand on the wall AROUND the opening: a 100 mm band on the wall face, four sides the same, the
+      // opening itself left clear so the glass shows the whole 1200 x 1000.
       quad(u0 - FW, u1 + FW, 0, FD, o.head, o.head + FW, `${o.id}-head`, 'frame');
       quad(u0 - FW, u1 + FW, 0, FD, o.sill - FW, o.sill, `${o.id}-frame-bottom`, 'frame');
       quad(u0 - FW, u0, 0, FD, o.sill, o.head, `${o.id}-jamb-a`, 'frame');
       quad(u1, u1 + FW, 0, FD, o.sill, o.head, `${o.id}-jamb-b`, 'frame');
-      // The sill board: 30 mm thick, standing 60 mm into the room and 40 mm past the frame at each end.
+      // The sill board is not a bar: 30 mm thick, standing 60 mm into the room, 40 mm past the frame at each end.
       quad(u0 - FW - 40, u1 + FW + 40, -10, 60, o.sill - FW - 30, o.sill - FW, `${o.id}-sill`, 'sill');
     }
   }
