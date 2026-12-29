@@ -9,6 +9,7 @@ import { planSvg } from '../render2d/planSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
+import { unitDetailSvg } from '../render2d/unitDetailSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -139,6 +140,13 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const el = await raster(svg, 2400, 'image/jpeg');
     pages.push({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) });
   }
+  // One page per unit: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
+  for (const u of p.units) {
+    const svg = unitDetailSvg(p, u.id);
+    if (!svg) continue;
+    const det = await raster(svg, 2400, 'image/jpeg');
+    pages.push({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) });
+  }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
   // One page per section of the list: a workshop cuts the uprights, then the rails, and carries only that page.
@@ -153,6 +161,8 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   const entries: string[] = ['١ · المسقط العام'];
   if (freeUnitsSvg(p)) entries.push(`${entries.length + 1} · الوحدات الحرة`);
   for (const f of wallFrames(p.room)) entries.push(`${entries.length + 1} · واجهة حيطة ${f.index}`);
+  const detailCount = p.units.filter((u) => unitDetailSvg(p, u.id)).length;
+  if (detailCount) entries.push(`${entries.length + 1}–${entries.length + detailCount} · تفصيل الوحدات (${detailCount} وحدة)`);
   const cutCount = cutListPages(p).length;
   for (let i = 0; i < cutCount; i += 1) entries.push(`${entries.length + 1} · قايمة القص — صفحة ${i + 1} من ${cutCount}`);
   const index = await raster(indexSvg(p, entries), 2400, 'image/jpeg');

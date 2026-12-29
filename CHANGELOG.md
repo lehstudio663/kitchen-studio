@@ -1,3 +1,10 @@
+## Build 234 — 29 Dec 2026, 04:18
+- **Every unit gets a detail page.** `src/render2d/unitDetailSvg.ts`: the unit's **face** with every front drawn at its
+  own size and height, its **section** through the depth with the plinth under it, and the numbers a bench needs —
+  width, height, depth, plinth, and each front's size and where it starts. It reads the same model the elevation and the
+  cut list read, so the three cannot disagree. Added to the PDF, one page per unit, and counted in the index.
+- Tests: 508 pass, 0 fail (new: a detail draws face + section + fronts; every unit in his kitchen can be detailed;
+  an unknown unit has none).
 ## Build 233 — 29 Dec 2026, 04:17
 - **The sheet has an index.** A contents page at the front, written from the pages that were actually made: the plan,
   the free units when there are any, one line per wall elevation, and the cut list's pages with their count. A workshop
