@@ -775,6 +775,19 @@ export function disposeTextureSets(sets: ReadonlyArray<ReadonlyArray<{ dispose()
 }
 
 /**
+ * The point that decides whether a fitting's wall is cut away. A window frame stands 22 mm INSIDE its wall and the
+ * tile band 3 mm, so testing the fitting itself asks the room's middle which side it is on and the answer comes from
+ * its place ALONG the wall, not from the wall: on wall 0 the frame's centre is 100 mm off the middle, and the corner
+ * camera stood on the other side of that 100 mm. The wall's own slab is tested 300 mm out, so a fitting is tested
+ * where its wall is — pushed straight out from the room's middle.
+ */
+export function outwardPoint(xMm: number, yMm: number, midX: number, midY: number, byMm = 300): { x: number; y: number } {
+  const vx = xMm - midX, vy = yMm - midY;
+  const len = Math.hypot(vx, vy) || 1;
+  return { x: xMm + (vx / len) * byMm, y: yMm + (vy / len) * byMm };
+}
+
+/**
  * Polygons that belong to a WALL, not to a unit: a window frame, its sill, the wall's own cladding. The cutaway was
  * written against boxes and unit ids, so these left it and stayed standing — with the wall gone, the frame hung in
  * the air in the corner view, and so did the tile band. Anything wall-bound is tested at its own plan centre.
@@ -2128,7 +2141,8 @@ export function ThreeView({
         const at = frameToWorld(f, mid, 3);
         // The band is a polygon on the wall it backs: when the camera is behind that wall the wall is cut away, and
         // the tiles were left hanging on their own.
-        const bandCut = cutaway(at.x, at.y);
+        const bandOut = outwardPoint(at.x, at.y, roomMid.x, roomMid.y);
+        const bandCut = cutaway(bandOut.x, bandOut.y);
         mesh.visible = !bandCut;
         mesh.scale.set(mm(along1 - along0), mm(height), 0.02);
         mesh.position.set(mm(at.x), mm(worktopTop + height / 2), planZ(at.y));
@@ -2233,7 +2247,8 @@ export function ThreeView({
       if (wallBoundPoly(poly)) {
         const px = poly.points.reduce((a, q) => a + q.x, 0) / Math.max(1, poly.points.length);
         const py = poly.points.reduce((a, q) => a + q.y, 0) / Math.max(1, poly.points.length);
-        if (cutaway(px, py)) {
+        const out = outwardPoint(px, py, roomMid.x, roomMid.y);
+        if (cutaway(out.x, out.y)) {
           if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
           continue;
         }

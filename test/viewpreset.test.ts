@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawsBox, polygonColour, wallBoundPoly } from '../src/ui/ThreeView';
+import { drawsBox, outwardPoint, polygonColour, wallBoundPoly } from '../src/ui/ThreeView';
 import { colourHex, DEFAULT_FINISHES, reconcileFinishes } from '../src/core/finish';
 import type { ViewPreset } from '../src/ui/ThreeView';
 
@@ -80,4 +80,23 @@ test('a wall-bound polygon is cut with its wall; a unit and the floor are not', 
   assert.equal(wallBoundPoly({ kind: 'panel', layer: 'wall' }), true, 'the wall cladding');
   assert.equal(wallBoundPoly({ kind: 'floor', layer: 'floor' }), false, 'the floor is not a wall');
   assert.equal(wallBoundPoly({ kind: 'front', unitId: 'b01' }), false, 'a unit polygon has its own cut');
+});
+
+/**
+ * The second half of the corner fault: the fitting was cut by the right rule and the wrong point. A window frame
+ * stands 22 mm inside its wall, so `isNearWall` on the frame itself answers from the frame's place ALONG the wall —
+ * 100 mm off the room's middle on wall 0 — and the frame survived while its wall was cut away.
+ */
+test('a fitting is decided by its wall, not by the 22 mm it stands inside it', () => {
+  const midX = 1800, midY = 1500;
+  // Wall 0 carries the window at 1300..2500: its frame's centre is (1900, 22) — 22 mm into the room.
+  const out = outwardPoint(1900, 22, midX, midY);
+  assert.ok(out.y < -100, `pushed out past the wall, got y ${out.y}`);
+  assert.ok(Math.abs(out.x - 1900) < 40, `the push is outward, not along the wall: x ${out.x}`);
+  // A point on the far wall is pushed the other way, so a fitting on the wall behind the kitchen stays drawn.
+  const far = outwardPoint(1900, 2980, midX, midY);
+  assert.ok(far.y > 3100, `the far wall's fitting goes the other way, got y ${far.y}`);
+  // Dead centre of the room has no outward direction: the guard must not divide by zero.
+  const c = outwardPoint(midX, midY, midX, midY);
+  assert.deepEqual(c, { x: midX, y: midY });
 });
