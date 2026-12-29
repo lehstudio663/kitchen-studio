@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
-import { unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
+import { detailPageTitle, unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { isSinkUnit } from '../src/core/baseDetails';
 import { cornerFronts } from '../src/core/fronts';
 import { frontsOf } from '../src/core/fronts2';
@@ -102,11 +102,16 @@ test('a sink unit draws its two doors under the fixed strip, not beside the unit
   for (const d of doors) assert.ok(d.widthMm < n.widthMm, 'a door is narrower than the unit');
 });
 
-test('the detail page declares its scale and prints it', () => {
+test('the detail page declares its scale, and the page frame is what prints it', () => {
   const p = kitchen();
   const svg = unitDetailSvg(p, p.units[0]!.id)!;
   assert.ok(/data-scale="\d+"/.test(svg));
-  assert.ok(svg.includes('مقياس التفصيل'));
+  // One title, one scale line. The drawing used to print «مقياس التفصيل: 1:20» at the bottom of its canvas — a number
+  // that was not the scale the page was printed at, and the only ink down there, so it stretched the measured ink to
+  // the full height of the canvas and the drawing printed in the top half of the paper. The frame prints the scale
+  // the fit produced, in its own footer band.
+  assert.ok(!svg.includes('مقياس التفصيل'));
+  assert.equal(detailPageTitle(p, p.units[0]!.id), `تفصيل وحدة — ${p.units[0]!.name} (${unitDetailNumbers(p, p.units[0]!).widthMm}×${unitDetailNumbers(p, p.units[0]!).heightMm})`);
 });
 
 test('the section carries the carcass: panel thickness, back, every shelf at its height and the hinges', () => {

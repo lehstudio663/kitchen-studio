@@ -1097,7 +1097,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       rows.forEach((r, i) => {
         const yy = start + (i + 1) * rowH;
         out.push(`<text x="${width * 0.86}" y="${yy}" text-anchor="middle" direction="rtl" font-size="62" fill="#24303a">${esc(r.item)}</text>`);
-        out.push(`<text x="${width * 0.55}" y="${yy}" text-anchor="middle" direction="rtl" font-size="54" fill="#3b4652">${esc(r.spec)}</text>`);
+        out.push(`<text x="${width * 0.55}" y="${yy}" text-anchor="middle" direction="rtl" font-size="54" fill="#3b4652">${esc(bidi(r.spec))}</text>`);
         out.push(`<text x="${width * 0.18}" y="${yy}" text-anchor="middle" direction="ltr" font-size="62" fill="#24303a">${r.count}</text>`);
       });
       out.push('</g>');
@@ -1150,7 +1150,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // stands in the room), and a section has no such side. Inside the mirror the face landed on the right and every
     // dimension with it, so the detail is emitted outside the mirrored group and reads the way it is drawn.
     secOut.push(`<g data-kind="alu-section">`);
-    secOut.push(T(x0 + W / 2, y0 - fs(5.2), 'قطاع الضلفة — 1:2', 3.2, 'rtl', '#24303a'));
+    secOut.push(T(x0 + W / 2, y0 - fs(5.2), bidi('قطاع الضلفة — 1:2'), 3.2, 'rtl', '#24303a'));
     // The bar in section: face on the left, depth to the right. The wall is the inner outline, the rebate is the lip
     // that holds the pane, and the grip is the groove cut into the face.
     secOut.push(R(x0, y0, W, D, '#E7EAEC'));
@@ -1179,7 +1179,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const height2 = vbBottom - noteTop;
   if (titleRows) {
     titleLines.push(
-      `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(`مقياس الواجهة: 1:${scale}`)}</text>`,
+      `<text x="${(L + 300).toFixed(1)}" y="${(200 + titleRows * 190).toFixed(1)}" font-size="${72 * fontScale}" fill="#222" text-anchor="start" direction="ltr" data-kind="sheet-scale">${esc(bidi(`مقياس الواجهة: 1:${scale}`))}</text>`,
       // Under the scale, where the sheet says what it is: a design drawing, not a fabrication one. In the warning
       // colour, because a workshop that reads this sheet as a cut list cuts to numbers nobody signed off.
       `<text x="${(L + 2700).toFixed(1)}" y="${(200 + titleRows * 190 + 150).toFixed(1)}" font-size="${62 * fontScale}" fill="#B4552A" text-anchor="start" direction="rtl" data-kind="sheet-band">${esc(DESIGN_ONLY_AR)}</text>`,

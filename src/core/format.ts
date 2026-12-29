@@ -12,12 +12,8 @@ export function fmtMm(n: number): string {
  * pins it in place. The characters are invisible in print; they only stop the reordering.
  */
 export function bidi(text: string): string {
-  // Latin and Western digits, AND the Arabic-Indic digits with the separators between them. «٣٦٠٠×٣٠٠٠» is a run of
-  // its own: isolating only the Latin side left every room size to reorder on the sheet, and a size printed
-  // backwards builds a room backwards.
-  return text
-    // A size is ONE run: «3600×3000» isolated as two runs with a bare × between them still swapped on the paper,
-    // which is what the room line printed back to front. The × joins the run it sits in.
-    .replace(/[A-Za-z0-9#._-]+(?:×[A-Za-z0-9#._-]+)*/g, (run) => `\u2066${run}\u2069`)
-    .replace(/[\u0660-\u0669\u06F0-\u06F9][\u0660-\u0669\u06F0-\u06F9×xX*.,:/ -]*[\u0660-\u0669\u06F0-\u06F9]/g, (run) => `\u2066${run.trimEnd()}\u2069${run.match(/\s*$/)?.[0] ?? ''}`);
+  // Latin, Western digits and Arabic-Indic digits, WITH the separators that join them, are one left-to-right run:
+  // «3600×3000», «1:20», «2026-12-29», «60.5×121». Isolating only the pieces and leaving the × or the colon between
+  // them still reorders the pieces, which is how the sheet printed «1:20» as «20:1» and a room size back to front.
+  return text.replace(/[A-Za-z0-9\u0660-\u0669#._\-\/:,×]+/g, (run) => `\u2066${run}\u2069`);
 }

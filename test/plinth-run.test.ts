@@ -172,7 +172,7 @@ test('each sheet names the drawing its scale belongs to', () => {
   const plan = planSvg(p, { scale: 30 });
   const elev = elevationSvg(p, 0);
   assert.ok(plan.includes('مقياس المسقط: 1:30'), 'the plan says it is the plan');
-  assert.ok(/مقياس الواجهة: 1:\d+/.test(elev), 'the elevation says it is the elevation');
+  assert.ok(/مقياس الواجهة: 1:\d+/.test(elev.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '')), 'the elevation says it is the elevation');
 });
 
 /**

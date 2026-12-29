@@ -1,0 +1,98 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { migrateProject } from '../src/model/project';
+import { wallFrames } from '../src/core/room';
+import { preflight } from '../src/core/preflight';
+import { planSvg } from '../src/render2d/planSvg';
+import { elevationSvg } from '../src/render2d/elevationSvg';
+import { detailPageTitle, unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
+import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
+import { doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
+import { unitPositionsSvg } from '../src/render2d/unitPositionsSvg';
+import { separatorsSvg } from '../src/render2d/separatorsSvg';
+import { pointsScheduleSvg } from '../src/render2d/pointsScheduleSvg';
+import { cutListPages } from '../src/render2d/cutListSvg';
+import { preflightSvg } from '../src/export/preflightSheet';
+import { indexSvg } from '../src/export/sheet';
+
+/**
+ * Every number on the sheet reads the way it was written.
+ *
+ * A page title printed «٤٣٠١:٤» where the model says 2026-12-29, and the detail page printed «20:1» where it was
+ * drawn at 1:20: the bidi algorithm re-orders a Latin run inside an Arabic line, and a number that has been re-ordered
+ * is a dimension a workshop can build wrong. This walks every text of every page the export makes and fails on a
+ * number that is not pinned, so the next page added cannot bring the fault back.
+ */
+const fixture = () => migrateProject(JSON.parse(readFileSync('test/fixtures/grey-matt.kcad.json', 'utf8')));
+
+const texts = (svg: string): string[] => [...svg.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)]
+  .map((m) => m[1]!.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+
+function allPages(): Array<{ label: string; texts: string[] }> {
+  const p = fixture();
+  const pages: Array<{ label: string; texts: string[] }> = [];
+  pages.push({ label: 'plan', texts: texts(planSvg(p as never, { fontScale: 2, legend: true })) });
+  const free = freeUnitsSvg(p as never);
+  if (free) pages.push({ label: 'free units', texts: texts(free) });
+  for (const f of wallFrames(p.room)) pages.push({ label: `wall ${f.index}`, texts: texts(elevationSvg(p as never, f.index, { fontScale: 2 })) });
+  for (const u of p.units) {
+    const s = unitDetailSvg(p as never, u.id);
+    if (s) pages.push({ label: `detail ${u.name}`, texts: texts(s) });
+  }
+  const doors = doorScheduleSvg(p as never); if (doors) pages.push({ label: 'doors', texts: texts(doors) });
+  const pos = unitPositionsSvg(p as never); if (pos) pages.push({ label: 'positions', texts: texts(pos) });
+  const seps = separatorsSvg(p as never); if (seps) pages.push({ label: 'separators', texts: texts(seps) });
+  const pts = pointsScheduleSvg(p as never); if (pts) pages.push({ label: 'points', texts: texts(pts) });
+  for (const c of cutListPages(p as never)) pages.push({ label: 'cut list', texts: texts(c) });
+  pages.push({ label: 'index', texts: texts(indexSvg(p as never, ['المسقط العام', 'قايمة القص'])) });
+  pages.push({ label: 'preflight', texts: texts(preflightSvg(p as never, preflight(p as never))) });
+  return pages;
+}
+
+const ARABIC = /[\u0600-\u06FF]/;
+const ISOLATED = /\u2066[\s\S]*?\u2069/g;
+const bare = (s: string): string => s.replace(ISOLATED, (m) => m.replace(/[0-9\u0660-\u0669]/g, '#'));
+/** A number with a separator in it: one bare run of digits cannot be re-ordered, a run split by : / × . cannot not. */
+const NUMERIC = /[0-9\u0660-\u0669](?:[.,:/×x*+\-]+[0-9\u0660-\u0669])+/g;
+const SEPARATORS_ONLY = /^[\s.,:/×x*+\-–—()]+$/;
+
+test('no Arabic line leaves a number loose for the bidi algorithm to re-order', () => {
+  const bad: string[] = [];
+  for (const page of allPages()) {
+    for (const t of page.texts) {
+      if (!ARABIC.test(t)) continue;
+      const loose = bare(t).match(NUMERIC);
+      if (loose) bad.push(`${page.label}: ${loose.join(', ')} in ${JSON.stringify(t)}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('two pinned numbers are never left with only a separator between them', () => {
+  // «⁦1⁩:⁦20⁩» pins each number and leaves the colon outside both: the isolates themselves are neutral, so on an RTL
+  // line the pair swaps and the sheet reads «20:1». The whole token has to be one isolate.
+  const bad: string[] = [];
+  const pair = /\u2066([^\u2069]*[0-9\u0660-\u0669][^\u2069]*)\u2069((?:[^\u2066\u2069]|\u2069\u2066)*?)\u2066([^\u2069]*[0-9\u0660-\u0669][^\u2069]*)\u2069/g;
+  for (const page of allPages()) {
+    for (const t of page.texts) {
+      for (const m of t.matchAll(pair)) {
+        const between = m[2]!.replace(/[\u2066\u2069]/g, '');
+        if (between.trim() && SEPARATORS_ONLY.test(between)) bad.push(`${page.label}: ${JSON.stringify(t)}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('a page has one title, and a detail page keeps it in the page heading', () => {
+  const p = fixture();
+  for (const u of p.units) {
+    const svg = unitDetailSvg(p as never, u.id);
+    if (!svg) continue;
+    const titles = texts(svg).filter((t) => t.replace(/[\u2066-\u2069]/g, '').trim().startsWith('تفصيل'));
+    assert.deepEqual(titles, [], `${u.name} draws a title of its own as well as the page heading`);
+    const n = unitDetailNumbers(p as never, u);
+    assert.equal(detailPageTitle(p as never, u.id), `تفصيل وحدة — ${u.name} (${n.widthMm}×${n.heightMm})`);
+  }
+});

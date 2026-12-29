@@ -118,6 +118,20 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   };
 }
 
+/**
+ * The page's one title: the unit and its size.
+ *
+ * The sheet carried two — the page frame printed «تفصيل ركنة ١٣٥°» and the drawing printed «تفصيل وحدة — ركنة ١٣٥°
+ * (900×820)» under it, the same information twice and one of them without the size. The frame prints this one and the
+ * drawing carries none, so the page has one title and it is the one with the number the bench looks for.
+ */
+export function detailPageTitle(p: Project, unitId: string): string | null {
+  const u = p.units.find((x) => x.id === unitId);
+  if (!u) return null;
+  const n = unitDetailNumbers(p, u);
+  return `تفصيل وحدة — ${u.name} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`;
+}
+
 export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions = {}): string | null {
   const u = p.units.find((x) => x.id === unitId);
   if (!u) return null;
@@ -193,7 +207,7 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   n.shelfHeightsMm.forEach((h, i) => {
     const y = faceY + fh - h * scale;
     out.push(`<rect x="${secLeft}" y="${y}" width="${secW - tb}" height="${t}" fill="#e6dfd0" stroke="#5b6670" stroke-width="3" data-kind="detail-shelf" data-index="${i + 1}"/>`);
-    out.push(`<text x="${secLeft - 24}" y="${y + t / 2 + 16}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} — ${fmtMm(h)}`))}</text>`);
+    out.push(`<text x="${secLeft - 24}" y="${y + t / 2 + 16}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} على ${fmtMm(h)} مم`))}</text>`);
   });
   // The glass in section: 4 mm at the face, over the height the glazed leaf covers. Without it the section was a
   // carcass with no front at all, and the one thing the page exists to tell a workshop — this cabinet has glass in
@@ -224,13 +238,12 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   out.push(`<text x="${secLeft + 24}" y="${faceY + t + 46}" font-size="40" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
-  // The page declares its own scale, like every other sheet: without it the PDF falls back to a default page whose
-  // proportions cut the title and the date off the right-hand edge.
+  // No title and no scale line inside the drawing: the page frame prints both (the frame's footer carries the scale
+  // the fit produced, which is the only true one). The scale line used to sit at H-90 — the one element down there —
+  // so the measured ink ran the full height of the canvas and the drawing printed in the top half of the paper.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / sheetScale).toFixed(1)}mm" height="${(H / sheetScale).toFixed(1)}mm" data-scale="${sheetScale}" data-kind="unit-detail" data-id="${esc(u.id)}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="90" font-weight="700" fill="#24303a">${esc(bidi(`تفصيل وحدة — ${u.name} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`))}</text>`
     + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
-    + `<text x="${W - 120}" y="${H - 90}" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس التفصيل: 1:${sheetScale}`))}</text>`
     + out.join('')
     + `</svg>`;
 }

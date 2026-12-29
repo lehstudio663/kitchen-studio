@@ -11,7 +11,7 @@ import { planSvg } from '../render2d/planSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
-import { unitDetailSvg } from '../render2d/unitDetailSvg';
+import { detailPageTitle, unitDetailSvg } from '../render2d/unitDetailSvg';
 import { doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
 import { pointsScheduleSvg, pointRows } from '../render2d/pointsScheduleSvg';
 import { unitPositionsSvg, unitPositionRows } from '../render2d/unitPositionsSvg';
@@ -125,8 +125,16 @@ export function withHeading(svg: string, text: string): string {
  * CENTRED; and the scale printed on the sheet is computed from the fit that was actually applied, not written by
  * hand. A page that says 1:20 is 1:20 at 100%.
  */
+const plainText = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim();
+
 export async function fitPage(svg: string, text: string, marginMm = 8): Promise<string> {
-  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  // One title per page. The frame prints the heading, so a drawing that also carries that same line prints it twice —
+  // and the page that did showed «تفصيل ركنة ١٣٥°» over «تفصيل وحدة — ركنة ١٣٥° (900×820)» with no way to tell which
+  // one the workshop should read. The duplicate is dropped BEFORE the ink is measured, so the empty band it left does
+  // not stay on the paper as white space.
+  const want = plainText(text);
+  const src = want ? svg.replace(/<text[^>]*>([\s\S]*?)<\/text>/g, (tag, inner: string) => (plainText(inner) === want ? '' : tag)) : svg;
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(src);
   if (!m) return svg;
   const vx = Number(m[1]), vy = Number(m[2]), vw = Number(m[3]), vh = Number(m[4]);
   let ink = { x0: vx, y0: vy, x1: vx + vw, y1: vy + vh };
@@ -140,7 +148,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
     await new Promise<void>((res, rej) => {
       img.onload = () => res();
       img.onerror = () => rej(new Error('svg could not be rendered'));
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
     });
     ctx?.drawImage(img, 0, 0, W, H);
     const px = ctx?.getImageData(0, 0, W, H).data;
@@ -173,7 +181,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const paperH = landscape ? 2100 : 2970;
   const pad = marginMm * 10;
   const head = 150; // the heading's own band, 15 mm, inside the margin
-  const foot = 120; // the scale bar's own band, 12 mm, also inside the margin
+  const foot = 170; // the footer's own band, 17 mm: the scale and the print note, the bar, and the bar's numbers
   const availW = paperW - pad * 2;
   const availH = paperH - pad * 2 - head - foot;
   // One drawing unit is one real millimetre, so a scale of 1:s puts it on paper at 1/s mm: the units a millimetre of
@@ -194,17 +202,20 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const barMm = [2000, 1000, 500, 250].find((v) => v * perMm <= availW * 0.55) ?? 250;
   const barU = barMm * perMm;
   const barX = pad + 60;
-  const barY = paperH - pad - foot + 26;
-  const tick = 26;
+  const bandTop = paperH - pad - foot;
+  const barY = bandTop + 92;
+  const tick = 22;
   const scaleBar = `<g stroke="#111" stroke-width="4" fill="none">`
     + `<line x1="${barX.toFixed(1)}" y1="${barY.toFixed(1)}" x2="${(barX + barU).toFixed(1)}" y2="${barY.toFixed(1)}"/>`
     + [0, 0.5, 1].map((f) => `<line x1="${(barX + barU * f).toFixed(1)}" y1="${(barY - tick).toFixed(1)}" x2="${(barX + barU * f).toFixed(1)}" y2="${(barY + tick).toFixed(1)}"/>`).join('')
     + `</g>`
-    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 44).toFixed(1)}" text-anchor="middle" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
-    + `<text x="${(barX + barU + 40).toFixed(1)}" y="${(barY + 10).toFixed(1)}" text-anchor="start" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('مم — القيس بالمسطرة مش بالرقم')}</text>`;
-  // Short and anchored at the page's own edge: a long line set from the right edge ran off the paper and put ink at
-  // 0.0 mm on every page.
-  const actual = `<text x="${(paperW - pad - 90).toFixed(1)}" y="${(barY + 10).toFixed(1)}" text-anchor="middle" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
+    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="middle" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
+    + `<text x="${(barX + barU + 44).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="start" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('مم')}</text>`;
+  // The footer is three rows in its own band: the scale on the right and the print note on the left, the bar under
+  // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
+  const hasScale = /1\s*:\s*\d+/.test(src);
+  const scaleNote = hasScale ? '' : `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`مقياس الصفحة: 1:${printedScale}`)}</text>`;
+  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100% · القيس بالمسطرة مش بالرقم')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
   // Every `1:nn` on the sheet becomes the scale the fit produced. The Arabic label carries direction marks between
@@ -215,14 +226,14 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // Only the scale is touched, and only its own digits: stripping every direction mark out of the sheet re-ordered
   // the date stamp ("2026-12-29" printed as "4301:4") and every other Latin run on the page.
   const MARKS = '[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]*';
-  const relabelled = svg.replace(new RegExp(`1${MARKS}:${MARKS}\\d+`, 'g'), `1:${printedScale}`);
+  const relabelled = src.replace(new RegExp(`1${MARKS}:${MARKS}\\d+`, 'g'), `1:${printedScale}`);
   const body = relabelled.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
-    + heading + scaleBar + actual + '</svg>';
+    + heading + scaleNote + printNote + scaleBar + '</svg>';
 }
 
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
@@ -370,7 +381,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     if (!raw) continue;
     // Every page takes the margin, not only the plan and the elevations: the detail sheets were added straight from
     // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
-    const svg = await fitPage(raw, `تفصيل ${u.name}`);
+    const svg = await fitPage(raw, detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
     const det = await raster(svg, 2400, 'image/jpeg');
     addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
@@ -448,7 +459,7 @@ export function indexEntries(labels: string[]): string[] {
 }
 
 /** The contents page: the sheet's own index, written from the pages that were actually made. */
-function indexSvg(p: Project, entries: string[]): string {
+export function indexSvg(p: Project, entries: string[]): string {
   const W = 2400;
   const rowH = 170;
   const H = 520 + entries.length * rowH + 220;
