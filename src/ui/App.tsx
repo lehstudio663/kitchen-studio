@@ -567,6 +567,9 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                   onClick={() => up({ displayRow: u.displayRow ? undefined : { heightMm: 380, led: true } })}>
                   {u.displayRow ? 'شيل صف العرض الزجاج' : 'ضيف صف عرض زجاج (٣٨ سم)'}
                 </button>
+                <button className="btn sm" data-testid="niche-toggle" onClick={() => up({ niche: !u.niche })}>
+                  {u.niche ? 'رجّع الوش' : 'نيش مفتوح بإضاءة'}
+                </button>
                 <button className="btn sm" data-testid="top-box-toggle"
                   onClick={() => up({ topBox: u.topBox ? undefined : { heightMm: 180 } })}>
                   {u.topBox ? 'شيل البوكس العلوي' : 'ضيف بوكس علوي (١٨ سم)'}

@@ -117,6 +117,8 @@ interface UnitBase {
   displayRow?: { heightMm: number; led: boolean };
   /** The thin closed box above the display row, mm tall. */
   topBox?: { heightMm: number };
+  /** An open bay with no front: shelves and a warm LED inside, the way a niche is built between two cabinets. */
+  niche?: boolean;
   /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar

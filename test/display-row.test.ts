@@ -37,3 +37,11 @@ test('a cabinet with no display row has no row and no box', () => {
   assert.equal(scene.polygons.filter((q) => q.cue === 'display-row').length, 0);
   assert.equal(scene.polygons.filter((q) => q.cue === 'top-box').length, 0);
 });
+
+test('a niche has no front: shelves and a warm LED inside instead', () => {
+  const scene = buildScene(kitchen({ niche: true, displayRow: undefined, topBox: undefined }));
+  const fronts = scene.polygons.filter((q) => q.unitId === 'w1' && (q.cue ?? '').includes('front'));
+  assert.equal(fronts.length, 0, 'an open bay has no doors');
+  assert.ok(scene.polygons.some((q) => q.cue === 'led-strip'), 'and it is lit');
+  assert.ok(scene.polygons.filter((q) => q.cue === 'shelf').length >= 1, 'with shelves inside');
+});

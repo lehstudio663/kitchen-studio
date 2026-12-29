@@ -1,3 +1,7 @@
+## Build 219 — 29 Dec 2026, 03:04
+- **An open niche with light.** A wall unit can be an open bay: the button «نيش مفتوح بإضاءة» drops its front and draws
+  what is inside instead — shelves and a warm LED strip under the top, the way a niche is built between two cabinets.
+- Tests: 486 pass, 0 fail (new: a niche has no front plates, is lit, and carries at least one shelf).
 ## Build 218 — 29 Dec 2026, 03:03
 - **The glass display row and the thin box above it.** On a wall unit, two buttons in the unit panel: «ضيف صف عرض زجاج
   (٣٨ سم)» and «ضيف بوكس علوي (١٨ سم)». Both sit ON TOP of the cabinet, never instead of it — the proportions are his

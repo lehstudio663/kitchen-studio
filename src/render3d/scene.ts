@@ -366,7 +366,17 @@ export function buildScene(
             unitId: u.id, cue: 'towel-bar', colour: '#3A3D42', metal: 0.65,
           });
         }
+        // A niche has no front at all: it is an open bay, so the leaves are not drawn and the inside is what is seen.
+        if (u.niche) {
+          polygons.push({ id: `${u.id}-niche-led`, kind: 'unit', layer, points: [at(u.along + 30, u.depth - 60), at(u.along + u.width - 30, u.depth - 60), at(u.along + u.width - 30, u.depth - 30), at(u.along + 30, u.depth - 30)], z0: u.elevation + u.height - 24, z1: u.elevation + u.height - 12, unitId: u.id, cue: 'led-strip' });
+          const shelves = Math.max(1, Math.round(u.height / 350) - 1);
+          for (let k = 1; k <= shelves; k++) {
+            const z = u.elevation + (u.height * k) / (shelves + 1);
+            polygons.push({ id: `${u.id}-niche-shelf${k}`, kind: 'unit', layer, points: [at(u.along + 20, 20), at(u.along + u.width - 20, 20), at(u.along + u.width - 20, u.depth - 20), at(u.along + 20, u.depth - 20)], z0: z, z1: z + 18, unitId: u.id, cue: 'shelf' });
+          }
+        }
         frontsOf(u).forEach((fr, i) => {
+          if (u.niche) return;
           if (fr.face === 'glass') return;
           let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
           if (openThis) {
