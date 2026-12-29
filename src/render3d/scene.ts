@@ -881,9 +881,15 @@ export function buildScene(
     // printed as a white rectangle with a hard edge and nothing holding the glass - the one thing in the frame that
     // read as a picture with a piece cut out of it, and he named it before anything else.
     const at = (u: number, v: number) => ({ x: f.a.x + f.u.x * u + f.n.x * v, y: f.a.y + f.u.y * u + f.n.y * v });
-    const quad = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, id: string, kind: 'frame' | 'sill') =>
-      polygons.push({ id, kind, points: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], z0, z1 });
+    const quad = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, id: string, kind: 'frame' | 'sill' | 'wall', colour?: string) =>
+      polygons.push({ id, kind, points: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], z0, z1, ...(colour ? { colour } : {}) });
     // A doorway to the next room is not a window: no bars and no sill, or the room reads as a shop window.
+    if (o.sill <= 5 && o.head >= 1900) {
+      // A doorway is a way into the next room, so there has to be a next room: a dim card a little behind the wall.
+      // With nothing there the opening showed the clear colour, and the door read as a white rectangle standing on
+      // the floor - a hole cut in the picture rather than a room you could walk into.
+      quad(o.along, o.along + o.width, -t - 40, -t - 60, 0, o.head, `${o.id}-beyond`, 'wall', '#6a6158');
+    }
     if (!(o.sill <= 5 && o.head >= 1900)) {
       const FW = 55; // the face width of the bar, in millimetres
       const FD = 45; // how far the bar stands into the room

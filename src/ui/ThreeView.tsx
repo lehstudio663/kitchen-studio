@@ -1212,58 +1212,9 @@ export function ThreeView({
       x: (data.bounds.minX + data.bounds.maxX) / 2,
       y: (data.bounds.minY + data.bounds.maxY) / 2,
     };
-    // Sky behind every window: an opening that shows the clear colour reads as a grey panel, and that single
-    // detail kills the illusion faster than any material. One flat sky card per opening, just outside the wall.
-    {
-      const openings = data.boxes.filter((b) => b.kind === 'opening');
-      const live = new Set(openings.map((o) => o.id));
-      for (const [id, m] of sky.current) {
-        if (!live.has(id)) { s.remove(m); m.geometry.dispose(); disposeMaterial(m.material as THREE.Material | THREE.Material[]); sky.current.delete(id); }
-      }
-      for (const o of openings) {
-        if (isDoorway(o)) { const dead = sky.current.get(o.id); if (dead) { s.remove(dead); dead.geometry.dispose(); disposeMaterial(dead.material as THREE.Material | THREE.Material[]); sky.current.delete(o.id); } continue; }
-        const nearOpening = cutaway((o.min.x + o.max.x) / 2, (o.min.y + o.max.y) / 2);
-        const w = mm(o.max.x - o.min.x), d = mm(o.max.y - o.min.y), h = mm(o.max.z - o.min.z);
-        const thinX = w < d;
-        const px = mm((o.min.x + o.max.x) / 2), pz = planZ((o.min.y + o.max.y) / 2), py = mm((o.min.z + o.max.z) / 2);
-        const m = sky.current.get(o.id);
-        const geo = new THREE.PlaneGeometry(1, 1);
-        // Double-sided: the card is turned to face the room by a rotation about Y, and on a wall whose outward
-        // direction is the other way that rotation left its front pointing at the brickwork — an invisible sky, and
-        // a window with a flat pale panel in it instead.
-        // Single-sided and turned to face the room. Double-sided, the card was also visible from BEHIND the wall -
-        // the camera behind a cut-away wall saw a sheet of sky where the wall had been - and hiding it there left the
-        // window as a blown-white rectangle with no view in it, which is what he saw. Facing the room, the same card
-        // shows the sky from inside and is culled from outside, with no visibility switch to get wrong.
-        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
-        if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
-        // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
-        // only colour on the page.
-        mesh.visible = !technical;
-        {
-          const cx0 = (o.min.x + o.max.x) / 2, cy0 = (o.min.y + o.max.y) / 2;
-          const vx = cx0 - roomMid.x, vy = cy0 - roomMid.y;
-          const len = Math.hypot(vx, vy) || 1;
-          skyOut.current.set(o.id, { x: vx / len, y: vy / len });
-          skyNear.current.set(o.id, nearOpening);
-        }
-        // The card is the opening's own size, not 600 mm bigger: the extra was hidden behind the wall, so the pane
-        // showed the middle of the gradient and never the blue at the top of it.
-        mesh.scale.set(Math.max(w, d) + 0.02, h + 0.02, 1);
-        // The pane belongs in the middle of the wall's thickness, not 450 mm outside it: proud of the wall it
-        // floated in front of the room as a pale rectangle (his "window proud of the wall" and, from the corner
-        // view, a slab lying outside the building).
-        // …and OUTSIDE the wall, not in the middle of it: the wall is a solid slab around the opening, so a card
-        // sitting at the wall's centre line is buried inside the slab and the window shows the wall's own inner
-        // face — a flat pale rectangle with no sky in it, which is what he kept seeing.
-        const out = skyOut.current.get(o.id) ?? { x: 0, y: 0 };
-        const bx = px + mm(out.x * 150), bz = pz + planZ(out.y * 150);
-        mesh.position.set(bx, py, bz);
-        // Face the room, whatever the wall's own direction: a plane's front is its +Z, so looking at the room centre
-        // is what puts the sky in the window on all four walls and not on two of them.
-        mesh.lookAt(new THREE.Vector3(mm(roomMid.x), py, planZ(roomMid.y)));
-      }
-    }
+    // The view in a window lives on the pane itself (see the opening material), so there is no second object to
+    // keep in step with the wall and no visibility switch: the card that used to stand outside the wall needed one,
+    // and the switch hid the sky when the camera was inside the room — the white rectangle he kept pointing at.
     // The light that makes an interior read was built at the origin of the scene — the middle of the floor — and
     // pointed at the room's own centre, so nothing in the frame was lit from the window it was named for. It now
     // stands in the biggest opening, just inside the room, facing in: the wall beside a cabinet goes bright and the
@@ -1734,6 +1685,9 @@ export function ThreeView({
     reflect.current = [];
     // add or update
     for (const [id, b] of wanted) {
+      // A doorway is a way through, not a pane: the opening's own glass slab used to hang across it, floor to head,
+      // and the door read as a white sheet standing in the room. The next room is a dark card behind it now.
+      if (b.kind === 'opening' && b.min.z <= 5 && b.max.z >= 1900) continue;
       const isWallUnit = b.layer === 'wall';
       // A «فاصل» spacer and the hood duct are stored under the appliance category, so every filler in his
       // design was drawn in brushed grey metal: the olive-brown / grey-blue / brown run he saw. A filler is
@@ -1797,13 +1751,16 @@ export function ThreeView({
               // A window is glass. Drawn with the wall material it was an opaque pale slab - the "solid blue
               // rectangle" - and the sky card behind it, the frame bars and the sill had nothing to be seen
               // through. Transparent, near-smooth, and not tinted by the finish colour.
-              ? new THREE.MeshPhysicalMaterial({
-                  color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.22,
-                  side: THREE.DoubleSide, depthWrite: false,
-                  // A pane is a mirror with a view through it: the room's own reflection on the glass is what tells
-                  // the eye it is looking through something. Without it the window is a hole with a sky in it.
-                  envMapIntensity: 1.2, clearcoat: 1, clearcoatRoughness: 0.03,
-                })
+              // «الزجاج بيضا من غير سما»: the pane was transparent and the view came from a separate card hung
+              // outside the wall, which then needed a switch to hide it when the camera was behind that wall - and
+              // the switch hid it when the camera was inside too. The view now lives ON the pane: the pane IS the
+              // sky, always, from inside the room, with a glass coat over it. One object, no switch to get wrong.
+              // Unlit on purpose: a lit material takes its brightness from the lights in the room, and a pane facing
+              // out of the room is lit by none of them - it came out near-black. The view through a window is the one
+              // surface in the frame whose brightness is its own.
+              // toneMapped: false — the frame is tone-mapped down for the room, and the sky was mapped with it: the
+              // view through the glass came out a dark panel. The view is the one surface whose brightness is its own.
+              ? new THREE.MeshBasicMaterial({ map: skyTex.current, color: 0xffffff, side: THREE.DoubleSide, toneMapped: false })
               : new THREE.MeshStandardMaterial({
                   // Light plaster tone, flat. The relief maps darkened the live view on the phone (see the note
                   // where the shell textures are assigned) so they are off until that is understood.
