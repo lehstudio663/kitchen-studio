@@ -173,8 +173,9 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const paperH = landscape ? 2100 : 2970;
   const pad = marginMm * 10;
   const head = 150; // the heading's own band, 15 mm, inside the margin
+  const foot = 120; // the scale bar's own band, 12 mm, also inside the margin
   const availW = paperW - pad * 2;
-  const availH = paperH - pad * 2 - head;
+  const availH = paperH - pad * 2 - head - foot;
   // One drawing unit is one real millimetre, so a scale of 1:s puts it on paper at 1/s mm: the units a millimetre of
   // paper is worth is 10/s. The scale is rounded UP so the drawing never grows past the box it was measured into.
   const fit = Math.min(availW / inkW, availH / inkH);
@@ -187,7 +188,23 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const heading = `<text x="${(paperW / 2).toFixed(1)}" y="${(pad + fs * 1.1).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
   // «اطبع ١٠٠٪»: a workshop that prints a set with "fit to page" turns every printed scale into a lie, and no number
   // on the sheet can warn them if they do not read it. This is the line that says it in the corner of every page.
-  const actual = `<text x="${(pad + 170).toFixed(1)}" y="${(paperH - pad - 22).toFixed(1)}" text-anchor="middle" font-size="${(34).toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع بمقاس حقيقي 100%')}</text>`;
+  // «القيس بالمسطرة، مش بالرقم»: a printed scale is rounded, and a rounded scale is a lie of a percent or two - on a
+  // 2100 mm cabinet that is 48 mm at the bench. A bar drawn at the drawing's own size cannot be wrong: whatever a
+  // printer or a photocopier does to the page, it does to the bar as well, so a measurement taken off the bar holds.
+  const barMm = [2000, 1000, 500, 250].find((v) => v * perMm <= availW * 0.55) ?? 250;
+  const barU = barMm * perMm;
+  const barX = pad + 60;
+  const barY = paperH - pad - foot + 26;
+  const tick = 26;
+  const scaleBar = `<g stroke="#111" stroke-width="4" fill="none">`
+    + `<line x1="${barX.toFixed(1)}" y1="${barY.toFixed(1)}" x2="${(barX + barU).toFixed(1)}" y2="${barY.toFixed(1)}"/>`
+    + [0, 0.5, 1].map((f) => `<line x1="${(barX + barU * f).toFixed(1)}" y1="${(barY - tick).toFixed(1)}" x2="${(barX + barU * f).toFixed(1)}" y2="${(barY + tick).toFixed(1)}"/>`).join('')
+    + `</g>`
+    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 44).toFixed(1)}" text-anchor="middle" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
+    + `<text x="${(barX + barU + 40).toFixed(1)}" y="${(barY + 10).toFixed(1)}" text-anchor="start" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('مم — القيس بالمسطرة مش بالرقم')}</text>`;
+  // Short and anchored at the page's own edge: a long line set from the right edge ran off the paper and put ink at
+  // 0.0 mm on every page.
+  const actual = `<text x="${(paperW - pad - 90).toFixed(1)}" y="${(barY + 10).toFixed(1)}" text-anchor="middle" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
   // Every `1:nn` on the sheet becomes the scale the fit produced. The Arabic label carries direction marks between
@@ -203,7 +220,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
-    + heading + actual + '</svg>';
+    + heading + scaleBar + actual + '</svg>';
 }
 
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
