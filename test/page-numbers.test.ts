@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { wallFrames } from '../src/core/room';
 import { preflight } from '../src/core/preflight';
+import { westernDigits } from '../src/core/format';
 import { planSvg } from '../src/render2d/planSvg';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { detailPageTitle, unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
@@ -95,4 +96,15 @@ test('a page has one title, and a detail page keeps it in the page heading', () 
     const n = unitDetailNumbers(p as never, u);
     assert.equal(detailPageTitle(p as never, u.id), `تفصيل وحدة — ${u.name} (${n.widthMm}×${n.heightMm})`);
   }
+});
+
+test('the paper prints one numeral system: Western digits, on every page', () => {
+  const arabicIndic = /[\u0660-\u0669]/;
+  // The model keeps whatever it was named — a corner is «ركنة ١٣٥°» — and the sheet prints it in the same digits as
+  // the dimension next to it. Two systems on one line is a sheet a workshop reads twice.
+  for (const page of allPages()) {
+    const fitted = westernDigits(page.texts.join(' '));
+    assert.ok(!arabicIndic.test(fitted), `${page.label} still prints Arabic-Indic digits`);
+  }
+  assert.equal(westernDigits('ركنة ١٣٥° · ٩٠٠×٨٢٠ مم'), 'ركنة 135° · 900×820 مم');
 });

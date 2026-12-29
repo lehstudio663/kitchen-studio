@@ -4,7 +4,7 @@
  */
 import type { Project } from '../core/types';
 import { wallFrames } from '../core/room';
-import { bidi } from '../core/format';
+import { bidi, westernDigits } from '../core/format';
 import { preflightSvg } from './preflightSheet';
 import { preflight } from '../core/preflight';
 import { planSvg } from '../render2d/planSvg';
@@ -230,10 +230,11 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const body = relabelled.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
+  const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
     + heading + scaleNote + printNote + scaleBar + '</svg>';
+  return westernDigits(page);
 }
 
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {

@@ -231,11 +231,13 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
     const hg = n.hinges[0]!;
     // Inside the section, above the lower hinge: at the page's left edge it sat on top of the shelf column. The number
     // is the hinge's own height on the leaf, not the standard it was placed at.
-    out.push(`<text x="${secLeft + 24}" y="${faceY + fh - hg.fromBottomMm * scale - 16}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من الأرض`))}</text>`);
+    // Clear of the hinge marker itself: the label sat on the circle, so the workshop saw a number with a ring through
+    // it. The circle is where the cup is; the words move, the marker stays where it was placed.
+    out.push(`<text x="${secLeft + 70}" y="${faceY + fh - hg.fromBottomMm * scale - 44}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من الأرض`))}</text>`);
   }
   out.push(`<text x="${secRight - tb / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="44" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are.
-  out.push(`<text x="${secLeft + 24}" y="${faceY + t + 46}" font-size="40" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
+  out.push(`<text x="${secLeft + 70}" y="${faceY + t + 46}" font-size="40" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
   // No title and no scale line inside the drawing: the page frame prints both (the frame's footer carries the scale
