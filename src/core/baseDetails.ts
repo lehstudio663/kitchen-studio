@@ -125,7 +125,9 @@ export function takesPlinth(u: Unit): boolean {
   if (!canPlinth(u)) return false;
   const kind = applianceKindOf(u);
   if (kind && kind !== 'sink') return false;
-  if (u.category !== 'base') return false;
+  // The category is not the rule; the model is. A tall unit carries `plinth: {height, colour}` and was refused a
+  // plinth for being tall, so it stood on the floor with a bright gap under it while the base run beside it sat on one.
+  if (u.category !== 'base' && !(u.plinth && (u.plinth.height ?? 0) > 0)) return false;
   if (u.elevation > PLINTH_HEIGHT) return false;
   return true;
 }

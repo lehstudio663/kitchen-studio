@@ -692,6 +692,10 @@ export function polygonColour(
   // The upstand is STONE: it was painted with the cabinet's own finish, so a black granite top stood on a brown
   // skirt. It belongs to the worktop's material, like the slab it stands on.
   if ((poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash')) return colourHex(fin.worktop.colour);
+  // A window frame is its own fitting, not the cabinet beside it: it was falling through to `fin.base` and a grey
+  // kitchen got a grey frame on a white pane, which reads as no frame at all.
+  if (poly.kind === 'frame') return colourHex(fin.glassFrame.colour);
+  if (poly.kind === 'sill') return colourHex(fin.worktop.colour);
   // «كل الضلف لازم تاخد نفس الخامة المختارة»: a drawer front is the same panel to the eye as a door, and the ones the
   // old test missed fell through to the carcass colour — a run of fronts printed wood, white, wood, white.
   const face = `${poly.cue ?? ''} ${poly.id ?? ''}`;
@@ -819,6 +823,8 @@ export function ThreeView({
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
   // door stood in front of the room as a pale slab lying across the floor.
   const contact = useRef<THREE.Mesh | null>(null);
+  /** The pre-filtered environment: GPU memory the renderer does not free, disposed with the scene. */
+  const envTexRef = useRef<THREE.Texture | null>(null);
   /** Meshes that take the room's own cube map: the window lies across a door, a tile and a stone top the same way. */
   const reflect = useRef<Array<{ mesh: THREE.Mesh; kind: 'front' | 'floor' | 'top' }>>([]);
   const ceilGrad = useRef<THREE.Mesh | null>(null);
@@ -941,6 +947,7 @@ export function ThreeView({
     const pmrem = new THREE.PMREMGenerator(r);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     s.environment = envTex;
+    envTexRef.current = envTex;
     // Tried at 0.75 for the dark blocks: it lifted the whole frame into a pale wash (mean 169 -> 193) and the black
     // area stayed black, so it is not a metal starved of reflections — it is a gap in the geometry. Back to 0.3.
     // The environment lit every surface by the same amount, so no face was ever brighter than another and the room
@@ -1062,6 +1069,20 @@ export function ThreeView({
       }
       wallLabels.current.clear();
       if (outline.current) { outline.current.geometry.dispose(); disposeMaterial(outline.current.material as THREE.Material | THREE.Material[]); outline.current = null; }
+      // The cube target and the pre-filtered environment are GPU memory the renderer does not own: without these the
+      // texture stayed on the card after every mount, and the export path mounts and unmounts the view repeatedly.
+      cubeRT.current?.dispose();
+      cubeRT.current = null;
+      cubeCam.current = null;
+      s.environment = null;
+      envTexRef.current?.dispose();
+      envTexRef.current = null;
+      skyTex.current?.dispose();
+      skyTex.current = null;
+      stone.current?.dispose();
+      stone.current = null;
+      brushed.current?.dispose();
+      brushed.current = null;
       r.dispose();
       if (r.domElement.parentElement === el) el.removeChild(r.domElement);
     };
@@ -1330,43 +1351,10 @@ export function ThreeView({
     const wanted = new Map<string, SceneBox>();
     // A window that is only a pale rectangle reads as a model, not as a window. Every opening gets a frame
     // round it and a sill under it, sized off the opening itself: 60 mm bars, 20 mm proud of the wall each
-    // side, and a 120 mm sill pushed into the room on the side the room is on.
-    for (const b of data.boxes) {
-      if (b.kind !== 'opening') continue;
-      if (isDoorway(b)) continue;
-      if (cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
-      const spanX = b.max.x - b.min.x;
-      const spanY = b.max.y - b.min.y;
-      const throughX = spanX <= spanY;
-      const bar = 60;
-      // The bars stand 10 mm proud of each face of the wall: flush with the plaster they were hidden by the
-      // glass the moment it was given a thickness.
-      const proud = 10;
-      const inner = { ...b };
-      const box = (id: string, kind: 'frame' | 'sill', x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void => {
-        wanted.set(id, { id, kind, min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } });
-      };
-      if (throughX) {
-        const x0 = b.min.x - proud, x1 = b.max.x + proud;
-        box(`${b.id}-f0`, 'frame', x0, b.min.y, b.max.z - bar, x1, b.max.y, b.max.z);
-        box(`${b.id}-f1`, 'frame', x0, b.min.y, b.min.z, x1, b.max.y, b.min.z + bar);
-        box(`${b.id}-f2`, 'frame', x0, b.min.y, b.min.z, x1, b.min.y + bar, b.max.z);
-        box(`${b.id}-f3`, 'frame', x0, b.max.y - bar, b.min.z, x1, b.max.y, b.max.z);
-        const into = roomMid.x < b.min.x ? -1 : 1;
-        const sx = into < 0 ? b.min.x - 120 : b.max.x;
-        box(`${b.id}-sill`, 'sill', sx, b.min.y, b.min.z - 30, sx + 120, b.max.y, b.min.z + 10);
-      } else {
-        const y0 = b.min.y - proud, y1 = b.max.y + proud;
-        box(`${b.id}-f0`, 'frame', b.min.x, y0, b.max.z - bar, b.max.x, y1, b.max.z);
-        box(`${b.id}-f1`, 'frame', b.min.x, y0, b.min.z, b.max.x, y1, b.min.z + bar);
-        box(`${b.id}-f2`, 'frame', b.min.x, y0, b.min.z, b.min.x + bar, y1, b.max.z);
-        box(`${b.id}-f3`, 'frame', b.max.x - bar, y0, b.min.z, b.max.x, y1, b.max.z);
-        const into = roomMid.y < b.min.y ? -1 : 1;
-        const sy = into < 0 ? b.min.y - 120 : b.max.y;
-        box(`${b.id}-sill`, 'sill', b.min.x, sy, b.min.z - 30, b.max.x, sy + 120, b.min.z + 10);
-      }
-      void inner;
-    }
+    // The window frame is built in `scene.ts` as polygons on the opening, with the frame's own colour from the
+    // model. This block built a SECOND frame as boxes on the same opening with a different size (60 mm against
+    // 55) and a colour of its own — and it skipped itself whenever the camera stood behind that wall, so the
+    // frame changed between two views of the same window. One opening, one frame, one builder.
     // One centre per unit, taken from every box the unit is built from: the cutaway needs a single place to test.
     {
       const acc = new Map<string, { x: number; y: number; n: number }>();
@@ -1977,6 +1965,18 @@ export function ThreeView({
         const bs = fin.backsplash;
         const ts = tileSize(bs.tile);
         const sig = `${bs.kind}|${bs.tile ?? ''}|${bs.colour}|${bs.jointMm ?? 3}|${bs.catalogueId ?? ''}`;
+        // «السيراميك بيعدّي قدام فتحة الشباك»: the band ran the full length of the wall and crossed the opening, so
+        // 400 mm of tile hung in the air in front of the glass. It is the wall's own band, so it is cut like the wall:
+        // one shape with a hole for every opening that reaches above the worktop.
+        const holes: Array<{ a: number; b: number; top: number }> = [];
+        for (const o of project.openings) {
+          if (o.wall !== f.index) continue;
+          if (o.head <= worktopTop) continue;
+          const a = Math.max(along0, Math.min(along1, o.along));
+          const b = Math.max(along0, Math.min(along1, o.along + o.width));
+          if (b - a > 1) holes.push({ a, b, top: o.head });
+        }
+        const splashGeoSig = `${along0}:${along1}:${height}:${holes.map((h) => `${h.a}-${h.b}@${h.top}`).join(',')}`;
         let mesh = meshes.current.get(key);
         if (!mesh) {
           mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff }));
@@ -2018,6 +2018,25 @@ export function ThreeView({
           const m = mesh.material as THREE.MeshStandardMaterial;
           const rep = splashTileRepeat(along1 - along0, height, bs);
           if (m.map) m.map.repeat.set(rep.x, rep.y);
+        }
+        if (!technical && (mesh.userData.geoSig !== splashGeoSig || !mesh.userData.geoBuilt)) {
+          const W = Math.max(1, along1 - along0);
+          const shape = new THREE.Shape();
+          shape.moveTo(0, 0); shape.lineTo(1, 0); shape.lineTo(1, 1); shape.lineTo(0, 1); shape.lineTo(0, 0);
+          for (const h of holes) {
+            const x0 = (h.a - along0) / W;
+            const x1 = (h.b - along0) / W;
+            const y1 = Math.min(1, (h.top - worktopTop) / height);
+            const hole = new THREE.Path();
+            hole.moveTo(x0, 0); hole.lineTo(x1, 0); hole.lineTo(x1, y1); hole.lineTo(x0, y1); hole.lineTo(x0, 0);
+            shape.holes.push(hole);
+          }
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
+          geo.translate(0, 0, -0.5);
+          mesh.geometry.dispose();
+          mesh.geometry = geo;
+          mesh.userData.geoSig = splashGeoSig;
+          mesh.userData.geoBuilt = true;
         }
         const mid = (along0 + along1) / 2;
         const at = frameToWorld(f, mid, 3);
@@ -2308,7 +2327,8 @@ export function ThreeView({
           // The map MULTIPLIES the roughness above, so a dark veneer map turned every leaf into a mirror and the
           // window's reflection washed the colour out to grey. The base roughness carries the setting; the map only
           // varies it.
-          pm.roughness = fin.gloss.fronts === 'gloss' ? 0.55 : fin.gloss.fronts === 'satin' ? 0.8 : 0.95;
+          // The setting is written once, above: this line used to overwrite it with 0.95 whatever the user picked,
+          // so a gloss door and a matt door came out the same chalk. Nothing to write here.
           // A matt lacquer that mirrors the room reads as brushed metal, and a warm brown went grey under it. The
           // coat is what the gloss setting buys; on a matt front it is almost nothing.
           pm.envMapIntensity = fin.gloss.fronts === 'gloss' ? 1.1 : fin.gloss.fronts === 'satin' ? 0.6 : 0.34;
@@ -2462,6 +2482,10 @@ export function ThreeView({
         }));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(slab.z0), 0);
+        // The slab was neither casting nor receiving: a stone top with no shadow under its nose and no shadow of the
+        // wall unit falling across it reads as a printed board lying on the run.
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         mesh.userData.sig = sig;
         s.add(mesh);
         meshes.current.set(key, mesh);
