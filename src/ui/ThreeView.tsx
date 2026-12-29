@@ -2017,10 +2017,14 @@ export function ThreeView({
         const isGlass = (poly.cue ?? '').includes('glass');
         // A glazed leaf is glass, not a white plate: a pale pane in front of a pale wall reads as a hole. It carries
         // its own tint, a low roughness and a strong reflection, and its colour is never overwritten by a finish.
+        // A display row is smoked glass in a black frame, not a clear pane: the pale glass the doors use came back
+        // as a light grey panel and the black frame round it read as an aluminium trim.
+        const smoke = (poly.cue ?? '').includes('display-glass');
         const mat = isGlass
           ? new THREE.MeshPhysicalMaterial({
-              color: 0xb9c9d2, roughness: 0.04, metalness: 0.15, transparent: true, opacity: 0.62,
-              envMapIntensity: 2.4, side: THREE.DoubleSide,
+              color: smoke ? 0x151b1f : 0xb9c9d2, roughness: smoke ? 0.10 : 0.04, metalness: 0.15,
+              transparent: true, opacity: smoke ? 0.88 : 0.62,
+              envMapIntensity: smoke ? 0.6 : 2.4, side: THREE.DoubleSide,
             })
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);

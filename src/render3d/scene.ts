@@ -378,14 +378,14 @@ export function buildScene(
             const FRAME = 40, GLASS = 6;
             const rect = (x0: number, x1: number, y0: number, y1: number): Vec[] =>
               [at(u.along + x0, y0), at(u.along + x1, y0), at(u.along + x1, y1), at(u.along + x0, y1)];
-            const push = (id: string, pts: Vec[], a: number, b: number, colour: string, cue: string) =>
-              polygons.push({ id: `${u.id}-${id}`, kind: 'unit', layer, points: pts, z0: a, z1: b, unitId: u.id, cue, colour });
-            const BLACK = '#1E2124';
+            const push = (id: string, pts: Vec[], a: number, b: number, colour: string, cue: string, metal?: number, rough?: number) =>
+              polygons.push({ id: `${u.id}-${id}`, kind: 'unit', layer, points: pts, z0: a, z1: b, unitId: u.id, cue, colour, metal, rough });
+            const BLACK = '#141618';
             push('display-back', rect(0, u.width, 0, 16), z, zTop, '#F4F1E8', 'display-bay');
-            push('display-post-l', rect(0, FRAME, 0, u.depth), z, zTop, BLACK, 'display-frame');
-            push('display-post-r', rect(u.width - FRAME, u.width, 0, u.depth), z, zTop, BLACK, 'display-frame');
-            push('display-rail-b', rect(FRAME, u.width - FRAME, 0, u.depth), z, z + FRAME, BLACK, 'display-frame');
-            push('display-rail-t', rect(FRAME, u.width - FRAME, 0, u.depth), zTop - FRAME, zTop, BLACK, 'display-frame');
+            push('display-post-l', rect(0, FRAME, 0, u.depth), z, zTop, BLACK, 'display-frame', 0.05, 0.8);
+            push('display-post-r', rect(u.width - FRAME, u.width, 0, u.depth), z, zTop, BLACK, 'display-frame', 0.05, 0.8);
+            push('display-rail-b', rect(FRAME, u.width - FRAME, 0, u.depth), z, z + FRAME, BLACK, 'display-frame', 0.05, 0.8);
+            push('display-rail-t', rect(FRAME, u.width - FRAME, 0, u.depth), zTop - FRAME, zTop, BLACK, 'display-frame', 0.05, 0.8);
             push('display-glass', rect(FRAME, u.width - FRAME, u.depth - GLASS, u.depth), z + FRAME, zTop - FRAME, '#2C343A', 'display-glass');
             push('display-shelf', rect(FRAME, u.width - FRAME, 20, u.depth - 20), z + h / 2 - 4, z + h / 2 + 4, '#C9D3D8', 'display-shelf-glass');
             if (u.displayRow.led) {
@@ -587,10 +587,22 @@ export function buildScene(
           // One strip per run: the span is merged, so only the unit that starts it draws it.
           if (Math.abs(u.along - sp.from) > 0.5) continue;
           const at2 = (x: number, y: number) => frameToWorld(frames2, x, y);
+          const t = WORKTOP_UPSTAND.thicknessMm;
+          // A 2 mm chamfer on the edge that faces the room. A stone upstand is eased at the top in the workshop, and a
+          // square edge is the one place the frame has no samples to give it: with MSAA off at dpr 2 the top edge
+          // broke into a dashed white line, 17 dashes long, right where he saw it. The chamfer is two prisms, not a
+          // new primitive: the body full thickness, and a 2 mm band set back 2 mm, so the edge catches the light
+          // instead of stepping.
+          const CH = 2;
           polygons.push({
             id: `${u.id}-upstand-${Math.round(sp.from)}`, kind: 'unit', layer,
-            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, WORKTOP_UPSTAND.thicknessMm), at2(sp.from, WORKTOP_UPSTAND.thicknessMm)],
-            z0: sp.z0, z1: sp.z1, unitId: u.id, cue: 'upstand',
+            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, t), at2(sp.from, t)],
+            z0: sp.z0, z1: sp.z1 - CH, unitId: u.id, cue: 'upstand',
+          });
+          polygons.push({
+            id: `${u.id}-upstand-nose-${Math.round(sp.from)}`, kind: 'unit', layer,
+            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, t - CH), at2(sp.from, t - CH)],
+            z0: sp.z1 - CH, z1: sp.z1, unitId: u.id, cue: 'upstand',
           });
         }
       }

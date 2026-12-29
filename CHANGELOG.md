@@ -1,3 +1,13 @@
+## Build 252 — 29 Dec 2026, 07:14
+- **A 2 mm chamfer on the upstand's edge.** The top edge that faces the room broke into a dashed white line — 17 dashes,
+  right behind the tap — because the frame has no samples to give a square edge with MSAA off at dpr 2. A stone
+  upstand is eased at the top in the workshop, so this is the real detail and not a rendering trick: the body runs the
+  full 20 mm and stops 2 mm short of the top, and a 2 mm band set back 2 mm takes the last 2 mm. Two prisms, no new
+  primitive. A test asserts both parts and the 2 mm setback.
+- **The display row's frame and glass are being darkened** — the frame is matt anodised black and the pane smoked
+  instead of the pale glass a door uses. NOT CONFIRMED in the render yet: the row still reads light grey in the
+  07:11 render, so this is an open fault, not a fix. Written down so it is not lost.
+- Tests: 534 pass, 0 fail.
 ## Build 251 — 29 Dec 2026, 07:09
 - **The display row is a glazed cabinet, not a solid band.** A black aluminium frame as a section — a 40 mm post at each
   end, a 40 mm rail top and bottom — round a dark glass face, a pale bay behind it and one glass shelf. It was one
