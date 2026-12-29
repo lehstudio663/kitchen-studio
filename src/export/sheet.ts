@@ -187,8 +187,15 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // One drawing unit is one real millimetre, so a scale of 1:s puts it on paper at 1/s mm: the units a millimetre of
   // paper is worth is 10/s. The scale is rounded UP so the drawing never grows past the box it was measured into.
   const fit = Math.min(availW / inkW, availH / inkH);
-  const printedScale = Math.max(1, Math.ceil(10 / fit));
-  const perMm = 10 / printedScale;
+  // A drawing is not always one unit to the millimetre: the detail sheets lay the unit out at their own scale (1.333
+  // units per millimetre on a 900 corner), so measuring the fit in drawing units and printing it as a millimetre scale
+  // printed 1:10 over a drawing at 1:7.5 — the page told the workshop to measure the drawing with a bar that was right
+  // and a number that was 1.33x wrong. The drawing declares its own units per millimetre, and the printed scale is
+  // computed from it: one fit, one place, no second path.
+  const unitPerMm = Number(/data-unit-per-mm="([\d.]+)"/.exec(src)?.[1] ?? '1') || 1;
+  const trueScale = 10 / (fit * unitPerMm);
+  const printedScale = Math.max(1, Number(trueScale.toFixed(1)));
+  const perMm = fit;
   const tx = pad + (availW - inkW * perMm) / 2;
   const ty = pad + head + (availH - inkH * perMm) / 2;
   const fs = Math.min(availW / 34, availW / Math.max(12, text.length * 0.62));
@@ -200,7 +207,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // 2100 mm cabinet that is 48 mm at the bench. A bar drawn at the drawing's own size cannot be wrong: whatever a
   // printer or a photocopier does to the page, it does to the bar as well, so a measurement taken off the bar holds.
   const barMm = [2000, 1000, 500, 250].find((v) => v * perMm <= availW * 0.55) ?? 250;
-  const barU = barMm * perMm;
+  const barU = barMm * (10 / printedScale);
   const barX = pad + 60;
   const bandTop = paperH - pad - foot;
   const barY = bandTop + 92;
@@ -215,7 +222,7 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
   const hasScale = /1\s*:\s*\d+/.test(src);
   const scaleNote = hasScale ? '' : `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`مقياس الصفحة: 1:${printedScale}`)}</text>`;
-  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100% · القيس بالمسطرة مش بالرقم')}</text>`;
+  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
   // Every `1:nn` on the sheet becomes the scale the fit produced. The Arabic label carries direction marks between
