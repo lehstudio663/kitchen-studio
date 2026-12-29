@@ -2764,6 +2764,14 @@ export function ThreeView({
         // Never so far back that the camera leaves the room: from outside, the near wall is culled and the frame
         // fills with the back of the wall instead of the kitchen.
         o.radius = Math.min(Math.max(needW, needH) * 1.06, roomBack);
+        // «اللقطة المايلة»: a straight-on wall shot puts a tall unit dead centre and reads as a sketch. With
+        // ?wall34=1 the same wall is taken three-quarter, so its side and the run beside it are in the frame.
+        try {
+          if (new URLSearchParams(window.location.search).get('wall34') === '1') {
+            o.theta += 0.42;
+            o.phi = Math.max(0.55, o.phi - 0.05);
+          }
+        } catch { /* no URL in this context */ }
       }
     }
     // Only the views that stand outside the room may be re-framed by distance: the eye preset stands inside it,
