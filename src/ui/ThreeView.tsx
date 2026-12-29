@@ -815,6 +815,7 @@ export function ThreeView({
   const fillLight = useRef<THREE.DirectionalLight | null>(null);
   const skyLight = useRef<THREE.HemisphereLight | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
+  const skyDome = useRef<THREE.Mesh | null>(null);
   // Where each sky card faces, and whether the corner preset already cut its wall away: a card is only ever
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
   // door stood in front of the room as a pale slab lying across the floor.
@@ -921,7 +922,10 @@ export function ThreeView({
     r.shadowMap.enabled = true;
     // The shadow does not change when the camera moves, only when the room does: it is re-rendered on a
     // geometry change (see the scene-contents effect), not on every frame.
-    r.shadowMap.autoUpdate = false;
+    // «autoUpdate = false» meant the map was only refreshed when something called needsUpdate, and any frame drawn
+    // before that call had no shadows in it at all — which is what every frame he was shown looked like. The saving
+    // was a re-render of a 1024 map; the cost was the entire depth cue of the picture.
+    r.shadowMap.autoUpdate = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(r.domElement);
     const s = new THREE.Scene();
@@ -942,8 +946,28 @@ export function ThreeView({
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
     const pmrem = new THREE.PMREMGenerator(r);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    // …but the room was the WHOLE world: a closed studio with no sky in it, so the environment map was interior
+    // light only. A window opened onto nothing, nothing outdoors was reflected in the glass, and no daylight came
+    // in through the opening. The sky below is the world; the studio room stays as the interior bounce.
+    const envScene = new THREE.Scene();
+    const envSky = new THREE.Mesh(
+      new THREE.SphereGeometry(10, 32, 16),
+      new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide }),
+    );
+    envScene.add(envSky);
+    envScene.add(new RoomEnvironment());
+    const envTex = pmrem.fromScene(envScene, 0.04).texture;
     s.environment = envTex;
+    // The dome itself, so the view through a window is a sky with a horizon and not the clear colour. Big enough
+    // that the room never reaches it, unlit, and it neither casts nor receives a shadow: it is the world, not a wall.
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(60, 32, 16),
+      new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, toneMapped: false, depthWrite: false }),
+    );
+    dome.name = 'sky-dome';
+    dome.renderOrder = -1;
+    s.add(dome);
+    skyDome.current = dome;
     // Tried at 0.75 for the dark blocks: it lifted the whole frame into a pale wash (mean 169 -> 193) and the black
     // area stayed black, so it is not a metal starved of reflections — it is a gap in the geometry. Back to 0.3.
     // The environment lit every surface by the same amount, so no face was ever brighter than another and the room
@@ -1745,9 +1769,16 @@ export function ThreeView({
       const look = ownKind ? APPLIANCE_LOOK[ownKind] : undefined;
       // The box behind the leaf is the carcass, and its two ends are the side panels: three colours he sets himself.
       const isBody = b.kind === 'unit' && !isAppliance;
+      // A wall takes the finish the project names for it, not a constant. `COLOURS.wall` was 0xfbf9f5 whatever the
+      // user picked, so a kitchen with grey walls rendered with a bright white slab standing between two runs — the
+      // wall showing through a gap and reading as a white panel that is not in the design. Same for the floor and
+      // the ceiling: every surface takes the finish it is given, and the constants are only a fallback.
       const colour = b.kind === 'unit'
         ? (isAppliance ? (look?.colour ?? APPLIANCE) : colourHex(fin.carcass.colour))
-        : (COLOURS[b.kind] ?? 0xcccccc);
+        : b.kind === 'wall' ? colourHex(fin.wall.colour)
+          : b.kind === 'floor' ? colourHex(fin.floor.colour)
+            : b.kind === 'ceiling' ? colourHex(fin.ceiling.colour)
+              : (COLOURS[b.kind] ?? 0xcccccc);
       const sideColour = colourHex(fin.sides.colour);
       // A box is a box: its two end faces are the sides of the run. Which axis they are on follows the run's own
       // footprint, so a run along the window and a run along the door are both drawn right.
@@ -1789,7 +1820,12 @@ export function ThreeView({
               // surface in the frame whose brightness is its own.
               // toneMapped: false — the frame is tone-mapped down for the room, and the sky was mapped with it: the
               // view through the glass came out a dark panel. The view is the one surface whose brightness is its own.
-              ? new THREE.MeshBasicMaterial({ map: skyTex.current, color: 0xffffff, side: THREE.DoubleSide, toneMapped: false })
+              // Glass is mostly what is behind it: a tenth of white over the view, and a weak reflection. The view
+              // itself is the sky dome now, so the pane no longer has to carry a picture of its own.
+              ? new THREE.MeshPhysicalMaterial({
+                  color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.12,
+                  side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.8, clearcoat: 1, clearcoatRoughness: 0.03,
+                })
               : new THREE.MeshStandardMaterial({
                   // Light plaster tone, flat. The relief maps darkened the live view on the phone (see the note
                   // where the shell textures are assigned) so they are off until that is understood.
@@ -2363,8 +2399,9 @@ export function ThreeView({
       // The floor takes the shadow again: the shadow camera is now fitted to the room and the normal bias keeps the
       // acne off it, which is what made the live view go black. Without it every unit floats on a flat plane and the
       // picture has no depth at all — which is the thing he actually complained about.
-      mesh.receiveShadow = poly.kind === 'floor' ? true : mesh.receiveShadow;
-      if (poly.layer === 'floor' && poly.kind !== 'floor') mesh.receiveShadow = true;
+      // Every surface that can be shadowed receives: the floor most of all, because a unit that does not cast onto
+      // the floor under it floats. It was on a hand-picked set of polygons, so most of the floor had no shadow at all.
+      mesh.receiveShadow = true;
     }
     // The strips, as one mesh. The technical view has no lighting in it by design, so the glow is left out there.
     const ledOld = meshes.current.get('led-strips');
