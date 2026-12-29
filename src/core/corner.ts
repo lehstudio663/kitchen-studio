@@ -209,6 +209,16 @@ export interface CornerGeom {
   depthB: number;
 }
 
+/**
+ * A corner needs two legs longer than the depths they meet at. `legA - depthB` is the length of the front on one
+ * side: at zero there is no front to hang a door on, and the geometry that builds it has nothing to normalise.
+ */
+export const cornerIsValid = (u: CornerUnit): boolean => u.legA - u.depthB > 1 && u.legB - u.depthA > 1;
+
+export const cornerSizeProblem = (u: CornerUnit): string | null =>
+  cornerIsValid(u) ? null
+    : `الركنة دي مقاسها غلط: الضلع ${u.legA}×${u.legB} مم والعمق ${u.depthA}×${u.depthB} مم — لازم كل ضلع يبقى أطول من العمق عشان يبقى له وش.`;
+
 export function cornerGeom(room: Vec[], u: CornerUnit): CornerGeom {
   const frames = wallFrames(room);
   const f = frames[u.vertex];

@@ -1,3 +1,12 @@
+## Build 201 — 29 Dec 2026, 02:03
+- **A broken corner file no longer takes the app down.** A corner whose leg was exactly as long as its depth had no
+  front to hang a door on, the geometry had a zero-length vector to normalise, `unit()` threw, React caught nothing
+  and the root emptied: a white screen with no message on it. `unit()` now answers (0,0) instead of throwing, and
+  `cornerProblem` reports the unit as a size fault the owner can read: «الركنة دي مقاسها غلط: الضلع … والعمق …».
+- **The 135° corner's door reaches the cut list.** `cornerFronts()` answered an empty list for every corner that was
+  not the folding pair, so the chamfer's door, bars and glass never reached the sheet. It now returns the single door
+  across the diagonal (width = the diagonal less the two gaps). An old test pinned the omission; it is corrected.
+- Tests: 456 pass, 0 fail (2 new in `test/bad-corner-file.test.ts`). tsc clean.
 ## Build 200 — 29 Dec 2026, 02:01
 - **The plinth is one continuous strip under a run, not a box under each cabinet.** «السوكلو بيبقى محطوط في قاعدة
   المطبخ كله… مش تحت كل علبة سوكلو منفصل عن العلبة التانية». `plinthSpans(p, wall)` merges the floor-standing base

@@ -64,7 +64,11 @@ test('the two leaves: one on each leg, joined at the corner, one handle', () => 
   assert.equal(f[0]!.width, 900 - 600 - 3);
   assert.equal(f[1]!.width, 900 - 600 - 3);
   assert.equal(f[0]!.height, 900 - 6);
-  assert.deepEqual(cornerFronts(lCorner({ cornerKind: undefined })), [], 'the 135 has its own chamfer door');
+  // The 135° corner has ONE door across the diagonal, and it is a front like any other: it reaches the cut list.
+  const chamferLeaves = cornerFronts(lCorner({ cornerKind: undefined }));
+  assert.equal(chamferLeaves.length, 1, 'the 135 has one chamfer door');
+  assert.equal(chamferLeaves[0]!.side, 'face');
+  assert.ok(chamferLeaves[0]!.width > 0, 'and it has a width to cut');
 });
 
 test('the L corner lives in a real kitchen next to the 135 without breaking the checks', () => {

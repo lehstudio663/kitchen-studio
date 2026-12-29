@@ -238,7 +238,12 @@ export function wallStripIntruders(
 export function cornerProblem(room: Vec[], u: Unit): string | null {
   if (u.shape !== 'corner') return null;
   if (!(u.legA > 0 && u.legB > 0 && u.depthA > 0 && u.depthB > 0)) return 'legs and depths must be positive';
-  if (u.depthA > u.legB + 1e-6 || u.depthB > u.legA + 1e-6) return 'depth larger than the opposite leg';
+  // A leg has to be longer than the depth it meets, or the front on that side is zero long: there is nowhere to hang
+  // a door, and the geometry that builds it had a zero-length vector to normalise. A file like that took the whole
+  // app down with a white screen instead of saying so.
+  if (u.legA - u.depthB <= 1 || u.legB - u.depthA <= 1) {
+    return `الركنة دي مقاسها غلط: الضلع ${u.legA}×${u.legB} مم والعمق ${u.depthA}×${u.depthB} مم — لازم كل ضلع يبقى أطول من العمق عشان يبقى له وش.`;
+  }
   const angle = interiorAngle(room, u.vertex);
   if (u.cornerKind === 'lFold' && Math.abs(angle - 90) > 0.01) {
     return `host corner is ${angle.toFixed(1)} degrees; the L corner needs a square corner`;

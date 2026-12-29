@@ -182,7 +182,8 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
 
 /** One leaf of an L corner, on its own leg. */
 export interface CornerLeaf {
-  side: 'A' | 'B';
+  /** 'A' and 'B' are the two legs of a folding pair; 'face' is the single door across a 135° diagonal. */
+  side: 'A' | 'B' | 'face';
   /** Face of this leaf. */
   face: 'glass' | 'panel';
   /** Distance from the corner along that leg. */
@@ -196,7 +197,19 @@ export interface CornerLeaf {
  * both and they fold together like a book.
  */
 export function cornerFronts(u: Unit, gap = FRONT_GAP): CornerLeaf[] {
-  if (u.shape !== 'corner' || u.cornerKind !== 'lFold') return [];
+  if (u.shape !== 'corner') return [];
+  if (u.cornerKind !== 'lFold') {
+    /**
+     * A 135° corner has ONE door, across the diagonal. It was missing from the cut list entirely: the list asked for
+     * the corner's leaves, this function answered an empty list for anything that was not the folding pair, and the
+     * door, its bars and its glass never reached the sheet.
+     */
+    const across = Math.hypot(u.legA - u.depthB, u.legB - u.depthA);
+    const width = across - 2 * gap;
+    const height = u.height - 2 * gap;
+    if (!(width > 0) || !(height > 0)) return [];
+    return [{ side: 'face', face: doorFace(u), along: gap, width, height }];
+  }
   const h = u.height - 2 * gap;
   const out: CornerLeaf[] = [];
   const wA = u.legA - u.depthB - gap;

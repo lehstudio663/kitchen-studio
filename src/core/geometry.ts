@@ -16,9 +16,16 @@ export const dot = (a: Vec, b: Vec): number => a.x * b.x + a.y * b.y;
 export const cross = (a: Vec, b: Vec): number => a.x * b.y - a.y * b.x;
 export const length = (a: Vec): number => Math.hypot(a.x, a.y);
 
+/**
+ * A unit vector. A zero-length vector answers (0, 0) instead of throwing.
+ *
+ * It used to throw, and a file with a corner whose leg was exactly as long as its depth took the whole app down with
+ * it: React caught nothing, the root emptied, and the owner got a white screen with no message on it. A degenerate
+ * corner must draw as something wrong that can be seen and reported, never as nothing at all.
+ */
 export function unit(a: Vec): Vec {
   const l = length(a);
-  if (l < 1e-12) throw new Error('Cannot normalise a zero-length vector');
+  if (l < 1e-12) return { x: 0, y: 0 };
   return { x: a.x / l, y: a.y / l };
 }
 
