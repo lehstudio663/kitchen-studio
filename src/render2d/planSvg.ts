@@ -210,8 +210,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         const anchor = fp.reduce((best, q) => (Math.hypot(q.x - rc.x, q.y - rc.y) < Math.hypot(best.x - rc.x, best.y - rc.y) ? q : best), fp[0]!);
         const ax = rc.x - anchor.x, ay = rc.y - anchor.y;
         const ad = Math.hypot(ax, ay) || 1;
-        tx = anchor.x + (ax / ad) * size * 2.6;
-        ty = anchor.y + (ay / ad) * size * 2.6;
+        tx = anchor.x + (ax / ad) * size * 1.1;
+        ty = anchor.y + (ay / ad) * size * 1.1;
         leaderFrom = { x: anchor.x, y: anchor.y };
       }
       // A straight unit's name sits toward the BACK of its own body, clear of the front symbol — the door line, the
@@ -242,40 +242,33 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // unreadable word is worse than none, and the symbol already says what the unit is.
       const fits = (w - 90) / Math.max(1, label.length * 0.56);
       const fitSize = Math.min(nameSize, fits);
-      if (fitSize >= nameSize * 0.5) {
-        out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#1f2933" ${halo}${spin} data-unit="${pts(fp)}" data-kind="unit-name" data-id="${esc(u.id)}">${esc(bidi(label))}</text>`,
-        );
-        const halfW = (label.length * fitSize * 0.56) / 2;
-        roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });
-        // «الرقم ظاهر على المسقط والواجهة وجدول الوحدات بنفس الرقم». The number is its own line ABOVE the name, at its
-        // own size, and it claims its box like every other label. Written into the name it made the name 40% longer, the
-        // name shrank to half size, and the chain's «700» was placed on top of it — a label measured as something else,
-        // the same fault as the overall length and the spacer before it.
-        if (no !== undefined) {
-          // Clear of the name's own box: a text's bbox is its em box, not the 0.62 of a modelled one, so the tag sits a
-          // full em above the name's centre and a touch smaller than it.
-          const tagSize = Math.max(40, fitSize * 0.75);
-          // Two ems above the name's centre: a text's bbox is its em box, so anything closer prints the number on the
-          // name. On a shallow wall unit it then sits at the cabinet's back edge, which is the wall.
-          // Outside on the leader there is room across, so the number stands beside the name instead of above it.
-          const nameHalfTag = (label.length * fitSize * 0.56) / 2;
-          const tagHalfTag = Math.max(tagSize, String(no).length * tagSize * 0.56) / 2;
-          const tagX = leaderFrom ? tx + nameHalfTag + tagHalfTag + fitSize * 0.35 : tx;
-          const tyTag = leaderFrom ? ty : ty - fitSize * 2.0;
-          if (leaderFrom) {
-            const dx = tx - leaderFrom.x, dy = ty - leaderFrom.y;
-            const dd = Math.hypot(dx, dy) || 1;
-            const sx = tx - (dx / dd) * (nameHalfTag + fitSize * 0.75);
-            const sy = ty - (dy / dd) * (nameHalfTag + fitSize * 0.75);
-            out.push(`<line x1="${leaderFrom.x.toFixed(1)}" y1="${leaderFrom.y.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#1f2933" stroke-width="${(3 * fontScale).toFixed(1)}" data-kind="corner-leader" data-id="${esc(u.id)}"/>`);
-          }
-          out.push(
-            `<text x="${tagX.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-unit="${pts(fp)}" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
-          );
-          const tagHalf = tagHalfTag;
-          roomLabels.push({ x0: tagX - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
+      // «الاسم مكانه جدول الوحدات، وعلى المسقط رقم بس»: the plan carries one numbered badge per unit, drawn the way the
+      // elevation tags it, and no names at all. A name was a label looking for a free spot on a drawing that has none —
+      // every one of them ended up on a symbol, on the wall hatch, or outside the sheet. The table carries the name and
+      // the number in the same row, and the number is what a workshop calls a unit by.
+      if (no !== undefined) {
+        const r = Math.max(52, 30 * fontScale);
+        let bx = tx, by = ty;
+        let badgeLeader = '';
+        // A unit whose symbol fills it has no room for a badge inside: the sink's bowl, the cooker's rings, the washing
+        // machine's drum and the corner's carousel all reach the middle. The badge stands just in front of the unit with
+        // a stub of a leader — never across the sheet, which is what a name on a long leader turned into.
+        const fullOfSymbol = (appliance && appliance !== 'generic') || !!sink || u.shape === 'corner';
+        if (fullOfSymbol && u.shape === 'straight' && frames[u.wall]) {
+          const f = frames[u.wall]!;
+          const along = u.along + u.width / 2;
+          const p2 = frameToWorld(f, along, u.depth + r + 30);
+          const edge = frameToWorld(f, along, u.depth);
+          bx = p2.x; by = p2.y;
+          badgeLeader = `<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (p2.x - edge.x) * 0.45).toFixed(1)}" y2="${(edge.y + (p2.y - edge.y) * 0.45).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
         }
+        out.push(
+          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}">` +
+            `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a"/>` +
+            `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>` +
+            `</g>`,
+        );
+        roomLabels.push({ x0: bx - r, y0: by - r, x1: bx + r, y1: by + r });
       }
       // The size line only where there is room for it: a small unit or a corner keeps just its name.
       const sizeLine = u.shape === 'straight' ? fmtMm(u.width) : u.shape === 'corner' ? '' : `${fmtMm(u.width)}×${fmtMm(u.depth)}`;
@@ -641,6 +634,31 @@ function inkRectsOf(svg: string): InkItem[] {
     const xs = xy.map((q) => q[0]!), ys = xy.map((q) => q[1]!);
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
   };
+  // A symbol is drawn as a group of pieces, and its box is the whole group: a badge sitting in the gap between a sink's
+  // bowl and its tap is inside the symbol even though it touches no line of it.
+  for (const g of svg.matchAll(/<g data-kind="(cabinet-fronts|appliance-symbol|drawer-plan-mark|dedicated-sink)"[^>]*>([\s\S]*?)<\/g>/g)) {
+    const inner = g[2]!;
+    const boxes: InkRect[] = [];
+    for (const q of inner.matchAll(/<(polygon|line|circle|rect)\b([^>]*)>/g)) {
+      const t2 = q[1]!, a2 = q[2]!;
+      if (t2 === 'polygon') {
+        const b = bboxOf(/points="([^"]*)"/.exec(a2)?.[1] ?? '');
+        if (b) boxes.push(b);
+      } else if (t2 === 'line') {
+        const x1 = num(a2, 'x1'), y1 = num(a2, 'y1'), x2 = num(a2, 'x2'), y2 = num(a2, 'y2');
+        boxes.push({ x0: Math.min(x1, x2), y0: Math.min(y1, y2), x1: Math.max(x1, x2), y1: Math.max(y1, y2) });
+      } else if (t2 === 'circle') {
+        const r2 = num(a2, 'r'), cx2 = num(a2, 'cx'), cy2 = num(a2, 'cy');
+        boxes.push({ x0: cx2 - r2, y0: cy2 - r2, x1: cx2 + r2, y1: cy2 + r2 });
+      } else {
+        const x = num(a2, 'x'), y = num(a2, 'y'), w = num(a2, 'width'), h = num(a2, 'height');
+        if (w * h > 0) boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h });
+      }
+    }
+    if (boxes.length) {
+      out.push({ r: { x0: Math.min(...boxes.map((b) => b.x0)), y0: Math.min(...boxes.map((b) => b.y0)), x1: Math.max(...boxes.map((b) => b.x1)), y1: Math.max(...boxes.map((b) => b.y1)) }, pts: 'symbol' });
+    }
+  }
   for (const m of svg.matchAll(/<(polygon|line|circle|rect|path)\b([^>]*)>/g)) {
     const [, tag, attrs] = m as unknown as [string, string, string];
     if (/\bdata-kind="(sheet-scale|point)"/.test(attrs)) continue;
@@ -694,154 +712,81 @@ const insidePoly = (poly: number[][], x: number, y: number): boolean => {
 export function placeLabelsByInk(svg: string): { svg: string; report: InkReport } {
   const report: InkReport = { moved: 0, leaders: 0, unfixable: [] };
   const ink = inkRectsOf(svg);
-  const texts = [...svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)].map((m) => ({
-    all: m[0],
-    attrs: m[1]!,
-    body: m[2]!,
-    kind: /data-kind="([^"]*)"/.exec(m[1]!)?.[1] ?? '',
-    x: +(/ x="(-?[\d.]+)"/.exec(m[1]!)?.[1] ?? '0'),
-    y: +(/ y="(-?[\d.]+)"/.exec(m[1]!)?.[1] ?? '0'),
-    size: Math.abs(+(/font-size="([\d.]+)"/.exec(m[1]!)?.[1] ?? '1')),
-    unit: /data-unit="([^"]*)"/.exec(m[1]!)?.[1] ?? '',
-    id: /data-id="([^"]*)"/.exec(m[1]!)?.[1] ?? '',
-  }));
-  // Every other text on the sheet — the dimension chain, the size lines, the legend — is an obstacle as well. It was
-  // not: a name was measured against ink only, and «قاعدة ٥٨٠» printed across a chain number.
-  for (const t of texts) {
-    if (t.kind === 'unit-name' || t.kind === 'unit-number') continue;
-    // A label on a wall that runs up the page is drawn rotated, so its width runs down the page. Measured as if it
-    // were written across, it cleared a name that the printed sheet had inside it.
-    const turned = /rotate\(\s*-?(90|270)/.test(t.attrs);
-    const w = Math.max(t.size, t.body.length * t.size * 0.66);
-    const hw2 = (turned ? t.size : w) / 2, hh2 = (turned ? w : t.size * 1.24) / 2;
-    ink.push({ r: { x0: t.x - hw2, y0: t.y - hh2, x1: t.x + hw2, y1: t.y + hh2 }, pts: 'text' });
+  // Other texts are obstacles too: the dimension chain and the size lines are on the sheet already.
+  for (const m of svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+    const attrs = m[1]!, body = m[2]!.trim();
+    if (/data-kind="unit-number"/.test(attrs)) continue;
+    const x = +(/ x="(-?[\d.]+)"/.exec(attrs)?.[1] ?? '0'), y = +(/ y="(-?[\d.]+)"/.exec(attrs)?.[1] ?? '0');
+    const size = Math.abs(+(/font-size="([\d.]+)"/.exec(attrs)?.[1] ?? '1'));
+    const turned = /rotate\(\s*-?(90|270)/.test(attrs);
+    const w = Math.max(size, body.length * size * 0.66);
+    const hw = (turned ? size : w) / 2, hh = (turned ? w : size * 1.24) / 2;
+    ink.push({ r: { x0: x - hw, y0: y - hh, x1: x + hw, y1: y + hh }, pts: 'text' });
   }
-  const labels = texts.filter((t) => t.kind === 'unit-name' || t.kind === 'unit-number');
-  if (!labels.length) return { svg, report };
-  const boxOf = (t: { body: string; size: number; x: number; y: number }): InkRect => {
-    // Generous on purpose: Arabic shaping is wider than a glyph count suggests and the marks reach the full line
-    // height, so a box that only fits the ink it hopes to draw is a box that passes a label printed on a symbol.
-    const w = Math.max(t.size, t.body.length * t.size * 0.78) + t.size * 0.3;
-    const h = t.size * 1.4;
-    return { x0: t.x - w / 2, y0: t.y - h / 2, x1: t.x + w / 2, y1: t.y + h / 2 };
-  };
-  // Its own unit's body is where a name belongs; every other body is an obstacle.
+  const placed: InkRect[] = [];
   const free = (b: InkRect, own = ''): boolean =>
     !ink.some((i) => i.pts !== own && overlapRect(b, i.r)) && !placed.some((r) => overlapRect(b, r));
-  const placed: InkRect[] = [];
-  const moved = new Map<string, { x: number; y: number; leader: string }>();
-  const polyOf = (t: { unit: string }): number[][] =>
-    t.unit ? t.unit.trim().split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2) : [];
-  /** The free spot inside this unit's own outline nearest where the label wants to be. */
-  const insideUnit = (t: (typeof labels)[number], b: InkRect): { x: number; y: number } | null => {
-    const poly = polyOf(t);
-    if (poly.length < 3) return null;
-    const xs = poly.map((q) => q[0]!), ys = poly.map((q) => q[1]!);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2;
-    let best: { x: number; y: number } | null = null;
-    let bestD = Infinity;
-    for (let i = 1; i < 14; i++) {
-      for (let j = 1; j < 14; j++) {
-        const cx = x0 + ((x1 - x0) * i) / 14, cy = y0 + ((y1 - y0) * j) / 14;
-        const cand = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
-        const corners = [[cand.x0, cand.y0], [cand.x1, cand.y0], [cand.x0, cand.y1], [cand.x1, cand.y1], [cx, cy]];
-        if (!corners.every(([px, py]) => insidePoly(poly, px!, py!))) continue;
-        if (!free(cand, t.unit)) continue;
-        const d = Math.hypot(cx - t.x, cy - t.y);
-        if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
-      }
-    }
-    return best;
-  };
-  /** Outside the unit on a leader, for a unit whose symbol fills it. */
-  const outsideUnit = (t: (typeof labels)[number], b: InkRect): { x: number; y: number } | null => {
-    const poly = polyOf(t);
-    const cx0 = poly.length ? poly.reduce((s2, q) => s2 + q[0]!, 0) / poly.length : t.x;
-    const cy0 = poly.length ? poly.reduce((s2, q) => s2 + q[1]!, 0) / poly.length : t.y;
-    const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2;
-    let best: { x: number; y: number } | null = null;
-    let bestD = Infinity;
-    for (let a = 0; a < 24; a++) {
-      const ang = (a * Math.PI) / 12;
-      for (let k = 1; k <= 10; k++) {
-        const cx = cx0 + Math.cos(ang) * (hw + hh + t.size * 1.3 * k);
-        const cy = cy0 + Math.sin(ang) * (hw + hh + t.size * 1.3 * k);
-        const cand = { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
-        if (!free(cand, t.unit)) continue;
-        const d = Math.hypot(cx - t.x, cy - t.y);
-        if (d < bestD) { bestD = d; best = { x: cx, y: cy }; }
-      }
-    }
-    return best;
-  };
-  const settle = (t: (typeof labels)[number], b: InkRect, at: { x: number; y: number } | null, leader: boolean): void => {
-    const box: InkRect = { x0: (at ?? { x: t.x }).x - (b.x1 - b.x0) / 2, y0: (at ?? { y: t.y }).y - (b.y1 - b.y0) / 2, x1: 0, y1: 0 };
-    box.x1 = box.x0 + (b.x1 - b.x0);
-    box.y1 = box.y0 + (b.y1 - b.y0);
-    placed.push(box);
-    placedById.set(t.id, box);
-    if (!at) return;
-    report.moved++;
-    let line = '';
-    if (leader) {
-      report.leaders++;
-      const poly = polyOf(t);
-      const cx0 = poly.length ? poly.reduce((s2, q) => s2 + q[0]!, 0) / poly.length : t.x;
-      const cy0 = poly.length ? poly.reduce((s2, q) => s2 + q[1]!, 0) / poly.length : t.y;
-      const dx = at.x - cx0, dy = at.y - cy0;
-      const dd = Math.hypot(dx, dy) || 1;
-      const sx = at.x - (dx / dd) * ((b.x1 - b.x0) / 2 + t.size * 0.4);
-      const sy = at.y - (dy / dd) * ((b.y1 - b.y0) / 2 + t.size * 0.4);
-      line = `<line x1="${cx0.toFixed(1)}" y1="${cy0.toFixed(1)}" x2="${sx.toFixed(1)}" y2="${sy.toFixed(1)}" stroke="#1f2933" stroke-width="3" data-kind="label-leader"/>`;
-    }
-    moved.set(t.all, { ...at, leader: line });
-  };
-  const placedById = new Map<string, InkRect>();
-  // Names first: a number follows the name it belongs to, never the other way round.
-  const names = labels.filter((t) => t.kind === 'unit-name');
-  const numbers = labels.filter((t) => t.kind === 'unit-number');
-  for (const t of names) {
-    const b = boxOf(t);
-    if (free(b, t.unit)) { settle(t, b, null, false); continue; }
-    const inside = insideUnit(t, b);
-    settle(t, b, inside ?? outsideUnit(t, b), !inside);
-    if (!inside && !placedById.get(t.id)) report.unfixable.push(t.body);
-  }
-  for (const t of numbers) {
-    const b = boxOf(t);
-    const hw = (b.x1 - b.x0) / 2, hh = (b.y1 - b.y0) / 2;
-    if (free(b, t.unit)) { settle(t, b, null, false); continue; }
-    // Beside its own name first — right, left, above, below — then the unit, then outside on a leader.
-    const nb = placedById.get(t.id);
+  const moved = new Map<string, { cx: number; cy: number; leader: string }>();
+  for (const m of svg.matchAll(/<g data-kind="unit-badge"[^>]*data-unit="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)) {
+    const group = m[0], unitPts = m[1]!, inner = m[2]!;
+    const cx = +(/<circle cx="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
+    const cy = +(/<circle cy="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
+    const r = +(/<circle[^>]*r="([\d.]+)"/.exec(inner)?.[1] ?? '0');
+    const body = /<text[^>]*>([^<]*)<\/text>/.exec(inner)?.[1] ?? '';
+    if (!r) continue;
+    const box = (x: number, y: number): InkRect => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
+    if (free(box(cx, cy), unitPts)) { placed.push(box(cx, cy)); continue; }
+    const poly = unitPts.trim().split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2);
     let at: { x: number; y: number } | null = null;
-    if (nb) {
-      const nameH = (nb.y1 - nb.y0) / 2, nameW = (nb.x1 - nb.x0) / 2;
-      const cx = (nb.x0 + nb.x1) / 2, cy = (nb.y0 + nb.y1) / 2;
-      for (const c of [
-        { x: cx + nameW + hw + t.size * 0.45, y: cy },
-        { x: cx - nameW - hw - t.size * 0.45, y: cy },
-        { x: cx, y: cy - nameH - hh - t.size * 0.45 },
-        { x: cx, y: cy + nameH + hh + t.size * 0.45 },
-      ]) {
-        const cand = { x0: c.x - hw, y0: c.y - hh, x1: c.x + hw, y1: c.y + hh };
-        if (!free(cand, t.unit)) continue;
-        const poly = polyOf(t);
-        const corners = [[cand.x0, cand.y0], [cand.x1, cand.y0], [cand.x0, cand.y1], [cand.x1, cand.y1]];
-        if (poly.length >= 3 && !corners.every(([px, py]) => insidePoly(poly, px!, py!))) continue;
-        at = c;
-        break;
+    if (poly.length >= 3) {
+      const xs = poly.map((q) => q[0]!), ys = poly.map((q) => q[1]!);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      let bestD = Infinity;
+      for (let i = 0; i <= 16; i++) {
+        for (let j = 0; j <= 16; j++) {
+          const px = x0 + ((x1 - x0) * i) / 16, py = y0 + ((y1 - y0) * j) / 16;
+          if (!insidePoly(poly, px, py)) continue;
+          if (!free(box(px, py), unitPts)) continue;
+          const d = Math.hypot(px - cx, py - cy);
+          if (d < bestD) { bestD = d; at = { x: px, y: py }; }
+        }
       }
     }
-    if (!at) at = insideUnit(t, b);
-    const leader = !at;
-    settle(t, b, at ?? outsideUnit(t, b), leader);
-    if (!at && !placedById.get(t.id)) report.unfixable.push(t.body);
+    if (!at) {
+      // Outside, hard against the unit: a leader may not run across the sheet, so the badge sits at the edge it left
+      // and the line is a stub, never a walk.
+      const cx0 = poly.length ? poly.reduce((s2, q) => s2 + q[0]!, 0) / poly.length : cx;
+      const cy0 = poly.length ? poly.reduce((s2, q) => s2 + q[1]!, 0) / poly.length : cy;
+      let bestD = Infinity;
+      for (let a = 0; a < 16; a++) {
+        const ang = (a * Math.PI) / 8;
+        for (let k = 1; k <= 4; k++) {
+          const px = cx0 + Math.cos(ang) * (r + 34 * k);
+          const py = cy0 + Math.sin(ang) * (r + 34 * k);
+          if (!free(box(px, py), unitPts)) continue;
+          const d = Math.hypot(px - cx, py - cy);
+          if (d < bestD) { bestD = d; at = { x: px, y: py }; }
+        }
+      }
+    }
+    if (!at) { report.unfixable.push(body); placed.push(box(cx, cy)); continue; }
+    report.moved++;
+    let leader = '';
+    const dx = at.x - cx, dy = at.y - cy;
+    const dd = Math.hypot(dx, dy);
+    if (dd > r * 1.6) {
+      report.leaders++;
+      leader = `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(at.x - (dx / dd) * r).toFixed(1)}" y2="${(at.y - (dy / dd) * r).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader"/>`;
+    }
+    moved.set(group, { cx: at.x, cy: at.y, leader });
+    placed.push(box(at.x, at.y));
   }
   let outSvg = svg;
-  for (const [el, m] of moved) {
-    const rebuilt = el.replace(/ x="-?[\d.]+"/, ` x="${m.x.toFixed(1)}"`).replace(/ y="-?[\d.]+"/, ` y="${m.y.toFixed(1)}"`);
-    outSvg = outSvg.replace(el, m.leader + rebuilt);
+  for (const [group, m] of moved) {
+    const rebuilt = group
+      .replace(/<circle cx="-?[\d.]+" cy="-?[\d.]+"/, `<circle cx="${m.cx.toFixed(1)}" cy="${m.cy.toFixed(1)}"`)
+      .replace(/<text x="-?[\d.]+" y="-?[\d.]+"/, `<text x="${m.cx.toFixed(1)}" y="${(m.cy + 0).toFixed(1)}"`);
+    outSvg = outSvg.replace(group, m.leader + rebuilt);
   }
   return { svg: outSvg, report };
 }
