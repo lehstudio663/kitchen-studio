@@ -918,6 +918,8 @@ export function ThreeView({
     const pmrem = new THREE.PMREMGenerator(r);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     s.environment = envTex;
+    // Tried at 0.75 for the dark blocks: it lifted the whole frame into a pale wash (mean 169 -> 193) and the black
+    // area stayed black, so it is not a metal starved of reflections — it is a gap in the geometry. Back to 0.3.
     s.environmentIntensity = 0.3;
     pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
