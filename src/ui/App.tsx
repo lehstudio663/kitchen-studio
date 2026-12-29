@@ -609,7 +609,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
               </div>
             )}
             {u.category === 'tall' && (
-              <div className="grid2" data-testid="integrated-fridge">
+              <div className="grid1" data-testid="integrated-fridge">
                 <button className="btn sm" data-testid="grille-toggle"
                   onClick={() => up({ integration: { grille: !u.integration?.grille, topDoor: u.integration?.topDoor ?? false } })}>
                   {u.integration?.grille ? 'شيل شبكة التهوية' : 'شبكة تهوية فوق التلاجة'}
@@ -621,7 +621,7 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
               </div>
             )}
             {u.category === 'wall' && (
-              <div className="grid2" data-testid="display-row">
+              <div className="grid1" data-testid="display-row">
                 <button className="btn sm" data-testid="display-row-toggle"
                   onClick={() => up({ displayRow: u.displayRow ? undefined : { heightMm: 380, led: true } })}>
                   {u.displayRow ? 'شيل صف العرض الزجاج' : 'ضيف صف عرض زجاج (٣٨ سم)'}

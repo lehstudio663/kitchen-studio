@@ -47,11 +47,11 @@ label.f .hint{display:block;font-size:11px;color:#8a8f98;margin-top:3px;line-hei
 .opening-size{margin-top:8px;font-size:13px;color:#1f2933}
 .opening-size .warn{display:block;color:#b4552a;font-size:12px;margin-top:3px}
 label.f input,label.f select{display:block;width:100%;margin-top:3px;height:44px;border:1px solid #c9c2b2;border-radius:10px;background:#fff;font-family:'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace;font-size:17px;padding:0 8px;text-align:center;direction:ltr;color:#1f2933}
-label.f select{direction:inherit;font-family:inherit}
+label.f select{direction:inherit;font-family:inherit;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 label.f input.txt{direction:inherit;text-align:start}
-.btn{height:44px;border-radius:10px;border:1px solid #1f2933;background:#fff;font-family:inherit;font-size:14px;padding:0 10px;color:#1f2933}
+.btn{height:auto;min-height:44px;border-radius:10px;border:1px solid #1f2933;background:#fff;font-family:inherit;font-size:14px;padding:0 10px;color:#1f2933}
 .btn.pri{background:#1f2933;color:#fff}
-.btn.sm{height:34px;font-size:13px;padding:0 8px}
+.btn.sm{height:auto;min-height:34px;font-size:13px;padding:5px 8px;line-height:1.25}
 .btn.tall{height:auto;min-height:44px;padding:9px 10px;line-height:1.35;white-space:normal}
 .btn.red{border-color:#b42318;color:#b42318}
 .btn:disabled{opacity:.4}
@@ -66,6 +66,7 @@ label.f input.txt{direction:inherit;text-align:start}
 .pal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .pal button{height:48px;border-radius:10px;border:1px solid #b9b2a3;background:#efe6d0;font-family:inherit;font-size:13px;color:#1f2933;line-height:1.15}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid1{display:grid;grid-template-columns:1fr;gap:6px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .chips{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}
 .chip{border:1px solid #b9b2a3;background:#fffdf8;border-radius:16px;padding:5px 12px;font-family:inherit;font-size:14px;min-height:40px}

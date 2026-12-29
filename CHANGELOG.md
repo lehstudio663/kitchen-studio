@@ -1,3 +1,14 @@
+## Build 268 — 29 Dec 2026, 08:43
+- **The overlapping labels were buttons spilling out of a fixed height, not a label spacing problem.** `.btn` and
+  `.btn.sm` were `height: 34/44px`, so a long label («ضيف بوكس علوي (١٨ سم)») wrapped and its second and third lines
+  were drawn outside the button's box, over the label below it. Both are `min-height` now and grow to fit their words.
+  A select's long option text was the other half: it overflowed its 127 mm-wide box into the neighbouring column, and
+  is now clipped with an ellipsis inside the box.
+- The three wall toggles (display row, niche, top box) and the two fridge toggles sit one per row in a 360 dp card
+  (`.grid1`), so each keeps its words on one or two lines instead of five.
+- Seen, not just built: at 360 dp and at 1200 px the card reads «نوع الدرف» above its select, «الميكانيزم» above its
+  select, the flap line under them, and nothing overlaps anything.
+- Tests: 552 pass, 0 fail.
 ## Build 267 — 29 Dec 2026, 08:34
 - The mechanism label is «الميكانيزم», not «طريقة تعليق القلاب»: the longer line wrapped and sat on the select in the
   narrow card. Seen on the card, not just in the code.
