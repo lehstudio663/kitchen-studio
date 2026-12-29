@@ -2791,7 +2791,7 @@ export function ThreeView({
         rc.setFromCamera(new THREE.Vector2(nx, ny), cam);
         return rc.intersectObjects([...meshes.current.values()], false).slice(0, 4).map((h) => {
           const m = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
-          return { id: h.object.name, colour: m.color ? m.color.getHexString() : null, metal: m.metalness, dist: +h.distance.toFixed(2) };
+          return { id: h.object.name, colour: m.color ? m.color.getHexString() : null, metal: m.metalness, dist: +h.distance.toFixed(2), transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite };
         });
       }, size: [host.current?.clientWidth, host.current?.clientHeight],
 
