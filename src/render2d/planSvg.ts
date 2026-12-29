@@ -368,6 +368,23 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const badgeOffset = (sorted: number[], opens: number): number =>
       t + (opens ? openBand + opens * openStep + 320 : sorted.length > 2 ? 1080 : 780);
     const take = (box: Box): void => { placedBoxes.push(box); };
+    /**
+     * The box a dimension label really covers.
+     *
+     * On a wall that runs up the page the label is printed rotated 90°, so its footprint is the horizontal box turned:
+     * a «3000» that is 4 glyphs tall and one wide was tested as 4 wide and one tall, and a spacer's «20» landed inside
+     * it — the sheet printed «3000» with «20» on top of it, which reads as 30000. The check has to measure what the
+     * printer draws, not what the string would look like written across.
+     */
+    const labelBoxOn = (fi: number, cx: number, cy: number, text: string, size: number): Box => {
+      const box = labelBox(cx, cy, text, size);
+      const fr = frames[fi]!;
+      const vertical = Math.abs(fr.b.y - fr.a.y) > Math.abs(fr.b.x - fr.a.x);
+      if (!vertical) return box;
+      const halfH = (box.y1 - box.y0) / 2;
+      const halfW = (box.x1 - box.x0) / 2;
+      return { x0: cx - halfH, x1: cx + halfH, y0: cy - halfW, y1: cy + halfW };
+    };
     /** Where dimension() will put this label, computed with the same arithmetic, so the check is exact. */
     const labelCentre = (f: { index: number }, a0: number, a1: number, row: number) => {
       const A = frameToWorld(f as never, a0, 0);
@@ -387,11 +404,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const LAST = 11;
       for (let row = firstRow; row < firstRow + LAST; row++) {
         const c = labelCentre(f, a0, a1, row);
-        const box = labelBox(c.x, c.y, label, fs);
+        const box = labelBoxOn(f.index, c.x, c.y, label, fs);
         if (!placedBoxes.some((q) => boxesOverlap(box, q))) { take(box); return row; }
       }
       const c = labelCentre(f, a0, a1, firstRow + LAST);
-      take(labelBox(c.x, c.y, label, fs));
+      take(labelBoxOn(f.index, c.x, c.y, label, fs));
       return firstRow + LAST;
     };
 
@@ -426,14 +443,14 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // The overall length is the label most likely to meet a neighbouring wall's own, at an inner corner:
         // it steps further out, 220 mm at a time, until it is clear.
         let off = overallOffset(sorted);
-        let box = labelBox(...(() => {
+        let box = labelBoxOn(f.index, ...(() => {
           const c = frameToWorld(f, f.length / 2, -(off + DIM_LABEL_LIFT * fontScale));
           return [c.x, c.y, fmtMm(f.length), fs] as [number, number, string, number];
         })());
         for (let k = 0; k < 5 && placedBoxes.some((q) => boxesOverlap(box, q)); k++) {
           off += 220;
           const c = frameToWorld(f, f.length / 2, -(off + DIM_LABEL_LIFT * fontScale));
-          box = labelBox(c.x, c.y, fmtMm(f.length), fs);
+          box = labelBoxOn(f.index, c.x, c.y, fmtMm(f.length), fs);
         }
         take(box);
         out.push(dimension(f.a, f.b, scale(f.n, -off), fmtMm(f.length), fontScale));

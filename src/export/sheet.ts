@@ -5,6 +5,8 @@
 import type { Project } from '../core/types';
 import { wallFrames } from '../core/room';
 import { bidi } from '../core/format';
+import { preflightSvg } from './preflightSheet';
+import { preflight } from '../core/preflight';
 import { planSvg } from '../render2d/planSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
@@ -163,6 +165,14 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     pages.push(page);
     labels.push(label);
   };
+  // Page one: the check list, printed whenever the kitchen has anything but a clean pass. «صدّر على أي حال» puts the
+  // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.
+  const pf = preflight(p);
+  if (pf.some((r) => r.status !== 'pass')) {
+    const reportSvg = preflightSvg(p, pf);
+    const rep = await raster(reportSvg, 1600, 'image/jpeg');
+    addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
+  }
   const surfaces = surfacesLine(p);
   // The plan is a drawing, not a picture: it declares a standard scale, prints it, and the PDF page is sized to it,
   // so a 100% print measures what the dimensions say. The scale is picked from the drawing's own size, the same
