@@ -168,7 +168,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const sink = sinkPlan(p,u);
     if (sink) symbolPass.push(sink);
     else if (appliance) symbolPass.push(applianceSymbol(u, appliance, frames));
-    else frontPass.push(cabinetFrontSymbol(u, frames, p.room));
+    // A 20 mm spacer has no front, no leaf and no carcass: it is a board between two cabinets. Drawn with a cabinet's
+    // front symbol it carried a front line the workshop reads as a door — and while the spacer was a dark block that
+    // line was hidden under it. Once the block took the units' own colour the line showed as a gap under the worktop
+    // edge. The geometry never moved; what was covering it did.
+    else if (!u.panel) frontPass.push(cabinetFrontSymbol(u, frames, p.room));
     symbolPass.push(plinthPlan(p,u));
     if (showLabels && !wallLayer) {
       labelPass.push(() => {
