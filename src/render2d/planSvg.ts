@@ -212,7 +212,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // drawer line, the sink's bowl. At the centroid it landed on the symbol's top edge and the two read as one smudge.
       if (u.shape === 'straight') {
         const f = frames[u.wall];
-        if (f) ({ x: tx, y: ty } = frameToWorld(f, u.along + u.width / 2, u.depth * 0.34));
+        if (f) ({ x: tx, y: ty } = frameToWorld(f, u.along + u.width / 2, u.depth * 0.26));
       }
       // Appliance names are secondary to the symbol. Put them by the back edge instead of on the rings — and a sink is
       // the same case: its bowl and tap fill the middle of the unit, and a name written across them is a name nobody
@@ -250,6 +250,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           // Clear of the name's own box: a text's bbox is its em box, not the 0.62 of a modelled one, so the tag sits a
           // full em above the name's centre and a touch smaller than it.
           const tagSize = Math.max(40, fitSize * 0.75);
+          // Two ems above the name's centre: a text's bbox is its em box, so anything closer prints the number on the
+          // name. On a shallow wall unit it then sits at the cabinet's back edge, which is the wall.
           const tyTag = ty - fitSize * 2.0;
           out.push(
             `<text x="${tx.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
@@ -501,9 +503,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
             if (a1 - a0 < 1) return;
             let off = t + openBand + oi * openStep;
             for (let row = 0; row < 12; row++) {
-              const o2 = t + openBand + oi * openStep + row * 78 * fontScale;
+              const o2 = t + openBand + oi * openStep + row * 96 * fontScale;
               const c = frameToWorld(f, (a0 + a1) / 2, -(o2 + DIM_LABEL_LIFT * fontScale));
-              const box = labelBox(c.x, c.y, label, fs);
+              // Measured turned, like every other label on a wall that runs up the page: as a horizontal box these cleared
+              // each other on paper and printed on top of one another — «1000/2000» and «2200/800» read as one string.
+              const box = labelBoxOn(f.index, c.x, c.y, label, fs);
               if (!placedBoxes.some((q) => boxesOverlap(box, q))) { take(box); off = o2; break; }
               off = o2;
             }
