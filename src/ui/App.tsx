@@ -568,6 +568,19 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 {u.frameColour ? <button className="btn sm" onClick={() => up({ frameColour: undefined })}>زي التشطيب</button> : null}
               </label>
             </div>
+            {u.category === 'base' && u.shape === 'straight' && (
+              <div className="grid2" data-testid="baskets">
+                <button className="btn sm" data-testid="baskets-toggle"
+                  onClick={() => up({ baskets: u.baskets ? undefined : { count: 3, open: false } })}>
+                  {u.baskets ? 'شيل سلات الخضار' : 'ضيف ٣ سلات خضار سحب'}
+                </button>
+                {u.baskets && (
+                  <button className="btn sm" data-testid="baskets-open" onClick={() => up({ baskets: { ...u.baskets!, open: !u.baskets!.open } })}>
+                    {u.baskets.open ? 'رجّع الضلفة' : 'سيبها مفتوحة (بانوه مشبّك)'}
+                  </button>
+                )}
+              </div>
+            )}
             {u.category === 'wall' && (
               <div className="grid2" data-testid="display-row">
                 <button className="btn sm" data-testid="display-row-toggle"

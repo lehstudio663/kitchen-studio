@@ -130,6 +130,11 @@ interface UnitBase {
    */
   hoodKind?: 'wall' | 'ceiling';
   /**
+   * The vegetable baskets: three wire baskets that pull out, and the bay can be left OPEN — no door — with a mesh
+   * panel on the side. His own kitchens have both: with a front, and open beside the run.
+   */
+  baskets?: { count: number; open: boolean };
+  /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
    * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.

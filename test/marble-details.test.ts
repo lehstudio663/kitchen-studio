@@ -78,3 +78,20 @@ test('the ceiling hood is a choice beside the wall hood, with no chimney', () =>
   assert.equal(ceiling.some((q) => (q.id ?? '').includes('chimney')), false, 'the ceiling hood has none');
   assert.ok(ceiling.some((q) => (q.id ?? '').includes('pull-down-glass')), 'and it pulls down a glass panel instead');
 });
+
+test('three vegetable baskets, and an open bay with a mesh panel instead of a door', () => {
+  const mk = (open: boolean) => migrateProject({
+    version: 1, id: 'p13', name: 'baskets', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [{
+      shape: 'straight', id: 'v1', name: 'خضار', category: 'base', wall: 0, along: 0, width: 600, depth: 600,
+      height: 820, elevation: 80, doors: 1, baskets: { count: 3, open },
+    }],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  } as never);
+  const closed = buildScene(mk(false)).polygons;
+  const open = buildScene(mk(true)).polygons;
+  assert.equal(closed.filter((q) => q.cue === 'basket').length, 3, 'three baskets');
+  assert.ok(closed.some((q) => (q.cue ?? '').includes('front')), 'with a door in front of them');
+  assert.equal(open.some((q) => (q.cue ?? '') === 'front'), false, 'an open bay has no door');
+  assert.ok(open.some((q) => q.cue === 'mesh-panel'), 'and it carries a mesh panel on the side');
+});

@@ -1,3 +1,8 @@
+## Build 227 — 29 Dec 2026, 03:52
+- **The vegetable baskets.** Three wire baskets that pull out, in a base unit, and the bay can be left **open** — no
+  door, with a mesh panel on its side — which is how his own kitchens show them. Two buttons in the unit panel:
+  «ضيف ٣ سلات خضار سحب» and «سيبها مفتوحة (بانوه مشبّك)».
+- Tests: 499 pass, 0 fail (new: three baskets, a door in front of them when closed, none when open, and the mesh panel).
 ## Build 226 — 29 Dec 2026, 03:51
 - **The ceiling hood («الشفاط السحاب») is a choice beside the wall hood**, never a replacement: a switch in the unit
   panel, «حائطي بقناة للسقف» or «سحاب مدموج تحت الدولاب». The ceiling hood has no chimney; it carries a glass panel

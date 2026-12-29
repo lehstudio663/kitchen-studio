@@ -375,8 +375,29 @@ export function buildScene(
             polygons.push({ id: `${u.id}-niche-shelf${k}`, kind: 'unit', layer, points: [at(u.along + 20, 20), at(u.along + u.width - 20, 20), at(u.along + u.width - 20, u.depth - 20), at(u.along + 20, u.depth - 20)], z0: z, z1: z + 18, unitId: u.id, cue: 'shelf' });
           }
         }
+        // The vegetable baskets: three wire baskets inside the bay, one above the other, and the bay may be left open
+        // with a mesh panel on its side instead of a door.
+        if (u.baskets && u.baskets.count > 0) {
+          const n = Math.max(1, Math.min(5, Math.round(u.baskets.count)));
+          const band = u.height / n;
+          for (let k = 0; k < n; k++) {
+            const zb = bottom + band * k + 40;
+            polygons.push({
+              id: `${u.id}-basket${k}`, kind: 'unit', layer,
+              points: [at(40, 40), at(u.width - 40, 40), at(u.width - 40, u.depth - 60), at(40, u.depth - 60)],
+              z0: zb, z1: zb + Math.min(180, band * 0.6), unitId: u.id, cue: 'basket', metal: 0.7,
+            });
+          }
+          if (u.baskets.open) {
+            polygons.push({
+              id: `${u.id}-basket-mesh`, kind: 'unit', layer,
+              points: [at(u.width - 24, 20), at(u.width - 4, 20), at(u.width - 4, u.depth - 20), at(u.width - 24, u.depth - 20)],
+              z0: bottom, z1: u.elevation + u.height, unitId: u.id, cue: 'mesh-panel', metal: 0.5,
+            });
+          }
+        }
         frontsOf(u).forEach((fr, i) => {
-          if (u.niche) return;
+          if (u.niche || u.baskets?.open) return;
           if (fr.face === 'glass') return;
           let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
           if (openThis) {
