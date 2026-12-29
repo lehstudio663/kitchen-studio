@@ -20,10 +20,7 @@ const withUnit = (u: Unit): Project => ({ ...createProject({ name: 't', width: 4
  * parts on wall 0 was one plain box in the middle of the room, because the parts were built off the wall frame only.
  */
 test('a free-standing unit is built from the same parts as the same unit on a wall', () => {
-  // The cooler is the one whose parts came off the wall frame: its body, its face and its band are built in core
-  // and all three went missing on a free unit. The column's door leaf and the trolley's pull-out are drawn by other
-  // paths, and the column's leaf is still wall-only — logged in PENDING_TASKS, not silently passed here.
-  for (const key of ['cooler', 'trolley'] as const) {
+  for (const key of ['cooler', 'applianceColumn', 'trolley'] as const) {
     const made = newUnitOr(createProject({ name: 't', width: 4100, length: 3600 }), key, 0, key);
     assert.ok(made.unit, `${key} is added`);
     const onWall = made.unit!;
