@@ -177,9 +177,25 @@ export function plinthPart(p: Project, u: Unit): BasePart | null {
   // The foot is INSET by the same setback as the runs. Drawn at the full footprint it stood 50 mm proud of the strips
   // on both sides, and that step at the corner is exactly what he saw as the plinth «بايظ عند الركنة».
   const fp = unitFootprint(p.room, u);
-  const inset = offsetPolygon(fp, PLINTH_SETBACK);
+  // Inset the faces that look into the room, and leave the back on the wall. Insetting the whole pentagon pulled the
+  // back of the foot 50 mm off the wall as well, which left a void at the corner vertex: the strip met the foot, and
+  // the foot met nothing. A joiner sets the plinth back from the door face, not from the wall.
+  const insetRaw = offsetPolygon(fp, PLINTH_SETBACK);
+  const inset = insetRaw.map((q, i) => (onAWall(p, fp[i]!) ? fp[i]! : q));
   const z0 = u.elevation > 0 ? u.elevation - h : u.elevation;
   return { id: `plinth-${u.id}`, unitId: u.id, points: inset.length >= 3 ? inset : fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
+}
+
+/** True when a point lies on one of the room's walls: a foot's back edge stays there, its front edge moves. */
+function onAWall(p: Project, q: Vec): boolean {
+  const frames = wallFrames(p.room);
+  for (const f of frames) {
+    const dx = q.x - f.a.x, dy = q.y - f.a.y;
+    const along = dx * f.u.x + dy * f.u.y;
+    const across = dx * f.n.x + dy * f.n.y;
+    if (Math.abs(across) <= 1.5 && along >= -1.5 && along <= f.length + 1.5) return true;
+  }
+  return false;
 }
 
 /** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */

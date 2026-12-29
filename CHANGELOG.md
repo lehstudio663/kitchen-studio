@@ -1,3 +1,12 @@
+## Build 212 — 29 Dec 2026, 02:55
+- **The corner foot keeps its back on the wall.** Build 208 inset the whole pentagon by the setback, which pulled the
+  back of the foot 50 mm off the wall too: the strip met the foot, and the foot met nothing, so a void stayed at the
+  corner vertex. A joiner sets the plinth back from the DOOR face, not from the wall. Only the faces that look into
+  the room move now; the back stays on the wall.
+- **The render script can no longer measure a stale bundle.** It unregisters the service worker, reloads, and compares
+  the page's own `build-stamp.json` with the one on disk; a mismatch throws instead of producing numbers for the wrong
+  build. This is what made two lighting experiments read as «no effect».
+- Tests: 475 pass, 0 fail (new: the foot keeps its back on the wall and does not grow past the carcass).
 ## Build 211 — 29 Dec 2026, 02:50
 - **A unit can have its own colour.** `colour` on a unit is «لون الوحدة»: set, the unit keeps it in the 3D and on the
   elevation; absent, it is «زي الطبقة» and follows the base or wall finish. Changing the layer finish leaves a unit

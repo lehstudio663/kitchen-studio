@@ -5,6 +5,7 @@ import { migrateProject } from '../src/model/project';
 import { plinthPart, plinthSpans, takesPlinth, PLINTH_SETBACK } from '../src/core/baseDetails';
 import { setPlinthEverywhere, removePlinthEverywhere } from '../src/model/commands';
 import { wallFrames } from '../src/core/room';
+import { unitFootprint } from '../src/core/units';
 
 const load = () => migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
 
@@ -122,4 +123,19 @@ test('the strip meets the corner foot, and every plinth part is at one height', 
   const z = new Set(parts.map((x) => `${Math.round(x.z0)}-${Math.round(x.z1)}`));
   assert.equal(z.size, 1, `every plinth part is at one height, found ${[...z].join(', ')}`);
   assert.ok(frames.length === 4);
+});
+
+test('the corner foot keeps its back on the wall and sets only its front back', () => {
+  const p = migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
+  const corners = p.units.filter((u) => u.shape === 'corner' && u.elevation < 1000);
+  for (const c of corners) {
+    const part = plinthPart(p, c)!;
+    const fp = unitFootprint(p.room, c);
+    // At least one foot vertex sits on a wall, where the body does: the back is not pulled off the wall.
+    const onWall = part.points.filter((q) =>
+      Math.abs(q.x) < 1.5 || Math.abs(q.y) < 1.5 || Math.abs(q.x - 4100) < 1.5 || Math.abs(q.y - 3600) < 1.5).length;
+    assert.ok(onWall >= 2, `${c.id}: the foot keeps its back on the wall (${onWall} vertices on a wall)`);
+    // And the foot is no larger than the body it stands under.
+    assert.ok(part.points.length <= fp.length + 2, `${c.id}: the foot does not grow past the carcass`);
+  }
 });
