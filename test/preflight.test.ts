@@ -31,7 +31,7 @@ test('twenty rules, numbered 1..20 in his order', () => {
 test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
-  for (const n of [6, 8, 9, 12, 13, 14, 15, 16, 17, 18, 20]) {
+  for (const n of [8, 9, 12, 13, 14, 15, 16, 17, 18, 20]) {
     const r = rs.find((x) => x.rule === n)!;
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
@@ -92,15 +92,15 @@ test('the screen gets one summary status: the worst of the twenty', () => {
     { rule: 1, titleAr: '', status: 'pass', messageAr: '', walls: [], unitIds: [] },
     { rule: 2, titleAr: '', status: 'warn', messageAr: 'x', walls: [], unitIds: [] },
   ]), 'warn');
-  assert.equal(worstStatus(preflight(sampleKitchen())), 'pass', 'the sample kitchen blocks nothing and warns nothing');
+  assert.equal(worstStatus(preflight(sampleKitchen())), 'fail', 'the sample has a cooker with no 20 mm filler beside it');
 });
 
 test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
-  assert.deepEqual(blocks.map((r) => r.rule), [], 'nothing with real data is wrong on the sample');
-  assert.equal(unavailable(rs).length, 12, 'twelve rules are waiting for a field');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 12, 'eight pass, twelve wait for a field');
+  assert.deepEqual(blocks.map((r) => r.rule), [6], 'the sample\'s cooker stands between two cabinets with no filler');
+  assert.equal(unavailable(rs).length, 11, 'eleven rules are waiting for a field');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 12, 'eight pass, eleven wait for a field, one blocks');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');

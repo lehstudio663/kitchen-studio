@@ -5,7 +5,8 @@ import { layerOf, unitSpans } from './units';
 import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
 import { cornerMechInfo, cornerMechOf } from './corner';
-import type { Project } from './types';
+import { applianceKindOf } from './applianceNames';
+import type { Project, StraightUnit } from './types';
 
 /**
  * «قايمة فحص تتصدّر قبل أي تصدير — الورقة الناقصة متطلعش من التطبيق أصلًا.»
@@ -164,8 +165,39 @@ export function preflight(p: Project): RuleResult[] {
       ? { rule: 5, titleAr: TITLES[5]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
       : { rule: 5, titleAr: TITLES[5]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
-  // 6 — a 20 mm spacer beside every appliance.
-  out.push(nodata(6, 'الفاصل ٢ سم جنب الأجهزة مش قاعدة في الموديل — بيتحط باليد'));
+  // 6 — a 20 mm spacer beside every appliance. An appliance dropped between two cabinets with no filler has no room for
+  // its door to open, its own side panel or the run's line: the workshop adds one on site and the drawing is short of a
+  // part. A side that ends at the wall, at a corner or at the end of the run needs none.
+  {
+    const panels = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.panel === true);
+    const bad: string[] = [];
+    const ids: string[] = [];
+    const frames = wallFrames(p.room);
+    for (const u of p.units) {
+      if (u.shape !== 'straight') continue;
+      const kind = applianceKindOf(u);
+      if (!kind || kind === 'sink' || kind === 'duct') continue;
+      const wallLen = frames[u.wall]?.length ?? 0;
+      const sides: Array<{ at: number; name: string }> = [
+        { at: u.along, name: 'الشمال' },
+        { at: u.along + u.width, name: 'اليمين' },
+      ];
+      for (const side of sides) {
+        // Nothing to fill against: the wall's own end, or a corner unit reaching round.
+        if (side.at <= 1 || side.at >= wallLen - 1) continue;
+        const neighbour = p.units.find((o) => o.id !== u.id && o.shape === 'straight' && o.wall === u.wall
+          && Math.abs(o.along - side.at) < 1);
+        const corner = p.units.some((o) => o.shape === 'corner' && unitSpans(p.room, o).some((sp) => sp.wall === u.wall && Math.abs(sp.to - side.at) < 1 || Math.abs(sp.from - side.at) < 1));
+        if (!neighbour && !corner) continue;
+        const filler = panels.some((q) => q.wall === u.wall && Math.abs(q.along + q.width - side.at) < 1)
+          || panels.some((q) => q.wall === u.wall && Math.abs(q.along - side.at) < 1);
+        if (!filler) { bad.push(`${u.name}: مفيش فاصل ٢ سم على جنب ${side.name}`); ids.push(u.id); }
+      }
+    }
+    out.push(bad.length
+      ? { rule: 6, titleAr: TITLES[6]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
+      : { rule: 6, titleAr: TITLES[6]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
   // 7 — service points.
   {
     const pts = p.points ?? [];
