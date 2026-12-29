@@ -270,7 +270,30 @@ export function buildScene(
       }
       // The grip: a corner has no screwed-on handle in his kitchens, so the leaf carries the same groove a straight
       // sash does — a thin bar on its face at the spot the mechanism puts it, riding with the leaf when it opens.
-      const grip = cornerGrip(u);
+      // A corner leaf takes the SAME integrated profile as every other leaf when that is the handle he chose. The
+      // silver grip bar belongs to the handleless groove, and drawing both put a bar down the side of the corner
+      // door in the middle of a kitchen that has no bars in it at all.
+      const grip = u.handleStyle === 'integrated' ? null : cornerGrip(u);
+      if (u.handleStyle === 'integrated') {
+        for (const pose of poses) {
+          const out = leafOutward(pose.points);
+          // The outward face is the edge of the leaf that points into the room.
+          let best = 0, bestDot = -Infinity;
+          for (let k = 0; k < pose.points.length; k++) {
+            const a = pose.points[k]!, b = pose.points[(k + 1) % pose.points.length]!;
+            const d = out.x * ((a.x + b.x) / 2) + out.y * ((a.y + b.y) / 2);
+            const edge = Math.abs(out.x * (b.y - a.y) - out.y * (b.x - a.x)) > 1e-6 ? d : -Infinity;
+            if (edge > bestDot) { bestDot = edge; best = k; }
+          }
+          const p0 = pose.points[best]!, p1 = pose.points[(best + 1) % pose.points.length]!;
+          const z0 = u.elevation >= 1000 ? pose.z0 : pose.z1 - PROFILE_MM;
+          polygons.push({
+            id: `${pose.id}-profile`, kind: 'unit', layer,
+            points: [p0, p1, { x: p1.x + out.x * PROFILE_PROUD_MM, y: p1.y + out.y * PROFILE_PROUD_MM }, { x: p0.x + out.x * PROFILE_PROUD_MM, y: p0.y + out.y * PROFILE_PROUD_MM }],
+            z0, z1: z0 + PROFILE_MM, unitId: u.id, cue: 'profile', colour: PROFILE_COLOUR, metal: 0.25,
+          });
+        }
+      }
       const gripPose = poses.find((q) => q.side === grip?.side);
       if (grip && gripPose) {
         const spotOn = gripSpotOnLeaf(gripPose.points, grip.alongMm);

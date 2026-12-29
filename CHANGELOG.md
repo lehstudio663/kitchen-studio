@@ -1,3 +1,10 @@
+## Build 207 — 29 Dec 2026, 02:18
+- **The corner leaves take the integrated profile too, and the silver bar is gone.** In his render the corner door had
+  no handle at all and the corner WALL door carried a silver bar down its side: the corner block drew the handleless
+  grip groove, which belongs to a different handle, and it drew it on every corner whether the kitchen had bars or
+  not. With the integrated style chosen, each corner leaf now carries the same black profile on its own edge as every
+  other leaf, and no grip bar is drawn.
+- Tests: 468 pass, 0 fail. tsc clean.
 ## Build 206 — 29 Dec 2026, 02:18
 - **The plinth is a choice, and its height is his to set** — «أيوه اختار أنا السوكلو، وأعدّل في ارتفاعه كمان». 80 mm
   stays the default; the field in the room tab takes 60, 100 or 120 and anything in between.
