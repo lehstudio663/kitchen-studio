@@ -23,7 +23,9 @@ export function frameColourOf(p: Project): string | undefined {
  * viewport, the scene JSON and the GLB all carry them.
  */
 export const GLASS_FRAME = 40;
-export const GLASS_FRAME_COLOUR = '#141414';
+// «خط أسود طاير»: the frame fell back to near-black (#141414), so a glazed door read as two black bars hanging in
+// the air instead of an aluminium profile. A frame in a real kitchen is aluminium; a colour he picks still wins.
+export const GLASS_FRAME_COLOUR = '#8E9296';
 export const GLASS_COLOUR = '#CFE6EE';
 export const LED_COLOUR = '#FFF2B0';
 
