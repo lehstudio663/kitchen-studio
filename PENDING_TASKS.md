@@ -1,17 +1,12 @@
-## Open in build 275
+## Open in build 276
 
-- **A free-standing appliance column has no door leaf.** Its body and plinth are built for a free unit, but the leaf
-  is drawn by the fronts block, which reads its frame off the wall: the same column is 3 parts on wall 0 and 1 part in
-  the middle of the room. The water cooler is fixed (its parts are built in core off `unitFaceOf`); this is the same
-  fault one layer up, and the fix is to give the fronts block the unit's own face instead of the wall's.
-  Found on 274 by the free-unit check in `test/free-unit-parts.test.ts`.
-
-## Open in build 263
-
-- **A free-standing water cooler or appliance column draws as one empty box.** The parts are built only when the unit
-  sits on a wall: on wall 0 `cool1` gives 7 parts and `col1` gives 6, but the same units set free in the middle of the
-  room give 1 part each. A water cooler standing on its own is a real arrangement, and the app already supports free
-  units (the trolley). Found by the verification desk on 263; not fixed yet — logged here, HK/HL came first.
+- **A free-standing unit's leaf does not open in the swing view.** The leaf is drawn on the unit's own face now, so a
+  free-standing appliance column is a cabinet with a door again instead of a bare box — but the plates are drawn
+  closed. The wall units' opening math reads the wall's normal, and a free unit needs its own; that is the next piece,
+  and it is stated here rather than hidden.
+  The rest of the free-unit fault is closed: the cooler's body, face and band and the column's leaf are built from
+  `unitFaceOf`, and `test/free-unit-parts.test.ts` holds all three (trolley, cooler, column) to the same part count
+  free and on a wall.
 
 ## Open in build 179
 

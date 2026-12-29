@@ -640,6 +640,23 @@ export function buildScene(
     // carcass with the appliance in it, because that is the point of the unit — a pull-out that shows an empty
     // shell is a cupboard with a hole in it.
     const pullOpen = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
+    // A free-standing unit's fronts, on its own face. The block above reads its frame off a wall — `frames[u.wall]` —
+    // so a free-standing appliance column was a body with no leaf on it: three parts on wall 0, one in the middle of
+    // the room. The plates go on the unit's own face here, closed; a free unit's leaf opening in the swing view is its
+    // own piece of work and is logged, not pretended.
+    if (u.shape === 'free' && !bareAppliance && !u.pullout && frontsAreDrawn(u)) {
+      const face = unitFaceOf(p, u);
+      if (face) {
+        frontsOf(u).forEach((fr, i) => {
+          polygons.push({
+            id: `${u.id}-front${i}`, kind: 'unit', layer,
+            points: [face(fr.x, u.depth), face(fr.x + fr.width, u.depth), face(fr.x + fr.width, u.depth + 20), face(fr.x, u.depth + 20)],
+            z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
+            ...(u.colour ? { colour: u.colour } : {}),
+          });
+        });
+      }
+    }
     if (u.pullout && (u.shape === 'straight' || u.shape === 'free')) {
       const at = unitFaceOf(p, u);
       const w = u.shape === 'straight' || u.shape === 'free' ? u.width : 0;

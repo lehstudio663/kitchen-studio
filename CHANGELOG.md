@@ -1,3 +1,10 @@
+## Build 276 — 29 Dec 2026, 10:24 (branch build/191, not merged)
+- **A free-standing appliance column has its door back.** The fronts block reads its frame off a wall, so a column
+  dragged into the middle of the room was a body with no leaf. Its fronts are drawn on the unit's own face now, and
+  the three-unit check (trolley, cooler, column) is green — it was red on 275, and left red on purpose until this
+  landed.
+- Still open and logged: a free unit's leaf does not open in the swing view; the opening math is the wall's.
+- Tests: 561 pass, 0 fail.
 ## Build 275 — 29 Dec 2026, 10:20 (branch build/191, not merged)
 - **A free-standing water cooler is the same cooler.** Its parts — body, dark face, band — were built off the wall
   frame, so the same unit that was seven parts on wall 0 was one plain box in the middle of the room. The face frame
