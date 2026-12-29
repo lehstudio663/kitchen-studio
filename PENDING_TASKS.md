@@ -1,3 +1,12 @@
+## Closed in build 279
+
+- **Page 4 of the sheet is no longer an empty A4.** The engineering page is the 3D capture: white faces and one-pixel
+  black edges, and at 3200 px across an A4 sheet a pixel is 0.09 mm, so the whole drawing was hairlines and the page
+  read as blank paper. The frame now goes through an ink pass that thickens its own lines to a printable weight, and a
+  capture that carries no ink at all is dropped rather than printed as an empty sheet. Held by
+  `test/paper-ink.test.ts`; measured on the 40-page sheet, page 4's image went from hairlines to a drawing that reads
+  at fit-page zoom.
+
 ## Closed in build 277
 
 - **The free-unit fault is closed.** A free-standing unit is built from its own face: the water cooler's body, face and
