@@ -99,13 +99,18 @@ test('a unit number lands on nothing: not on its name, not on a dimension', () =
   assert.deepEqual(bad, []);
 });
 
-test('a unit name never lands on a dimension number', () => {
+test('a unit badge never lands on a dimension number', () => {
   const p = greyMatt();
   const svg = planSvg(p, { fontScale: 2, legend: true });
   const ds = dims(svg).map(box);
-  const names = textBoxes(svg, 'unit-name');
-  assert.ok(names.length > 0, 'the plan carries unit names');
+  // «الاسم مكانه جدول الوحدات، وعلى المسقط رقم بس»: the plan carries a numbered badge per unit and no names at all, so
+  // the thing that must stay off the chain is the badge.
+  const badges = [...svg.matchAll(/<g data-kind="unit-badge"[^>]*>\s*<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="([\d.]+)"/g)].map((m) => {
+    const cx = +m[1]!, cy = +m[2]!, r = +m[3]!;
+    return { x0: cx - r, y0: cy - r, x1: cx + r, y1: cy + r };
+  });
+  assert.ok(badges.length > 0, 'the plan carries a badge per unit');
   const bad: string[] = [];
-  for (const n of names) for (const d of ds) if (overlaps(n.box, d)) bad.push(`«${n.text}» على مقاس`);
+  for (const b of badges) for (const d of ds) if (overlaps(b, d)) bad.push('دايرة رقم على مقاس');
   assert.deepEqual(bad, []);
 });
