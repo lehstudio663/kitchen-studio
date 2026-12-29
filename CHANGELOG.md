@@ -1,3 +1,9 @@
+## Build 203 — 29 Dec 2026, 02:07
+- **The phantom pieces are gone.** A fixed panel (the 200 mm strip beside a sink) is a board, not a door: the cut list
+  ran it through the leaf cut and the sheet carried two uprights, two rails and an infill for a piece nobody hinges.
+  It now comes out as ONE board, named «وش ثابت» instead of «ضلفة 1». The sheet for a 900 sink unit went from
+  «قائمة 200 ×2» and «عارضة 716 ×2» to a single 200 × 896 panel.
+- Tests: 459 pass, 0 fail (new: fixed panel is one board, no uprights, no rails). tsc clean.
 ## Build 202 — 29 Dec 2026, 02:05
 - **The crash is closed at four levels, not one.** He builds 600/600/600/600 and that is exactly the size a 135 corner
   cannot hold: its two far plan points land on each other and the geometry has a zero-length edge.

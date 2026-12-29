@@ -1,4 +1,4 @@
-import { cutRows, ALU_SECTION, MIN_SASH_W, STANDARD_BAR_MM, type CutPiece } from '../core/aluminium';
+import { cutRows, ALU_SECTION, CUT_END_SQUARE, MIN_SASH_W, STANDARD_BAR_MM, type CutPiece } from '../core/aluminium';
 import { fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
@@ -61,10 +61,16 @@ const SECTION_TITLE: Record<CutPiece, string> = {
  */
 export function cutListRows(p: Project): Row[] {
   const bySize = new Map<string, Row>();
-  const take = (fr: { width: number; height: number; face?: string }, label: string): void => {
+  const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string): void => {
     // A solid front's infill is «بانل»; only a glass front carries «زجاج».
     const face = fr.face === 'glass' ? 'glass' : 'panel';
-    for (const r of cutRows(fr.width, fr.height, label, ALU_SECTION, face)) {
+    // A FIXED panel is a board, not a door: the 200 mm strip beside a sink has no uprights and no rails, and cutting
+    // it as a framed leaf put two uprights, two rails and an infill on the sheet for a piece that is one board.
+    // That is what «قائمة 200 ×2» and «عارضة 716 ×2» were: phantom pieces from a strip nobody hinges.
+    const rows = fr.kind === 'panel'
+      ? [{ label, bar: 'بانل' as CutPiece, lengthMm: Math.round(fr.height), widthMm: Math.round(fr.width), count: 1, endCut: CUT_END_SQUARE }]
+      : cutRows(fr.width, fr.height, label, ALU_SECTION, face);
+    for (const r of rows) {
       const key = `${r.bar}|${r.lengthMm}|${r.widthMm ?? ''}|${r.endCut}`;
       const had = bySize.get(key);
       if (had) {
@@ -87,7 +93,8 @@ export function cutListRows(p: Project): Row[] {
     // A fridge or a washing machine is a space, not a cabinet: it has no aluminium front to cut. A sink unit is a
     // cabinet with two doors under a fixed strip, so it is in.
     if (!isSinkUnit(u) && applianceKindOf(u)) continue;
-    frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : 'ضلفة'} ${i + 1} · ${u.name}`));
+    // A fixed panel is not leaf 1 of anything: it is the strip that never opens, and the sheet names it that way.
+    frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`));
   }
   return [...bySize.values()].sort((a, b) => a.bar.localeCompare(b.bar) || b.lengthMm - a.lengthMm);
 }

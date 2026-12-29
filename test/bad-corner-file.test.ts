@@ -69,3 +69,28 @@ test('the store refuses an edit that breaks a corner and keeps the old size', ()
   assert.equal(store.apply(updateUnit('c1', { legA: 700 })), true, 'a size that works goes in');
   assert.equal((store.project.units[0] as { legA: number }).legA, 700);
 });
+
+/**
+ * The 200 mm fixed strip beside a sink is a board, not a door.
+ *
+ * `frontsOf` reports it as `kind: 'panel'`, and the cut list ran it through the leaf cut: two uprights, two rails and
+ * an infill for a piece nobody hinges. The sheet read «قائمة 200 ×2» and «عارضة 716 ×2», and a workshop would cut
+ * aluminium for a strip that is one board.
+ */
+test('a fixed panel is cut as one board, with no uprights and no rails', () => {
+  const p = migrateProject({
+    version: 1, id: 'p2', name: 'sink strip', room: [{ x: 0, y: 0 }, { x: 3000, y: 0 }, { x: 3000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [{
+      shape: 'straight', id: 's1', name: 'حوض', category: 'base', wall: 0, along: 0, width: 900, depth: 600,
+      height: 820, elevation: 80, doors: 2, sinkUnit: {},
+    }],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  });
+  const rows = cutListRows(p);
+  const phantom = rows.filter((r) => (r.bar === 'قائمة' || r.bar === 'عارضة') && r.lengthMm <= 210);
+  assert.equal(phantom.length, 0, 'no upright or rail is cut at the strip size');
+  const board = rows.find((r) => r.bar === 'بانل' && r.lengthMm === 200 && (r.widthMm ?? 0) > 500);
+  assert.ok(board, 'the strip itself is on the sheet as one board 200 high across the unit');
+  assert.equal(board?.count, 1, 'and it is one piece');
+  assert.ok(board?.label.includes('وش ثابت'), 'named as a fixed panel, not as leaf 1');
+});
