@@ -1368,10 +1368,11 @@ function PreflightPanel({ store, p }: { store: Store; p: Project }) {
   const rs = useMemo(() => preflight(p), [p]);
   const fails = rs.filter((r) => r.status === 'fail');
   const warns = rs.filter((r) => r.status === 'warn');
-  const passes = rs.filter((r) => r.status === 'pass');
+  const missing = rs.filter((r) => r.status === 'nodata');
   const colour = (st: string): { bg: string; bd: string } => st === 'fail'
     ? { bg: '#fdecec', bd: '#b91c1c' }
-    : st === 'warn' ? { bg: '#fffbeb', bd: '#b45309' } : { bg: '#eef7ee', bd: '#15803d' };
+    : st === 'warn' ? { bg: '#fffbeb', bd: '#b45309' }
+      : st === 'nodata' ? { bg: '#f4f4f5', bd: '#9ca3af' } : { bg: '#eef7ee', bd: '#15803d' };
   // Where a rule is fixed: the tab that owns the number, and the unit when the rule names one.
   const goto = (rule: number, unitId?: string): void => {
     const tab: Tab = rule === 10 ? 'materials' : rule === 9 ? 'elev' : [3, 7, 11, 12, 13, 14].includes(rule) ? 'room'
@@ -1381,25 +1382,28 @@ function PreflightPanel({ store, p }: { store: Store; p: Project }) {
   return (
     <div data-testid="preflight" style={{ marginBottom: 10 }}>
       <button className="btn pri" data-testid="preflight-btn" onClick={() => setOpen((v) => !v)}>
-        {open ? 'اقفل قايمة الفحص' : `افحص قبل التصدير (${fails.length} يمنع · ${warns.length} تحذير · ${passes.length} تمام)`}
+        {open ? 'اقفل قايمة الفحص' : `افحص قبل التصدير (${fails.length} يمنع · ${warns.length} تحذير · ${missing.length} مش متاح)`}
       </button>
       {open && (
         <div style={{ marginTop: 8 }}>
-          {rs.map((r) => {
+          {rs.filter((r) => r.status !== 'nodata').map((r) => {
             const c = colour(r.status);
             return (
               <div key={r.rule} data-testid={`preflight-${r.rule}`} data-status={r.status}
                 style={{ border: `1px solid ${c.bd}`, background: c.bg, borderRadius: 8, padding: 8, marginBottom: 6 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{r.rule}. {r.titleAr}</div>
                 {r.messageAr && <div style={{ fontSize: 13, marginTop: 2 }}>{r.messageAr}</div>}
-                {r.noData
-                  ? <div style={{ fontSize: 12, color: '#555', marginTop: 4 }}>محتاج حقل في الموديل قبل ما القاعدة تشتغل</div>
-                  : r.status !== 'pass' && (
+                {r.status !== 'pass' && (
                     <button className="btn sm" style={{ marginTop: 6 }} data-testid={`preflight-fix-${r.rule}`} onClick={() => goto(r.rule, r.unitIds[0])}>إصلاح</button>
                   )}
               </div>
             );
           })}
+          {missing.length > 0 && (
+            <div data-testid="preflight-missing" style={{ fontSize: 13, color: '#4b5563', marginTop: 4 }}>
+              {missing.length} قاعدة مستنية بيانات في الموديل — مش محسوبة في المشاكل: {missing.map((r) => r.rule).join(' · ')}
+            </div>
+          )}
         </div>
       )}
     </div>

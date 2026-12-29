@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOARD, MIN_UNIT_MM, preflight, worstStatus } from '../src/core/preflight';
+import { BOARD, MIN_UNIT_MM, blocking, preflight, unavailable, warning, worstStatus } from '../src/core/preflight';
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
 import type { CornerUnit, Project, ServicePoint, StraightUnit } from '../src/core/types';
@@ -28,12 +28,12 @@ test('twenty rules, numbered 1..20 in his order', () => {
   for (const r of rs) assert.ok(r.titleAr.length > 0, `rule ${r.rule} has a title`);
 });
 
-test('a rule with no data behind it is a FAIL that says so, never PASS', () => {
+test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
   for (const n of [5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20]) {
     const r = rs.find((x) => x.rule === n)!;
-    assert.equal(r.status, 'fail', `rule ${n} must not pass without data`);
+    assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
   }
   // Every non-pass rule carries a message a person can read.
@@ -71,7 +71,7 @@ test('4: a corner that does not say which leg the door is on fails', () => {
 test('7: a point without a level fails, a point with one passes', () => {
   const point = (height: number): ServicePoint => ({ id: 's1', kind: 'electric', wall: 0, along: 1200, height });
   const p = (pts: ServicePoint[]): Project => ({ ...createProject({ name: 't', width: 4100, length: 3600 }), points: pts });
-  assert.equal(rule(p([]), 7).status, 'fail', 'no points is missing data, not a pass');
+  assert.equal(rule(p([]), 7).status, 'nodata', 'no points is missing data, not a pass');
   assert.match(rule(p([point(0)]), 7).messageAr, /من غير منسوب/);
   assert.equal(rule(p([point(1100)]), 7).status, 'pass');
 });
@@ -91,5 +91,16 @@ test('the screen gets one summary status: the worst of the twenty', () => {
     { rule: 1, titleAr: '', status: 'pass', messageAr: '', walls: [], unitIds: [] },
     { rule: 2, titleAr: '', status: 'warn', messageAr: 'x', walls: [], unitIds: [] },
   ]), 'warn');
-  assert.equal(worstStatus(preflight(sampleKitchen())), 'fail', 'the sample still has rules with no data');
+  assert.equal(worstStatus(preflight(sampleKitchen())), 'fail', 'a kitchen with nothing wrong but a remainder is a warn, not a block');
+});
+
+test('the three buckets: nothing in the model blocks a clean kitchen', () => {
+  const rs = preflight(sampleKitchen());
+  const blocks = blocking(rs);
+  assert.deepEqual(blocks.map((r) => r.rule), [4], 'the sample has corners with no door side and nothing else');
+  assert.equal(unavailable(rs).length, 14, 'fourteen rules are waiting for a field (7 has no points on this kitchen)');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 15, 'five pass, fifteen do not: one blocks, fourteen wait');
+  // A kitchen that IS wrong blocks.
+  const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
+  assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');
 });

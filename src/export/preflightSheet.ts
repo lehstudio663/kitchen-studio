@@ -17,7 +17,8 @@ const ROW_H = 36;
 const COLOURS: Record<string, { ink: string; bg: string; word: string }> = {
   pass: { ink: '#15803d', bg: '#eef7ee', word: 'تمام' },
   warn: { ink: '#b45309', bg: '#fffbeb', word: 'تحذير' },
-  fail: { ink: '#b91c1c', bg: '#fdecec', word: 'فاشل' },
+  fail: { ink: '#b91c1c', bg: '#fdecec', word: 'يمنع' },
+  nodata: { ink: '#6b7280', bg: '#f4f4f5', word: 'مش متاح' },
 };
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

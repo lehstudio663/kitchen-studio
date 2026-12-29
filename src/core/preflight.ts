@@ -198,12 +198,18 @@ export function preflight(p: Project): RuleResult[] {
   // 20 — every PDF page at one scale and nothing cut off: a property of the exported file, not of the project.
   out.push(nodata(20, 'المقياس بيتحسب وقت التصدير — مفيش ملف مفحوص'));
 
-  // A rule the model cannot answer is a FAIL, and it is said in those words.
-  return out.map((r) => (r.status === 'nodata' ? { ...r, status: 'fail' as RuleStatus } : r))
-    .sort((a, b) => a.rule - b.rule);
+  // A rule the model cannot answer keeps its own status: «مش متاح». It is not a defect and it does not block the
+  // export — a gate that is red on every kitchen is a gate he learns to click through, and then the real red means
+  // nothing. It is still printed, in one collapsed line, so nobody thinks it was checked.
+  return out.sort((a, b) => a.rule - b.rule);
 }
 
-/** The worst status wins, for the screen's one-line summary. */
+/** The three buckets: what stops the export, what warns, and what the model cannot answer yet. */
+export const blocking = (rs: RuleResult[]): RuleResult[] => rs.filter((r) => r.status === 'fail');
+export const warning = (rs: RuleResult[]): RuleResult[] => rs.filter((r) => r.status === 'warn');
+export const unavailable = (rs: RuleResult[]): RuleResult[] => rs.filter((r) => r.status === 'nodata');
+
+/** The worst status wins, for the screen's one-line summary. «مش متاح» is neutral and never wins. */
 export function worstStatus(rs: RuleResult[]): RuleStatus {
   if (rs.some((r) => r.status === 'fail')) return 'fail';
   if (rs.some((r) => r.status === 'warn')) return 'warn';
