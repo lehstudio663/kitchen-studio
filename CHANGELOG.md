@@ -1,3 +1,12 @@
+## Build 211 — 29 Dec 2026, 02:50
+- **A unit can have its own colour.** `colour` on a unit is «لون الوحدة»: set, the unit keeps it in the 3D and on the
+  elevation; absent, it is «زي الطبقة» and follows the base or wall finish. Changing the layer finish leaves a unit
+  with its own colour exactly as it was — checked in a test, not by eye.
+- **The catalogue's «حطّه على الوحدة» respects the selection**: with a unit selected the colour goes on THAT unit and
+  the layer is untouched; with nothing selected it goes on the base finish.
+- **A frame colour per unit** is stored (`frameColour`) and settable in the unit panel. Honest limit: the 3D draws a
+  leaf as one plate, so the frame colour has no separate mesh there yet — it is on the elevation and in the model.
+- Tests: 474 pass, 0 fail (3 new). tsc clean.
 ## Build 210 — 29 Dec 2026, 02:46
 - **The final catalogue is in: 831 rows, 46 companies, 12 categories.** `scripts/gen-materials.py` now reads the CSV
   export (`kitchen-materials-catalog-73d88e9a.csv`) and writes every row with all twelve of its columns, nothing

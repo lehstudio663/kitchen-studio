@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { plinthPart, plinthSpans, takesPlinth, PLINTH_SETBACK } from '../src/core/baseDetails';
 import { setPlinthEverywhere, removePlinthEverywhere } from '../src/model/commands';
+import { wallFrames } from '../src/core/room';
 
 const load = () => migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
 
@@ -96,4 +97,29 @@ test('setting the plinth height moves the body, never the worktop level', () => 
   assert.equal(none.units[0]!.plinth, undefined, 'no strip');
   assert.equal(none.units[0]!.elevation, 0, 'the body stands on the floor');
   assert.equal(top(none), 900, 'and the worktop is still at 900');
+});
+
+/**
+ * One line round the corner.
+ *
+ * The corner's foot is inset by the setback, so a run that starts at the corner unit's leg stopped 50 mm short of it
+ * and the strip read as a broken line at the corner — the defect he saw in the render. The run is pulled in to meet
+ * the foot, and every plinth part on the kitchen shares one height and one projection.
+ */
+test('the strip meets the corner foot, and every plinth part is at one height', () => {
+  const p = migrateProject(JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8')));
+  const frames = wallFrames(p.room);
+  const corners = p.units.filter((u) => u.shape === 'corner' && u.elevation < 1000);
+  assert.ok(corners.length > 0, 'his kitchen has corner units');
+  for (const c of corners) {
+    const cu = c as Extract<typeof c, { shape: 'corner' }>;
+    const wall = cu.vertex;
+    const span = plinthSpans(p, wall).find((s) => Math.abs(s.from - (cu.legA - PLINTH_SETBACK)) < 1);
+    assert.ok(span, `wall ${wall}: a run starts where the corner foot ends, not at the leg`);
+  }
+  const parts = p.units.map((u) => plinthPart(p, u)).filter((x): x is NonNullable<typeof x> => !!x);
+  assert.ok(parts.length >= 3, 'a plinth per run and one per corner');
+  const z = new Set(parts.map((x) => `${Math.round(x.z0)}-${Math.round(x.z1)}`));
+  assert.equal(z.size, 1, `every plinth part is at one height, found ${[...z].join(', ')}`);
+  assert.ok(frames.length === 4);
 });

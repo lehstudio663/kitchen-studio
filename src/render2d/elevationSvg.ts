@@ -244,7 +244,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // workshop would build doors for a fridge. It takes a steel tone and its own name on the face.
     // Explicit fronts on the unit win: an appliance set into a cabinet still shows the doors the user gave it.
     const isAppliance = drawsAsAppliance(u);
-    const faceFill = layerOf(u) === 'wall' ? '#EDE7DA' : fin.base.colour;
+    // A unit with its own colour keeps it; otherwise it takes its layer's finish, which is what «زي الطبقة» means.
+    const faceFill = u.colour ?? (layerOf(u) === 'wall' ? '#EDE7DA' : fin.base.colour);
     out.push(rect(u.along, u.elevation, u.width, u.height, isAppliance ? 'app' : layerOf(u) === 'wall' ? 'wallu' : 'unit', `data-kind="unit" data-id="${esc(u.id)}"`));
     // The tag sits in the unit's top corner on the page (the drawing is mirrored, so that corner is x = along +
     // width), in a filled circle: a reference mark, not a dimension, and the table row carries the same number.
@@ -331,7 +332,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         // which is a picture frame, not a sash a workshop can cut.
         const face = s.face ?? u.doorType ?? (u.glass ? 'glass' : 'panel');
         const sash = leafSash(s.width, s.height, { ...ALU_SECTION, bar: frame });
-        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"`));
+        // A unit with its own colour paints its leaf: the class carries the layer colour, so the fill has to be
+        // written on the plate itself or the drawing would show the layer and lie about the kitchen.
+        out.push(rect(x, yb, s.width, s.height, 'leaf', `data-kind="leaf" data-id="${esc(u.id)}"${u.colour ? ` fill="${esc(u.colour)}"` : ''}`));
         // The pane first and the bars over it: the glass is held in the rebate, so its edge runs BEHIND the bars.
         if (sash.pane.w > 0 && sash.pane.h > 0) {
           out.push(rect(x + sash.pane.x, yb + sash.pane.y, sash.pane.w, sash.pane.h, face === 'glass' ? 'glass' : 'leaf', `data-kind="infill"`));

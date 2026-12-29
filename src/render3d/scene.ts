@@ -266,6 +266,7 @@ export function buildScene(
         polygons.push({
           id: pose.id, kind: 'unit', layer, points: pose.points, z0: pose.z0, z1: pose.z1, unitId: u.id,
           cue: pose.face === 'glass' ? 'front-glass' : 'front',
+          ...(u.colour ? { colour: u.colour } : {}),
         });
       }
       // The grip: a corner has no screwed-on handle in his kitchens, so the leaf carries the same groove a straight
@@ -384,6 +385,7 @@ export function buildScene(
             id: `${u.id}-front${i}`, kind: 'unit', layer,
             points: pts,
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
+            ...(u.colour ? { colour: u.colour } : {}),
           });
           // The integrated profile: the black strip across the whole leaf that IS the handle in his delivered
           // kitchens. It rides with the leaf (it is built from the leaf's own points, so an open door takes it

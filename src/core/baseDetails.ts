@@ -135,6 +135,22 @@ export function plinthSpans(p: Project, wall: number): Array<{ from: number; to:
       spans.push({ from: u.along, to: u.along + u.width, depth: u.depth, unitIds: [u.id] });
     }
   }
+  // A corner's own foot is inset by the setback, so a run that starts at the corner unit's leg stops 50 mm short of it
+  // and the strip reads as a broken line at the corner. The run is pulled in to meet the foot: same height, same
+  // projection, one continuous line round the corner - the way a joiner fits it and the way his delivered kitchens look.
+  const frames = wallFrames(p.room);
+  const n = frames.length;
+  for (const c of p.units) {
+    if (c.shape !== 'corner') continue;
+    const legOnThis = c.vertex === wall ? c.legA : (c.vertex + 1) % n === wall ? c.legB : null;
+    if (legOnThis === null) continue;
+    const atStart = c.vertex === wall;
+    const edge = atStart ? legOnThis - PLINTH_SETBACK : (frames[wall]?.length ?? 0) - legOnThis + PLINTH_SETBACK;
+    for (const sp of spans) {
+      if (atStart && Math.abs(sp.from - legOnThis) <= 200) sp.from = Math.min(sp.from, edge);
+      if (!atStart && Math.abs(sp.to - ((frames[wall]?.length ?? 0) - legOnThis)) <= 200) sp.to = Math.max(sp.to, edge);
+    }
+  }
   return spans;
 }
 

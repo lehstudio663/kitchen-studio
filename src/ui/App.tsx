@@ -546,6 +546,21 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
         {!sink ? (
           <>
             {!u.flap && <NumField testId="unit-leaves" label={t.leaves} value={u.leaves ?? u.doors ?? 0} min={0} onCommit={(n) => up({ leaves: Math.round(n), doors: Math.round(n), leafWidths: undefined })} />}
+            <div className="grid2" data-testid="unit-colour">
+              <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <span>لون الوحدة</span>
+                <input type="color" data-testid="unit-colour-input" value={u.colour ?? (u.elevation >= 1000 ? '#EDE7DA' : finishesOf(p).base.colour)}
+                  onChange={(e) => up({ colour: e.target.value })} />
+                {u.colour ? <button className="btn sm" data-testid="unit-colour-clear" onClick={() => up({ colour: undefined })}>زي الطبقة</button>
+                  : <span style={{ fontSize: 11 }}>(زي الطبقة)</span>}
+              </label>
+              <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <span>لون الإطار</span>
+                <input type="color" data-testid="unit-frame-input" value={u.frameColour ?? '#B8BDC2'}
+                  onChange={(e) => up({ frameColour: e.target.value })} />
+                {u.frameColour ? <button className="btn sm" onClick={() => up({ frameColour: undefined })}>زي التشطيب</button> : null}
+              </label>
+            </div>
             <Select label="المقبض" value={u.handleStyle ?? 'none'} options={[['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة']]} onChange={(v) => up({ handleStyle: v === 'integrated' ? 'integrated' : 'none' })} />
             <Select label={t.doorType} value={doorFace(u)} options={[['panel', t.panelF], ['glass', t.glassF]]} onChange={(v) => up(v === 'glass' && Math.max(0, Math.round(u.leaves ?? u.doors ?? 0)) === 0
               // A door type the front layout cannot see is a control that lies: choosing glass also sets the
@@ -1385,7 +1400,14 @@ function MaterialsCatalogue({ t, lang, store }: { t: Strings; lang: Lang; store:
                         </div>
                         <button className="btn sm" style={{ marginInlineStart: 'auto', flex: '0 0 auto' }}
                           data-testid="matcat-apply"
-                          onClick={() => store.apply(setFinish('base', { colour: row.swatch, name: materialLabel(row) }))}>
+                          onClick={() => {
+                            // With a unit selected the colour goes on THAT unit, and its layer is left alone; with
+                            // nothing selected it goes on the base finish, which every unit without its own colour
+                            // follows. That is the difference between «لون الوحدة» and «لون الطبقة».
+                            const sel = store.ui.selUnit;
+                            if (sel) store.apply(updateUnit(sel, { colour: row.swatch }));
+                            else store.apply(setFinish('base', { colour: row.swatch, name: materialLabel(row) }));
+                          }}>
                           {t.matCatApply}
                         </button>
                       </li>

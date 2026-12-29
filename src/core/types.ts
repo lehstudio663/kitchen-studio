@@ -104,6 +104,13 @@ interface UnitBase {
    */
   flapMechanism?: 'lift' | 'stay' | 'biFold';
   /**
+   * This unit's own face colour. Absent means «زي الطبقة»: the unit takes the base or wall finish, and changing that
+   * finish changes it too. Set, the unit keeps its own colour and a change to the layer leaves it alone.
+   */
+  colour?: string;
+  /** This unit's own frame colour, for a leaf whose frame is not the aluminium finish. Absent means the finish. */
+  frameColour?: string;
+  /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
    * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.
