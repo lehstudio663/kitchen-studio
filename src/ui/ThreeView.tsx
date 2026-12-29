@@ -933,7 +933,9 @@ export function ThreeView({
     // A hard key drew a straight-edged diagonal across the base run and a crease across the floor. The light
     // that makes an interior read is the window, not the key: the key is now a soft top light and the fill is
     // raised so a face turned away from it keeps its shape instead of falling into a shadow with a cut edge.
-    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.03 * gainRef.current);
+    // «الإضاءة مسطحة»: the sky and the fill were almost off (0.03 and 0.05), so every surface the key light missed — a
+    // cabinet's side, an appliance face, the plinth — went to pure black instead of a shaded grey.
+    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.5 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
     const dir = new THREE.DirectionalLight(0xfff4e2, 1.4 * gainRef.current);
@@ -948,7 +950,7 @@ export function ThreeView({
     sc.near = 0.5; sc.far = 40;
     s.add(dir);
     shadowKey.current = dir;
-    const fill = new THREE.DirectionalLight(0xdce7ff, 0.05 * gainRef.current);
+    const fill = new THREE.DirectionalLight(0xdce7ff, 0.24 * gainRef.current);
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);
@@ -1711,14 +1713,16 @@ export function ThreeView({
       // Each appliance reads as itself, not as the run it stands in: a fridge is steel, a hob is black glass, a
       // washer is white enamel. One steel colour for all of them made a brown tall unit look like a cabinet.
       const APPLIANCE_LOOK: Record<string, { colour: number; roughness: number; metalness: number }> = {
-        fridge: { colour: 0xc8ced4, roughness: 0.22, metalness: 0.85 },
-        hood: { colour: 0xc8ced4, roughness: 0.25, metalness: 0.8 },
+        // «الصندوق الأسود»: at metalness 0.85 a steel face has nothing to reflect, so it drew as a black slab with
+        // one white blob on it. Steel is a light grey surface that takes a little sheen, not a mirror.
+        fridge: { colour: 0xc8ced4, roughness: 0.46, metalness: 0.3 },
+        hood: { colour: 0xc8ced4, roughness: 0.5, metalness: 0.28 },
         // A washer front is stainless, not white enamel: he asked for the steel face with the porthole in it.
-        washer: { colour: 0xc3c8cc, roughness: 0.24, metalness: 0.8 },
-        cooker: { colour: 0x1b1b1d, roughness: 0.12, metalness: 0.2 },
-        oven: { colour: 0x1b1b1d, roughness: 0.16, metalness: 0.25 },
-        microwave: { colour: 0x1b1b1d, roughness: 0.18, metalness: 0.2 },
-        dishwasher: { colour: 0xc8ced4, roughness: 0.24, metalness: 0.8 },
+        washer: { colour: 0xc3c8cc, roughness: 0.48, metalness: 0.28 },
+        cooker: { colour: 0x2b2b2f, roughness: 0.3, metalness: 0.1 },
+        oven: { colour: 0x2b2b2f, roughness: 0.32, metalness: 0.12 },
+        microwave: { colour: 0x2b2b2f, roughness: 0.34, metalness: 0.1 },
+        dishwasher: { colour: 0xc8ced4, roughness: 0.46, metalness: 0.3 },
       };
       const look = ownKind ? APPLIANCE_LOOK[ownKind] : undefined;
       // The box behind the leaf is the carcass, and its two ends are the side panels: three colours he sets himself.
@@ -1745,7 +1749,7 @@ export function ThreeView({
         // answering the light like one. A panel is matt lacquer with no map at all.
         const mat = isAppliance
           ? new THREE.MeshPhysicalMaterial({
-              color: colour, roughness: 0.42, metalness: 0.25,
+              color: colour, roughness: look?.roughness ?? 0.42, metalness: look?.metalness ?? 0.25,
               map: brushed.current,
               anisotropy: 0.65,
             })
@@ -2730,7 +2734,10 @@ export function ThreeView({
         const depthToFar = Math.abs(f.n.x) * spanX + Math.abs(f.n.y) * spanZ;
         // Far enough back that the whole wall fits the 64-degree horizontal field, and never past the room.
         const fitBack = (mm(f.length) / 2) / Math.tan((32 * Math.PI) / 180) * 1.12;
-        const back = Math.max(1.2, Math.min(fitBack, depthToFar * 0.9));
+        // Never back into the run on the opposite wall: at 90% of the room the camera stood inside a tall unit and the
+        // frame was one grey block. Keep a clear metre between the camera and the wall behind it.
+        const roomBack = Math.max(1.2, depthToFar - 1.0);
+        const back = Math.max(1.2, Math.min(fitBack, roomBack));
         // f.n points INTO the room (the wall boxes are built from the boundary to boundary - n*t), so standing
         // back means moving along +n. Moving along -n put the camera outside the room: that is why the wall view
         // was a cropped, angled mess with the background showing through half the frame.
@@ -2743,7 +2750,7 @@ export function ThreeView({
         const needH = (midH) / Math.tan(fovV() / 2);
         // Never so far back that the camera leaves the room: from outside, the near wall is culled and the frame
         // fills with the back of the wall instead of the kitchen.
-        o.radius = Math.min(Math.max(needW, needH) * 1.06, Math.max(1.2, depthToFar * 0.9));
+        o.radius = Math.min(Math.max(needW, needH) * 1.06, roomBack);
       }
     }
     // Only the views that stand outside the room may be re-framed by distance: the eye preset stands inside it,
