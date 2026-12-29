@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateProject } from '../src/model/project';
-import { buildScene } from '../src/render3d/scene';
+import { buildScene, PROFILE_COLOUR, PROFILE_MM, PROFILE_PROUD_MM } from '../src/render3d/scene';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { cutListRows } from '../src/render2d/cutListSvg';
 
@@ -24,7 +24,12 @@ test('the 3D carries a profile on every leaf, black and the leaf\'s full width',
   const scene = buildScene(kitchen());
   const profiles = scene.polygons.filter((q) => q.cue === 'profile');
   assert.equal(profiles.length, 4, 'two leaves on the base and two on the wall');
-  for (const q of profiles) assert.equal(q.colour, '#141414', 'the profile is the black he pointed at');
+  // His numbers, 10:52pm: 40 mm tall and 22 mm proud read as a strip of black plastic; 25/18 in a dark grey reads as
+  // a shadow gap. Asserted here so a later change to either number has to be his word, not a drift.
+  assert.equal(PROFILE_MM, 25, 'the profile is 25 mm tall');
+  assert.equal(PROFILE_PROUD_MM, 18, 'and stands 18 mm proud');
+  assert.equal(PROFILE_COLOUR, '#2B2B2B', 'dark grey, not black');
+  for (const q of profiles) assert.equal(q.colour, PROFILE_COLOUR, 'the profile is the colour he set');
   // Base profiles sit at the TOP edge of the leaf; wall profiles at the BOTTOM edge.
   const base = profiles.filter((q) => q.z1 <= 900);
   const wall = profiles.filter((q) => q.z0 >= 1400);

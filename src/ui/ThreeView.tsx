@@ -1231,11 +1231,15 @@ export function ThreeView({
         // Double-sided: the card is turned to face the room by a rotation about Y, and on a wall whose outward
         // direction is the other way that rotation left its front pointing at the brickwork — an invisible sky, and
         // a window with a flat pale panel in it instead.
-        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current, side: THREE.DoubleSide }));
+        // Single-sided and turned to face the room. Double-sided, the card was also visible from BEHIND the wall -
+        // the camera behind a cut-away wall saw a sheet of sky where the wall had been - and hiding it there left the
+        // window as a blown-white rectangle with no view in it, which is what he saw. Facing the room, the same card
+        // shows the sky from inside and is culled from outside, with no visibility switch to get wrong.
+        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
         // only colour on the page.
-        mesh.visible = !nearOpening && !technical;
+        mesh.visible = !technical;
         {
           const cx0 = (o.min.x + o.max.x) / 2, cy0 = (o.min.y + o.max.y) / 2;
           const vx = cx0 - roomMid.x, vy = cy0 - roomMid.y;
@@ -1254,8 +1258,10 @@ export function ThreeView({
         // face — a flat pale rectangle with no sky in it, which is what he kept seeing.
         const out = skyOut.current.get(o.id) ?? { x: 0, y: 0 };
         const bx = px + mm(out.x * 150), bz = pz + planZ(out.y * 150);
-        if (thinX) { mesh.position.set(bx, py, bz); mesh.rotation.set(0, Math.PI / 2, 0); }
-        else { mesh.position.set(bx, py, bz); mesh.rotation.set(0, 0, 0); }
+        mesh.position.set(bx, py, bz);
+        // Face the room, whatever the wall's own direction: a plane's front is its +Z, so looking at the room centre
+        // is what puts the sky in the window on all four walls and not on two of them.
+        mesh.lookAt(new THREE.Vector3(mm(roomMid.x), py, planZ(roomMid.y)));
       }
     }
     // The light that makes an interior read was built at the origin of the scene — the middle of the floor — and
@@ -1792,11 +1798,11 @@ export function ThreeView({
               // rectangle" - and the sky card behind it, the frame bars and the sill had nothing to be seen
               // through. Transparent, near-smooth, and not tinted by the finish colour.
               ? new THREE.MeshPhysicalMaterial({
-                  color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.34,
+                  color: 0xffffff, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.22,
                   side: THREE.DoubleSide, depthWrite: false,
                   // A pane is a mirror with a view through it: the room's own reflection on the glass is what tells
                   // the eye it is looking through something. Without it the window is a hole with a sky in it.
-                  envMapIntensity: 2.6, clearcoat: 1, clearcoatRoughness: 0.03,
+                  envMapIntensity: 1.2, clearcoat: 1, clearcoatRoughness: 0.03,
                 })
               : new THREE.MeshStandardMaterial({
                   // Light plaster tone, flat. The relief maps darkened the live view on the phone (see the note

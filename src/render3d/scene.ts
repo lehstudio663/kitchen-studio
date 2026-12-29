@@ -25,9 +25,9 @@ import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shel
  * taken from the quad, so the caller keeps drawing the same bar it always did.
  */
 /** The integrated handle profile: how tall it is, how far it stands proud, and its colour. */
-export const PROFILE_MM = 40;
-export const PROFILE_PROUD_MM = 22;
-export const PROFILE_COLOUR = '#141414';
+export const PROFILE_MM = 25;
+export const PROFILE_PROUD_MM = 18;
+export const PROFILE_COLOUR = '#2B2B2B';
 
 export function gripSpotOnLeaf(points: Vec[], alongMm: number): { at: Vec; along: Vec } | null {
   if (points.length < 3) return null;
@@ -877,6 +877,25 @@ export function buildScene(
       min: { x: b.minX, y: b.minY, z: o.sill },
       max: { x: b.maxX, y: b.maxY, z: o.head },
     });
+    // A window is an assembly, not a hole in a slab: bars round the opening and a sill under it. The opening alone
+    // printed as a white rectangle with a hard edge and nothing holding the glass - the one thing in the frame that
+    // read as a picture with a piece cut out of it, and he named it before anything else.
+    const at = (u: number, v: number) => ({ x: f.a.x + f.u.x * u + f.n.x * v, y: f.a.y + f.u.y * u + f.n.y * v });
+    const quad = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, id: string, kind: 'frame' | 'sill') =>
+      polygons.push({ id, kind, points: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], z0, z1 });
+    // A doorway to the next room is not a window: no bars and no sill, or the room reads as a shop window.
+    if (!(o.sill <= 5 && o.head >= 1900)) {
+      const FW = 55; // the face width of the bar, in millimetres
+      const FD = 45; // how far the bar stands into the room
+      const u0 = o.along;
+      const u1 = o.along + o.width;
+      quad(u0 - FW, u1 + FW, 0, FD, o.head, o.head + FW, `${o.id}-head`, 'frame');
+      quad(u0 - FW, u1 + FW, 0, FD, o.sill - FW, o.sill, `${o.id}-frame-bottom`, 'frame');
+      quad(u0 - FW, u0, 0, FD, o.sill, o.head, `${o.id}-jamb-a`, 'frame');
+      quad(u1, u1 + FW, 0, FD, o.sill, o.head, `${o.id}-jamb-b`, 'frame');
+      // The sill board: 30 mm thick, standing 60 mm into the room and 40 mm past the frame at each end.
+      quad(u0 - FW - 40, u1 + FW + 40, -10, 60, o.sill - FW - 30, o.sill - FW, `${o.id}-sill`, 'sill');
+    }
   }
 
   return { boxes, polygons, tubes, bounds: bboxOf(p.room) };
