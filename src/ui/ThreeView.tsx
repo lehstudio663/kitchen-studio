@@ -714,6 +714,12 @@ export function polygonColour(
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
 
+/**
+ * The band's shape is built 0..1 tall from the worktop and the mesh is placed by its centre, so the geometry is
+ * shifted down by half its height before it goes on. Without it the band stood 285 mm above the worktop.
+ */
+export const SPLASH_GEO_Y_SHIFT = -0.5;
+
 /** A hole in the splash band: `a`..`b` along the wall, `from`..`to` above the floor. */
 export interface SplashHole { a: number; b: number; from: number; to: number }
 
@@ -2084,7 +2090,9 @@ export function ThreeView({
             shape.holes.push(hole);
           }
           const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
-          geo.translate(0, 0, -0.5);
+          // The shape runs 0..1 from the worktop, and the mesh is placed by its centre: without the y shift the band
+          // stood 285 mm above the worktop and poked through its own trim.
+          geo.translate(0, SPLASH_GEO_Y_SHIFT, -0.5);
           mesh.geometry.dispose();
           mesh.geometry = geo;
           mesh.userData.geoSig = splashGeoSig;

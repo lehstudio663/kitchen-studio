@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { splashHoles } from '../src/ui/ThreeView';
+import { SPLASH_GEO_Y_SHIFT, splashHoles } from '../src/ui/ThreeView';
 
 /**
  * «السيراميك بيعدّي قدام فتحة الشباك» — the gate's first finding.
@@ -43,4 +43,13 @@ test('a hole is clamped to the wall it is cut in, and a sliver is dropped', () =
   const t = only(splashHoles([{ wall: 0, along: 3500, width: 900, sill: 1000, head: 2100 }], 0, 0, 3600, 1500));
   assert.deepEqual({ a: t.a, b: t.b }, { a: 3500, b: 3600 }, 'the hole does not run past the end of the wall');
   assert.deepEqual(splashHoles([{ wall: 0, along: 3600, width: 900, sill: 1000, head: 2100 }], 0, 0, 3600, 1500), []);
+});
+
+test('the extruded band stands on the worktop, not 285 mm above it', () => {
+  // How the mesh is placed: centre of the band. How the shape is built: 0..1 from the worktop.
+  const worktopTop = 935;
+  const height = 570;
+  const centre = worktopTop + height / 2;
+  assert.equal(centre + SPLASH_GEO_Y_SHIFT * height, worktopTop, 'the bottom edge is not on the worktop');
+  assert.equal(centre + (SPLASH_GEO_Y_SHIFT + 1) * height, worktopTop + height, 'the top edge misses the trim');
 });
