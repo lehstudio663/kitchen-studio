@@ -1,3 +1,10 @@
+## Build 267 — 29 Dec 2026, 08:34
+- The mechanism label is «الميكانيزم», not «طريقة تعليق القلاب»: the longer line wrapped and sat on the select in the
+  narrow card. Seen on the card, not just in the code.
+- Open, not mine: at a 300 px sidebar the card's own labels crowd the control above them («نوع الدرف» over «زجاج»,
+  «سم» over «الميكانيزم»). It is the narrow-desktop layout, and it was there before this change; on the phone the card
+  is wider. Logged, not fixed.
+- Tests: 552 pass, 0 fail.
 ## Build 266 — 29 Dec 2026, 08:32
 - **The flap's line sits across the card, and its area is the face that is made.** The advice line was a block inside
   the card's two-column layout, so it squeezed into one column and read over the mechanism list. It now spans the card,
