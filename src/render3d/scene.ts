@@ -586,6 +586,19 @@ export function buildScene(
         });
       }
     }
+    // The shadow line under a wall unit: a 12 mm near-black strip on its front bottom edge. Without it the
+    // cabinet's underside and the stone behind it meet in one pale plane, and the whole wall run reads as a single
+    // board hung on the wall - the line he keeps pointing at under the right-hand wall cabinet.
+    if (u.category === 'wall' && u.shape === 'straight' && u.wall !== undefined) {
+      const fUnder = unitFaceOf(p, u);
+      if (fUnder) {
+        polygons.push({
+          id: `${u.id}-underline`, kind: 'unit', layer,
+          points: [fUnder(0, u.depth - 26), fUnder(u.width, u.depth - 26), fUnder(u.width, u.depth + 1), fUnder(0, u.depth + 1)],
+          z0: u.elevation, z1: u.elevation + 12, unitId: u.id, cue: 'shadow-line', colour: '#0b0b0b',
+        });
+      }
+    }
     // A fridge built into the run: a ventilation grille at the top and the small door above it. An integrated fridge
     // with no grille is a fridge cooking in a box, and one with no top door leaves a hole above it.
     if (u.integration && applianceKindOf(u) === 'fridge' && (u.shape === 'straight' || u.shape === 'free')) {

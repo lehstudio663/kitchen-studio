@@ -467,7 +467,7 @@ function lightGain(colour: string): number {
 const APPLIANCE = 0xb9c2c9;
 const COLOURS: Record<string, number> = {
   floor: 0xefe9dd,
-  ceiling: 0xf7f4ee,
+  ceiling: 0xd8d2c6,
   wall: 0xfbf9f5,
   unit: 0x8c7a55,
   wallunit: 0xfffdf6,
@@ -1421,8 +1421,8 @@ export function ThreeView({
           if (g2) {
             const grd = g2.createRadialGradient(32, 32, 4, 32, 32, 46);
             grd.addColorStop(0, 'rgba(0,0,0,0)');
-            grd.addColorStop(0.45, 'rgba(0,0,0,0.16)');
-            grd.addColorStop(0.8, 'rgba(0,0,0,0.42)');
+            grd.addColorStop(0.45, 'rgba(0,0,0,0.22)');
+            grd.addColorStop(0.8, 'rgba(0,0,0,0.56)');
             grd.addColorStop(1, 'rgba(0,0,0,0.72)');
             g2.fillStyle = grd;
             g2.fillRect(0, 0, 64, 64);
