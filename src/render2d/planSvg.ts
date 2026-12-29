@@ -44,6 +44,10 @@ const pts = (poly: Vec[]) => poly.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)
  * number, so the collision check and the drawing can never disagree about where a number is.
  */
 const DIM_LABEL_LIFT = 92;
+/** One row of chain labels, in drawing mm at fs = 1. The check and the drawing must use the SAME step: they used
+ *  96 and 78, so clearRow() proved a label clear at one place and dimension() drew it at another, and two numbers
+ *  landed on top of each other on the right-hand chain. */
+const DIM_ROW_STEP = 96;
 
 function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, colour = '#1565C0'): string {
   const a2 = add(a, offset);
@@ -56,7 +60,7 @@ function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, c
   const n = unitVec({ x: -d.y, y: d.x });
   const sideSign = offset.x * n.x + offset.y * n.y >= 0 ? 1 : -1;
   // A label too wide for its own segment moves out to a second row and keeps a leader back to its dimension.
-  const t = add(mid, scale(n, sideSign * (DIM_LABEL_LIFT + row * 78) * fs));
+  const t = add(mid, scale(n, sideSign * (DIM_LABEL_LIFT + row * DIM_ROW_STEP) * fs));
   const ext = (p: Vec, q: Vec) => {
     const e = scale(unitVec(offset), 40);
     return `<line x1="${(p.x + e.x).toFixed(1)}" y1="${(p.y + e.y).toFixed(1)}" x2="${(q.x + e.x).toFixed(1)}" y2="${(q.y + e.y).toFixed(1)}"/>`;
@@ -254,6 +258,20 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // machine's drum and the corner's carousel all reach the middle. The badge stands just in front of the unit with
         // a stub of a leader — never across the sheet, which is what a name on a long leader turned into.
         const fullOfSymbol = (appliance && appliance !== 'generic') || !!sink || u.shape === 'corner';
+        // A corner's carousel reaches its own middle too, and the badge sat on it: the corner is the one shape whose
+        // badge had no way out, because the outside branch only knew a straight unit's wall frame. It now leaves the
+        // body toward the room, on the same short leader as the others.
+        if (fullOfSymbol && u.shape === 'corner') {
+          const cx0 = fp.reduce((m, q) => m + q.x, 0) / fp.length;
+          const cy0 = fp.reduce((m, q) => m + q.y, 0) / fp.length;
+          const roomC = { x: p.room.reduce((m, q) => m + q.x, 0) / p.room.length, y: p.room.reduce((m, q) => m + q.y, 0) / p.room.length };
+          const dx = roomC.x - cx0, dy = roomC.y - cy0;
+          const len = Math.hypot(dx, dy) || 1;
+          const reach = Math.max(...fp.map((q) => Math.hypot(q.x - cx0, q.y - cy0))) + r + 40;
+          const p2 = { x: cx0 + (dx / len) * reach, y: cy0 + (dy / len) * reach };
+          bx = p2.x; by = p2.y;
+          badgeLeader = `<line x1="${cx0.toFixed(1)}" y1="${cy0.toFixed(1)}" x2="${(cx0 + (p2.x - cx0) * 0.55).toFixed(1)}" y2="${(cy0 + (p2.y - cy0) * 0.55).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
+        }
         if (fullOfSymbol && u.shape === 'straight' && frames[u.wall]) {
           const f = frames[u.wall]!;
           const along = u.along + u.width / 2;
@@ -337,13 +355,19 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     const text = `${fmtMm(ends.fromStart)}/${fmtMm(ends.fromEnd)}`;
     const fs = 58 * fontScale;
     // Start clear of the units' own bodies and names, then step further in until the numbers are clear.
-    let depth = 720;
-    let t = add(at, scale(f.n, depth));
+    // Two points 200 mm apart on the same wall landed in one column of numbers, one above the other, because the
+    // search only ever stepped DEEPER into the room. It now slides along the wall first and only then goes deeper,
+    // so a pair of numbers reads as two readings instead of a stack.
+    const SHIFTS = [0, 140, -140, 280, -280, 420, -420];
+    let t = add(at, scale(f.n, 720));
     let box = labelBox(t.x, t.y, text, fs);
-    while (takenLabels.some((q) => boxesOverlap(box, q)) && depth < 3000) {
-      depth += 300;
-      t = add(at, scale(f.n, depth));
-      box = labelBox(t.x, t.y, text, fs);
+    let found = false;
+    for (let depth = 720; depth <= 2400 && !found; depth += 300) {
+      for (const sh of SHIFTS) {
+        const cand = add(add(at, scale(f.n, depth)), scale(f.u, sh));
+        const cb = labelBox(cand.x, cand.y, text, fs);
+        if (!takenLabels.some((q) => boxesOverlap(cb, q))) { t = cand; box = cb; found = true; break; }
+      }
     }
     takenLabels.push(box);
     out.push(
@@ -438,7 +462,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const n = { x: -d.y, y: d.x };
       const sideSign = outward.x * n.x + outward.y * n.y >= 0 ? 1 : -1;
       // A row is a full em of the 140 unit label plus air: at 78 two chain labels overlapped by 4 units of height.
-      const off = (DIM_LABEL_LIFT + row * 96) * fontScale;
+      const off = (DIM_LABEL_LIFT + row * DIM_ROW_STEP) * fontScale;
       return { x: mid.x + n.x * sideSign * off, y: mid.y + n.y * sideSign * off };
     };
     const clearRow = (f: { index: number }, a0: number, a1: number, label: string, firstRow: number): number => {
