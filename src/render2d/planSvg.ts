@@ -662,6 +662,9 @@ function inkRectsOf(svg: string): InkItem[] {
   for (const m of svg.matchAll(/<(polygon|line|circle|rect|path)\b([^>]*)>/g)) {
     const [, tag, attrs] = m as unknown as [string, string, string];
     if (/\bdata-kind="(sheet-scale|point)"/.test(attrs)) continue;
+    // The unit's own skin — worktop, plinth, stone joint, the ghost of the corner behind it — is where a badge is meant
+    // to sit. Counted as ink, the worktop covered every cabinet and no badge could stand on its own unit at all.
+    if (/\bdata-kind="(worktop|plinth-plan|stone-joint|corner-ghost)"/.test(attrs)) continue;
     if (tag === 'path') {
       const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? '';
       const rings = d.split(/[Zz]/).map((r) => r.replace(/[A-Za-z]/g, ' ').trim()).filter(Boolean);
@@ -673,7 +676,9 @@ function inkRectsOf(svg: string): InkItem[] {
         out.push({ r: { x0: o.x0, y0: i2.y1, x1: o.x1, y1: o.y1 }, pts: 'hatch' });
         out.push({ r: { x0: o.x0, y0: i2.y0, x1: i2.x0, y1: i2.y1 }, pts: 'hatch' });
         out.push({ r: { x0: i2.x1, y0: i2.y0, x1: o.x1, y1: i2.y1 }, pts: 'hatch' });
-      } else if (boxes[0]) out.push({ r: boxes[0], pts: 'path' });
+      }
+      // Every other path is left out on purpose: an arc's numbers are not points — read as points the door's swing
+      // covered half the room and nothing could be placed inside it.
       continue;
     }
     if (tag === 'polygon') {
