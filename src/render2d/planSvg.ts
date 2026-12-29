@@ -264,7 +264,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         }
         out.push(
           `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}">` +
-            `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a"/>` +
+            `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" stroke="#ffffff" stroke-width="${(5 * fontScale).toFixed(1)}"/>` +
             `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>` +
             `</g>`,
         );
