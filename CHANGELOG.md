@@ -1,3 +1,8 @@
+## Build 250 — 29 Dec 2026, 06:57
+- **The bowl is steel with a gradient, not a flat plate.** Mid grey at metalness 0.72, so the reflection shades it dark at
+  the sides and light in the middle — a light flat grey read as plastic and a dark mirror read as a black hole. No fill
+  light was added: the gradient comes from the material, which costs nothing on his phone.
+- Tests: 533 pass, 0 fail.
 ## Build 249 — 29 Dec 2026, 06:55
 - **The worktop is a closed body.** The slab was extruded with a bevel, and a bevel tapers the top and bottom faces
   inwards: two surfaces that should meet left a wedge between them, and at a free-standing top's corner the wedge went

@@ -321,8 +321,10 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // The inside of the bowl is darker than the rim it is rolled from: a basin drawn in the rim's own light grey
   // reads as a white hole in the counter, which is what he saw. Steel is a dark metal that reflects the room, not
   // a pale plate, so the bowl keeps a deeper grey and the rim keeps the bright one.
-  const basin = '#AEB6BA';
-  add('sink-basin-bottom',s.hole,base,base+4,basin,.45);
+  // Mid grey with real metalness: a light flat grey reads as plastic, and a dark mirror reads as a black hole. The
+  // gradient comes from the metalness, not from a fill light.
+  const basin = '#8A9298';
+  add('sink-basin-bottom',s.hole,base,base+4,basin,.72);
   // The bowl's sides as four strips between the opening and the cavity, for the same reason the rim is four strips:
   // a solid block with a hole relies on the renderer cutting the hole, and when it does not the bowl is a filled
   // white plate — the "flat white board" he saw. Four strips cannot fill the bowl whatever the renderer does.
@@ -330,21 +332,21 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // The water, inset from the bowl's sides and down at its floor: a sink is a steel bowl first, water second.
   const wetInset = bIn + 62;
   add('sink-water', s.box(s.x0 + wetInset, s.y0 + wetInset, s.x1 - wetInset, s.y1 - wetInset), base + 2, base + 3, '#A9B2B6', .08);
-  add('sink-basin-side-back', s.box(s.x0, s.y0, s.x1, s.y0 + bIn), base + 4, top + 3, basin, .45);
-  add('sink-basin-side-front', s.box(s.x0, s.y1 - bIn, s.x1, s.y1), base + 4, top + 3, basin, .45);
-  add('sink-basin-side-left', s.box(s.x0, s.y0, s.x0 + bIn, s.y1), base + 4, top + 3, basin, .45);
-  add('sink-basin-side-right', s.box(s.x1 - bIn, s.y0, s.x1, s.y1), base + 4, top + 3, basin, .45);
+  add('sink-basin-side-back', s.box(s.x0, s.y0, s.x1, s.y0 + bIn), base + 4, top + 3, basin, .72);
+  add('sink-basin-side-front', s.box(s.x0, s.y1 - bIn, s.x1, s.y1), base + 4, top + 3, basin, .72);
+  add('sink-basin-side-left', s.box(s.x0, s.y0, s.x0 + bIn, s.y1), base + 4, top + 3, basin, .72);
+  add('sink-basin-side-right', s.box(s.x1 - bIn, s.y0, s.x1, s.y1), base + 4, top + 3, basin, .72);
   // The rim as FOUR STRIPS, not one plate with a hole in it. A plate relies on the renderer cutting the hole; when
   // it does not, the sink reads as a white board set in a dark frame — which is exactly what he saw. Four strips
   // cannot close the opening whatever the renderer does with holes.
   // A thin steel rim, not a thick black frame: a wide dark ring round the opening read as a black border and the sink
   // stopped looking like stainless at all.
   const rx0 = s.x0 - s.rim, rx1 = s.x1 + s.rim, ry0 = s.y0 - s.rim, ry1 = s.y1 + s.rim;
-  const rimColour = '#B4BCC1';
-  add('sink-rim-back', s.box(rx0, ry0, rx1, s.y0), top, top + 4, rimColour, .45);
-  add('sink-rim-front', s.box(rx0, s.y1, rx1, ry1), top, top + 4, rimColour, .45);
-  add('sink-rim-left', s.box(rx0, s.y0, s.x0, s.y1), top, top + 4, rimColour, .45);
-  add('sink-rim-right', s.box(s.x1, s.y0, rx1, s.y1), top, top + 4, rimColour, .45);
+  const rimColour = '#A8B0B5';
+  add('sink-rim-back', s.box(rx0, ry0, rx1, s.y0), top, top + 4, rimColour, .62);
+  add('sink-rim-front', s.box(rx0, s.y1, rx1, ry1), top, top + 4, rimColour, .62);
+  add('sink-rim-left', s.box(rx0, s.y0, s.x0, s.y1), top, top + 4, rimColour, .62);
+  add('sink-rim-right', s.box(s.x1, s.y0, rx1, s.y1), top, top + 4, rimColour, .62);
   // The water sits IN the bowl, not across it. It was a pale slab filling the whole cavity 9 mm up, so from above the
   // sink was a flat pale board inside a dark frame and the steel never showed. It is now a small dark surface at the
   // bottom of the bowl, and the basin's sides are the dark steel they are rolled from.
