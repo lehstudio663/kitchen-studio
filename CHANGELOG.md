@@ -1,3 +1,10 @@
+## Build 217 — 29 Dec 2026, 03:02
+- **The boot rule is now tested, not just written.** Which project the app opens on start is a pure function
+  (`src/ui/boot.ts`), so the crash rule can be checked without a browser: the project marked current opens; if it will
+  not open, the newest one that does opens and the broken one is reported so the «current» pointer is dropped; when
+  nothing opens the app says so instead of booting into a dead file.
+- Tests: 483 pass, 0 fail (4 new in `test/boot.test.ts`). This closes the reload-after-crash item: the pointer that
+  made every reload die is now the thing the test asserts is dropped.
 ## Build 216 — 29 Dec 2026, 03:01
 - **A mixed Arabic/Latin title no longer reorders.** A page title like «مطبخ تجربة AA0A6 · علبة #F1EFEA» ran through
   the bidi algorithm and the id and hex jumped to the wrong end of the line. `bidi()` in `core/format.ts` wraps every

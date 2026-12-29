@@ -6,6 +6,7 @@ import { createProject, deserializeProject, newId, serializeProject } from '../m
 import { cornerProblem } from '../core/units';
 import type { Lang } from '../i18n/messages';
 import { isPrev, versionPlan, type VersionRow } from './versions';
+import { pickBootProject } from './boot';
 
 
 /* ---------- the version ring ----------
@@ -164,19 +165,13 @@ export class Store {
         } catch { /* a row that will not parse is left exactly as it is */ }
       }
       if (repaired) console.info(`repaired ${repaired} saved project(s)`);
-      const hit = all.find((r) => r.id === cur) ?? all.sort((a, b) => b.updated - a.updated)[0];
-      if (hit) {
-        try {
-          this.history = new History(deserializeProject(hit.json));
-        } catch (e) {
-          // A project the app cannot open must never stay the one it boots into: every reload would hit the same
-          // error, and the only way back would be clearing site data, which takes every other project with it.
-          await this.db.delete('meta', 'current');
-          const other = all.filter((r) => r.id !== hit.id).sort((a, b) => b.updated - a.updated)[0];
-          this.ui.message = `المشروع «${this.nameOf(hit.json)}» مش بيفتح (${e instanceof Error ? e.message : String(e)}). `
-            + (other ? `فتحت اللي قبله: «${this.nameOf(other.json)}».` : 'ومفيش مشروع تاني محفوظ.');
-          if (other) this.history = new History(deserializeProject(other.json));
-        }
+      // Which project the app boots into is a rule, and it lives in `boot.ts` where it can be tested without a browser.
+      const boot = pickBootProject(all, cur);
+      if (boot.project) this.history = new History(boot.project);
+      if (boot.broken) {
+        await this.db.delete('meta', 'current');
+        this.ui.message = `المشروع «${this.nameOf(boot.broken.json)}» مش بيفتح. `
+          + (boot.row ? `فتحت اللي بعده: «${this.nameOf(boot.row.json)}».` : 'ومفيش مشروع تاني بيفتح — هتفتح مشروع جديد.');
       }
       const lang = (await this.db.get('meta', 'lang')) as Lang | undefined;
       if (lang) this.ui.lang = lang;
