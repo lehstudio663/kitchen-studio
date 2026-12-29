@@ -111,6 +111,79 @@ export function withHeading(svg: string, text: string): string {
   return shifted.replace(/<\/svg>\s*$/, `</g>${node}</svg>`);
 }
 
+/**
+ * The sheet with its margin, measured from the ink.
+ *
+ * The margin used to be computed from the coordinates the sheet carries, and every sheet draws something the
+ * coordinates do not describe: a rotated dimension line, a legend that sits under the drawing, a glyph that reaches
+ * below its baseline. Those came out 2–4 mm from the paper edge on 32 of 41 pages. So the page is measured the way a
+ * reader sees it: the sheet is drawn to a canvas, the ink's own bounding box is read off the pixels, and the page is
+ * that box plus the margin — the same 8 mm on all four sides, whatever the drawing does.
+ */
+export async function fitPage(svg: string, text: string, marginMm = 8): Promise<string> {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) return svg;
+  const vx = Number(m[1]), vy = Number(m[2]), vw = Number(m[3]), vh = Number(m[4]);
+  const sc = Number((/data-scale="(\d+)"/.exec(svg) ?? [])[1] ?? 0);
+  // A sheet with no declared scale keeps the 2% rule: it is an A4 page, not a measured one.
+  const pad = sc > 0 ? marginMm * sc : Math.round(vw * 0.02 * 10) / 10;
+  let ink = { x0: vx, y0: vy, x1: vx + vw, y1: vy + vh };
+  try {
+    const W = 1000;
+    const H = Math.max(1, Math.round((vh / vw) * W));
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    await new Promise<void>((res, rej) => {
+      img.onload = () => res();
+      img.onerror = () => rej(new Error('svg could not be rendered'));
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+    ctx?.drawImage(img, 0, 0, W, H);
+    const px = ctx?.getImageData(0, 0, W, H).data;
+    if (px) {
+      let minX = W, minY = H, maxX = -1, maxY = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4;
+          // Ink is anything that is not the sheet's own white.
+          if (px[i]! < 250 || px[i + 1]! < 250 || px[i + 2]! < 250) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX > minX && maxY > minY) {
+        const ux = vw / W, uy = vh / H;
+        ink = { x0: vx + minX * ux, y0: vy + minY * uy, x1: vx + (maxX + 1) * ux, y1: vy + (maxY + 1) * uy };
+      }
+    }
+  } catch {
+    // No canvas (a test, or a device that refuses): fall back to the declared box plus the margin.
+  }
+  const w = ink.x1 - ink.x0, h = ink.y1 - ink.y0;
+  const fs = Math.min((w + pad * 2) / 38, (w + pad * 2) / Math.max(12, text.length * 0.62));
+  const safe = bidi(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // The heading is set from the RIGHT edge and grows leftwards: an Arabic line anchored at its start runs towards the
+  // right, and a long title pushed past the margin - which is exactly what put ink 0.5 mm from the paper on the
+  // detail pages. Anchored at the end, the margin holds whatever the title says.
+  // Centred on the page. Start and end anchors are read in the sheet's own direction, and an Arabic sheet's
+  // direction flipped them: anchored at the end the title grew to the right and left the paper at 2.5 mm, anchored at
+  // the start it ran off it entirely. A middle anchor is the same in either direction.
+  const node = `<text x="${((ink.x0 + ink.x1) / 2).toFixed(1)}" y="${(ink.y0 + pad + fs * 1.4).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
+  const box = `viewBox="${(ink.x0 - pad).toFixed(1)} ${(ink.y0 - pad).toFixed(1)} ${(w + pad * 2).toFixed(1)} ${(h + pad * 2).toFixed(1)}"`;
+  const white = `<rect x="${(ink.x0 - pad).toFixed(1)}" y="${(ink.y0 - pad).toFixed(1)}" width="${(w + pad * 2).toFixed(1)}" height="${(h + pad * 2).toFixed(1)}" fill="#ffffff"/>`;
+  return svg
+    .replace(/viewBox="[^"]*"/, box)
+    // No translation: the new viewBox starts at the ink's own edge minus the margin, so the drawing already sits one
+    // margin in. Shifting it as well pushed the right-hand side of every sheet 8 mm past the paper.
+    .replace(/(<svg[^>]*>)/, `$1${white}<g transform="translate(0 0)">`)
+    .replace(/<\/svg>\s*$/, `</g>${node}</svg>`);
+}
+
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   const { w, h } = viewBoxOf(svg);
   const k = targetWidthPx / w;
@@ -215,7 +288,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.
   const pf = preflight(p);
   if (pf.some((r) => r.status !== 'pass')) {
-    const reportSvg = withHeading(preflightSvg(p, pf), 'تقرير الفحص');
+    const reportSvg = await fitPage(preflightSvg(p, pf), 'تقرير الفحص');
     const rep = await raster(reportSvg, 1600, 'image/jpeg');
     addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
   }
@@ -225,14 +298,14 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // ladder and the same A3 box every elevation uses.
   const planBox = viewBoxOf(planSvg(p, { fontScale: 2, legend: true }));
   const planScale = pickScale(planBox.w, planBox.h);
-  const planPage = withHeading(planSvg(p, { fontScale: 2, legend: true, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
+  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: true, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
   const plan = await raster(planPage, 2400, 'image/jpeg');
   addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freeRaw = freeUnitsSvg(p);
   if (freeRaw) {
-    const freePage = withHeading(freeRaw, 'الوحدات الحرة');
+    const freePage = await fitPage(freeRaw, 'الوحدات الحرة');
     const free = await raster(freePage, 2400, 'image/jpeg');
     addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
   }
@@ -245,7 +318,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     if (frame) addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
   }
   for (const f of wallFrames(p.room)) {
-    const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
+    const svg = await fitPage(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
     const el = await raster(svg, 2400, 'image/jpeg');
     addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة حيطة ${f.index}`);
   }
@@ -256,14 +329,14 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     if (!raw) continue;
     // Every page takes the margin, not only the plan and the elevations: the detail sheets were added straight from
     // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
-    const svg = withHeading(raw, `تفصيل ${u.name}`);
+    const svg = await fitPage(raw, `تفصيل ${u.name}`);
     const det = await raster(svg, 2400, 'image/jpeg');
     addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
   const doorsRaw = doorScheduleSvg(p);
   if (doorsRaw) {
-    const doors = withHeading(doorsRaw, 'جدول الضلف');
+    const doors = await fitPage(doorsRaw, 'جدول الضلف');
     const d = await raster(doors, 2400, 'image/jpeg');
     addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف (${doorRows(p).length} ضلفة)`);
   }
@@ -271,21 +344,21 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // A reader who has to find one cabinet otherwise walks three pages to do it.
   const positionsRaw = unitPositionsSvg(p);
   if (positionsRaw) {
-    const positions = withHeading(positionsRaw, 'موقع كل وحدة');
+    const positions = await fitPage(positionsRaw, 'موقع كل وحدة');
     const pos = await raster(positions, 2400, 'image/jpeg');
     addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة (${unitPositionRows(p).length} صف)`);
   }
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
   const sepsRaw = separatorsSvg(p);
   if (sepsRaw) {
-    const seps = withHeading(sepsRaw, 'الفواصل');
+    const seps = await fitPage(sepsRaw, 'الفواصل');
     const sp = await raster(seps, 2400, 'image/jpeg');
     addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const pointsRaw = pointsScheduleSvg(p);
   if (pointsRaw) {
-    const points = withHeading(pointsRaw, 'جدول النقاط');
+    const points = await fitPage(pointsRaw, 'جدول النقاط');
     const pt = await raster(points, 2400, 'image/jpeg');
     addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
   }
@@ -294,13 +367,13 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // One page per section of the list: a workshop cuts the uprights, then the rails, and carries only that page.
   if (cutListRows(p).length) {
     for (const raw of cutListPages(p)) {
-      const svg = withHeading(raw, 'قايمة القص');
+      const svg = await fitPage(raw, 'قايمة القص');
       const cut = await raster(svg, 2400, 'image/jpeg');
       addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص');
     }
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
-  const indexPage = withHeading(indexSvg(p, indexEntries(labels)), 'الفهرس');
+  const indexPage = await fitPage(indexSvg(p, indexEntries(labels)), 'الفهرس');
   const index = await raster(indexPage, 2400, 'image/jpeg');
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.
