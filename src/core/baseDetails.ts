@@ -100,7 +100,7 @@ export function sinkFronts(u: Unit, left: number, span: number): Front[] {
 
 export interface BasePart {
   id: string; unitId: string; points: Vec[]; holes?: Vec[][]; z0: number; z1: number;
-  colour?: string; metal?: number; cue: string;
+  colour?: string; metal?: number; rough?: number; cue: string;
 }
 
 /**
@@ -308,8 +308,8 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   const deck = u.elevation+u.height, top = deck+topThickness;
   const base = sinkBowlFloor(u);
   const out: BasePart[] = [];
-  const add = (cue: string, points: Vec[], z0: number, z1: number, colour?: string, metal?: number, holes?: Vec[][]) => {
-    if (z1 > z0) out.push({id:`${u.id}-${cue}`,unitId:u.id,points,z0,z1,colour,metal,holes,cue});
+  const add = (cue: string, points: Vec[], z0: number, z1: number, colour?: string, metal?: number, holes?: Vec[][], rough?: number) => {
+    if (z1 > z0) out.push({id:`${u.id}-${cue}`,unitId:u.id,points,z0,z1,colour,metal,rough,holes,cue});
   };
   const body = unitFootprint(p.room,u);
   // A dedicated sink base is hollow for the basin; an older sink unit keeps its own carcass, so only the
@@ -343,10 +343,12 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // stopped looking like stainless at all.
   const rx0 = s.x0 - s.rim, rx1 = s.x1 + s.rim, ry0 = s.y0 - s.rim, ry1 = s.y1 + s.rim;
   const rimColour = '#A8B0B5';
-  add('sink-rim-back', s.box(rx0, ry0, rx1, s.y0), top, top + 4, rimColour, .62);
-  add('sink-rim-front', s.box(rx0, s.y1, rx1, ry1), top, top + 4, rimColour, .62);
-  add('sink-rim-left', s.box(rx0, s.y0, s.x0, s.y1), top, top + 4, rimColour, .62);
-  add('sink-rim-right', s.box(s.x1, s.y0, rx1, s.y1), top, top + 4, rimColour, .62);
+  // A polished rim threw one hard white line along the front edge: steel with a brushed finish, not a mirror.
+  const RIM_ROUGH = 0.46;
+  add('sink-rim-back', s.box(rx0, ry0, rx1, s.y0), top, top + 4, rimColour, .62, undefined, RIM_ROUGH);
+  add('sink-rim-front', s.box(rx0, s.y1, rx1, ry1), top, top + 4, rimColour, .62, undefined, RIM_ROUGH);
+  add('sink-rim-left', s.box(rx0, s.y0, s.x0, s.y1), top, top + 4, rimColour, .62, undefined, RIM_ROUGH);
+  add('sink-rim-right', s.box(s.x1, s.y0, rx1, s.y1), top, top + 4, rimColour, .62, undefined, RIM_ROUGH);
   // The water sits IN the bowl, not across it. It was a pale slab filling the whole cavity 9 mm up, so from above the
   // sink was a flat pale board inside a dark frame and the steel never showed. It is now a small dark surface at the
   // bottom of the bowl, and the basin's sides are the dark steel they are rolled from.

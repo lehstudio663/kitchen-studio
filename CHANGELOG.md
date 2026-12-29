@@ -1,3 +1,12 @@
+## Build 251 — 29 Dec 2026, 07:09
+- **The display row is a glazed cabinet, not a solid band.** A black aluminium frame as a section — a 40 mm post at each
+  end, a 40 mm rail top and bottom — round a dark glass face, a pale bay behind it and one glass shelf. It was one
+  solid block with an LED under it, and a solid block is a painted strip: nothing in it said glass.
+- **It is on the sheet as well as in the 3D.** The elevation drew the cabinet and never the row standing on it, so the
+  workshop would have built the cabinet and not seen the glazed row. `data-kind="display-row"`, `display-glass`,
+  `display-shelf` and `top-box` are on the wall now.
+- Tests: 534 pass, 0 fail (one new: the row is four frame members, a pane between the rails, a shelf and a bay, all
+  380 tall on the cabinet's top; and the elevation carries the row, its glass, its shelf and the box).
 ## Build 250 — 29 Dec 2026, 06:57
 - **The bowl is steel with a gradient, not a flat plate.** Mid grey at metalness 0.72, so the reflection shades it dark at
   the sides and light in the middle — a light flat grey read as plastic and a dark mirror read as a black hole. No fill

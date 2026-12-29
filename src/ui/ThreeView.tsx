@@ -2040,7 +2040,7 @@ export function ThreeView({
       const glassPoly = (poly.cue ?? '').includes('glass');
       if (!technical && !glassPoly) material.color.setHex(polygonColour(poly, fin));
       if (!glassPoly) {
-        material.roughness = poly.metal ? 0.22 : (poly.layer === 'floor' ? 0.88 : 0.9);
+        material.roughness = poly.metal ? (poly.rough ?? 0.22) : (poly.layer === 'floor' ? 0.88 : 0.9);
         material.metalness = poly.metal ?? 0.02;
       }
       // A leaf is lacquer: matt, satin or gloss, with a clear coat that catches the window. The flat 0.9 above is

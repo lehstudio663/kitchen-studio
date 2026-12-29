@@ -68,6 +68,8 @@ export interface ScenePolygon {
   holes?: Vec[][];
   colour?: string;
   metal?: number;
+  /** How polished a metal part is. Omitted means the sharp 0.22 every metal part used to get. */
+  rough?: number;
   cue?: string;
   unitId?: string;
   layer?: 'floor' | 'wall';
@@ -369,11 +371,27 @@ export function buildScene(
           let z = u.elevation + u.height;
           const plan = (y0: number, y1: number): Vec[] => [at(u.along, y0), at(u.along + u.width, y0), at(u.along + u.width, y1), at(u.along, y1)];
           if (u.displayRow && u.displayRow.heightMm > 0) {
-            polygons.push({ id: `${u.id}-display`, kind: 'unit', layer, points: plan(0, u.depth), z0: z, z1: z + u.displayRow.heightMm, unitId: u.id, cue: 'display-row' });
+            // The display row is a GLAZED cabinet, not a solid band: a black aluminium frame as a section (a post at
+            // each end, a rail top and bottom, 40 mm) round a dark glass face, a pale bay behind it and one glass
+            // shelf. A solid block was a painted strip, and a painted strip is what he could not read as glass.
+            const h = u.displayRow.heightMm, zTop = z + h;
+            const FRAME = 40, GLASS = 6;
+            const rect = (x0: number, x1: number, y0: number, y1: number): Vec[] =>
+              [at(u.along + x0, y0), at(u.along + x1, y0), at(u.along + x1, y1), at(u.along + x0, y1)];
+            const push = (id: string, pts: Vec[], a: number, b: number, colour: string, cue: string) =>
+              polygons.push({ id: `${u.id}-${id}`, kind: 'unit', layer, points: pts, z0: a, z1: b, unitId: u.id, cue, colour });
+            const BLACK = '#1E2124';
+            push('display-back', rect(0, u.width, 0, 16), z, zTop, '#F4F1E8', 'display-bay');
+            push('display-post-l', rect(0, FRAME, 0, u.depth), z, zTop, BLACK, 'display-frame');
+            push('display-post-r', rect(u.width - FRAME, u.width, 0, u.depth), z, zTop, BLACK, 'display-frame');
+            push('display-rail-b', rect(FRAME, u.width - FRAME, 0, u.depth), z, z + FRAME, BLACK, 'display-frame');
+            push('display-rail-t', rect(FRAME, u.width - FRAME, 0, u.depth), zTop - FRAME, zTop, BLACK, 'display-frame');
+            push('display-glass', rect(FRAME, u.width - FRAME, u.depth - GLASS, u.depth), z + FRAME, zTop - FRAME, '#2C343A', 'display-glass');
+            push('display-shelf', rect(FRAME, u.width - FRAME, 20, u.depth - 20), z + h / 2 - 4, z + h / 2 + 4, '#C9D3D8', 'display-shelf-glass');
             if (u.displayRow.led) {
-              polygons.push({ id: `${u.id}-display-led`, kind: 'unit', layer, points: plan(u.depth - 60, u.depth - 30), z0: z + u.displayRow.heightMm - 24, z1: z + u.displayRow.heightMm - 12, unitId: u.id, cue: 'led-strip' });
+              polygons.push({ id: `${u.id}-display-led`, kind: 'unit', layer, points: plan(u.depth - 60, u.depth - 30), z0: zTop - FRAME - 20, z1: zTop - FRAME - 10, unitId: u.id, cue: 'led-strip' });
             }
-            z += u.displayRow.heightMm;
+            z = zTop;
           }
           if (u.topBox && u.topBox.heightMm > 0) {
             polygons.push({ id: `${u.id}-topbox`, kind: 'unit', layer, points: plan(0, u.depth), z0: z, z1: z + u.topBox.heightMm, unitId: u.id, cue: 'top-box' });

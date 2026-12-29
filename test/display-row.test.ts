@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { migrateProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
 import { applianceKindOf } from '../src/core/applianceNames';
+import { elevationSvg } from '../src/render2d/elevationSvg';
 
 /**
  * The glass display row, from his own kitchens: it sits ON TOP of the wall cabinet, never instead of it — a plain white
@@ -23,14 +24,38 @@ test('the display row and the box stand on top of the cabinet, not instead of it
   const scene = buildScene(kitchen());
   const cab = scene.polygons.filter((q) => q.unitId === 'w1' && (q.cue ?? '').includes('front'));
   assert.ok(cab.length > 0, 'the cabinet doors are still drawn');
-  const row = scene.polygons.find((q) => q.cue === 'display-row');
   const box = scene.polygons.find((q) => q.cue === 'top-box');
-  assert.ok(row && box, 'both are in the scene');
-  assert.equal(row!.z0, 1450 + 700, 'the row starts where the cabinet ends');
-  assert.equal(row!.z1, 1450 + 700 + 380, 'and is 380 tall');
-  assert.equal(box!.z0, row!.z1, 'the box starts where the row ends');
-  assert.equal(box!.z1, row!.z1 + 180, 'and is 180 tall');
+  assert.ok(box, 'the thin box is in the scene');
+  // The row is a glazed cabinet, not a solid band: a black frame as a section, a glass face, a bay behind and a
+  // shelf. A solid block read as a painted strip and he could not see glass in it.
+  const posts = scene.polygons.filter((q) => q.cue === 'display-frame');
+  assert.equal(posts.length, 4, 'two posts and two rails, 40 mm each');
+  const glass = scene.polygons.filter((q) => q.cue === 'display-glass');
+  assert.equal(glass.length, 1, 'one glass face');
+  assert.ok(scene.polygons.some((q) => q.cue === 'display-shelf-glass'), 'and a shelf inside');
+  assert.ok(scene.polygons.some((q) => q.cue === 'display-bay'), 'and a pale bay behind the glass');
+  const z0 = 1450 + 700, z1 = z0 + 380;
+  const full = posts.filter((q) => q.z1 - q.z0 === 380);
+  assert.equal(full.length, 2, 'two posts run the full height of the row');
+  for (const part of full) {
+    assert.equal(part.z0, z0, 'a post starts where the cabinet ends');
+    assert.equal(part.z1, z1, 'and runs to the top of the row');
+  }
+  const rails = posts.filter((q) => q.z1 - q.z0 === 40).map((q) => [q.z0, q.z1]);
+  assert.deepEqual(rails.sort(), [[z0, z0 + 40], [z1 - 40, z1]], 'a 40 mm rail at the bottom and at the top');
+  assert.equal(glass[0]!.z0, z0 + 40, 'the pane sits between the two 40 mm rails');
+  assert.equal(glass[0]!.z1, z1 - 40, 'and stops under the top rail');
+  assert.equal(box!.z0, 1450 + 700 + 380, 'the box starts where the row ends');
+  assert.equal(box!.z1, 1450 + 700 + 380 + 180, 'and is 180 tall');
   assert.ok(scene.polygons.some((q) => q.cue === 'led-strip'), 'the warm LED is in the row');
+});
+
+test('the display row and the box are on the elevation sheet, not only in the 3D', () => {
+  const svg = elevationSvg(kitchen(), 0, { date: new Date('2026-12-29') });
+  assert.ok(svg.includes('data-kind="display-row"'), 'the glazed row is drawn on the wall');
+  assert.ok(svg.includes('data-kind="display-glass"'), 'with its glass face');
+  assert.ok(svg.includes('data-kind="display-shelf"'), 'and its shelf');
+  assert.ok(svg.includes('data-kind="top-box"'), 'and the thin box above it');
 });
 
 test('a cabinet with no display row has no row and no box', () => {

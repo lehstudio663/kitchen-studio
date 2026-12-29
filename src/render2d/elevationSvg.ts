@@ -304,6 +304,23 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (carriesWorktop(u)) {
       out.push(rect(u.along + rStart, u.elevation + u.height, Math.max(0, u.width - rStart - rEnd), worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
     }
+    // The display row and the thin box above it, on a wall unit: on the sheet as well as in the 3D. Drawn only in
+    // the 3D, the workshop built the cabinet and never saw the glazed row standing on it.
+    if (u.shape === 'straight' && u.category === 'wall' && (u.displayRow || u.topBox)) {
+      let zTop = u.elevation + u.height;
+      if (u.displayRow && u.displayRow.heightMm > 0) {
+        const h = u.displayRow.heightMm, F = 40;
+        const gw = Math.max(0, u.width - 2 * F), gx = u.along + F;
+        out.push(rect(u.along, zTop, u.width, h, '', `data-kind="display-row" data-id="${esc(u.id)}" fill="#14181b" stroke="#222" stroke-width="5"`));
+        out.push(rect(gx, zTop + F, gw, Math.max(0, h - 2 * F), '', 'data-kind="display-glass" fill="#93a9b3"'));
+        out.push(rect(gx, zTop + h / 2 - 4, gw, 8, '', 'data-kind="display-shelf" fill="#eef3f5"'));
+        out.push(note(u.along + u.width / 2, zTop + h / 2, 'عرض زجاج', 30, '#eef3f5'));
+        zTop += h;
+      }
+      if (u.topBox && u.topBox.heightMm > 0) {
+        out.push(rect(u.along, zTop, u.width, u.topBox.heightMm, '', `data-kind="top-box" data-id="${esc(u.id)}" fill="${faceFill}" stroke="#222" stroke-width="5"`));
+      }
+    }
     // The fronts come from the unit's own data (frontsOf), the same list scene.json and the GLB carry, so
     // the wall the fitter builds from and the render cannot disagree about a door or a drawer.
     const fronts = frontsOf(u);
