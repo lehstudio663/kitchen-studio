@@ -46,7 +46,7 @@ export function pointsScheduleSvg(p: Project, opt: { date?: Date } = {}): string
     return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
   }).join('');
   const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${head}" text-anchor="start" direction="rtl" font-size="48" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-unit-per-mm="20" data-kind="points-schedule" data-rows="${rows.length}">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="points-schedule" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول النقاط</text>`
     + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} نقطة`))}</text>`

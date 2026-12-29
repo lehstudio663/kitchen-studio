@@ -146,9 +146,13 @@ test('a kitchen with no free units has no free-unit sheet', () => {
   assert.equal(freeUnitsSvg(withTrolley(false)), null);
 });
 
-test('the free-unit sheet declares its scale and prints it, like every other page', () => {
+test('the free-unit sheet is drawn in millimetres, and the page frame prints its scale', () => {
   const svg = freeUnitsSvg(withTrolley(true))!;
   assert.ok(/data-scale="\d+"/.test(svg), 'the sheet states its scale, so the PDF can size the page to it');
-  assert.ok(svg.includes('مقياس الوحدات الحرة'), 'and prints it, so the drawing is a sheet and not a picture');
   assert.ok(/width="[\d.]+mm"/.test(svg), 'its width is in millimetres');
+  // The drawing is in millimetres — the trolley rect is its own width — so the frame can compute a true printed scale
+  // from it. The scale line that used to sit inside the drawing printed the layout constant (1:20) over a drawing that
+  // was nowhere near it; the frame prints the scale the fit produced.
+  assert.ok(!svg.includes('data-unit-per-mm'), 'no second scale constant: one unit is one millimetre here');
+  assert.ok(!svg.includes('مقياس الوحدات الحرة'), 'the frame prints the scale, not the drawing');
 });

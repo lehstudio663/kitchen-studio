@@ -230,7 +230,13 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // «القيس بالمسطرة، مش بالرقم»: a printed scale is rounded, and a rounded scale is a lie of a percent or two - on a
   // 2100 mm cabinet that is 48 mm at the bench. A bar drawn at the drawing's own size cannot be wrong: whatever a
   // printer or a photocopier does to the page, it does to the bar as well, so a measurement taken off the bar holds.
-  const barMm = [2000, 1000, 500, 250].find((v) => v * perMm <= availW * 0.55) ?? 250;
+  // The bar is the thing a workshop actually measures, so it has to be long enough to measure and short enough to sit
+  // on the paper: a round length drawn between 40 and 70 mm. It used to be picked from the drawing's fit and ran
+  // 283 mm across a 297 mm sheet with its last number off the edge.
+  const barMm = [2000, 1000, 500, 200, 100].find((v) => {
+    const drawn = v / printedScale;
+    return drawn <= 70 && drawn >= 40 && drawn * 10 <= availW;
+  }) ?? [2000, 1000, 500, 200, 100].find((v) => (v / printedScale) * 10 <= availW) ?? 100;
   const barU = barMm * (10 / printedScale);
   const barX = pad + 60;
   const bandTop = paperH - pad - foot;
@@ -358,11 +364,12 @@ function surfacesLine(p: Project): string {
   if (top) names.push(`رخامة: ${top.nameAr}`);
   // The three channels he sets by hand, named on the sheet: a workshop that receives «الضلفة بنّي والعلبة أبيض»
   // cannot build the kitchen from a drawing that does not say it.
-  const hex = (c: string) => c.toUpperCase();
+  // No colour codes on a sheet that goes to a workshop: «#E7E4DC» is a value for a screen, and the line read as
+  // proof-reading data on a drawing. The sheet says which channels were set by hand and the app shows the colours.
   const changed = f.door.colour !== DEFAULT_FINISHES.door.colour
     || f.carcass.colour !== DEFAULT_FINISHES.carcass.colour
     || f.sides.colour !== DEFAULT_FINISHES.sides.colour;
-  if (changed) names.push(`ضلفة ${hex(f.door.colour)} · علبة ${hex(f.carcass.colour)} · أجناب ${hex(f.sides.colour)}`);
+  if (changed) names.push('ألوان مخصّصة: الضلفة والعلبة والأجناب');
   return names.join('  ·  ');
 }
 
@@ -409,7 +416,10 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     // Thickened, and skipped when the capture came back white: the page is a drawing of the kitchen or it is not a
     // page. The index is written from this list, so a dropped page takes its own number with it.
     const frame = await pageFrame(technicalShot.dataUrl);
-    if (frame) addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
+    if (frame) {
+      addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
+      lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0 });
+    }
   }
   for (const f of wallFrames(p.room)) {
     const svg = await fitPage(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
@@ -472,7 +482,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.
   pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height, ...pageOf(indexPage) });
-  lastPageFrames.unshift(lastPageFrames[lastPageFrames.length - 1]!);
+  lastPageFrames.unshift(lastPageFrames.pop()!);
   (globalThis as { __pageFrames?: PageFrame[] }).__pageFrames = lastPageFrames.slice();
   return buildPdf(pages, p.name);
 }
@@ -510,7 +520,7 @@ export function indexSvg(p: Project, entries: string[]): string {
   const rows = entries.map((e, i) => `<text x="${W - 220}" y="${420 + i * rowH}" text-anchor="start" direction="rtl" font-size="86" fill="#24303a">${e.replace(/&/g, '&amp;')}</text>`).join('');
   // The index declares its own scale too: without it the page fell back to a default size and the whole contents
   // list printed cut off at the right-hand edge — an index nobody can read is worse than no index.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-unit-per-mm="20" data-kind="sheet-index">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="sheet-index">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 220}" y="240" text-anchor="start" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
     + `<text x="${W - 220}" y="320" text-anchor="start" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`

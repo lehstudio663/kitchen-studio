@@ -189,7 +189,7 @@ export function unitPositionsSvg(p: Project, opt: { date?: Date } = {}): string 
   const rightBlock = blockSvg(first, W - 120, HEAD_Y);
   // The second block's right edge is its own width plus a margin: any further left and its last column runs off the page.
   const leftBlock = second.length ? blockSvg(second, COL_W.reduce((a, b) => a + b, 0) + 40, HEAD_Y) : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-unit-per-mm="20" data-kind="unit-positions" data-rows="${rows.length}">`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="unit-positions" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
     + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} صف`))}</text>`

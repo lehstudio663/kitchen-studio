@@ -181,7 +181,7 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
 
   if (!sections.length) {
     const height = head + foot;
-    return [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-unit-per-mm="${(width / 420).toFixed(6)}" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`
+    return [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-no-scale="1" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`
       + `<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`
       + cell(0, 0.5 * COLS, 96, opt.title ?? 'قايمة قطع البارات', 84, 700)
       + cell(0, 0.5 * COLS, 168, bidi(`${p.name} · ${stamp}`), 42, 400, '#3b4652')
@@ -195,7 +195,7 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     const tableH = 76 + perCol * rowH;
     const height = head + tableH + foot;
     const out: string[] = [];
-    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-unit-per-mm="${(width / 420).toFixed(6)}" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`);
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-no-scale="1" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`);
     out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
     out.push(cell(0, 0.5 * COLS, 90, `${opt.title ?? 'قايمة قطع البارات'} — ${SECTION_TITLE[sec.piece]}`, 76, 700));
     out.push(cell(0, 0.5 * COLS, 160, bidi(`${p.name} · ${stamp} · البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم · صفحة ${si + 1} من ${sections.length}`), 40, 400, '#3b4652'));
