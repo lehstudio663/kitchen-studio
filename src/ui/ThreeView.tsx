@@ -722,6 +722,19 @@ export function polygonColour(
  */
 export const SPLASH_GEO_Y_SHIFT = -0.5;
 
+/**
+ * The same half for the band's length. The extruded shape starts at its own corner, so the mesh is placed at the
+ * wall's midpoint and the geometry is shifted back by half its length: without it the band started at the middle of
+ * the wall and ran a whole wall past its end, and the hole for the window landed 1.8 m away from the window.
+ */
+export const SPLASH_GEO_X_SHIFT = -0.5;
+
+/** A point in the band's shape space (0..1 along the wall) back in millimetres along the wall. */
+export function splashAlongFromShape(x: number, along0: number, along1: number): number {
+  // The mesh stands at the wall's midpoint and the shape is shifted back by half, so shape 0..1 is the wall itself.
+  return (along0 + along1) / 2 + (x + SPLASH_GEO_X_SHIFT) * (along1 - along0);
+}
+
 /** A hole in the splash band: `a`..`b` along the wall, `from`..`to` above the floor. */
 export interface SplashHole { a: number; b: number; from: number; to: number }
 
@@ -759,6 +772,17 @@ export function disposeTextureSets(sets: ReadonlyArray<ReadonlyArray<{ dispose()
     for (const tex of set ?? []) { tex.dispose(); n += 1; }
   }
   return n;
+}
+
+/**
+ * Polygons that belong to a WALL, not to a unit: a window frame, its sill, the wall's own cladding. The cutaway was
+ * written against boxes and unit ids, so these left it and stayed standing — with the wall gone, the frame hung in
+ * the air in the corner view, and so did the tile band. Anything wall-bound is tested at its own plan centre.
+ */
+export function wallBoundPoly(poly: { kind: string; layer?: 'floor' | 'wall'; unitId?: string }): boolean {
+  if (poly.unitId) return false;
+  if (poly.kind === 'floor') return false;
+  return poly.layer === 'wall' || poly.kind === 'frame' || poly.kind === 'sill' || poly.kind === 'opening';
 }
 
 export function drawsBox(
@@ -2094,7 +2118,7 @@ export function ThreeView({
           const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
           // The shape runs 0..1 from the worktop, and the mesh is placed by its centre: without the y shift the band
           // stood 285 mm above the worktop and poked through its own trim.
-          geo.translate(0, SPLASH_GEO_Y_SHIFT, -0.5);
+          geo.translate(SPLASH_GEO_X_SHIFT, SPLASH_GEO_Y_SHIFT, -0.5);
           mesh.geometry.dispose();
           mesh.geometry = geo;
           mesh.userData.geoSig = splashGeoSig;
@@ -2102,6 +2126,10 @@ export function ThreeView({
         }
         const mid = (along0 + along1) / 2;
         const at = frameToWorld(f, mid, 3);
+        // The band is a polygon on the wall it backs: when the camera is behind that wall the wall is cut away, and
+        // the tiles were left hanging on their own.
+        const bandCut = cutaway(at.x, at.y);
+        mesh.visible = !bandCut;
         mesh.scale.set(mm(along1 - along0), mm(height), 0.02);
         mesh.position.set(mm(at.x), mm(worktopTop + height / 2), planZ(at.y));
         mesh.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
@@ -2130,6 +2158,7 @@ export function ThreeView({
           trim.scale.set(mm(along1 - along0), mm(capH), 0.012);
           trim.position.set(mm(atTrim.x), mm(worktopTop + height - capH / 2), planZ(atTrim.y));
           trim.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+          trim.visible = !bandCut;
         }
         // The ends: a cap only where the wall beside this one carries no tiles, because there the cut edge is exposed.
         // Wall to wall the band ends inside a corner and a cap there would be a line drawn on nothing.
@@ -2162,6 +2191,7 @@ export function ThreeView({
             cap.scale.set(0.012, mm(height), 0.026);
             cap.position.set(mm(atCap.x), mm(worktopTop + height / 2), planZ(atCap.y));
             cap.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
+            cap.visible = !bandCut;
           }
         }
       }
@@ -2198,6 +2228,15 @@ export function ThreeView({
       if (poly.unitId && cutUnits.has(poly.unitId)) {
         if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
         continue;
+      }
+      // The same cut, for the fittings that are polygons on a wall rather than part of a unit.
+      if (wallBoundPoly(poly)) {
+        const px = poly.points.reduce((a, q) => a + q.x, 0) / Math.max(1, poly.points.length);
+        const py = poly.points.reduce((a, q) => a + q.y, 0) / Math.max(1, poly.points.length);
+        if (cutaway(px, py)) {
+          if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
+          continue;
+        }
       }
       if (!mesh) {
         // The shape is drawn in a y-down plane, so it is mirrored in y to land on z = +plan y; reversing the

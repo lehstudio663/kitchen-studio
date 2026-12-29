@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SPLASH_GEO_Y_SHIFT, splashHoles } from '../src/ui/ThreeView';
+import { SPLASH_GEO_X_SHIFT, SPLASH_GEO_Y_SHIFT, splashAlongFromShape, splashHoles } from '../src/ui/ThreeView';
 
 /**
  * «السيراميك بيعدّي قدام فتحة الشباك» — the gate's first finding.
@@ -52,4 +52,43 @@ test('the extruded band stands on the worktop, not 285 mm above it', () => {
   const centre = worktopTop + height / 2;
   assert.equal(centre + SPLASH_GEO_Y_SHIFT * height, worktopTop, 'the bottom edge is not on the worktop');
   assert.equal(centre + (SPLASH_GEO_Y_SHIFT + 1) * height, worktopTop + height, 'the top edge misses the trim');
+});
+
+/**
+ * The gate's finding: the hole was in the right y and the wrong place in x — under the window sill the wall showed
+ * bare plaster with no joints in it, while the band's joints showed beside the sink.
+ *
+ * The extruded shape starts at its own corner, so a mesh placed at the wall's midpoint drew the band from the middle
+ * of the wall outwards. These tests map a shape coordinate back to millimetres ALONG the wall and compare it with the
+ * opening's own place in the plan, on every wall, instead of trusting the pure hole function on its own.
+ */
+const walls = [
+  { index: 0, length: 3600 },
+  { index: 1, length: 3000 },
+  { index: 2, length: 3600 },
+  { index: 3, length: 3000 },
+];
+
+test('the band covers its wall end to end, from the corner and not from the middle', () => {
+  assert.equal(SPLASH_GEO_X_SHIFT, -0.5, 'the shape is placed by its centre or the band walks off the wall');
+  for (const w of walls) {
+    assert.equal(splashAlongFromShape(0, 0, w.length), 0, `wall ${w.index}: the band starts at the corner`);
+    assert.equal(splashAlongFromShape(1, 0, w.length), w.length, `wall ${w.index}: the band ends at the far corner`);
+  }
+});
+
+test('a window at 1300..2500 is cut at 1300..2500 on every wall, measured back from the shape', () => {
+  // What the drawing code puts in the shape, for a 3600 mm wall.
+  const W = 3600;
+  const [h] = splashHoles([{ wall: 0, along: 1300, width: 1200, sill: 1100, head: 2100 }], 0, 0, W, 1500);
+  assert.ok(h);
+  const x0 = (h.a - 0) / W;
+  const x1 = (h.b - 0) / W;
+  assert.equal(splashAlongFromShape(x0, 0, W), 1300, 'the near edge of the hole is at the near jamb');
+  assert.equal(splashAlongFromShape(x1, 0, W), 2500, 'the far edge of the hole is at the far jamb');
+  // And the same window carried to a 3000 mm wall keeps its own place, not the wall's middle.
+  const [h3] = splashHoles([{ wall: 3, along: 1300, width: 1200, sill: 1100, head: 2100 }], 3, 0, 3000, 1500);
+  assert.ok(h3);
+  assert.equal(splashAlongFromShape((h3.a - 0) / 3000, 0, 3000), 1300, 'wall 3');
+  assert.equal(splashAlongFromShape((h3.b - 0) / 3000, 0, 3000), 2500, 'wall 3');
 });

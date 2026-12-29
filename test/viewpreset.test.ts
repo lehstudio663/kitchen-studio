@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawsBox, polygonColour } from '../src/ui/ThreeView';
+import { drawsBox, polygonColour, wallBoundPoly } from '../src/ui/ThreeView';
 import { colourHex, DEFAULT_FINISHES, reconcileFinishes } from '../src/core/finish';
 import type { ViewPreset } from '../src/ui/ThreeView';
 
@@ -68,4 +68,16 @@ test('a project written before the aluminium field opens on the frame colour it 
 test('the sill is stone, whatever the frame is', () => {
   const fin = { ...DEFAULT_FINISHES, aluminium: { colour: '#C9A227' }, worktop: { ...DEFAULT_FINISHES.worktop, colour: '#EFEAE1' } };
   assert.equal(polygonColour({ kind: 'sill' }, fin), colourHex('#EFEAE1'));
+});
+
+/**
+ * The cutaway was written against boxes and unit ids, so the fittings that are polygons on a wall left it: with the
+ * wall cut away in the corner view the window frame, its sill and the tile band stayed standing in the air.
+ */
+test('a wall-bound polygon is cut with its wall; a unit and the floor are not', () => {
+  assert.equal(wallBoundPoly({ kind: 'frame', layer: 'wall' }), true, 'the window frame');
+  assert.equal(wallBoundPoly({ kind: 'sill', layer: 'wall' }), true, 'the sill');
+  assert.equal(wallBoundPoly({ kind: 'panel', layer: 'wall' }), true, 'the wall cladding');
+  assert.equal(wallBoundPoly({ kind: 'floor', layer: 'floor' }), false, 'the floor is not a wall');
+  assert.equal(wallBoundPoly({ kind: 'front', unitId: 'b01' }), false, 'a unit polygon has its own cut');
 });
