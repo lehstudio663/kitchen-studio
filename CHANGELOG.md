@@ -1,3 +1,10 @@
+## Build 224 — 29 Dec 2026, 03:48
+- **«إيه اللي موجود» — the checklist inside the app.** A button in the projects sheet opens the list, grouped the way he
+  thinks of the work (الأوضة · الوحدات · الأجهزة · الرسم · الخامات · البيانات), read off `src/core/included.ts`. It is
+  edited in the same commit as each feature, because a checklist that lags the code says a thing is there when it is
+  not — which is exactly what he must not be told.
+- Tests: 495 pass, 0 fail (2 new: the list is the whole phase with no repeats, and every line he would look for is in
+  it).
 ## Build 223 — 29 Dec 2026, 03:46
 - **A fridge built into the run**: `integration` on the unit draws the **ventilation grille** at the top of the housing
   (100 mm, 20 mm below the top) and the **small door above it**, so the appliance breathes and the run still closes to

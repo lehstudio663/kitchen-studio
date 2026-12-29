@@ -25,6 +25,7 @@ import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
 import { byFamily, catalogueSummary, isUsable, priceRange, widthRange } from '../core/accessories';
+import { includedGroups } from '../core/included';
 import { MATERIAL_SECTIONS, materialLabel, materialsByCompany, materialsSummary, searchMaterials, statusLabel } from '../core/materials';
 import { centroid } from '../core/geometry';
 import { exportGlb } from '../render3d/glb';
@@ -1287,6 +1288,26 @@ function plinthHeightOf(p: Project): number {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
 }
 
+/** «إيه اللي موجود»: the checklist he asked for, inside the app, read off the same list the code is held to. */
+function WhatsIncluded(): ReactElement {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-testid="whats-included" style={{ marginTop: 10 }}>
+      <button className="btn" data-testid="whats-included-toggle" onClick={() => setOpen((v) => !v)}>
+        {open ? 'اقفل قايمة «إيه اللي موجود»' : 'إيه اللي موجود في التطبيق؟'}
+      </button>
+      {open && includedGroups().map((g) => (
+        <div key={g.group} className="card" data-testid={`included-${g.group}`} style={{ marginTop: 8 }}>
+          <b>{g.group}</b>
+          <ul style={{ margin: '4px 0 0', paddingInlineStart: 18 }}>
+            {g.items.map((w) => <li key={w} style={{ fontSize: 14, marginBottom: 3 }}>{w}</li>)}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
   const takeoff = designTakeoff(p);
   const labels: TakeoffLabels = {
@@ -2127,6 +2148,7 @@ export function App({ store }: { store: Store }) {
       </nav>
       <FirstRunNotice t={t} />
       {store.ui.sheet === 'projects' && <ProjectsSheet store={store} t={t} />}
+      {store.ui.sheet === 'projects' && <WhatsIncluded />}
       {store.ui.sheet === 'issues' && <IssuesSheet store={store} p={p} t={t} />}
     </div>
   );
