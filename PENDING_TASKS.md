@@ -1,3 +1,10 @@
+## Open after build 280
+
+- **The sheet's engineering page prints grey.** The page is a colour capture of the paper view now, but the fronts
+  come back grey while two of them take the wood finish: the finish colours are not reaching every material in that
+  mount. It is not the fixture (a project with wood doors and a marble top renders the same way), and waiting longer
+  before the capture does not change it. One page of forty; cosmetic.
+
 ## Closed in build 279
 
 - **Page 4 of the sheet is no longer an empty A4.** The engineering page is the 3D capture: white faces and one-pixel
