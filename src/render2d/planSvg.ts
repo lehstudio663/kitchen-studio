@@ -208,8 +208,16 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         tx = c.x + (dx / d) * size * 1.8;
         ty = c.y + (dy / d) * size * 1.8;
       }
-      // Appliance names are secondary to the symbol. Put them by the back edge instead of on the rings.
-      if (appliance && appliance !== 'generic') {
+      // A straight unit's name sits toward the BACK of its own body, clear of the front symbol — the door line, the
+      // drawer line, the sink's bowl. At the centroid it landed on the symbol's top edge and the two read as one smudge.
+      if (u.shape === 'straight') {
+        const f = frames[u.wall];
+        if (f) ({ x: tx, y: ty } = frameToWorld(f, u.along + u.width / 2, u.depth * 0.34));
+      }
+      // Appliance names are secondary to the symbol. Put them by the back edge instead of on the rings — and a sink is
+      // the same case: its bowl and tap fill the middle of the unit, and a name written across them is a name nobody
+      // reads. A sink unit was not on this list, so «قاعدة ٦٠٠» was printed straight through the bowl.
+      if ((appliance && appliance !== 'generic') || sink) {
         if (u.shape === 'straight') {
           const f = frames[u.wall];
           if (f) ({ x: tx, y: ty } = frameToWorld(f, u.along + u.width / 2, u.depth * .16));
@@ -239,8 +247,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // name shrank to half size, and the chain's «700» was placed on top of it — a label measured as something else,
         // the same fault as the overall length and the spacer before it.
         if (no !== undefined) {
-          const tagSize = Math.max(40, fitSize * 0.8);
-          const tyTag = ty - fitSize * 1.35;
+          // Clear of the name's own box: a text's bbox is its em box, not the 0.62 of a modelled one, so the tag sits a
+          // full em above the name's centre and a touch smaller than it.
+          const tagSize = Math.max(40, fitSize * 0.75);
+          const tyTag = ty - fitSize * 2.0;
           out.push(
             `<text x="${tx.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
           );
@@ -415,7 +425,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const d = unitVec(sub(B, A));
       const n = { x: -d.y, y: d.x };
       const sideSign = outward.x * n.x + outward.y * n.y >= 0 ? 1 : -1;
-      const off = (DIM_LABEL_LIFT + row * 78) * fontScale;
+      // A row is a full em of the 140 unit label plus air: at 78 two chain labels overlapped by 4 units of height.
+      const off = (DIM_LABEL_LIFT + row * 96) * fontScale;
       return { x: mid.x + n.x * sideSign * off, y: mid.y + n.y * sideSign * off };
     };
     const clearRow = (f: { index: number }, a0: number, a1: number, label: string, firstRow: number): number => {
