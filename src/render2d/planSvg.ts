@@ -392,7 +392,13 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     // Every label on the drawing is placed against the ones already there, in drawing millimetres, so two
     // labels can never print on top of each other — including two labels from perpendicular walls that meet
     // at an inner corner, which is where the L room used to lose «1200» and «1000» into one another.
-    const placedBoxes: Box[] = [...roomLabels];
+    // «لازم تدخل خريطة الحبر قبل التوزيع»: the chain is placed with the symbols already on the sheet in front of it.
+    // Measured against the other labels alone it printed «1000/2000» across the sink, «2400/600» inside the cooker and
+    // «900» on the hood — a number on a symbol is the same fault as a name on one.
+    const symbolInk = inkRectsOf(out.join('\n'))
+      .filter((i) => i.pts !== 'text' && i.pts !== 'dim')
+      .map((i) => ({ x0: i.r.x0 - 4, y0: i.r.y0 - 4, x1: i.r.x1 + 4, y1: i.r.y1 + 4 }));
+    const placedBoxes: Box[] = [...roomLabels, ...symbolInk];
     const fs = 70 * fontScale;
     const cutsOf = (f: { index: number; length: number }): number[] => {
       const cuts = new Set<number>([0, f.length]);
@@ -828,7 +834,16 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   const roomCx = nums.length ? nums.reduce((a2, q) => a2 + q[0]!, 0) / nums.length : 0;
   const roomCy = nums.length ? nums.reduce((a2, q) => a2 + q[1]!, 0) / nums.length : 0;
   const dimMoves = new Map<string, { x: number; y: number }>();
-  const badgeBoxes = placed.map((b) => ({ x0: b.x0 - 8, y0: b.y0 - 8, x1: b.x1 + 8, y1: b.y1 + 8 }));
+  // The chain is laid out before the sheet knows what is under it. Here it is walked once more with the ink in hand, and
+  // a number that lands on a symbol, on a badge or too close to another number moves one full line out along its own
+  // wall — a dimension on a wall that runs up the page steps sideways, never down the page.
+  const GAP = 6; // 2 mm on paper at this scale, the fault line the desk measures
+  const obstacles: InkRect[] = [
+    ...ink.filter((i) => i.pts !== 'dim').map((i) => i.r),
+    ...placed.map((b) => ({ x0: b.x0 - GAP, y0: b.y0 - GAP, x1: b.x1 + GAP, y1: b.y1 + GAP })),
+  ];
+  const LEVEL = 150;
+  const takenDims: InkRect[] = [];
   for (const m of svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
     const el = m[0], attrs = m[1]!, body = m[2]!.trim();
     if (!/class="dimtxt"/.test(attrs)) continue;
@@ -837,17 +852,22 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
     const turned = /rotate\(\s*-?(90|270)/.test(attrs);
     const w = Math.max(size, body.length * size * 0.66);
     const hw = (turned ? size : w) / 2, hh = (turned ? w : size * 1.24) / 2;
-    const at = (px: number, py: number): InkRect => ({ x0: px - hw, y0: py - hh, x1: px + hw, y1: py + hh });
-    const clear = (b: InkRect): boolean => !badgeBoxes.some((q) => overlapRect(b, q));
-    if (clear(at(x0, y0))) continue;
-    const ux = x0 - roomCx, uy = y0 - roomCy;
-    const ud = Math.hypot(ux, uy) || 1;
+    const at = (px: number, py: number): InkRect => ({ x0: px - hw - GAP, y0: py - hh - GAP, x1: px + hw + GAP, y1: py + hh + GAP });
+    const clear = (b: InkRect): boolean => !obstacles.some((q) => overlapRect(b, q)) && !takenDims.some((q) => overlapRect(b, q));
+    if (clear(at(x0, y0))) { takenDims.push(at(x0, y0)); continue; }
+    // Outward is away from the room, on the wall's own axis.
+    const outX = turned ? Math.sign(x0 - roomCx) || 1 : 0;
+    const outY = turned ? 0 : Math.sign(y0 - roomCy) || 1;
+    let done = false;
     for (let k = 1; k <= 8; k++) {
-      const px = x0 + (ux / ud) * 60 * k, py = y0 + (uy / ud) * 60 * k;
+      const px = x0 + outX * LEVEL * k, py = y0 + outY * LEVEL * k;
       if (!clear(at(px, py))) continue;
       dimMoves.set(el, { x: px, y: py });
+      takenDims.push(at(px, py));
+      done = true;
       break;
     }
+    if (!done) takenDims.push(at(x0, y0));
   }
   let outSvg = svg;
   for (const [el, m] of dimMoves) {
