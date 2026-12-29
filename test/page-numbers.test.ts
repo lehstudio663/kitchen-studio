@@ -118,8 +118,11 @@ test('the printed scale is a standard one, and the drawing prints at it', async 
   assert.equal(pickPrintedScale(10), 10);
   assert.equal(pickPrintedScale(10.1), 20);
   assert.equal(pickPrintedScale(24), 25);
+  assert.equal(pickPrintedScale(26), 30);
+  assert.equal(pickPrintedScale(39.4), 40);
+  assert.equal(pickPrintedScale(51), 75);
   assert.equal(pickPrintedScale(50), 50);
   // Nothing standard holds it: the page takes the fit and says so rather than lying about a standard scale.
-  assert.equal(pickPrintedScale(63.2), 64);
+  assert.equal(pickPrintedScale(80.2), 81);
   for (const s of STANDARD_SCALES) assert.equal(pickPrintedScale(s), s);
 });

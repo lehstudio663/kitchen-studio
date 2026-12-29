@@ -134,7 +134,7 @@ export function withHeading(svg: string, text: string): string {
  * holds the drawing is the scale, and the drawing is centred in the space that leaves. Only when the drawing will not
  * fit even at 1:50 does the page take the fit itself, and then the number is the honest odd one.
  */
-export const STANDARD_SCALES = [5, 10, 20, 25, 50] as const;
+export const STANDARD_SCALES = [5, 10, 20, 25, 30, 40, 50, 75] as const;
 
 export function pickPrintedScale(required: number): number {
   const standard = STANDARD_SCALES.find((s) => s >= required);
@@ -146,7 +146,7 @@ export function pickPrintedScale(required: number): number {
  * and the bar's own length. The audit measures the same three on the rendered PDF — a number the frame believes about
  * itself is not evidence that the paper agrees.
  */
-export interface PageFrame { scale: number; inkWmm: number; inkHmm: number; barMm: number }
+export interface PageFrame { scale: number; inkWmm: number; inkHmm: number; barMm: number; xMm: number; yMm: number }
 export const lastPageFrames: PageFrame[] = [];
 
 const plainText = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim();
@@ -275,6 +275,9 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
     inkWmm: (inkW * perMm) / 10,
     inkHmm: (inkH * perMm) / 10,
     barMm,
+    // where the drawing sits on the paper, so the audit measures the drawing and not the furniture around it
+    xMm: tx / 10,
+    yMm: ty / 10,
   });
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
@@ -423,7 +426,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const frame = await pageFrame(technicalShot.dataUrl);
     if (frame) {
       addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
-      lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0 });
+      lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0, xMm: 0, yMm: 0 });
     }
   }
   for (const f of wallFrames(p.room)) {
