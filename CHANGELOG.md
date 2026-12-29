@@ -1,3 +1,9 @@
+## Build 274 — 29 Dec 2026, 10:12 (branch build/191, not merged)
+- **«وحدة أدراج» is a unit of its own in the picker.** He asked for the drawer unit as a catalogue item, not as a
+  drawer count typed onto a base cabinet: it is added as one whole unit — 600 wide, three drawers, no door leaf —
+  and it arrives on the study's 400 mm box instead of the generic slide. The front heights are an equal split until
+  he sets them, because no catalogue prints drawer-front heights and a number nobody published is a guess.
+- Tests: 560 pass, 0 fail (one new, in `test/drawer-boxes.test.ts`).
 ## Build 273 — 29 Dec 2026, 09:37 (branch build/191, not merged)
 - **The drawer box is a part, not a line.** The study's confirmed boxes are in the app: Blum TANDEMBOX Antaro M 350
   and M 400, the inner 500, and the 45 cm Egyptian slide, each with its own length, load, catalogue code and page.

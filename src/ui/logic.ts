@@ -15,7 +15,7 @@ export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
   | 'hood' | 'sink' | 'sinkUnit' | 'fridge' | 'washer' | 'cooker' | 'duct'
   | 'corner135' | 'wallCorner135' | 'cornerL' | 'wallCornerL' | 'island' | 'bar' | 'tower'
-  | 'cornerCarousel' | 'cornerLemans' | 'cornerMagic' | 'cornerDrawers' | 'trolley'
+  | 'cornerCarousel' | 'cornerLemans' | 'cornerMagic' | 'cornerDrawers' | 'trolley' | 'drawerUnit'
   | 'basketColumn' | 'cooler' | 'applianceColumn';
 
 export interface CatalogueItem {
@@ -49,6 +49,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { key: 'cornerMagic', ar: 'ركنة ماجيك كورنر', en: 'Magic Corner' },
   { key: 'cornerDrawers', ar: 'ركنة أدراج', en: 'Corner drawer bank' },
   { key: 'trolley', ar: 'ترولي', en: 'Trolley (pull-out box)' },
+  { key: 'drawerUnit', ar: 'وحدة أدراج', en: 'Drawer unit' },
   { key: 'basketColumn', ar: 'عمود سلات', en: 'Basket column' },
   { key: 'cooler', ar: 'مبرد مياه غاطس', en: 'Water cooler' },
   { key: 'applianceColumn', ar: 'عمود أجهزة', en: 'Appliance column' },
@@ -254,6 +255,7 @@ export function catalogueWidth(key: CatalogueKey): number {
     case 'bar': return 1400;
     case 'fridge': return 700;
     case 'trolley': return 450;
+    case 'drawerUnit': return 600;
     case 'basketColumn': return 300;
     case 'cooler': return 300;
     case 'applianceColumn': return 600;
@@ -338,6 +340,19 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       return { unit: {
         shape: 'straight', id, name, category: key, wall, along: spot,
         width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0, doors: key === 'base' ? 1 : undefined,
+      } };
+    }
+    case 'drawerUnit': {
+      // «وحدة أدراج» is a unit of its own, not a base cabinet with a drawer count typed on it: three drawers on the
+      // study's 400 mm box, the row its catalogue confirms. Heights are an equal split until he sets them, because
+      // no catalogue prints drawer-front heights — a number nobody published is a guess on a cut list.
+      const width = 600;
+      const spot = firstFreeSpot(p, wall, width, 'floor');
+      if (spot === null) return { refusal: full };
+      return { unit: {
+        shape: 'straight', id, name, category: 'base', wall, along: spot,
+        width, depth: STD.baseDepth, height: STD.baseHeight, elevation: 0,
+        doors: 0, leaves: 0, drawers: 3, drawerBox: 'tandem400',
       } };
     }
     case 'hood':

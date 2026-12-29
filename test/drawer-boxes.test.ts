@@ -4,6 +4,7 @@ import { DRAWER_BOXES, DRAWER_BOX_CLEARANCE_MM, drawerBoxById, drawerBoxProblem,
 import { hardwareRows } from '../src/core/hardware';
 import { checkProject } from '../src/core/checks';
 import { createProject } from '../src/model/project';
+import { CATALOGUE, newUnitOr } from '../src/ui/logic';
 import type { Project, StraightUnit, Unit } from '../src/core/types';
 
 /** A base unit with a drawer bank: the box the study lists has to fit inside it. */
@@ -67,4 +68,20 @@ test('the hardware line orders the box, and the plain slide line stays for drawe
 
   const plain = hardwareRows([{ kind: 'drawer', height: 200, elevation: 80, flap: false }]);
   assert.ok(plain.some((r) => r.item === 'مجرى درج'), 'a file that names no box reads exactly as it did');
+});
+
+test('«وحدة أدراج» is a unit of its own in the catalogue, with three drawers on the study\'s box', () => {
+  const p = createProject({ name: 't', width: 4100, length: 3600 });
+  const made = newUnitOr(p, 'drawerUnit', 0, 'وحدة أدراج');
+  assert.ok(made.unit, 'it is added as a whole unit');
+  const u = made.unit!;
+  assert.equal(u.category, 'base');
+  assert.equal(u.drawers, 3, 'three drawers, not a count typed onto a base cabinet');
+  assert.equal(u.drawerBox, 'tandem400', 'on the 400 box the catalogue confirms');
+  assert.equal((u.doors ?? 0) + (u.leaves ?? 0), 0, 'and no door leaf anywhere on the front');
+  const straight = u as StraightUnit;
+  assert.ok(straight.width > 0 && straight.depth > 0);
+  // It is offered in the picker, and it fits a 600-deep unit without a word of warning.
+  assert.ok(CATALOGUE.some((c) => c.key === 'drawerUnit' && c.ar === 'وحدة أدراج'), 'it is in the catalogue list');
+  assert.equal(drawerBoxProblem(u as never), null);
 });
