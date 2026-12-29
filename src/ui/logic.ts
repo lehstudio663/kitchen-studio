@@ -9,7 +9,7 @@ import { PLINTH_HEIGHT, SINK_COLOUR, SINK_FIXED_HEIGHT } from '../core/baseDetai
 
 /** The user's own standards (voice note, 18 Dec): base 900 incl. plinth, wall units 800 from 1440, depths 600/380. */
 export { STD } from '../core/standards';
-import { STD } from '../core/standards';
+import { HOOD_ELEVATION, STD } from '../core/standards';
 
 export type CatalogueKey =
   | 'base' | 'wall' | 'tall' | 'appliance' | 'spacer'
@@ -272,8 +272,8 @@ export function catalogueWidth(key: CatalogueKey): number {
  * a 70 cm fridge, a 60 cm washer and a 60 cm full cooker with its oven. Every size stays editable per unit.
  */
 const APPLIANCES: Record<'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duct', { width: number; depth: number; height: number; elevation: number }> = {
-  // A wall-mounted chimney hood hangs 1500 above the floor (600 clear over the hob) and is 600 deep at the body.
-  hood: { width: 600, depth: 500, height: 600, elevation: 1500 },
+  // A wall-mounted chimney hood hangs at HOOD_ELEVATION — 1510, his number, ten millimetres above the wall units.
+  hood: { width: 600, depth: 500, height: 600, elevation: HOOD_ELEVATION },
   // A sink sits in a 60 cm base cabinet: 900 high with the worktop, 600 deep.
   sink: { width: 600, depth: 600, height: 900, elevation: 0 },
   // A two-door fridge: 70 cm wide, 70 cm deep, 180 cm high.
@@ -283,7 +283,9 @@ const APPLIANCES: Record<'hood' | 'sink' | 'fridge' | 'washer' | 'cooker' | 'duc
   // A full cooker: oven below, hob on top, 60 × 60, 85 cm high.
   cooker: { width: 600, depth: 600, height: 850, elevation: 0 },
   // The duct box that sits above a hood, up to the ceiling: 60 wide, 30 deep, 60 high, from 2100 up.
-  duct: { width: 600, depth: 300, height: 600, elevation: 2100 },
+  // The duct box sits ON the hood: the hood's own elevation plus its 600 of height. At a fixed 2100 a 1510 hood ended at
+  // 2110 and the duct was placed beside it instead of above it.
+  duct: { width: 600, depth: 300, height: 600, elevation: HOOD_ELEVATION + 600 },
 };
 
 /**

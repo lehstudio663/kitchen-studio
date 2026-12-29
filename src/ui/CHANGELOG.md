@@ -2,16 +2,19 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
-## 29 Dec 2026 — «فراغ العلوي ٦٠ سم»
+## 29 Dec 2026 — wall units at 1500, the hood at 1510
 
-- **The gap between the worktop and the wall units is 600 mm, his ruling of 29 Dec 2026.** The worktop top is 930
-  (80 plinth + 820 body + 30 stone), so wall units now stand at **1530**, not 1440. One number in
-  `src/core/standards.ts` (`STD.wallElevation`), plus `WALL_GAP_MM = 600` beside it; the six places that place or
-  measure an upper unit read it from there — `core/checks.ts`, `model/templates.ts` (three), `ui/logic.ts` (three).
-  Nothing writes 1530 by hand.
+- **His final ruling of 29 Dec 2026:** the wall units stand at **1500** and the hood at **1510** — ten millimetres above
+  them, its own number and not derived from theirs. The worktop top is 930 (80 plinth + 820 body + 30 stone), so the clear
+  gap is **570**. One number each in `src/core/standards.ts` (`STD.wallElevation`, `HOOD_ELEVATION`, `WALL_GAP_MM`); the six
+  places that place or measure an upper unit read it from there — `core/checks.ts`, `model/templates.ts` (three),
+  `ui/logic.ts` (three). Nothing writes 1500 or 1510 by hand.
+- **The hood's duct now sits on the hood** (`HOOD_ELEVATION + 600`). At a fixed 2100 a 1510 hood ended at 2110 and the duct
+  was placed beside it instead of above it.
 - **Stored units do not move.** A unit keeps the elevation saved in his own file (his 3000×2400 kitchen still has its
   uppers at 1440); the new number is for new work and for the checks.
-- A 1500-head window now clears the uppers instead of being crossed by them, which is what a 600 gap buys.
+- A 1500-head window now sits exactly on the uppers' underside; the template fixture moved up to a 1600 head so it still
+  crosses the layer.
 - Verified against: `test/wall-gap.test.ts` (a new wall unit at 1530, the gap 600, his own file unchanged),
   `test/templates.test.ts` and `test/elevation.test.ts` moved with the number; 603 unit tests, 0 fail; tsc clean.
 

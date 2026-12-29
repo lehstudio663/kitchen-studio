@@ -77,8 +77,8 @@ test('a leftover narrower than the minimum unit width becomes a filler with its 
 
 test('fill upper keeps wall units off a window and splits the wall into two runs', () => {
   let p = createProject({ name: 'x', width: 3000, length: 2400 });
-  // window 1300 wide on wall 0, sill 1050, head 1600: it crosses the wall-unit layer (1530..2330). At the old head of 1500
-  // the window cleared the uppers — a real improvement of the 600 gap, and the reason this fixture moved up with it.
+  // window 1300 wide on wall 0, sill 1050, head 1600: it crosses the wall-unit layer (1500..2300). A 1500 head now sits
+  // exactly on the uppers' underside, so this fixture moved up with the number.
   p = { ...p, openings: [{ id: 'w', kind: 'window', wall: 0, along: 850, width: 1300, sill: 1050, head: 1600 }] };
   const filled = fillWall(0, 'wall', LABELS_AR)(p);
   const gaps = freeIntervals(filled, 0, 'wall');

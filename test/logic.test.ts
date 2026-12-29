@@ -277,7 +277,7 @@ test('the appliances he named are placed one at a time with real sizes (REQ-051)
   const p = createProject({ name: 'appliances', width: 6000, length: 3600 });
   const want: Array<[string, number, number, number, number]> = [
     // key, width, depth, height, elevation
-    ['hood', 600, 500, 600, 1500],
+    ['hood', 600, 500, 600, 1510],
     ['sink', 600, 600, 900, 0],
     ['fridge', 700, 700, 1800, 0],
     ['washer', 600, 600, 850, 0],
@@ -347,18 +347,18 @@ test('a hood and its duct stack on the same wall without fighting (REQ-057)', ()
   const both = addUnit(duct.unit!)(withHood);
   if (duct.unit!.shape === 'straight' && hood.unit!.shape === 'straight') {
     assert.equal(duct.unit.along, hood.unit.along, 'the duct should sit above the hood, not beside it');
-    assert.equal(hood.unit.elevation, 1500);
+    assert.equal(hood.unit.elevation, 1510);
     assert.equal(hood.unit.height, 600);
-    assert.equal(duct.unit.elevation, 2100);
+    assert.equal(duct.unit.elevation, 2110, 'the duct sits on the hood: 1510 + 600');
   }
   assert.deepEqual(checkProject(both).filter((i) => i.code === 'UNIT_OVERLAP'), []);
 });
 
 test('a raised appliance is placed against its own heights, not the whole layer (REQ-057)', () => {
-  // A base run fills the floor layer. A hood at 1500 clears it; a hood at 0 would not.
+  // A base run fills the floor layer. A hood at 1510 clears it; a hood at 0 would not.
   let p = createProject({ name: 'raised', width: 3000, length: 3000 });
   p = fillWall(0, 'floor', LABELS_AR)(p);
   const hood = newUnitOr(p, 'hood', 0, 'شفاط');
-  assert.ok(hood.unit, 'a hood at 1500 was refused over a base run');
-  assert.equal(hood.unit!.elevation, 1500);
+  assert.ok(hood.unit, 'a hood at 1510 was refused over a base run');
+  assert.equal(hood.unit!.elevation, 1510);
 });
