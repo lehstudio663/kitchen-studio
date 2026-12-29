@@ -25,6 +25,23 @@ export interface UnitDetailNumbers {
   fronts: Array<{ kind: string; xMm: number; widthMm: number; heightMm: number; fromBottomMm: number }>;
 }
 
+/**
+ * A corner's leaves, laid out across the flat face the detail draws.
+ *
+ * `cornerFronts()` gives every leaf the same `along` (the 3 mm gap), because on the corner itself they hang on two
+ * different legs. Flattened onto one face that put both leaves of an L corner on the same x, so the sheet showed one
+ * door: the second is placed after the first, gap included.
+ */
+function cornerLeavesAcross(u: Unit): Array<{ side: string; along: number; width: number; height: number }> {
+  const leaves = cornerFronts(u);
+  let at = 0;
+  return leaves.map((leaf) => {
+    const placed = { side: leaf.side, along: at === 0 ? leaf.along : at, width: leaf.width, height: leaf.height };
+    at = placed.along + leaf.width + leaf.along;
+    return placed;
+  });
+}
+
 export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   const width = u.shape === 'straight' || u.shape === 'free' ? u.width : u.shape === 'corner' ? Math.max(u.legA, u.legB) : 0;
   const depth = u.shape === 'straight' || u.shape === 'free' ? u.depth : u.shape === 'corner' ? Math.max(u.depthA, u.depthB) : 0;
@@ -38,7 +55,7 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     // 418×814, against every other page in the same PDF. `cornerFronts()` is the one place that knows a corner's
     // leaves, and the detail, the cut list, the door schedule and the 3D all read it.
     fronts: u.shape === 'corner'
-      ? cornerFronts(u).map((leaf) => ({
+      ? cornerLeavesAcross(u).map((leaf) => ({
           kind: leaf.side === 'face' ? 'ضلفة قطرية' : `ضلفة ${leaf.side}`,
           xMm: Math.round(leaf.along),
           widthMm: Math.round(leaf.width),
@@ -58,6 +75,9 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
 export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions = {}): string | null {
   const u = p.units.find((x) => x.id === unitId);
   if (!u) return null;
+  // A separator is a 20 mm board, not a cabinet: a page of its own drew a 3000-unit sheet around it seven times and
+  // told a workshop nothing. The separators have one page together (`separatorsSvg`).
+  if (u.panel) return null;
   const n = unitDetailNumbers(p, u);
   const today = opt.date ?? new Date();
   const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;

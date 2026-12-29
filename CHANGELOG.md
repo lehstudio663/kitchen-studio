@@ -1,3 +1,17 @@
+## Build 240 — 29 Dec 2026, 05:38
+- **The L corner shows its two leaves.** `cornerFronts()` gives every leaf the same `along` (the 3 mm gap) because on
+  the corner they hang on two different legs; flattened onto the detail's face that put both on the same x and the
+  sheet showed one door. The second leaf is placed after the first now: 397 + 397 across the 1000 face.
+- **The index is written from the pages that exist.** It was a second hand-written list, and it drifted: it said
+  «٨ موقع كل وحدة» when thirty detail pages had already taken that page to 40, and its order did not match the pages'
+  order. Every page now carries a label as it is made, the numbers are the pages' own numbers, and a run of identical
+  pages prints as a range («٧–٣٦ · تفصيل وحدة (٣٠)»).
+- **The separators are one page.** Seven 20 mm boards had seven detail sheets of their own, each a 3000-unit page
+  around a board. One page lists them: wall, place on it, thickness, height and depth.
+- **The positions table is two blocks on one sheet**, each with its own header row and columns as wide as their
+  longest entry, so the page is close to A4 instead of a three-metre strip.
+- Tests: 529 pass, 0 fail (6 new: the two leaves of an L corner take two x, the separators are one page and no detail,
+  the index numbers are the page numbers, a run prints as a range, the table has two header rows).
 ## Build 239 — 29 Dec 2026, 05:28
 - **The clipped title, fixed once for every page.** The headings were drawn `text-anchor="end"` with
   `direction="rtl"`, and in RTL "end" is the LEFT edge of the text: every right-hand heading was thrown off the

@@ -68,3 +68,11 @@ test('the page declares its scale and one row per unit leg', () => {
   assert.equal((svg.match(/data-kind="position-name"/g) ?? []).length, unitPositionRows(p).length);
   assert.ok(svg.includes('موقع كل وحدة'));
 });
+
+test('the table is two blocks on one sheet, each with its own header row', () => {
+  const p = kitchen();
+  const svg = unitPositionsSvg(p)!;
+  const headers = (svg.match(/الوحدة<\/text>/g) ?? []).length;
+  assert.equal(headers, 2, 'a header row per block');
+  assert.equal((svg.match(/data-kind="position-name"/g) ?? []).length, unitPositionRows(p).length);
+});

@@ -106,20 +106,40 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const dash = (v: number | null): string => (v === null ? '—' : fmtMm(v));
 
-export function unitPositionsSvg(p: Project, opt: { date?: Date } = {}): string | null {
-  const rows = unitPositionRows(p);
-  if (!rows.length) return null;
-  const today = opt.date ?? new Date();
-  const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const W = 3000;
-  const rowH = 110;
-  const head = 420;
-  const H = head + rows.length * rowH + 160;
-  const cols = [W - 160, W - 760, W - 1060, W - 1360, W - 1700, W - 2030, W - 2330, W - 2620];
-  const titles = ['الوحدة', 'الحيطة', 'الطبقة', 'من أول الحيطة', 'من آخر الحيطة', 'العرض', 'الارتفاع', 'من الأرض'];
+/**
+ * The table is laid out in two blocks on one sheet, the first on the right.
+ *
+ * A kitchen of fifty rows in one column runs the page three metres long: the title ends up at one end of a ribbon and
+ * the rows at the other, and on paper it is a strip nobody can hold. Two blocks of half the rows each keep the page
+ * close to A4 landscape, and every block carries its own header row so a row is never read against the wrong column.
+ */
+const COL_HEADERS = ['الوحدة', 'الحيطة', 'الطبقة', 'من أول الحيطة', 'من آخر الحيطة', 'العرض', 'الارتفاع', 'من الأرض'];
+// Each column's own width, from the right edge leftwards. A fixed step put «من أول الحيطة» on top of «من آخر الحيطة»
+// and let a corner's «ركنة L بضلفتين · رجل A» run into the wall number: a column is as wide as the longest thing in it.
+const COL_W = [470, 120, 150, 300, 300, 160, 190, 210];
+const ROW_H = 110;
+const HEAD_Y = 470;
+const BLOCK_W = COL_W.reduce((a, b) => a + b, 0) + 80;
+
+function colOffsets(rightEdge: number): number[] {
+  const out: number[] = [];
+  let at = rightEdge;
+  for (const w of COL_W) {
+    out.push(at);
+    at -= w;
+  }
+  return out;
+}
+
+function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): string {
+  const colX = colOffsets(rightEdge);
+  const head = COL_HEADERS.map(
+    (t, c) =>
+      `<text x="${colX[c]}" y="${topY}" text-anchor="start" direction="rtl" font-size="38" font-weight="700" fill="#24303a">${esc(t)}</text>`,
+  ).join('');
   const body = rows
     .map((r, i) => {
-      const y = head + (i + 1) * rowH;
+      const y = topY + (i + 1) * ROW_H;
       const vals = [
         r.name,
         r.wall === null ? '—' : String(r.wall),
@@ -133,24 +153,37 @@ export function unitPositionsSvg(p: Project, opt: { date?: Date } = {}): string 
       return vals
         .map(
           (v, c) =>
-            `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="46" fill="#24303a"${c === 0 ? ' data-kind="position-name"' : ''}>${esc(bidi(String(v)))}</text>`,
+            `<text x="${colX[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="${c === 0 ? 38 : 42}" fill="#24303a"${c === 0 ? ' data-kind="position-name"' : ''}>${esc(bidi(String(v)))}</text>`,
         )
         .join('');
     })
     .join('');
-  const headRow = titles
-    .map(
-      (t, c) =>
-        `<text x="${cols[c]}" y="${head}" text-anchor="start" direction="rtl" font-size="48" font-weight="700" fill="#24303a">${esc(t)}</text>`,
-    )
-    .join('');
+  // A rule under the header, so a row is read against the column above it and not the one beside it.
+  const left = rightEdge - COL_W.reduce((a, b) => a + b, 0);
+  const rule = `<line x1="${left - 20}" y1="${topY + 26}" x2="${rightEdge + 20}" y2="${topY + 26}" stroke="#8a939c" stroke-width="3"/>`;
+  return head + rule + body;
+}
+
+export function unitPositionsSvg(p: Project, opt: { date?: Date } = {}): string | null {
+  const rows = unitPositionRows(p);
+  if (!rows.length) return null;
+  const today = opt.date ?? new Date();
+  const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const half = Math.ceil(rows.length / 2);
+  const first = rows.slice(0, half);
+  const second = rows.slice(half);
+  const W = BLOCK_W * 2 + 160;
+  const bodyRows = Math.max(first.length, second.length);
+  const H = HEAD_Y + bodyRows * ROW_H + 200;
+  const rightBlock = blockSvg(first, W - 120, HEAD_Y);
+  // The second block's right edge is its own width plus a margin: any further left and its last column runs off the page.
+  const leftBlock = second.length ? blockSvg(second, COL_W.reduce((a, b) => a + b, 0) + 40, HEAD_Y) : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-kind="unit-positions" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 160}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
-    + `<text x="${W - 160}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} صف`))}</text>`
-    + `<text x="${W - 160}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">كل المقاسات بالمللي، مقاسة من أول الحيطة وآخرها زي ما هي مرسومة على الواجهة.</text>`
-    + headRow
-    + body
-    + `<text x="${W - 160}" y="${H - 60}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
+    + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
+    + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} صف`))}</text>`
+    + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة. الجدول متقسّم على عمودين: النص الأول يمين.</text>`
+    + rightBlock + leftBlock
+    + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
     + `</svg>`;
 }

@@ -13,6 +13,7 @@ import { unitDetailSvg } from '../render2d/unitDetailSvg';
 import { doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
 import { pointsScheduleSvg, pointRows } from '../render2d/pointsScheduleSvg';
 import { unitPositionsSvg, unitPositionRows } from '../render2d/unitPositionsSvg';
+import { separatorsSvg, separatorRows } from '../render2d/separatorsSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -114,6 +115,14 @@ function surfacesLine(p: Project): string {
 
 export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; width: number; height: number } | null): Promise<Uint8Array> {
   const pages: PdfImagePage[] = [];
+  // The index is written from THIS list, not from a second hand-written one: the two drifted apart, and the sheet
+  // told a reader that the positions table was page 8 when the thirty detail pages in front of it had already taken
+  // it to page 40. A label goes on with every page, so the number on the index is the page's own number.
+  const labels: string[] = [];
+  const addPage = (page: PdfImagePage, label: string): void => {
+    pages.push(page);
+    labels.push(label);
+  };
   const surfaces = surfacesLine(p);
   // The plan is a drawing, not a picture: it declares a standard scale, prints it, and the PDF page is sized to it,
   // so a 100% print measures what the dimensions say. The scale is picked from the drawing's own size, the same
@@ -122,13 +131,13 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   const planScale = pickScale(planBox.w, planBox.h);
   const planPage = withHeading(planSvg(p, { fontScale: 2, legend: true, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
   const plan = await raster(planPage, 2400, 'image/jpeg');
-  pages.push({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) });
+  addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freePage = freeUnitsSvg(p);
   if (freePage) {
     const free = await raster(freePage, 2400, 'image/jpeg');
-    pages.push({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) });
+    addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
   }
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
@@ -136,38 +145,45 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const bin = atob(technicalShot.dataUrl.split(',')[1] ?? '');
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-    pages.push({ jpeg: bytes, width: technicalShot.width, height: technicalShot.height });
+    addPage({ jpeg: bytes, width: technicalShot.width, height: technicalShot.height }, 'المنظور');
   }
   for (const f of wallFrames(p.room)) {
     const svg = withHeading(elevationSvg(p, f.index, { fontScale: 2 }), `حيطة ${f.index}`);
     const el = await raster(svg, 2400, 'image/jpeg');
-    pages.push({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) });
+    addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة حيطة ${f.index}`);
   }
-  // One page per unit: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
+  // One page per cabinet: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
+  // A separator has no page of its own — it is a 20 mm board, and the separators have one page together below.
   for (const u of p.units) {
     const svg = unitDetailSvg(p, u.id);
     if (!svg) continue;
     const det = await raster(svg, 2400, 'image/jpeg');
-    pages.push({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) });
+    addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
   const doors = doorScheduleSvg(p);
   if (doors) {
     const d = await raster(doors, 2400, 'image/jpeg');
-    pages.push({ jpeg: d.bytes, width: d.width, height: d.height });
+    addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف (${doorRows(p).length} ضلفة)`);
   }
   // Where every unit stands: the wall, the offset from each end, the width and the height off the floor, one page.
   // A reader who has to find one cabinet otherwise walks three pages to do it.
   const positions = unitPositionsSvg(p);
   if (positions) {
     const pos = await raster(positions, 2400, 'image/jpeg');
-    pages.push({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) });
+    addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة (${unitPositionRows(p).length} صف)`);
+  }
+  // The separators, together on one page: seven 20 mm boards do not need seven sheets.
+  const seps = separatorsSvg(p);
+  if (seps) {
+    const sp = await raster(seps, 2400, 'image/jpeg');
+    addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const points = pointsScheduleSvg(p);
   if (points) {
     const pt = await raster(points, 2400, 'image/jpeg');
-    pages.push({ jpeg: pt.bytes, width: pt.width, height: pt.height });
+    addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
   }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
@@ -175,24 +191,38 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   if (cutListRows(p).length) {
     for (const svg of cutListPages(p)) {
       const cut = await raster(svg, 2400, 'image/jpeg');
-      pages.push({ jpeg: cut.bytes, width: cut.width, height: cut.height });
+      addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height }, 'قايمة القص');
     }
   }
-  // The index: a workshop holding twelve pages needs to know which page is the wall it is standing at. It is built
-  // after the pages exist, from what they actually are, and put at the front.
-  const entries: string[] = ['١ · المسقط العام'];
-  if (freeUnitsSvg(p)) entries.push(`${entries.length + 1} · الوحدات الحرة`);
-  for (const f of wallFrames(p.room)) entries.push(`${entries.length + 1} · واجهة حيطة ${f.index}`);
-  const detailCount = p.units.filter((u) => unitDetailSvg(p, u.id)).length;
-  if (detailCount) entries.push(`${entries.length + 1}–${entries.length + detailCount} · تفصيل الوحدات (${detailCount} وحدة)`);
-  if (unitPositionRows(p).length) entries.push(`${entries.length + 1} · موقع كل وحدة (${unitPositionRows(p).length} صف)`);
-  if (pointRows(p).length) entries.push(`${entries.length + 1} · جدول النقاط (${pointRows(p).length} نقطة)`);
-  if (doorRows(p).length) entries.push(`${entries.length + 1} · جدول الضلف (${doorRows(p).length} ضلفة)`);
-  const cutCount = cutListPages(p).length;
-  for (let i = 0; i < cutCount; i += 1) entries.push(`${entries.length + 1} · قايمة القص — صفحة ${i + 1} من ${cutCount}`);
-  const index = await raster(indexSvg(p, entries), 2400, 'image/jpeg');
+  // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
+  const index = await raster(indexSvg(p, indexEntries(labels)), 2400, 'image/jpeg');
   pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height });
   return buildPdf(pages, p.name);
+}
+
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const ar = (n: number): string => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]!);
+
+/**
+ * The contents list, built from the pages that exist.
+ *
+ * Consecutive pages with the same label are printed as a range, so thirty unit details are one line «٧–٣٦» and five
+ * cut-list pages are one line, and the numbers are the pages' own numbers because they come from the same list.
+ */
+export function indexEntries(labels: string[]): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < labels.length) {
+    let j = i;
+    while (j + 1 < labels.length && labels[j + 1] === labels[i]) j += 1;
+    // +1 for the page numbering, +1 for the index page itself, which is put in front of them all.
+    const from = i + 2;
+    const to = j + 2;
+    if (j > i) out.push(`${ar(from)}–${ar(to)} · ${labels[i]} (${ar(j - i + 1)})`);
+    else out.push(`${ar(from)} · ${labels[i]}`);
+    i = j + 1;
+  }
+  return out;
 }
 
 /** The contents page: the sheet's own index, written from the pages that were actually made. */

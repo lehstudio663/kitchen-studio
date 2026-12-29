@@ -30,12 +30,14 @@ test('every unit in his kitchen can be detailed', () => {
   const p = kitchen();
   let drawn = 0;
   for (const u of p.units) {
+    // A separator is a board, not a cabinet: it is listed on the separators page instead of getting a sheet of its own.
+    if (u.panel) { assert.equal(unitDetailSvg(p, u.id), null); continue; }
     const svg = unitDetailSvg(p, u.id);
     if (!svg) continue;
     drawn += 1;
     assert.ok(svg.includes(`data-id="${u.id}"`), `${u.name}: the sheet is the unit's own`);
   }
-  assert.equal(drawn, p.units.length, 'no unit is left without a detail page');
+  assert.equal(drawn, p.units.filter((u) => !u.panel).length, 'no cabinet is left without a detail page');
 });
 
 test('a unit that is not in the project has no detail', () => {
