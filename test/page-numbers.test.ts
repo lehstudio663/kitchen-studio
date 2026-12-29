@@ -108,3 +108,18 @@ test('the paper prints one numeral system: Western digits, on every page', () =>
   }
   assert.equal(westernDigits('ركنة ١٣٥° · ٩٠٠×٨٢٠ مم'), 'ركنة 135° · 900×820 مم');
 });
+
+test('the printed scale is a standard one, and the drawing prints at it', async () => {
+  const { pickPrintedScale, STANDARD_SCALES } = await import('../src/export/sheet');
+  // 1:5 first, then 1:10, 1:20, 1:25, 1:50: the first that still holds the drawing. A sheet that printed «1:7.5» asked
+  // a workshop to do arithmetic before it could measure anything.
+  assert.equal(pickPrintedScale(4.2), 5);
+  assert.equal(pickPrintedScale(7.5), 10);
+  assert.equal(pickPrintedScale(10), 10);
+  assert.equal(pickPrintedScale(10.1), 20);
+  assert.equal(pickPrintedScale(24), 25);
+  assert.equal(pickPrintedScale(50), 50);
+  // Nothing standard holds it: the page takes the fit and says so rather than lying about a standard scale.
+  assert.equal(pickPrintedScale(63.2), 64);
+  for (const s of STANDARD_SCALES) assert.equal(pickPrintedScale(s), s);
+});

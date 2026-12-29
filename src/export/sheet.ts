@@ -125,6 +125,29 @@ export function withHeading(svg: string, text: string): string {
  * CENTRED; and the scale printed on the sheet is computed from the fit that was actually applied, not written by
  * hand. A page that says 1:20 is 1:20 at 100%.
  */
+/**
+ * The printed scale: a standard one, or the fit when even the coarsest standard will not hold the drawing.
+ *
+ * The sheet used to print whatever the fit produced - «1:7.5» - and a scale nobody recognises is a scale a workshop
+ * stops to work out on a calculator. Drafting sheets use 1:5, 1:10, 1:20, 1:25, 1:50: the first of those that still
+ * holds the drawing is the scale, and the drawing is centred in the space that leaves. Only when the drawing will not
+ * fit even at 1:50 does the page take the fit itself, and then the number is the honest odd one.
+ */
+export const STANDARD_SCALES = [5, 10, 20, 25, 50] as const;
+
+export function pickPrintedScale(required: number): number {
+  const standard = STANDARD_SCALES.find((s) => s >= required);
+  return standard ?? Math.ceil(required);
+}
+
+/**
+ * Every page the last sheet printed, as the frame placed it: the scale, the drawing's size on the paper in millimetres,
+ * and the bar's own length. The audit measures the same three on the rendered PDF — a number the frame believes about
+ * itself is not evidence that the paper agrees.
+ */
+export interface PageFrame { scale: number; inkWmm: number; inkHmm: number; barMm: number }
+export const lastPageFrames: PageFrame[] = [];
+
 const plainText = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim();
 
 export async function fitPage(svg: string, text: string, marginMm = 8): Promise<string> {
@@ -193,9 +216,10 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // and a number that was 1.33x wrong. The drawing declares its own units per millimetre, and the printed scale is
   // computed from it: one fit, one place, no second path.
   const unitPerMm = Number(/data-unit-per-mm="([\d.]+)"/.exec(src)?.[1] ?? '1') || 1;
-  const trueScale = 10 / (fit * unitPerMm);
-  const printedScale = Math.max(1, Number(trueScale.toFixed(1)));
-  const perMm = fit;
+  const printedScale = pickPrintedScale(10 / (fit * unitPerMm));
+  // The drawing prints at exactly the scale it names: the paper millimetres per drawing unit come from that scale, not
+  // from the fit, so a page never says one number and measures another.
+  const perMm = 10 / (printedScale * unitPerMm);
   const tx = pad + (availW - inkW * perMm) / 2;
   const ty = pad + head + (availH - inkH * perMm) / 2;
   const fs = Math.min(availW / 34, availW / Math.max(12, text.length * 0.62));
@@ -237,6 +261,12 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const body = relabelled.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
+  lastPageFrames.push({
+    scale: printedScale,
+    inkWmm: (inkW * perMm) / 10,
+    inkHmm: (inkH * perMm) / 10,
+    barMm,
+  });
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
@@ -335,6 +365,8 @@ function surfacesLine(p: Project): string {
 }
 
 export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; width: number; height: number } | null): Promise<Uint8Array> {
+  // The index is built last and printed first, so its scale moves to the front with it.
+  lastPageFrames.length = 0;
   const pages: PdfImagePage[] = [];
   // The index is written from THIS list, not from a second hand-written one: the two drifted apart, and the sheet
   // told a reader that the positions table was page 8 when the thirty detail pages in front of it had already taken
@@ -438,6 +470,8 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.
   pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height, ...pageOf(indexPage) });
+  lastPageFrames.unshift(lastPageFrames[lastPageFrames.length - 1]!);
+  (globalThis as { __pageFrames?: PageFrame[] }).__pageFrames = lastPageFrames.slice();
   return buildPdf(pages, p.name);
 }
 
