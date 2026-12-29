@@ -1,3 +1,8 @@
+## Build 233 — 29 Dec 2026, 04:17
+- **The sheet has an index.** A contents page at the front, written from the pages that were actually made: the plan,
+  the free units when there are any, one line per wall elevation, and the cut list's pages with their count. A workshop
+  holding twelve pages needs to know which page is the wall it is standing at.
+- Tests: 505 pass, 0 fail.
 ## Build 232 — 29 Dec 2026, 04:15
 - **The sheet and the drawing now agree on every profile.** The corner branch in the cut list `continue`d past the
   profile block, so five profiles were drawn in the 3D and never appeared on the sheet; and a glass leaf's profile was

@@ -148,5 +148,28 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
       pages.push({ jpeg: cut.bytes, width: cut.width, height: cut.height });
     }
   }
+  // The index: a workshop holding twelve pages needs to know which page is the wall it is standing at. It is built
+  // after the pages exist, from what they actually are, and put at the front.
+  const entries: string[] = ['١ · المسقط العام'];
+  if (freeUnitsSvg(p)) entries.push(`${entries.length + 1} · الوحدات الحرة`);
+  for (const f of wallFrames(p.room)) entries.push(`${entries.length + 1} · واجهة حيطة ${f.index}`);
+  const cutCount = cutListPages(p).length;
+  for (let i = 0; i < cutCount; i += 1) entries.push(`${entries.length + 1} · قايمة القص — صفحة ${i + 1} من ${cutCount}`);
+  const index = await raster(indexSvg(p, entries), 2400, 'image/jpeg');
+  pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height });
   return buildPdf(pages, p.name);
+}
+
+/** The contents page: the sheet's own index, written from the pages that were actually made. */
+function indexSvg(p: Project, entries: string[]): string {
+  const W = 2400;
+  const rowH = 170;
+  const H = 520 + entries.length * rowH + 220;
+  const rows = entries.map((e, i) => `<text x="${W - 220}" y="${420 + i * rowH}" text-anchor="end" direction="rtl" font-size="86" fill="#24303a">${e.replace(/&/g, '&amp;')}</text>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-kind="sheet-index">`
+    + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
+    + `<text x="${W - 220}" y="240" text-anchor="end" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
+    + `<text x="${W - 220}" y="320" text-anchor="end" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`
+    + rows
+    + `</svg>`;
 }
