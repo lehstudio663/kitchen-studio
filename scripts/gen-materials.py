@@ -1,15 +1,21 @@
-"""Build src/core/materials.data.json from the supplier catalogue rows.
+"""Build src/core/materials.data.json from the supplier catalogue CSV.
 
-The source is a published catalogue export: company, category, name_ar (always empty - no supplier published an
-Arabic name), name_en, code, finish, size_or_spec, source_url, status. Nothing here is invented: a missing field
-stays empty and the app draws it as an em dash.
+The source is the final catalogue export: 831 rows, 46 companies, 12 columns
+(company, category, name_ar, name_en, code, code_source, model_no, finish, size_or_spec, source_url, status,
+verified_by). Nothing here is invented: a missing field stays empty and the app draws it as an em dash.
+
+Two things the export carries that the app must never lose:
+  * `code_source: internal` - the code is OURS, not the supplier's. 45 rows (marble and granite). The UI has to say
+    so, or somebody sends our own code to a workshop as if it were the number the product is bought by.
+  * `status` - 681 confirmed, 77 pending-verify, 73 unconfirmed. Only a confirmed row may go to a client as confirmed.
 
 The swatch is derived from the colour name, because the export carries no colour value. It is marked approximate so
 the catalogue never claims to show a manufacturer's own colour card.
 """
-import json, re, sys, unicodedata
+import csv, json, re
+from collections import Counter
 
-SRC = '/downloads/kitchen-materials-catalog-c8d7a0c2.json'
+SRC = '/downloads/kitchen-materials-catalog-73d88e9a.csv'
 OUT = '/workspace/kitchen-studio/src/core/materials.data.json'
 
 # Ordered: the first rule that matches wins, so the specific tones come before the general ones.
@@ -37,50 +43,59 @@ RULES = [
     (r'pearl', '#EDE7DC'), (r'metallic', '#7E8288'), (r'digital|art |beauty|move|mrb', '#B9B4AC'),
 ]
 
-SECTIONS = {'uv': 'uv', 'cladding': 'cladding', 'aluminium_sheet': 'aluminium_sheet', 'handle': 'handle'}
+# A category the app knows, with the colour to fall back on when the name carries none.
+CATEGORIES = {
+    'uv': '#B9B4AC', 'cladding': '#B9B4AC', 'fiber': '#B9B4AC', 'aluminium_sheet': '#C8CDD2',
+    'aluminium_finish': '#C4C6C4', 'handle': '#C4C6C4', 'ceramic': '#E6E2DA', 'porcelain': '#EDE7DC',
+    'granite': '#4A4A4A', 'marble': '#E6E2DA', 'corner_unit': '#B9B4AC', 'door_type': '#B9B4AC',
+}
+
 
 def swatch(row):
-    text = ' '.join([row['name_en'] or '', row['finish'] or '', row['code'] or '']).lower()
+    text = ' '.join([row['name_en'] or '', row['finish'] or '', row['name_ar'] or '']).lower()
     for pat, hexv in RULES:
         if re.search(pat, text):
             return hexv, True
-    if row['category'] == 'handle':
-        return '#C4C6C4', False          # a handle is metal; the finish list names the plating
-    if row['category'] == 'aluminium_sheet':
-        return '#C8CDD2', False          # a sheet with no colour name: bare aluminium until the card says otherwise
-    return '#B9B4AC', False
+    return CATEGORIES[row['category']], False
 
-rows = json.load(open(SRC, encoding='utf-8'))
-seen, out, dropped = set(), [], []
+
+rows = list(csv.DictReader(open(SRC, encoding='utf-8-sig')))
+out, skipped = [], []
 for r in rows:
-    cat = r['category']
-    if cat not in SECTIONS:
-        dropped.append((r, 'category'))
+    cat = (r['category'] or '').strip()
+    if cat not in CATEGORIES:
+        skipped.append((cat, r['company'], r['name_en']))
         continue
-    # A code printed once with a series letter and once without is one colour: G25138 / 25138.
-    key = (r['company'], cat, (r['name_en'] or '').strip().lower(), re.sub(r'^[A-Z]{1,2}(?=\d)', '', (r['code'] or '').strip()))
-    if key in seen:
-        dropped.append((r, 'duplicate'))
-        continue
-    seen.add(key)
     hexv, matched = swatch(r)
+    code = (r['code'] or '').strip()
+    code_source = (r['code_source'] or '').strip()
     out.append({
-        'company': r['company'], 'category': cat,
-        'nameAr': '', 'nameEn': (r['name_en'] or '').strip(),
-        'code': (r['code'] or '').strip(),
+        'company': (r['company'] or '').strip(),
+        'category': cat,
+        'nameAr': (r['name_ar'] or '').strip(),
+        'nameEn': (r['name_en'] or '').strip(),
+        'code': code,
+        'codeSource': code_source,
+        'codeInternal': code_source == 'internal',
+        'modelNo': (r['model_no'] or '').strip(),
         'finish': (r['finish'] or '').strip(),
         'size': (r['size_or_spec'] or '').strip(),
         'source': (r['source_url'] or '').strip(),
-        'status': r['status'], 'confirmed': r['status'] == 'confirmed',
-        'swatch': hexv, 'swatchApprox': not matched,
+        'status': (r['status'] or '').strip(),
+        'verifiedBy': (r['verified_by'] or '').strip(),
+        'confirmed': (r['status'] or '').strip() == 'confirmed',
+        'swatch': hexv,
+        'swatchApprox': not matched,
     })
 
-json.dump({'generated': '2026-12-29', 'source': 'kitchen-materials-catalog (supplier catalogues, 293 rows)',
+json.dump({'generated': '2026-12-29',
+           'source': 'kitchen-materials-catalog-73d88e9a.csv (831 rows, 46 companies)',
            'rows': out}, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
-from collections import Counter
-print('in', len(rows), 'out', len(out), 'dropped', len(dropped))
-print(Counter(r['category'] for r in out))
-print('approx swatches', sum(1 for r in out if r['swatchApprox']), 'of', len(out))
-print('approx by cat', Counter(r['category'] for r in out if r['swatchApprox']))
-print('drop reasons', Counter(d[1] for d in dropped))
-for d in dropped[:8]: print('  ', d[1], d[0]['category'], d[0]['company'][:22], d[0]['code'], d[0]['name_en'][:30])
+
+print('in', len(rows), 'out', len(out), 'skipped', len(skipped))
+print('categories', Counter(r['category'] for r in out))
+print('companies', len({r['company'] for r in out}))
+print('internal codes', sum(1 for r in out if r['codeInternal']), 'no code', sum(1 for r in out if not r['code']))
+print('status', Counter(r['status'] for r in out))
+print('approx swatches', sum(1 for r in out if r['swatchApprox']))
+if skipped: print('skipped', skipped[:5])

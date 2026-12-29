@@ -25,7 +25,7 @@ import { PlanView } from './PlanView';
 import { BidiName } from './bidi';
 import { measure } from '../core/measure';
 import { byFamily, catalogueSummary, isUsable, priceRange, widthRange } from '../core/accessories';
-import { MATERIAL_SECTIONS, materialLabel, materialsByCompany, materialsSummary } from '../core/materials';
+import { MATERIAL_SECTIONS, materialLabel, materialsByCompany, materialsSummary, searchMaterials, statusLabel } from '../core/materials';
 import { centroid } from '../core/geometry';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
@@ -1305,59 +1305,97 @@ function DesignTakeoffView({ p, t }: { p: Project; t: Strings }) {
  * name is invented: none of these suppliers published one, and a translation in the company's column would be this
  * app talking, not the catalogue.
  */
-function MaterialsCatalogue({ t, lang }: { t: Strings; lang: Lang }): ReactElement {
+function MaterialsCatalogue({ t, lang, store }: { t: Strings; lang: Lang; store: Store }): ReactElement {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [onlyConfirmed, setOnlyConfirmed] = useState(false);
   const s = materialsSummary();
-  const count = (id: string): number => s.bySection.find((b) => b.id === id)?.count ?? 0;
   const summary = t.matCatSummary
     .replace('{total}', String(s.total))
-    .replace('{uv}', String(count('uv')))
-    .replace('{cladding}', String(count('cladding')))
-    .replace('{sheet}', String(count('aluminium_sheet')))
-    .replace('{handles}', String(count('handle')));
+    .replace('{companies}', String(s.companies))
+    .replace('{categories}', String(MATERIAL_SECTIONS.length))
+    .replace('{internal}', String(s.internalCodes))
+    .replace('{pending}', String(s.unconfirmed));
+  const rowsFor = (id: (typeof MATERIAL_SECTIONS)[number]['id']) => {
+    const rows = searchMaterials(query, id);
+    return onlyConfirmed ? rows.filter((r) => r.confirmed) : rows;
+  };
   return (
     <div data-testid="materials-catalogue-suppliers">
       <h3>{t.matCatTitle}</h3>
       <div className="muted" data-testid="matcat-summary">{summary}</div>
       <button className="btn" data-testid="matcat-toggle" onClick={() => setOpen((v) => !v)}>{open ? t.matCatHide : t.matCatShow}</button>
-      {open && MATERIAL_SECTIONS.map((sec) => (
-        <div key={sec.id} className="card" data-testid={`matcat-section-${sec.id}`}>
-          <b>{lang === 'ar' ? sec.nameAr : sec.nameEn}</b>
-          <span className="muted" dir="ltr" style={{ marginInlineStart: 6 }}>({count(sec.id)})</span>
-          {materialsByCompany(sec.id).map((g) => (
-            <div key={g.company} style={{ marginTop: 8 }} data-testid={`matcat-company-${sec.id}`}>
-              <div style={{ fontWeight: 600 }}>{g.company}</div>
-              <ul style={{ listStyle: 'none', padding: 0, margin: '4px 0 0' }}>
-                {g.rows.map((row) => (
-                  <li key={`${row.company}-${row.code}-${row.nameEn}`} data-testid="matcat-row"
-                    style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '3px 0' }}>
-                    <span
-                      title={row.swatchApprox ? t.matCatApprox : undefined}
-                      style={{
-                        width: 22, height: 22, borderRadius: 5, flex: '0 0 22px', marginTop: 1,
-                        background: row.swatch, border: '1px solid rgba(0,0,0,.22)',
-                        boxShadow: row.swatchApprox ? 'inset 0 0 0 2px rgba(255,255,255,.55)' : undefined,
-                      }}
-                      aria-hidden="true"
-                    />
-                    <div style={{ minWidth: 0, opacity: row.confirmed ? 1 : 0.7 }}>
-                      <div>{materialLabel(row)}{row.confirmed ? null : <span className="muted" style={{ fontSize: 11 }}> · {t.matCatUnconfirmed}</span>}</div>
-                      <div className="muted" dir="ltr" style={{ fontSize: 12 }}>
-                        {row.code || t.matCatMissing} · {row.finish || t.matCatMissing}
-                        {row.size ? ` · ${row.size}` : ''}
-                        {row.source ? (
-                          <a style={{ marginInlineStart: 6 }} href={row.source} target="_blank" rel="noreferrer"
-                            title={row.source}>{t.matCatSource} ↗</a>
-                        ) : null}
-                      </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          <input className="inp" data-testid="matcat-search" value={query} placeholder={t.matCatSearch}
+            onChange={(e) => setQuery(e.target.value)} style={{ width: '100%' }} />
+          <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 6 }}>
+            <input type="checkbox" data-testid="matcat-only-confirmed" checked={onlyConfirmed}
+              onChange={(e) => setOnlyConfirmed(e.target.checked)} />
+            {t.matCatConfirmed}
+          </label>
         </div>
-      ))}
+      )}
+      {open && MATERIAL_SECTIONS.map((sec) => {
+        const rows = rowsFor(sec.id);
+        if (!rows.length) return null;
+        return (
+          <div key={sec.id} className="card" data-testid={`matcat-section-${sec.id}`}>
+            <b>{lang === 'ar' ? sec.nameAr : sec.nameEn}</b>
+            <span className="muted" dir="ltr" style={{ marginInlineStart: 6 }}>({rows.length})</span>
+            {materialsByCompany(sec.id)
+              .map((g) => ({ company: g.company, rows: g.rows.filter((r) => rows.includes(r)) }))
+              .filter((g) => g.rows.length)
+              .map((g) => (
+                <div key={g.company} style={{ marginTop: 8 }} data-testid={`matcat-company-${sec.id}`}>
+                  <div style={{ fontWeight: 600 }}>{g.company}</div>
+                  <ul style={{ listStyle: 'none', padding: 0, margin: '4px 0 0' }}>
+                    {g.rows.map((row) => (
+                      <li key={`${row.company}-${row.code}-${row.nameEn}-${row.modelNo}`} data-testid="matcat-row"
+                        style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '3px 0' }}>
+                        <span
+                          title={row.swatchApprox ? t.matCatApprox : undefined}
+                          style={{
+                            width: 22, height: 22, borderRadius: 5, flex: '0 0 22px', marginTop: 1,
+                            background: row.swatch, border: '1px solid rgba(0,0,0,.22)',
+                            boxShadow: row.swatchApprox ? 'inset 0 0 0 2px rgba(255,255,255,.55)' : undefined,
+                          }}
+                          aria-hidden="true"
+                        />
+                        <div style={{ minWidth: 0, opacity: row.confirmed ? 1 : 0.7 }}>
+                          <div>
+                            {materialLabel(row)}
+                            {!row.confirmed ? <span className="muted" style={{ fontSize: 11 }}> · {statusLabel(row)}</span> : null}
+                            {row.codeInternal ? (
+                              <span data-testid="matcat-internal-badge" title={t.matCatInternal}
+                                style={{ marginInlineStart: 6, fontSize: 11, padding: '1px 6px', borderRadius: 6, background: '#fde68a', color: '#7c2d12' }}>
+                                {t.matCatInternal.split(' — ')[0]}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="muted" dir="ltr" style={{ fontSize: 12 }}>
+                            {row.code || t.matCatNoCode} · {row.finish || t.matCatMissing}
+                            {row.modelNo ? ` · ${row.modelNo}` : ''}
+                            {row.size ? ` · ${row.size}` : ''}
+                            {row.source.startsWith('http') ? (
+                              <a style={{ marginInlineStart: 6 }} href={row.source} target="_blank" rel="noreferrer"
+                                title={row.source}>{t.matCatSource} ↗</a>
+                            ) : null}
+                          </div>
+                        </div>
+                        <button className="btn sm" style={{ marginInlineStart: 'auto', flex: '0 0 auto' }}
+                          data-testid="matcat-apply"
+                          onClick={() => store.apply(setFinish('base', { colour: row.swatch, name: materialLabel(row) }))}>
+                          {t.matCatApply}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+          </div>
+        );
+      })}
       {open && s.approximateSwatches > 0 ? <div className="muted" data-testid="matcat-approx-note">{t.matCatApprox}</div> : null}
     </div>
   );
@@ -1535,7 +1573,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
         );
       })}
       <div className="muted" style={{ marginTop: 8 }}>{t.materialsWorktopNote}</div>
-      <MaterialsCatalogue t={t} lang={lang} />
+      <MaterialsCatalogue t={t} lang={lang} store={store} />
       <AccessoriesCatalogue t={t} />
 
       {/* A catalogue of names, not a colour wheel: a client asks for «جلالة فص» أو «ستاتواريو 60.5×121», and the name

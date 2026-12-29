@@ -1,3 +1,16 @@
+## Build 210 — 29 Dec 2026, 02:46
+- **The final catalogue is in: 831 rows, 46 companies, 12 categories.** `scripts/gen-materials.py` now reads the CSV
+  export (`kitchen-materials-catalog-73d88e9a.csv`) and writes every row with all twelve of its columns, nothing
+  dropped and nothing merged. Read back in the app: **831 صف · 46 شركة · 12 فئة · 45 كود داخلي · 150 محتاج تأكيد**.
+- **An internal code says it is ours.** The 45 marble and granite rows whose code is the app's own carry a
+  «كود داخلي» badge with a tooltip saying it is not the supplier's code and must not go to a workshop as one.
+- **The catalogue's status is carried, not flattened**: 681 confirmed, 77 pending-verify, 73 unconfirmed, each shown
+  with its own word («مؤكد» / «محتاج تأكيد» / «غير متأكد») and a filter for confirmed only.
+- **Search by code, name, model or company**, and the 172 rows with no code are shown by name and still found by a
+  name search instead of being silently dropped by a code they do not have.
+- **A colour goes onto the unit**: each row has «حطّه على الوحدة», which sets the base finish to that colour and name.
+- Tests: 470 pass, 0 fail. Screenshots on a 390×844 phone: summary, 12 sections, 831 rows, 45 badges, search 'MAR'
+  narrowing to 79 rows.
 ## Build 209 — 29 Dec 2026, 02:21
 - **The sink unit's specification is written down in the repo** (`docs/sink-unit-spec.md`), with his own correction in
   it: the towel bar is the unit width LESS 20 mm (10 mm in from each side), while the integrated door profile runs the

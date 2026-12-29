@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MATERIALS, MATERIAL_SECTIONS, materialLabel, materialsByCompany, materialsOf, materialsSummary,
+  MATERIALS, MATERIAL_SECTIONS, codeSourceLabel, materialLabel, materialsByCompany, materialsOf, materialsSummary,
+  searchMaterials, statusLabel,
 } from '../src/core/materials';
 
 /**
@@ -10,37 +11,76 @@ import {
  * is dropped or double counted.
  */
 
-test('every published row is in the catalogue, in the four sections the suppliers sell in', () => {
+test('every published row is in the catalogue, in the twelve categories the catalogue sells in', () => {
   const s = materialsSummary();
-  assert.equal(s.total, MATERIALS.length);
-  assert.equal(s.total, 477, '489 published rows, 12 of them a second printing of the same colour');
-  assert.deepEqual(MATERIAL_SECTIONS.map((x) => x.id), ['uv', 'cladding', 'aluminium_sheet', 'handle']);
+  assert.equal(s.total, 831, 'the final export is 831 rows');
+  assert.equal(s.companies, 46, '46 companies');
+  assert.deepEqual(MATERIAL_SECTIONS.map((x) => x.id), [
+    'uv', 'cladding', 'fiber', 'aluminium_sheet', 'aluminium_finish', 'handle',
+    'ceramic', 'porcelain', 'granite', 'marble', 'corner_unit', 'door_type',
+  ]);
   const sum = s.bySection.reduce((n, b) => n + b.count, 0);
   assert.equal(sum, s.total, 'the sections add up to the whole catalogue');
-  assert.equal(materialsOf('uv').length, 150);
   assert.equal(materialsOf('cladding').length, 243);
-  assert.equal(materialsOf('aluminium_sheet').length, 32);
+  assert.equal(materialsOf('fiber').length, 207);
+  assert.equal(materialsOf('uv').length, 162);
   assert.equal(materialsOf('handle').length, 52);
-  // Fibre is absent, not empty: no supplier published a colour card for it, so no section was invented for it.
-  assert.equal(MATERIAL_SECTIONS.some((x) => (x.id as string) === 'fiber'), false);
+  assert.equal(materialsOf('ceramic').length, 48);
+  assert.equal(materialsOf('granite').length, 24);
+  assert.equal(materialsOf('marble').length, 21);
+  assert.equal(materialsOf('corner_unit').length, 10);
+  assert.equal(materialsOf('porcelain').length, 1);
 });
 
-test('no Arabic name is invented for a supplier colour', () => {
-  for (const row of MATERIALS) assert.equal(row.nameAr, '', `${row.company} ${row.code}: no published Arabic name`);
-  // And the label falls back to the supplier's own English name, then to the code a workshop orders by.
+test('an internal code says it is ours, and a row with no code is not filtered by one', () => {
+  const s = materialsSummary();
+  assert.equal(s.internalCodes, 45, "the marble and granite codes are ours, not the suppliers'");
+  assert.equal(s.withoutCode, 172, '172 rows carry no code');
+  for (const row of MATERIALS.filter((m) => m.codeInternal)) {
+    assert.equal(row.codeSource, 'internal');
+    assert.equal(codeSourceLabel(row), 'كود داخلي');
+    assert.ok(row.category === 'marble' || row.category === 'granite', `${row.company}: internal codes are the stone`);
+  }
+  assert.equal(codeSourceLabel(MATERIALS.find((m) => m.code && !m.codeInternal)!), 'كود المورد');
+  assert.equal(codeSourceLabel(MATERIALS.find((m) => !m.code)!), 'من غير كود');
+  // A code search finds the row with that code, and a name search still finds the rows that have none.
+  const withCode = MATERIALS.find((m) => m.code && !m.codeInternal)!;
+  assert.ok(searchMaterials(withCode.code).some((r) => r === withCode), 'the code finds its own row');
+  const named = MATERIALS.find((m) => !m.code && m.nameEn)!;
+  assert.ok(searchMaterials(named.nameEn).some((r) => r === named), 'a row with no code is still searchable by name');
+});
+
+test('the catalogue status is carried, not flattened', () => {
+  const s = materialsSummary();
+  assert.equal(s.unconfirmed, 150, '77 pending-verify and 73 unconfirmed are not confirmed');
+  assert.equal(MATERIALS.filter((m) => m.status === 'pending-verify').length, 77);
+  assert.equal(MATERIALS.filter((m) => m.status === 'unconfirmed').length, 73);
+  assert.equal(MATERIALS.filter((m) => m.status === 'confirmed').length, 681);
+  for (const row of MATERIALS) assert.equal(row.confirmed, row.status === 'confirmed');
+  assert.equal(statusLabel(MATERIALS.find((m) => m.status === 'pending-verify')!), 'محتاج تأكيد');
+  assert.equal(statusLabel(MATERIALS.find((m) => m.status === 'unconfirmed')!), 'غير متأكد');
+  assert.equal(statusLabel(MATERIALS.find((m) => m.status === 'confirmed')!), 'مؤكد');
+});
+
+test('an Arabic name is only there when the catalogue printed one', () => {
+  // The name is the supplier's, in whichever language they published: no translation is written into a row.
+  for (const row of MATERIALS) {
+    if (row.nameAr) assert.match(row.nameAr, /[\u0600-\u06FF]/, `${row.company}: an Arabic name is Arabic`);
+    assert.notEqual(materialLabel(row), '—', `${row.company}: every row can be named`);
+  }
   const withName = MATERIALS.find((m) => m.nameEn && m.code)!;
   assert.equal(materialLabel(withName), withName.nameEn);
-  const codeOnly = MATERIALS.find((m) => !m.nameEn && m.code)!;
-  assert.equal(materialLabel(codeOnly), codeOnly.code);
-  for (const row of MATERIALS) assert.notEqual(materialLabel(row), '—', `${row.company}: every row can be named`);
+  const arabic = MATERIALS.find((m) => m.nameAr)!;
+  assert.equal(materialLabel(arabic), arabic.nameAr, 'the Arabic name wins when there is one');
 });
 
-test('every row came off a published catalogue and keeps its source', () => {
+test('every row keeps its status and its source, and a chip is drawn for all of them', () => {
   for (const row of MATERIALS) {
-    assert.ok(row.status === 'confirmed' || row.status === 'unconfirmed');
-    assert.equal(row.confirmed, row.status === 'confirmed');
-    assert.ok(row.source.startsWith('http'), `${row.company} ${row.code}: a row without a source is a rumour`);
+    assert.ok(['confirmed', 'pending-verify', 'unconfirmed'].includes(row.status), `${row.company}: ${row.status}`);
     assert.match(row.swatch, /^#[0-9A-Fa-f]{6}$/);
+    // A source is a URL, or the photo of the shop's own swatch the row was read off. Nothing is left sourceless.
+    assert.ok(row.source.length > 0, `${row.company} ${row.code}: a row without a source is a rumour`);
+    assert.ok(row.source.startsWith('http') || row.source.startsWith('user-photo:'), `${row.company}: ${row.source}`);
   }
 });
 
@@ -70,15 +110,13 @@ test('a colour the supplier did not name is flagged as an approximation, not pas
   assert.equal(bare.swatchApprox, true);
 });
 
-test('the three Dolphin handles are listed, marked unconfirmed, and never counted as a supplier number', () => {
+test('a row the catalogue has not confirmed is shown and never counted as confirmed', () => {
   const s = materialsSummary();
-  assert.equal(s.unconfirmed, 3);
-  const dolphin = MATERIALS.filter((m) => !m.confirmed);
-  assert.equal(dolphin.length, 3);
-  for (const row of dolphin) {
-    assert.equal(row.company, 'دولفين لاستيراد مستلزمات الأثاث — Dolphin');
-    assert.equal(row.category, 'handle');
-    assert.match(row.source, /^https?:\/\//);
+  assert.equal(s.unconfirmed, 150);
+  const pending = MATERIALS.filter((m) => !m.confirmed);
+  assert.equal(pending.length, 150);
+  for (const row of pending) {
     assert.notEqual(materialLabel(row), '—', 'it is still named, so the row reads as a product');
+    assert.ok(['pending-verify', 'unconfirmed'].includes(row.status));
   }
 });
