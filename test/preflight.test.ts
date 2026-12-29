@@ -31,7 +31,7 @@ test('twenty rules, numbered 1..20 in his order', () => {
 test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
-  for (const n of [5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20]) {
+  for (const n of [6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20]) {
     const r = rs.find((x) => x.rule === n)!;
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
@@ -98,9 +98,26 @@ test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
   assert.deepEqual(blocks.map((r) => r.rule), [4], 'the sample has corners with no door side and nothing else');
-  assert.equal(unavailable(rs).length, 14, 'fourteen rules are waiting for a field (7 has no points on this kitchen)');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 15, 'five pass, fifteen do not: one blocks, fourteen wait');
+  assert.equal(unavailable(rs).length, 13, 'thirteen rules are waiting for a field (7 has no points on this kitchen)');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 14, 'six pass, fourteen do not: one blocks, thirteen wait');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');
+});
+
+test('5: a pair of leaves hinged the same way fails, a pair hinged on the outer edges passes', () => {
+  const two = (hinges: Array<'left' | 'right'>): Project => ({
+    ...createProject({ name: 't', width: 4100, length: 3600 }),
+    units: [{
+      shape: 'straight', id: 'u', name: 'وحدة', category: 'base', wall: 0, along: 0, width: 800, depth: 600, height: 850, elevation: 0,
+      fronts: [
+        { kind: 'leaf', x: 0, y: 0, width: 400, height: 844, face: 'panel', hinge: hinges[0], handle: 'none' },
+        { kind: 'leaf', x: 400, y: 0, width: 400, height: 844, face: 'panel', hinge: hinges[1], handle: 'none' },
+      ],
+    }],
+  });
+  const r = rule(two(['left', 'left']), 5);
+  assert.equal(r.status, 'fail');
+  assert.match(r.messageAr, /كلهم مفصلة شمال/);
+  assert.equal(rule(two(['left', 'right']), 5).status, 'pass');
 });

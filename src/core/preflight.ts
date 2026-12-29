@@ -2,6 +2,7 @@ import { MIN_REMAINDER_MM, runReports } from './checks';
 import { doorFinishById } from './catalogue';
 import { finishesOf } from './finish';
 import { layerOf, unitSpans } from './units';
+import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
 import type { Project } from './types';
 
@@ -122,9 +123,37 @@ export function preflight(p: Project): RuleResult[] {
     }
   }
 
-  // 5 — the model carries a door count and a hinge side per leaf, but the leaf direction is stored on the front,
-  //     and a unit without fronts has no leaf at all. Answered honestly: the data is not there yet.
-  out.push(nodata(5, 'اتجاه الفتح وناحية المفصلة مش مسجلين على كل وحدة في الموديل لسه'));
+  // 5 — every leaf has a hinge side, and two leaves side by side are hinged on the OUTER edges: a pair that opens from
+  //     the middle is a pair the workshop hangs twice. The side comes from the front itself (frontsOf), so this is a
+  //     real answer now, not a promise.
+  {
+    const bad: string[] = [];
+    const ids: string[] = [];
+    for (const u of p.units) {
+      if (!frontsAreDrawn(u)) continue;
+      const leaves = frontsOf(u).filter((f) => f.kind === 'leaf');
+      if (!leaves.length) continue;
+      const noHinge = leaves.filter((f) => !f.hinge);
+      if (noHinge.length) { bad.push(`${u.name}: ${noHinge.length} ضلفة من غير ناحية مفصلة`); ids.push(u.id); continue; }
+      // Two leaves on one width: hinged left and right, never both the same way.
+      const byRow = new Map<string, Array<{ hinge?: string }>>();
+      for (const f of leaves) {
+        const key = `${Math.round(f.y)}:${Math.round(f.height)}`;
+        byRow.set(key, [...(byRow.get(key) ?? []), f]);
+      }
+      for (const [, row] of byRow) {
+        if (row.length < 2) continue;
+        if (row.every((f) => f.hinge === row[0]!.hinge) && row[0]!.hinge !== 'top') {
+          bad.push(`${u.name}: ${row.length} ضلف جانب بعض كلهم مفصلة ${row[0]!.hinge === 'left' ? 'شمال' : 'يمين'}`);
+          ids.push(u.id);
+          break;
+        }
+      }
+    }
+    out.push(bad.length
+      ? { rule: 5, titleAr: TITLES[5]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
+      : { rule: 5, titleAr: TITLES[5]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
   // 6 — a 20 mm spacer beside every appliance.
   out.push(nodata(6, 'الفاصل ٢ سم جنب الأجهزة مش قاعدة في الموديل — بيتحط باليد'));
   // 7 — service points.
