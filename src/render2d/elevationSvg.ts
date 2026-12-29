@@ -986,10 +986,11 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // The room's size in the order the ROOM gives it: width along the first wall, then the second. It was printed
       // the other way round on every sheet — «٣٠٠٠×٣٦٠٠» on a room that is ٣٦٠٠×٣٠٠٠ — and a workshop reading a size
       // backwards builds a room backwards.
+      // Model order, not longest-first: the room is `first × second` — the width along the first wall, then the
+      // length along the second. Sorting the pair by size printed the right numbers for one room and the wrong ones
+      // for the next: a 3000 wide by 3600 deep room came out «3600×3000».
       const [first, second] = roomFrames;
-      const longest = Math.max(first.length, second.length);
-      const shortest = Math.min(first.length, second.length);
-      rows.push(['الأوضة', `${fmtMm(longest)}×${fmtMm(shortest)} مم`]);
+      rows.push(['الأوضة', `${fmtMm(first.length)}×${fmtMm(second.length)} مم`]);
     }
     rows.push(
       ['العميل', p.client && p.client.trim() ? p.client.trim() : '—'],

@@ -47,11 +47,14 @@ function viewBoxOf(svg: string): { w: number; h: number } {
 }
 
 /** Put a heading inside the drawing's own coordinates, so it scales with the page. */
-function withHeading(svg: string, text: string): string {
+export function withHeading(svg: string, text: string): string {
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
   if (!m) return svg;
   const x = Number(m[1]), y = Number(m[2]), w = Number(m[3]);
-  const fs = w / 38;
+  // The heading has to fit the sheet it is written on. At a fixed size a long line — the project name plus the three
+  // surfaces — ran off the right-hand edge and printed cut in half, which is what a reader takes for a broken page.
+  // The width of a run is its own size times its length, so the size that fits is the drawing's width over the run.
+  const fs = Math.min(w / 38, w / Math.max(12, text.length * 0.62));
   // The heading is the one string on the sheet that never went through the isolate: «مطبخ تجربة AA0A6» came out with
   // the id torn off and the «#» at the start of the line. bidi() pins every Latin and digit run where it was written.
   const safe = bidi(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
