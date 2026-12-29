@@ -2751,6 +2751,12 @@ export function ThreeView({
         // Centred on the wall's own middle height: aiming at the counter left the top of the wall out of frame and
         // the background showing above it.
         const midH = mm(project.ceilingHeight) / 2;
+        // «لقطة قبل حيطة» فيها وحدة عالية (تلاجة ١٫٨م) في أوضة ٣م: من ٢م مسافة الكادر بيشيل ٢٫٧٥م بس، فالوحدة
+        // بتملا الصورة. الحيطة بتاخد عدسة أوسع شوية — لسه مش عين سمكة، بس الكادر بيشيل الحيطة كلها.
+        if (camera.current) {
+          const wide = Math.min(100, fovFor(camera.current.aspect) * 1.25);
+          if (camera.current.fov !== wide) { camera.current.fov = wide; camera.current.updateProjectionMatrix(); }
+        }
         look(mx + f.n.x * back, midH, mz + f.n.y * back, mx, midH, mz);
         // A wall view frames the wall, not the room: fit the wall's own length and height to the lens.
         const needW = (mm(f.length) / 2) / Math.tan(fovH / 2);
