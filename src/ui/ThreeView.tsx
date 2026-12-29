@@ -1569,13 +1569,15 @@ export function ThreeView({
           if (g2) {
             const grd = g2.createLinearGradient(0, 0, 0, 64);
             grd.addColorStop(0, 'rgba(0,0,0,0)');
-            grd.addColorStop(1, 'rgba(0,0,0,1)');
+            // The band ended at solid black, so every junction it touched drew a hard black line: under a wall unit,
+            // along the ceiling, down a corner. A shadow darkens a surface; it does not paint it black.
+            grd.addColorStop(1, 'rgba(0,0,0,0.55)');
             g2.fillStyle = grd;
             g2.fillRect(0, 0, 4, 64);
           }
           const tex = new THREE.CanvasTexture(cv);
           const mat = new THREE.MeshBasicMaterial({
-            map: tex, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide,
+            map: tex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide,
           });
           const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
           mesh.renderOrder = 3;
@@ -2226,7 +2228,9 @@ export function ThreeView({
             pm.map = null;
           }
           pm.normalMap = leafSet[2] ?? null;
-          pm.normalScale = new THREE.Vector2(0.18, 0.18);
+          // 0.18 of the veneer's relief was invisible at phone size: the front read as a flat fill. The colour stays
+          // his; what the surface gains is enough relief to answer the light.
+          pm.normalScale = new THREE.Vector2(0.45, 0.45);
           // No roughness map on the leaf: the veneer's map is dark, and multiplied into the base it turned a matt
           // front into a mirror that reflected the white room and read as grey. The relief is the veneer's; the
           // gloss is the setting he picked.
