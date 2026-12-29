@@ -47,7 +47,7 @@ const fovFor = (aspect: number): number => {
  */
 const planZ = (planY: number): number => mm(planY);
 
-export type ViewPreset = 'corner' | 'top' | 'eye' | 'front0' | 'front1' | 'front2' | 'front3';
+export type ViewPreset = 'corner' | 'top' | 'eye' | 'front0' | 'front1' | 'front2' | 'front3' | 'paper';
 
 interface Props {
   project: Project;
@@ -580,7 +580,7 @@ function PaperMount({ project }: { project: Project }): ReactElement {
   return (
     <ThreeView
       project={project} selected={null} onSelect={() => {}} showCeiling={false} showWalls technical
-      swing="closed" transparent={false} preset="corner" presetSignal={signal} measure={null}
+      swing="closed" transparent={false} preset="paper" presetSignal={signal} measure={null}
     />
   );
 }
@@ -666,7 +666,7 @@ export function makeCutaway(
   cam: { x: number; z: number } | undefined,
 ): (xMm: number, yMm: number) => boolean {
   const mid = { x: mm((data.bounds.minX + data.bounds.maxX) / 2), y: planZ((data.bounds.minY + data.bounds.maxY) / 2) };
-  return (xMm, yMm) => preset === 'corner' && !!cam && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
+  return (xMm, yMm) => (preset === 'corner' || preset === 'paper') && !!cam && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
 }
 
 /**
@@ -1047,7 +1047,9 @@ export function ThreeView({
     for (const [id, w] of boxCull.current) {
       const m = meshes.current.get(id);
       if (!m) continue;
-      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.05;
+      // The same 0.15 as the walls: at 0.05 a unit at a grazing angle outlived the wall it stands on and read
+      // as a box floating in the air over the cut edge.
+      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
@@ -2596,6 +2598,33 @@ export function ThreeView({
       const clampX = Math.min(Math.max(camX, mm(b.minX) + inset), mm(b.maxX) - inset);
       const clampZ = Math.min(Math.max(camZ, planZ(b.minY) + inset), planZ(b.maxY) - inset);
       look(clampX, 1.55, clampZ, kc.x, 1.2, kc.z);
+    }
+    else if (preset === 'paper') {
+      // The sheet's engineering page. One drawing of the WHOLE room, from 35 degrees above the horizon, far enough
+      // out that no wall and no unit is cut by the edge of the page: a page that crops a wall at the margin reads as
+      // a photograph of a corner, and a corner is not a drawing of a room. Nothing in this preset follows the
+      // kitchen — the page is of the room — so the target is the room's own centre and the distance fits its own box
+      // including the ceiling, which is why the camera stands well back and looks at the middle of the walls.
+      const room = project.room.length
+        ? {
+          minX: mm(Math.min(...project.room.map((q) => q.x))), maxX: mm(Math.max(...project.room.map((q) => q.x))),
+          minZ: planZ(Math.min(...project.room.map((q) => q.y))), maxZ: planZ(Math.max(...project.room.map((q) => q.y))),
+        }
+        : { minX: mm(b.minX), maxX: mm(b.maxX), minZ: planZ(b.minY), maxZ: planZ(b.maxY) };
+      const topY = mm(project.ceilingHeight);
+      const tx = (room.minX + room.maxX) / 2;
+      const tz = (room.minZ + room.maxZ) / 2;
+      const ty = topY * 0.45;
+      // The room's own box, corner to corner, around that target: anything inside it is inside the frame.
+      const rBox = Math.hypot((room.maxX - room.minX) / 2, (room.maxZ - room.minZ) / 2, topY * 0.55);
+      const need = (rBox / Math.sin(Math.min(fovH, fovV()) / 2)) * 1.06;
+      const elev = (35 * Math.PI) / 180;
+      o.target.set(tx, ty, tz);
+      o.radius = need;
+      o.phi = Math.PI / 2 - elev;
+      // From the side the kitchen is not on: the kitchen's own centre is what the page must look across, so the
+      // camera stands on the far side of the room from it.
+      o.theta = Math.atan2(uz, ux);
     }
     else if (preset === 'corner') {
       // Above the wall tops, looking down into the room: from eye height outside the walls the near wall
