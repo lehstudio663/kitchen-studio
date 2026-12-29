@@ -2332,7 +2332,14 @@ export function ThreeView({
         // Physical, not Standard: the polish below is written as a clear coat, and a Standard material has no
         // clearcoat property at all — so the block that gives a stone top its sheen never ran, and marble came out
         // as a flat board. A coat of its own is what a polished top actually is: a thin glossy layer over the stone.
-        mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xcdbf9f, roughness: 0.3, metalness: 0.04, map: stone.current, clearcoat: 1, clearcoatRoughness: 0.1 }));
+        // The slab's underside is the unit's top, exactly — the model says the top sits ON the carcass, not above it —
+        // so the two faces are coplanar and the depth buffer picks a winner per pixel: a shimmering hairline along the
+        // edge. polygonOffset pushes the slab a hair towards the camera in the depth test only. No number in the model
+        // moves: the stone is still exactly the thickness he typed, and the carcass is still exactly as tall.
+        mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+          color: 0xcdbf9f, roughness: 0.3, metalness: 0.04, map: stone.current, clearcoat: 1, clearcoatRoughness: 0.1,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        }));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(slab.z0), 0);
         mesh.userData.sig = sig;
