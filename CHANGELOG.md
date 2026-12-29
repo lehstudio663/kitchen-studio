@@ -1,3 +1,8 @@
+## Build 248 — 29 Dec 2026, 06:53
+- **The tap's bend is continuous on the horizontal run too.** Each disc in the chain is as tall as the tube is wide
+  (22 mm) instead of 6, so the discs overlap wherever the curve moves sideways — a short disc leaves a slot on the top
+  of the bend and the pipe read as a flat strip there. Radius 11 mm, so it reads at the size of the bowl.
+- Tests: 533 pass, 0 fail.
 ## Build 247 — 29 Dec 2026, 06:51
 - **The tap is a pipe, not a comb.** The bend is a chain of thin prisms — one disc every 4 mm along the curve, 6 mm tall,
   one radius — so it reads as a continuous tube. Ten thick slices read as a comb; sixty thin ones read as a pipe, and

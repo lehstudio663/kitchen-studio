@@ -354,12 +354,14 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // read as a comb; sixty thin ones read as a pipe, and they need no new primitive — they go through the same transform
   // the rest of the scene does.
   const tapX = s.w / 2;
-  const R = 10;
+  const R = 11;
   const postTop = top + 250;
   const bendR = 90;
   const spoutY = s.y0 + s.bd * 0.35;
   const spoutZ = postTop + bendR;
-  const slice = 6;
+  // Each disc is as tall as the tube is wide, so the chain is continuous on the horizontal run as well as the riser:
+  // a 6 mm disc leaves a slot wherever the curve moves sideways.
+  const slice = R * 2;
   const step = 4;
   add('sink-tap-post', s.circle(tapX, s.tapY, R), top, postTop + 2, '#C4CDD4', .43);
   // The bend: quarter circle, sampled every 4 mm of arc.
