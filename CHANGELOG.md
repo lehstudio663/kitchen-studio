@@ -1,3 +1,12 @@
+## Build 242 — 29 Dec 2026, 05:43
+- **The index is a page like the others.** It declared its scale but was handed to the PDF without its page size, so
+  it printed on a default A4 sheet and its second line ran off the right-hand edge.
+- **The points schedule declares its scale** too.
+- **The section's labels stay on the paper.** «سوكلو ٦٥» was written to the right of the section and came out as
+  «لو», and «مفصلة ١٠٠ مم» sat on top of the shelf column; both are inside the drawing now.
+- The index count is guarded by a test: a range covers at least two pages, so a «(٠)» on the contents page can only
+  be a broken count.
+- Tests: 531 pass, 0 fail.
 ## Build 241 — 29 Dec 2026, 05:41
 - **The section is a carcass, not an empty rectangle.** It carries the boards and the fittings a bench needs:
   - the **panel thickness** (18 mm) as the top and bottom boards, drawn to scale;

@@ -195,8 +195,11 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     }
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
-  const index = await raster(indexSvg(p, indexEntries(labels)), 2400, 'image/jpeg');
-  pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height });
+  const indexPage = indexSvg(p, indexEntries(labels));
+  const index = await raster(indexPage, 2400, 'image/jpeg');
+  // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
+  // its second line off the right-hand edge.
+  pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height, ...pageOf(indexPage) });
   return buildPdf(pages, p.name);
 }
 

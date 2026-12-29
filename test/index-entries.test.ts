@@ -30,3 +30,9 @@ test('the last page of a range is the page a reader turns to', () => {
   assert.equal(entries[1], '٣–٤ · b (٢)');
   assert.equal(entries[2], '٥ · c');
 });
+
+test('no entry ever prints a count of zero', () => {
+  // A range always covers at least two pages, so a «(٠)» on the index can only be a broken count.
+  const entries = indexEntries(['a', 'b', 'b', 'b', 'c']);
+  for (const e of entries) assert.ok(!/\(٠\)/.test(e), `«${e}» states a real count`);
+});

@@ -151,7 +151,8 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   out.push(`<rect x="${secX}" y="${faceY}" width="${secW}" height="${fh}" fill="#efe9dd" stroke="#24303a" stroke-width="8" data-kind="detail-section"/>`);
   if (n.plinthMm > 0) {
     out.push(`<rect x="${secX + 20}" y="${faceY + fh - n.plinthMm * scale}" width="${secW - 20}" height="${n.plinthMm * scale}" fill="#d9d2c4" stroke="#5b6670" stroke-width="4" data-kind="detail-plinth"/>`);
-    out.push(`<text x="${secX + secW + 30}" y="${faceY + fh - n.plinthMm * scale / 2}" font-size="46" fill="#24303a">${esc(bidi(`سوكلو ${fmtMm(n.plinthMm)}`))}</text>`);
+    // The label sits inside the plinth band: written to the right of the section it ran off the page and read «لو».
+    out.push(`<text x="${secX + 24}" y="${faceY + fh - n.plinthMm * scale / 2 + 14}" font-size="40" fill="#24303a">${esc(bidi(`سوكلو ${fmtMm(n.plinthMm)}`))}</text>`);
   }
   // The carcass in section: the back board on the wall side, the top and bottom boards, and every shelf at the height
   // it will be fitted at. Without these the section was an empty rectangle and the sheet stopped short of the bench.
@@ -178,7 +179,8 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   }
   if (n.hinges.length) {
     const hg = n.hinges[0]!;
-    out.push(`<text x="${secLeft - 24}" y="${faceY + fh - hg.fromBottomMm * scale + 60}" text-anchor="end" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(HINGE_END_MM)} مم`))}</text>`);
+    // Inside the section, above the lower hinge: at the page's left edge it sat on top of the shelf column.
+    out.push(`<text x="${secLeft + 24}" y="${faceY + fh - hg.fromBottomMm * scale - 16}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(HINGE_END_MM)} مم`))}</text>`);
   }
   out.push(`<text x="${secRight - tb / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="44" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
