@@ -2341,7 +2341,9 @@ export function ThreeView({
           }
         }
         mesh.castShadow = poly.unitId !== undefined;
-        mesh.receiveShadow = true;
+        // A pane of glass takes no shadow: buried in the reveal it was cut in half by the hard edge of a shadow from
+        // the cabinet beside it, which no photograph of a window has.
+        mesh.receiveShadow = !(poly.cue ?? '').includes('frosted');
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(0, mm(poly.z0), 0);
         mesh.userData.sig = sig;

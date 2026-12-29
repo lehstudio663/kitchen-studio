@@ -185,7 +185,7 @@ export const DEFAULT_FINISHES: Finishes = {
   glassFrame: { colour: '#8E9296' },
   // «لون خشبي فاتح»: the aluminium chart's honey, the frame in the window he sent. It used to open on the glass
   // door's own frame colour, which made every window frame black.
-  aluminium: { colour: '#C8A165' },
+  aluminium: { colour: '#D9BC8C' },
   gloss: { fronts: 'matt', worktop: 'satin', floor: 'satin', wall: 'matt' },
 };
 
