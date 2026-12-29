@@ -1,3 +1,4 @@
+import { applianceKindOf } from './applianceNames';
 import { frontsAreDrawn, frontsOf } from './fronts2';
 import { innerDepthOf } from './drawerBoxes';
 import type { Project, Unit } from './types';
@@ -10,6 +11,11 @@ import type { Project, Unit } from './types';
  * top and bottom. The board is the app's own `panelThickness`, 18 mm, the same one the drawer box is cut to. Nothing here
  * is a manufacturer's litre rating: a rating measures a box's own walls, this measures the hole the box goes in, so it
  * reads a little larger — and it says so, because a number a client checks against a brochure has to be explained.
+ *
+ * Cabinets and appliances are TWO numbers, never one. A fridge standing in a 700 gap is not 748 litres of cabinet the
+ * client is buying, and a hood has no carcass at all: 39% of the first total was appliances. The cabinet figure is the one
+ * that answers «قد إيه تخزين؟»; the appliance figure is what stands in the room, named one by one. A sink unit is a
+ * cabinet — the bowl sits on top of it.
  */
 
 const LITRES_PER_MM3 = 1e-6;
@@ -24,10 +30,22 @@ export interface UnitStorage {
   parts: Array<{ what: string; litres: number }>;
 }
 
+/** True for a unit that is a bought appliance standing in the run rather than a cabinet. A sink unit is a cabinet. */
+export const isApplianceUnit = (u: Unit): boolean => {
+  const kind = applianceKindOf(u);
+  return kind !== null && kind !== 'sink' && kind !== 'duct' && kind !== 'hood';
+};
+
+/** Whether this unit is storage the client is buying: a cabinet, not an appliance, and one that is drawn with fronts. */
+export const countsAsCabinet = (u: Unit): boolean =>
+  u.shape !== 'corner' && !u.panel && frontsAreDrawn(u) && frontsOf(u).length > 0 && !isApplianceUnit(u);
+
 export function storageOf(p: Project): UnitStorage[] {
   const out: UnitStorage[] = [];
   for (const u of p.units) {
     if (u.shape === 'corner' || u.panel || !frontsAreDrawn(u)) continue;
+    // An appliance is not storage, and a hood has no carcass at all.
+    if (isApplianceUnit(u)) continue;
     const t = board(u);
     const d = innerDepthOf(u);
     if (u.width <= 2 * t || d <= 0) continue;
@@ -48,7 +66,34 @@ export function storageOf(p: Project): UnitStorage[] {
   return out;
 }
 
-/** The whole kitchen's storage, in litres. */
+/** The cabinets' storage, in litres: the number that answers «قد إيه تخزين؟». */
 export function totalLitres(p: Project): number {
   return storageOf(p).reduce((s, u) => s + u.litres, 0);
+}
+
+/**
+ * What stands in the room, in litres, one line per appliance — a separate figure that is never added to the cabinets'.
+ * Measured on the same inside rule so the two numbers can be read side by side, and named so a client can see which is
+ * which: «تلاجة 748» is a fridge, not a cupboard.
+ */
+export function applianceVolumes(p: Project): UnitStorage[] {
+  const out: UnitStorage[] = [];
+  for (const u of p.units) {
+    if (u.shape !== 'straight' || u.panel) continue;
+    const kind = applianceKindOf(u);
+    // A hood has no carcass and holds nothing: it is not storage and it is not a box either.
+    if (!kind || kind === 'sink' || kind === 'duct' || kind === 'hood') continue;
+    const t = board(u);
+    const w = Math.max(0, u.width - 2 * t);
+    const d = innerDepthOf(u);
+    const h = Math.max(0, u.height - 2 * t);
+    if (w <= 0 || d <= 0 || h <= 0) continue;
+    out.push({ unitId: u.id, name: u.name, litres: Math.round(w * d * h * LITRES_PER_MM3), parts: [] });
+  }
+  return out;
+}
+
+/** The appliances' total, in litres — reported beside the cabinets', never as part of it. */
+export function totalApplianceLitres(p: Project): number {
+  return applianceVolumes(p).reduce((s, u) => s + u.litres, 0);
 }

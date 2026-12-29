@@ -6,7 +6,7 @@ import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
 import { cornerMechInfo, cornerMechOf } from './corner';
 import { applianceKindOf } from './applianceNames';
-import { storageOf } from './storage';
+import { applianceVolumes, countsAsCabinet, storageOf } from './storage';
 import type { Project, StraightUnit } from './types';
 
 /**
@@ -268,9 +268,12 @@ export function preflight(p: Project): RuleResult[] {
   // no deeper than its door has no storage and cannot be built.
   {
     const rows = storageOf(p);
-    const empty = p.units.filter((u) => u.shape !== 'corner' && !u.panel && frontsAreDrawn(u) && frontsOf(u).length)
-      .filter((u) => !rows.some((r) => r.unitId === u.id));
+    const apps = applianceVolumes(p);
+    // Only a CABINET can be a cabinet with no inside. An appliance has no carcass to hold anything, and a hood has none
+    // at all: they are reported as the appliances' own figure, not as a fault in the storage.
+    const empty = p.units.filter(countsAsCabinet).filter((u) => !rows.some((r) => r.unitId === u.id));
     const total = rows.reduce((s, r) => s + r.litres, 0);
+    const appTotal = apps.reduce((s, r) => s + r.litres, 0);
     out.push(empty.length
       ? {
         rule: 13, titleAr: TITLES[13]!, status: 'fail',
@@ -279,7 +282,8 @@ export function preflight(p: Project): RuleResult[] {
       }
       : {
         rule: 13, titleAr: TITLES[13]!, status: 'pass',
-        messageAr: `إجمالي التخزين ${total} لتر على ${rows.length} وحدة (الصافي من جوّه: العرض ناقص لوحين، والعمق الداخلي، والارتفاع ناقص لوحين)`,
+        // Two figures, never one: a client buys the cabinets, and what stands in the room is named beside them.
+        messageAr: `سعة دواليب: ${total} لتر (${rows.length} وحدة) · أجهزة: ${appTotal} لتر (${apps.map((a) => `${a.name} ${a.litres}`).join(' · ') || 'مفيش'})`,
         walls: [], unitIds: [],
       });
   }
