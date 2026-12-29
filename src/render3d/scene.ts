@@ -477,7 +477,13 @@ export function buildScene(
             }
             return;
           }
-          let pts = [at(fr.x, u.depth), at(fr.x + fr.width, u.depth), at(fr.x + fr.width, u.depth + 20), at(fr.x, u.depth + 20)];
+          // «سكتش مش صورة»: every leaf butted its neighbour exactly, so a run of doors read as one grey slab with no
+          // joints. A 2 mm reveal round each leaf is what a real cabinet has, and it is what makes the fronts read as
+          // separate doors instead of a painted wall.
+          const JOINT = 2;
+          const jx0 = fr.width > 3 * JOINT ? fr.x + JOINT : fr.x;
+          const jx1 = fr.width > 3 * JOINT ? fr.x + fr.width - JOINT : fr.x + fr.width;
+          let pts = [at(jx0, u.depth), at(jx1, u.depth), at(jx1, u.depth + 20), at(jx0, u.depth + 20)];
           if (openThis) {
             if (fr.kind === 'drawer') {
               // A drawer front comes straight out: the same plate, further into the room. Each drawer in the bank
@@ -524,7 +530,7 @@ export function buildScene(
           polygons.push({
             id: `${u.id}-front${i}`, kind: 'unit', layer,
             points: pts,
-            z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
+            z0: bottom + fr.y + (fr.height > 3 * JOINT ? JOINT : 0), z1: bottom + fr.y + fr.height - (fr.height > 3 * JOINT ? JOINT : 0), unitId: u.id, cue: 'front',
             ...(u.colour ? { colour: u.colour } : {}),
           });
           // The towel bar under the worktop of a sink unit: across the cabinet less 10 mm at each end, 85 mm under the
