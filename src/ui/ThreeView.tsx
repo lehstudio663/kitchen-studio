@@ -682,6 +682,9 @@ export function polygonColour(
   poly: { kind: string; layer?: 'floor' | 'wall'; colour?: string; cue?: string; id?: string },
   fin: Finishes,
 ): number {
+  // The plate behind the leaves, seen through the slots between them: it is a shadow, not a finish, so it carries
+  // no colour of its own and never answers to a unit's colour.
+  if ((poly.cue ?? '').includes('front-shadow')) return 0x161616;
   if (poly.colour) return colourHex(poly.colour);
   if (poly.kind === 'floor') return COLOURS.floor!;
   // A leaf is a leaf on a base cabinet and on a wall cabinet alike: one door channel, not one per layer. Everything
@@ -887,8 +890,10 @@ export function ThreeView({
       // A sub-pixel edge with MSAA off breaks into a dashed line — a stone upstand's top edge was 17 dashes, and a
       // chamfer made it 33, because the fault is the sampling and not the shape. The capture path (?aa=1, used by the
       // screenshots and the sheets) turns antialiasing on; the phone keeps `dpr < 2`, so it pays nothing for it.
-      const wantAa = new URLSearchParams(window.location.search).has('aa') || dpr < 2;
-      r = new THREE.WebGLRenderer({ antialias: wantAa, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      // Antialiasing is always on now. It was switched off on a 2x screen to save fill, and the cost of that saving
+      // was a 2 mm joint between two leaves - 0.4 of a pixel - breaking into a dashed line, which reads as a sketch
+      // mark and not as a joint. The geometry stays at a real 2 mm; the sampler is what had to change.
+      r = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     } catch {
       // No WebGL on this device: say so plainly instead of leaving a dead screen.
       setFailed(true);

@@ -480,10 +480,7 @@ export function buildScene(
           // «سكتش مش صورة»: every leaf butted its neighbour exactly, so a run of doors read as one grey slab with no
           // joints. A 2 mm reveal round each leaf is what a real cabinet has, and it is what makes the fronts read as
           // separate doors instead of a painted wall.
-          // 2 mm is what a cabinet has, but on his phone 2 mm is under half a pixel: the slot rendered as a dashed
-          // line - a sketch mark - instead of a joint. 4 mm reads as a solid shadow gap at 390 px and is still a
-          // joint, not a gap.
-          const JOINT = 6;
+          const JOINT = 2;
           const jx0 = fr.width > 3 * JOINT ? fr.x + JOINT : fr.x;
           const jx1 = fr.width > 3 * JOINT ? fr.x + fr.width - JOINT : fr.x + fr.width;
           let pts = [at(jx0, u.depth), at(jx1, u.depth), at(jx1, u.depth + 20), at(jx0, u.depth + 20)];
@@ -601,7 +598,7 @@ export function buildScene(
           id: `${u.id}-front-shadow`, kind: 'unit', layer,
           points: [fBack(0, u.depth - 6), fBack(u.width, u.depth - 6), fBack(u.width, u.depth - 4), fBack(0, u.depth - 4)],
           z0: bottom + Math.min(...frs.map((q) => q.y)), z1: bottom + Math.max(...frs.map((q) => q.y + q.height)),
-          unitId: u.id, cue: 'front-shadow', colour: '#161616',
+          unitId: u.id, cue: 'front-shadow',
         });
       }
     }
@@ -744,6 +741,23 @@ export function buildScene(
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
             ...(u.colour ? { colour: u.colour } : {}),
           });
+          // The handle, on the same terms as a unit on a wall. A free-standing column with a leaf and nothing to open
+          // it by is the same defect the wall run had, and the parts test caught it: free gave one part fewer.
+          const hStyleF = u.handleStyle ?? 'integrated';
+          if (hStyleF === 'integrated' && fr.kind !== 'panel') {
+            const outMmF = u.elevation >= 1000 ? PROFILE_PROUD_MM : 6;
+            const topF = bottom + fr.y + fr.height;
+            const z0F = u.elevation >= 1000 ? bottom + fr.y : topF - PROFILE_MM;
+            polygons.push({
+              id: `${u.id}-profile${i}`, kind: 'unit', layer,
+              points: [
+                pts[3]!, pts[2]!,
+                { x: pts[2]!.x + nrm.x * outMmF, y: pts[2]!.y + nrm.y * outMmF },
+                { x: pts[3]!.x + nrm.x * outMmF, y: pts[3]!.y + nrm.y * outMmF },
+              ],
+              z0: z0F, z1: z0F + PROFILE_MM, unitId: u.id, cue: 'profile', colour: PROFILE_COLOUR, metal: 0.25,
+            });
+          }
         });
       }
     }
