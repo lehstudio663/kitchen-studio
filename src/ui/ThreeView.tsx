@@ -949,11 +949,14 @@ export function ThreeView({
     // raised so a face turned away from it keeps its shape instead of falling into a shadow with a cut edge.
     // «الإضاءة مسطحة»: the sky and the fill were almost off (0.03 and 0.05), so every surface the key light missed — a
     // cabinet's side, an appliance face, the plinth — went to pure black instead of a shaded grey.
-    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.5 * gainRef.current);
+    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.22 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
-    const dir = new THREE.DirectionalLight(0xfff4e2, 1.4 * gainRef.current);
-    dir.position.set(4, 8, 6);
+    const dir = new THREE.DirectionalLight(0xfff0dc, 2.6 * gainRef.current);
+    // «مصدر ضوء واحد»: from straight above, every vertical face was in shadow and only the sky lit it, so the room
+    // read as one flat value. The key now stands outside the window and rakes across the fronts, which is where the
+    // light in a kitchen photograph comes from.
+    dir.position.set(1.1, 3.2, -3.4);
     dir.castShadow = true;
     // 2048 cost four times the fill of 1024 and, on a phone, was the single most expensive thing per frame.
     dir.shadow.mapSize.set(1024, 1024);
@@ -970,7 +973,7 @@ export function ThreeView({
     s.add(fill);
     // The light that makes an interior read: a rectangle area light the size of the window, just inside it,
     // pointed into the room. Uniform ambient fills shadows by definition; a big soft source does not.
-    const win = new THREE.RectAreaLight(0xfff6e8, 20 * gainRef.current, 1.6, 1.2);
+    const win = new THREE.RectAreaLight(0xfff6e8, 7 * gainRef.current, 1.6, 1.2);
     win.lookAt(0, 1.2, 0);
     s.add(win);
     windowLight.current = win;
@@ -2410,7 +2413,7 @@ export function ThreeView({
       const rr = renderer.current;
       if (rr) {
         rr.toneMapping = technical ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-        rr.toneMappingExposure = technical ? 1 : 0.78;
+        rr.toneMappingExposure = technical ? 1 : 0.9;
       }
       const ss = scene.current;
       // The room's cream, held below 1: at 1.55 every opening looked out on pure white and the frame read as a

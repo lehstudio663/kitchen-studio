@@ -60,9 +60,16 @@ export function withHeading(svg: string, text: string): string {
   // The heading is the one string on the sheet that never went through the isolate: «مطبخ تجربة AA0A6» came out with
   // the id torn off and the «#» at the start of the line. bidi() pins every Latin and digit run where it was written.
   const safe = bidi(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const node = `<text x="${(x + fs * 0.5).toFixed(1)}" y="${(y + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
+  // «الرسم بيلزق في حرف الورق»: 31 of 41 pages had ink within 5 mm of the paper edge and one touched it, so an
+  // ordinary printer margin cut the heading off. The paper size stays; the drawing moves in by a margin of its own.
+  // 2% of the sheet's width is ~8 mm on A4, which is the safe margin a printer needs.
+  const pad = Math.round(w * 0.02 * 10) / 10;
+  const node = `<text x="${(x + pad + fs * 0.5).toFixed(1)}" y="${(y + pad + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
+  const shifted = svg
+    .replace(/viewBox="[^"]*"/, `viewBox="${(x - pad).toFixed(1)} ${(y - pad).toFixed(1)} ${(w + pad * 2).toFixed(1)} ${(Number(m[4]) + pad * 2).toFixed(1)}"`)
+    .replace(/(<svg[^>]*>)/, `$1<g transform="translate(${pad} ${pad})">`);
   // Appended last: the plan paints a white sheet first, so anything before it would be covered.
-  return svg.replace(/<\/svg>\s*$/, node + '</svg>');
+  return shifted.replace(/<\/svg>\s*$/, `</g>${node}</svg>`);
 }
 
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
