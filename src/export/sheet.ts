@@ -10,6 +10,7 @@ import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { unitDetailSvg } from '../render2d/unitDetailSvg';
+import { doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -147,6 +148,12 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     const det = await raster(svg, 2400, 'image/jpeg');
     pages.push({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) });
   }
+  // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
+  const doors = doorScheduleSvg(p);
+  if (doors) {
+    const d = await raster(doors, 2400, 'image/jpeg');
+    pages.push({ jpeg: d.bytes, width: d.width, height: d.height });
+  }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
   // One page per section of the list: a workshop cuts the uprights, then the rails, and carries only that page.
@@ -163,6 +170,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
   for (const f of wallFrames(p.room)) entries.push(`${entries.length + 1} · واجهة حيطة ${f.index}`);
   const detailCount = p.units.filter((u) => unitDetailSvg(p, u.id)).length;
   if (detailCount) entries.push(`${entries.length + 1}–${entries.length + detailCount} · تفصيل الوحدات (${detailCount} وحدة)`);
+  if (doorRows(p).length) entries.push(`${entries.length + 1} · جدول الضلف (${doorRows(p).length} ضلفة)`);
   const cutCount = cutListPages(p).length;
   for (let i = 0; i < cutCount; i += 1) entries.push(`${entries.length + 1} · قايمة القص — صفحة ${i + 1} من ${cutCount}`);
   const index = await raster(indexSvg(p, entries), 2400, 'image/jpeg');

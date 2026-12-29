@@ -1,3 +1,10 @@
+## Build 235 — 29 Dec 2026, 04:20
+- **The door schedule.** `src/render2d/doorScheduleSvg.ts`: every leaf and drawer front in the kitchen, one row each —
+  the unit, its position on the unit, the size, the face (بانل/زجاج), which side it is hinged on, and the handle it
+  carries. A corner's leaves are listed by their own side. Added to the PDF and to the index. The cut list says how many
+  bars; this says which leaf each one belongs to.
+- Tests: 511 pass, 0 fail (3 new: every leaf has a row with a size and a handle; the handle column follows the unit;
+  a kitchen with no fronts has no schedule).
 ## Build 234 — 29 Dec 2026, 04:18
 - **Every unit gets a detail page.** `src/render2d/unitDetailSvg.ts`: the unit's **face** with every front drawn at its
   own size and height, its **section** through the depth with the plinth under it, and the numbers a bench needs —
