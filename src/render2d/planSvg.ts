@@ -186,37 +186,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const w = span ? span.to - span.from : (u as { width?: number }).width ?? 600;
       const size = (u.shape === 'corner' ? 34 : w >= 500 ? 58 : 40) * fontScale;
       const spin = u.shape === 'free' && u.rot ? ` transform="rotate(${u.rot} ${c.x.toFixed(1)} ${c.y.toFixed(1)})"` : '';
-      if (u.panel) {
-        // A spacer is 20 mm: too thin for a name inside it, so its true width goes on a leader into the room.
-        const rc = centroid(p.room);
-        const dx = rc.x - c.x, dy = rc.y - c.y;
-        const dd = Math.hypot(dx, dy) || 1;
-        const size = 46 * fontScale;
-        // «٢٠» and «١٠٠» were printed on the fridge's symbol and on a neighbour's door: the label stood a fixed 276 mm
-        // into the room with nothing checked. It now steps further in until it is clear of every unit's body and of
-        // the other spacer labels — the same rule as the unit numbers, applied to the spacers.
-        const txt = fmtMm(span ? span.to - span.from : 0);
-        let tx2 = c.x + (dx / dd) * size * 6;
-        let ty2 = c.y + (dy / dd) * size * 6;
-        for (let step = 6; step <= 16; step += 2) {
-          const cx2 = c.x + (dx / dd) * size * step;
-          const cy2 = c.y + (dy / dd) * size * step;
-          const lb = labelBox(cx2, cy2, txt, size);
-          const blocked = spacerBoxes.some((q) => boxesOverlap(lb, q))
-            || p.units.some((o) => {
-              if (o.id === u.id) return false;
-              const fo = unitFootprint(p.room, o);
-              if (!fo.length) return false;
-              const xs = fo.map((q) => q.x), ys = fo.map((q) => q.y);
-              return boxesOverlap(lb, { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
-            });
-          if (!blocked) { tx2 = cx2; ty2 = cy2; spacerBoxes.push(lb); break; }
-          tx2 = cx2; ty2 = cy2;
-        }
-        out.push(`<line x1="${c.x.toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${tx2.toFixed(1)}" y2="${ty2.toFixed(1)}" stroke="#1f2933" stroke-width="${(3 * fontScale).toFixed(1)}" data-kind="spacer-leader" data-id="${esc(u.id)}"/>`);
-        out.push(`<text x="${tx2.toFixed(1)}" y="${ty2.toFixed(1)}" font-size="${size}" text-anchor="middle" fill="#1f2933" stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round" data-kind="spacer-width" data-id="${esc(u.id)}">${txt}</text>`);
-        return;
-      }
+      // «شيل كل ٢٠ و٦٠ و١٠٠ من المسقط»: a 20 mm spacer carried a leader into the room and its width printed at the
+      // end of it, and those were the texts that kept landing on each other. Page 35's spacer table already carries
+      // the position, thickness, height and depth of every one of them, so the plan says nothing about a spacer at
+      // all: no label, no leader.
+      if (u.panel) return;
       if (w < 380) return; // no room for a name: better none than a cut one
       const halo = `stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round"`;
       // A corner's name carries its own sizes; inside the bend only the short name fits.

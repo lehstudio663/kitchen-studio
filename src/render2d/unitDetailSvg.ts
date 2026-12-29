@@ -131,9 +131,17 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const H = 2400;
   const sheetScale = 20;
   const faceX = 300, faceY = 500, faceH = 1400;
-  const scale = Math.min(faceH / Math.max(1, n.heightMm), 1400 / Math.max(1, n.widthMm));
-  const fw = n.widthMm * scale, fh = n.heightMm * scale;
   const secX = 1900;
+  // The page has to hold both the face and the section, and the section is as wide as the unit is DEEP: a 300 x 400
+  // unit scaled off its height alone ran the section to x = 3300 on a 3000 page and five of its elements were off the
+  // sheet. The scale is the smallest of the three fits, so nothing can leave the page whatever the proportions are.
+  const rightMargin = 300;
+  const scale = Math.min(
+    faceH / Math.max(1, n.heightMm),
+    1400 / Math.max(1, n.widthMm),
+    Math.max(120, W - secX - rightMargin) / Math.max(1, n.depthMm),
+  );
+  const fw = n.widthMm * scale, fh = n.heightMm * scale;
   const secW = n.depthMm * scale;
   const out: string[] = [];
   // The face.

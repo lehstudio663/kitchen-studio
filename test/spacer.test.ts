@@ -45,9 +45,11 @@ test('it takes its place in the wall chain, so the dimensions count it', () => {
   const span = unitSpans(p.room, u)[0]!;
   assert.equal(span.to - span.from, 20);
   const svg = planSvg(p, {});
-  assert.ok(svg.includes(`data-kind="spacer-width" data-id="${u.id}"`), 'the plan labels its width');
-  assert.ok(svg.includes(`data-kind="spacer-leader" data-id="${u.id}"`), 'on a leader, because it is thin');
-  assert.ok((svg.match(/>20</g) ?? []).length > 0, 'the chain shows the 20 mm');
+  // «شيل كل ٢٠ و٦٠ و١٠٠ من المسقط»: a spacer's own width label and its leader are gone from the plan - page 35's
+  // spacer table carries the position, thickness, height and depth of all seven - and the spacer still holds its
+  // place in the chain, which is what this test is about.
+  assert.ok(!svg.includes('data-kind="spacer-width"'), 'no width label on a spacer');
+  assert.ok(!svg.includes('data-kind="spacer-leader"'), 'no leader on a spacer');
 });
 
 test('the elevation of its wall draws it as a filler piece with its width', () => {

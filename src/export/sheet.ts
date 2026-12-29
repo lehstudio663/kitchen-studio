@@ -63,11 +63,40 @@ export function withHeading(svg: string, text: string): string {
   // «الرسم بيلزق في حرف الورق»: 31 of 41 pages had ink within 5 mm of the paper edge and one touched it, so an
   // ordinary printer margin cut the heading off. The paper size stays; the drawing moves in by a margin of its own.
   // 2% of the sheet's width is ~8 mm on A4, which is the safe margin a printer needs.
-  const pad = Math.round(w * 0.02 * 10) / 10;
+  // «الهامش لازم يتحسب قبل التحجيم»: the pad was 2% of the drawing's width, which on a 1:20 sheet is 3 mm of paper,
+  // not the 8 mm a printer needs - the page is the drawing's own size, so a pad in drawing units is a pad in
+  // millimetres times the scale. A sheet that declares its scale gets 8 mm a side; one that does not keeps the 2%.
+  const sc = Number((/data-scale="(\d+)"/.exec(svg) ?? [])[1] ?? 0);
+  const pad = sc > 0 ? Math.round(8 * sc * 10) / 10 : Math.round(w * 0.02 * 10) / 10;
+  // The drawing's real extent, not the box it declares. A sheet can print a line of legend a millimetre below its own
+  // viewBox - the plan did - and the 8 mm margin was eaten by exactly that much. Every coordinate the sheet carries
+  // is read here, and the page is the union of the declared box and the ink, plus the margin on all four sides.
+  const extent = { x0: x, y0: y, x1: x + w, y1: y + Number(m[4]) };
+  const grow = (v: number, axis: 'x' | 'y'): void => {
+    if (!Number.isFinite(v)) return;
+    if (axis === 'x') { extent.x0 = Math.min(extent.x0, v); extent.x1 = Math.max(extent.x1, v); }
+    else { extent.y0 = Math.min(extent.y0, v); extent.y1 = Math.max(extent.y1, v); }
+  };
+  for (const attr of ['x', 'x1', 'x2', 'cx'] as const) {
+    for (const hit of svg.matchAll(new RegExp(`\\s${attr}="(-?[0-9.]+)"`, 'g'))) grow(Number(hit[1]), 'x');
+  }
+  for (const attr of ['y', 'y1', 'y2', 'cy'] as const) {
+    for (const hit of svg.matchAll(new RegExp(`\\s${attr}="(-?[0-9.]+)"`, 'g'))) grow(Number(hit[1]), 'y');
+  }
+  // Text is the other half of the overflow: a glyph reaches above its baseline and below it, and none of that is in
+  // the x/y attributes. The largest type size on the sheet is the allowance, so a line set at the edge of the box
+  // still lands inside the margin.
+  const fsMax = Math.max(0, ...[...svg.matchAll(/font-size="([0-9.]+)"/g)].map((h) => Number(h[1])));
+  if (fsMax > 0) {
+    extent.y1 += fsMax * 0.5;
+    extent.y0 -= fsMax * 0.85;
+    extent.x0 -= fsMax * 0.6;
+    extent.x1 += fsMax * 0.6;
+  }
   const node = `<text x="${(x + pad + fs * 0.5).toFixed(1)}" y="${(y + pad + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
   const shifted = svg
-    .replace(/viewBox="[^"]*"/, `viewBox="${(x - pad).toFixed(1)} ${(y - pad).toFixed(1)} ${(w + pad * 2).toFixed(1)} ${(Number(m[4]) + pad * 2).toFixed(1)}"`)
-    .replace(/(<svg[^>]*>)/, `$1<g transform="translate(${pad} ${pad})">`);
+    .replace(/viewBox="[^"]*"/, `viewBox="${(extent.x0 - pad).toFixed(1)} ${(extent.y0 - pad).toFixed(1)} ${(extent.x1 - extent.x0 + pad * 2).toFixed(1)} ${(extent.y1 - extent.y0 + pad * 2).toFixed(1)}"`)
+    .replace(/(<svg[^>]*>)/, `$1<rect x="${(extent.x0 - pad).toFixed(1)}" y="${(extent.y0 - pad).toFixed(1)}" width="${(extent.x1 - extent.x0 + pad * 2).toFixed(1)}" height="${(extent.y1 - extent.y0 + pad * 2).toFixed(1)}" fill="#ffffff"/><g transform="translate(${pad} ${pad})">`);
   // Appended last: the plan paints a white sheet first, so anything before it would be covered.
   return shifted.replace(/<\/svg>\s*$/, `</g>${node}</svg>`);
 }
