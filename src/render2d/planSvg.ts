@@ -263,7 +263,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           badgeLeader = `<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (p2.x - edge.x) * 0.45).toFixed(1)}" y2="${(edge.y + (p2.y - edge.y) * 0.45).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
         }
         out.push(
-          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}">` +
+          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}>` +
             `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" stroke="#ffffff" stroke-width="${(5 * fontScale).toFixed(1)}"/>` +
             `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>` +
             `</g>`,
@@ -729,8 +729,11 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   const moved = new Map<string, { cx: number; cy: number; leader: string }>();
   for (const m of svg.matchAll(/<g data-kind="unit-badge"[^>]*data-unit="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)) {
     const group = m[0], unitPts = m[1]!, inner = m[2]!;
+    const mustBeOutside = /data-outside="1"/.test(group);
     const cx = +(/<circle cx="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
-    const cy = +(/<circle cy="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
+    // The circle's own attributes: «cy» is the second one, so a pattern anchored on «<circle cy» never matched and every
+    // badge was measured at the top of the sheet, where the sheet is empty and every badge looked clear.
+    const cy = +(/<circle[^>]*\bcy="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
     const r = +(/<circle[^>]*r="([\d.]+)"/.exec(inner)?.[1] ?? '0');
     const body = /<text[^>]*>([^<]*)<\/text>/.exec(inner)?.[1] ?? '';
     if (!r) continue;
@@ -738,7 +741,9 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
     if (free(box(cx, cy), unitPts)) { placed.push(box(cx, cy)); continue; }
     const poly = unitPts.trim().split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2);
     let at: { x: number; y: number } | null = null;
-    if (poly.length >= 3) {
+    // A badge that belongs outside stays outside: the inside of a corner is the carousel and the grip, and the inside
+    // of a sink is its bowl. Searching inside for it is how it went back onto the symbol.
+    if (!mustBeOutside && poly.length >= 3) {
       const xs = poly.map((q) => q[0]!), ys = poly.map((q) => q[1]!);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       let bestD = Infinity;
@@ -752,17 +757,39 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
         }
       }
     }
+    if (!at && poly.length >= 3) {
+      // Just outside a face of the body: from the middle of each edge, straight out. Measured from the centre of a
+      // corner every candidate is still inside the L, so the search never left the cabinet.
+      const mx0 = poly.reduce((s2, q) => s2 + q[0]!, 0) / poly.length;
+      const my0 = poly.reduce((s2, q) => s2 + q[1]!, 0) / poly.length;
+      let bestD = Infinity;
+      for (let e = 0; e < poly.length; e++) {
+        const a2 = poly[e]!, b2 = poly[(e + 1) % poly.length]!;
+        const mx = (a2[0]! + b2[0]!) / 2, my = (a2[1]! + b2[1]!) / 2;
+        let nx = mx - mx0, ny = my - my0;
+        const nd = Math.hypot(nx, ny) || 1;
+        nx /= nd; ny /= nd;
+        for (const push of [r + 20, r + 45, r + 70, r + 95]) {
+          const px = mx + nx * push, py = my + ny * push;
+          if (!free(box(px, py), unitPts)) continue;
+          const d = Math.hypot(px - cx, py - cy);
+          if (d < bestD) { bestD = d; at = { x: px, y: py }; }
+        }
+      }
+    }
     if (!at) {
       // Outside, hard against the unit: a leader may not run across the sheet, so the badge sits at the edge it left
       // and the line is a stub, never a walk.
       const cx0 = poly.length ? poly.reduce((s2, q) => s2 + q[0]!, 0) / poly.length : cx;
       const cy0 = poly.length ? poly.reduce((s2, q) => s2 + q[1]!, 0) / poly.length : cy;
       let bestD = Infinity;
-      for (let a = 0; a < 16; a++) {
-        const ang = (a * Math.PI) / 8;
-        for (let k = 1; k <= 4; k++) {
-          const px = cx0 + Math.cos(ang) * (r + 34 * k);
-          const py = cy0 + Math.sin(ang) * (r + 34 * k);
+      // A corner's body is full — carousel, grip, leaf — so its badge stands in the room on a leader. A hundred
+      // millimetres is the ceiling, not the target: the search starts at the body and takes the first clear spot.
+      for (let a = 0; a < 24; a++) {
+        const ang = (a * Math.PI) / 12;
+        for (let k = 1; k <= 6; k++) {
+          const px = cx0 + Math.cos(ang) * (r + 22 * k);
+          const py = cy0 + Math.sin(ang) * (r + 22 * k);
           if (!free(box(px, py), unitPts)) continue;
           const d = Math.hypot(px - cx, py - cy);
           if (d < bestD) { bestD = d; at = { x: px, y: py }; }
@@ -772,16 +799,55 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
     if (!at) { report.unfixable.push(body); placed.push(box(cx, cy)); continue; }
     report.moved++;
     let leader = '';
-    const dx = at.x - cx, dy = at.y - cy;
+    // «الخط مايعديش جسم الوحدة»: it leaves from the corner of the body nearest the badge, so it never crosses the
+    // cabinet to reach it.
+    const from = poly.length >= 3
+      ? poly.map((q) => ({ x: q[0]!, y: q[1]! })).reduce((best, q) => (Math.hypot(q.x - at!.x, q.y - at!.y) < Math.hypot(best.x - at!.x, best.y - at!.y) ? q : best), { x: cx, y: cy })
+      : { x: cx, y: cy };
+    const dx = at.x - from.x, dy = at.y - from.y;
     const dd = Math.hypot(dx, dy);
     if (dd > r * 1.6) {
       report.leaders++;
-      leader = `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(at.x - (dx / dd) * r).toFixed(1)}" y2="${(at.y - (dy / dd) * r).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader"/>`;
+      leader = `<line x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${(at.x - (dx / dd) * r).toFixed(1)}" y2="${(at.y - (dy / dd) * r).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader"/>`;
     }
     moved.set(group, { cx: at.x, cy: at.y, leader });
     placed.push(box(at.x, at.y));
   }
+  // The chain was distributed before the badges moved, so a number that sat clear of a badge's first home can end up on
+  // the badge's real one. Each such number steps outward, away from the room, until it is clear of every badge and of
+  // the other numbers — the same "one level per line" the chain already uses, applied to what actually moved.
+  const hatchPath = /<path[^>]*fill="url\(#hatch[^"]*\)"[^>]*d="([^"]*)"/.exec(svg)?.[1] ?? '';
+  const rings = hatchPath.split(/[Zz]/).map((r) => r.replace(/[A-Za-z]/g, ' ').trim()).filter(Boolean);
+  const inner = rings[1] ?? rings[0] ?? '';
+  const nums = inner.split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2 && q.every(Number.isFinite));
+  const roomCx = nums.length ? nums.reduce((a2, q) => a2 + q[0]!, 0) / nums.length : 0;
+  const roomCy = nums.length ? nums.reduce((a2, q) => a2 + q[1]!, 0) / nums.length : 0;
+  const dimMoves = new Map<string, { x: number; y: number }>();
+  const badgeBoxes = placed.map((b) => ({ x0: b.x0 - 8, y0: b.y0 - 8, x1: b.x1 + 8, y1: b.y1 + 8 }));
+  for (const m of svg.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+    const el = m[0], attrs = m[1]!, body = m[2]!.trim();
+    if (!/class="dimtxt"/.test(attrs)) continue;
+    const x0 = +(/ x="(-?[\d.]+)"/.exec(attrs)?.[1] ?? '0'), y0 = +(/ y="(-?[\d.]+)"/.exec(attrs)?.[1] ?? '0');
+    const size = Math.abs(+(/font-size="([\d.]+)"/.exec(attrs)?.[1] ?? '1'));
+    const turned = /rotate\(\s*-?(90|270)/.test(attrs);
+    const w = Math.max(size, body.length * size * 0.66);
+    const hw = (turned ? size : w) / 2, hh = (turned ? w : size * 1.24) / 2;
+    const at = (px: number, py: number): InkRect => ({ x0: px - hw, y0: py - hh, x1: px + hw, y1: py + hh });
+    const clear = (b: InkRect): boolean => !badgeBoxes.some((q) => overlapRect(b, q));
+    if (clear(at(x0, y0))) continue;
+    const ux = x0 - roomCx, uy = y0 - roomCy;
+    const ud = Math.hypot(ux, uy) || 1;
+    for (let k = 1; k <= 8; k++) {
+      const px = x0 + (ux / ud) * 60 * k, py = y0 + (uy / ud) * 60 * k;
+      if (!clear(at(px, py))) continue;
+      dimMoves.set(el, { x: px, y: py });
+      break;
+    }
+  }
   let outSvg = svg;
+  for (const [el, m] of dimMoves) {
+    outSvg = outSvg.replace(el, el.replace(/ x="-?[\d.]+"/, ` x="${m.x.toFixed(1)}"`).replace(/ y="-?[\d.]+"/, ` y="${m.y.toFixed(1)}"`));
+  }
   for (const [group, m] of moved) {
     const rebuilt = group
       .replace(/<circle cx="-?[\d.]+" cy="-?[\d.]+"/, `<circle cx="${m.cx.toFixed(1)}" cy="${m.cy.toFixed(1)}"`)
