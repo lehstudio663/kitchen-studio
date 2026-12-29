@@ -112,21 +112,23 @@ export function withHeading(svg: string, text: string): string {
 }
 
 /**
- * The sheet with its margin, measured from the ink.
+ * The sheet on a fixed A4 page, measured from its own ink.
  *
- * The margin used to be computed from the coordinates the sheet carries, and every sheet draws something the
- * coordinates do not describe: a rotated dimension line, a legend that sits under the drawing, a glyph that reaches
- * below its baseline. Those came out 2–4 mm from the paper edge on 32 of 41 pages. So the page is measured the way a
- * reader sees it: the sheet is drawn to a canvas, the ink's own bounding box is read off the pixels, and the page is
- * that box plus the margin — the same 8 mm on all four sides, whatever the drawing does.
+ * Two things were wrong with the page before. The margin was computed from the coordinates a sheet carries, and every
+ * sheet draws something those coordinates do not describe - a rotated dimension line, a legend under the drawing, a
+ * glyph below its baseline - so 32 of 41 pages printed ink 2-4 mm from the paper edge. And the page was sized to the
+ * drawing, so a set of 41 sheets came out in nine different paper sizes, one of them 87 x 54 mm: any print dialog
+ * defaults to "fit to page", that sheet would be blown up 3.4 times, and the 1:20 printed on it would be a lie the
+ * workshop cuts to.
+ *
+ * So the paper is A4 and never moves; the drawing is measured on a canvas, scaled to fit inside the margin, and
+ * CENTRED; and the scale printed on the sheet is computed from the fit that was actually applied, not written by
+ * hand. A page that says 1:20 is 1:20 at 100%.
  */
 export async function fitPage(svg: string, text: string, marginMm = 8): Promise<string> {
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
   if (!m) return svg;
   const vx = Number(m[1]), vy = Number(m[2]), vw = Number(m[3]), vh = Number(m[4]);
-  const sc = Number((/data-scale="(\d+)"/.exec(svg) ?? [])[1] ?? 0);
-  // A sheet with no declared scale keeps the 2% rule: it is an A4 page, not a measured one.
-  const pad = sc > 0 ? marginMm * sc : Math.round(vw * 0.02 * 10) / 10;
   let ink = { x0: vx, y0: vy, x1: vx + vw, y1: vy + vh };
   try {
     const W = 1000;
@@ -147,7 +149,6 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
           const i = (y * W + x) * 4;
-          // Ink is anything that is not the sheet's own white.
           if (px[i]! < 250 || px[i + 1]! < 250 || px[i + 2]! < 250) {
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
@@ -162,26 +163,41 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
       }
     }
   } catch {
-    // No canvas (a test, or a device that refuses): fall back to the declared box plus the margin.
+    // No canvas (a test, or a device that refuses): the declared box is the ink.
   }
-  const w = ink.x1 - ink.x0, h = ink.y1 - ink.y0;
-  const fs = Math.min((w + pad * 2) / 38, (w + pad * 2) / Math.max(12, text.length * 0.62));
+  const inkW = Math.max(1, ink.x1 - ink.x0);
+  const inkH = Math.max(1, ink.y1 - ink.y0);
+  // Paper in tenths of a millimetre, so the viewBox and the printed page are the same numbers over ten.
+  const landscape = inkW > inkH;
+  const paperW = landscape ? 2970 : 2100;
+  const paperH = landscape ? 2100 : 2970;
+  const pad = marginMm * 10;
+  const head = 150; // the heading's own band, 15 mm, inside the margin
+  const availW = paperW - pad * 2;
+  const availH = paperH - pad * 2 - head;
+  // One drawing unit is one real millimetre, so a scale of 1:s puts it on paper at 1/s mm: the units a millimetre of
+  // paper is worth is 10/s. The scale is rounded UP so the drawing never grows past the box it was measured into.
+  const fit = Math.min(availW / inkW, availH / inkH);
+  const printedScale = Math.max(1, Math.ceil(10 / fit));
+  const perMm = 10 / printedScale;
+  const tx = pad + (availW - inkW * perMm) / 2;
+  const ty = pad + head + (availH - inkH * perMm) / 2;
+  const fs = Math.min(availW / 34, availW / Math.max(12, text.length * 0.62));
   const safe = bidi(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  // The heading is set from the RIGHT edge and grows leftwards: an Arabic line anchored at its start runs towards the
-  // right, and a long title pushed past the margin - which is exactly what put ink 0.5 mm from the paper on the
-  // detail pages. Anchored at the end, the margin holds whatever the title says.
-  // Centred on the page. Start and end anchors are read in the sheet's own direction, and an Arabic sheet's
-  // direction flipped them: anchored at the end the title grew to the right and left the paper at 2.5 mm, anchored at
-  // the start it ran off it entirely. A middle anchor is the same in either direction.
-  const node = `<text x="${((ink.x0 + ink.x1) / 2).toFixed(1)}" y="${(ink.y0 + pad + fs * 1.4).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
-  const box = `viewBox="${(ink.x0 - pad).toFixed(1)} ${(ink.y0 - pad).toFixed(1)} ${(w + pad * 2).toFixed(1)} ${(h + pad * 2).toFixed(1)}"`;
-  const white = `<rect x="${(ink.x0 - pad).toFixed(1)}" y="${(ink.y0 - pad).toFixed(1)}" width="${(w + pad * 2).toFixed(1)}" height="${(h + pad * 2).toFixed(1)}" fill="#ffffff"/>`;
-  return svg
-    .replace(/viewBox="[^"]*"/, box)
-    // No translation: the new viewBox starts at the ink's own edge minus the margin, so the drawing already sits one
-    // margin in. Shifting it as well pushed the right-hand side of every sheet 8 mm past the paper.
-    .replace(/(<svg[^>]*>)/, `$1${white}<g transform="translate(0 0)">`)
-    .replace(/<\/svg>\s*$/, `</g>${node}</svg>`);
+  const heading = `<text x="${(paperW / 2).toFixed(1)}" y="${(pad + fs * 1.1).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
+  // «اطبع ١٠٠٪»: a workshop that prints a set with "fit to page" turns every printed scale into a lie, and no number
+  // on the sheet can warn them if they do not read it. This is the line that says it in the corner of every page.
+  const actual = `<text x="${(paperW - pad).toFixed(1)}" y="${(paperH - pad - 22).toFixed(1)}" text-anchor="end" font-size="${(34).toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع بمقاس حقيقي 100%')}</text>`;
+  // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
+  // is being printed at 1:63, and the workshop measures off the number, not the geometry.
+  const relabelled = svg.replace(/(مقياس\s+[^<>:]*:\s*1:)\d+/g, `$1${printedScale}`);
+  const body = relabelled.replace(/<\/svg>\s*$/, '');
+  const opened = body.replace(/<svg[^>]*>/, '');
+  const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
+    + white
+    + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
+    + heading + actual + '</svg>';
 }
 
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
