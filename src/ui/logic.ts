@@ -458,14 +458,14 @@ export function newUnitOr(p: Project, key: CatalogueKey, wall: number, name: str
       return { unit: c };
     }
     case 'trolley': {
-      // «الترولي»: a box that opens like a drawer and carries an appliance. It stands on a wall beside the units,
-      // exactly like a base unit: he names the wall (1, 2, 3 or 4) and it takes the first free spot there. It used to
-      // be a free-standing unit dropped in the middle of the room, which is not where a pull-out box goes.
+      // «الترولي»: a box that opens like a drawer and carries an appliance. His ruling, 29 Dec: «الترولي يبقى حر المكان
+      // ومش قاعدة ثابتة» — it stands anywhere in the room, not on a wall, and it is dragged where he wants it. It is
+      // not a base unit: it is a free body with its own position and rotation, so it never becomes part of a run.
       const size = { width: 450, depth: 600 };
-      const spot = firstFreeSpot(p, wall, size.width, 'floor');
+      const spot = freeSpotForFreeUnit(p, size);
       if (spot === null) return { refusal: full };
       return { unit: {
-        shape: 'straight', id, name, category: 'base', wall, along: spot, ...size,
+        shape: 'free', id, name, category: 'base', pos: spot, rot: 0, ...size,
         height: STD.baseHeight, elevation: 0,
         pullout: { appliance: 'generic' }, drawers: 1, leaves: 0, doors: 0,
       } };

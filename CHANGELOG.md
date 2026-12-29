@@ -1,3 +1,15 @@
+## Build 221 — 29 Dec 2026, 03:38
+- **The trolley is free-standing, anywhere in the room** — his ruling, 29 Dec 03:34: «الترولي يبقى حر المكان ومش قاعدة
+  ثابتة، وشكله علبة بتتشد زي الدرج جواها جهاز». It was a base unit on a named wall (an earlier voice note); it is now a
+  FREE body: its own position and rotation, no wall, no place in a run, never glued to the cabinet beside it. The box
+  still pulls out with the appliance inside.
+- The old test that pinned the wall rule is replaced by one that records the new ruling, and three new tests hold it:
+  free shape with a position of its own, a footprint that follows the position when it is moved, and a box that draws
+  more open than shut.
+- Tests: 490 pass, 0 fail. Screenshots: the trolley in the middle of his kitchen in the 3D (shut and open) and on the
+  plan, detached from both runs.
+- Limit, stated: a free body has no wall, so it is drawn on the plan and in the 3D and it does not appear on a wall
+  elevation. That is geometry, not a bug.
 ## Build 220 — 29 Dec 2026, 03:05
 - **A water cooler and an appliance column are recognised appliances.** `cooler` («مبرد مياه» / «كولر» / water cooler)
   and `column` («عمود أجهزة» / appliance column / appliance tower) join the appliance kinds, so a unit named that way is

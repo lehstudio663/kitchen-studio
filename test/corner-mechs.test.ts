@@ -237,16 +237,15 @@ test('the export tells the render desk the mechanism, the leaves, the grip and t
   assert.equal(out.corner!.interior.filter((q) => q.cue === 'corner-basket').length, 2);
 });
 
-test('the trolley stands on the wall he names, beside the units, and carries an appliance', () => {
-  // His voice note, 29 Dec 00:22: «الترولي على الحيطة مش في نص المطبخ. هو بيحدده على حيطة ١ أو ٢ أو ٣ أو ٤ زي أي وحدة».
-  // It used to be a free-standing unit dropped in the middle of the room.
+test('the trolley stands where he puts it, carries an appliance, and opens like a drawer', () => {
+  // His ruling, 29 Dec 03:34, replaces the earlier voice note: «الترولي يبقى حر المكان ومش قاعدة ثابتة، وشكله علبة
+  // بتتشد زي الدرج جواها جهاز». The earlier note («الترولي على الحيطة») is superseded, and this test records the change
+  // instead of the old rule: a free body anywhere, never a base unit on a wall.
   const p = room();
   const made = newUnitOr(p, 'trolley', 1, 'ترولي');
   const u = made.unit as Unit;
   assert.ok(u, 'a trolley can be made');
-  assert.equal(u.shape, 'straight', 'a wall unit, like any other base unit');
-  assert.equal((u as StraightUnit).wall, 1, 'on the wall he asked for');
-  assert.ok(typeof (u as StraightUnit).along === 'number', 'and set out along it');
+  assert.equal(u.shape, 'free', 'free standing, not on a wall');
   assert.ok(u.pullout, 'it is a pull-out box');
   assert.equal(u.width, 450);
   const fronts = frontsOf(u);
