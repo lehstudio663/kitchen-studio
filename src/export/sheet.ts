@@ -163,20 +163,25 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const vx = Number(m[1]), vy = Number(m[2]), vw = Number(m[3]), vh = Number(m[4]);
   let ink = { x0: vx, y0: vy, x1: vx + vw, y1: vy + vh };
   try {
-    const W = 1000;
-    const H = Math.max(1, Math.round((vh / vw) * W));
-    const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    const img = new Image();
-    await new Promise<void>((res, rej) => {
-      img.onload = () => res();
-      img.onerror = () => rej(new Error('svg could not be rendered'));
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
-    });
-    ctx?.drawImage(img, 0, 0, W, H);
-    const px = ctx?.getImageData(0, 0, W, H).data;
-    if (px) {
+    // Measured twice and taken as one box. A 1000 px preview loses the thin labels - they antialias to near-white
+    // and fall out of the box - so the drawing was fitted to a box smaller than what prints, and the paper came out
+    // with ink on its own edge. The second pass at 2400 px sees them; the union is what the page is fitted to.
+    let box = { x0: vx, y0: vy, x1: vx + vw, y1: vy + vh };
+    let found = false;
+    for (const W of [1000, 2400]) {
+      const H = Math.max(1, Math.round((vh / vw) * W));
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const img = new Image();
+      await new Promise<void>((res, rej) => {
+        img.onload = () => res();
+        img.onerror = () => rej(new Error('svg could not be rendered'));
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
+      });
+      ctx?.drawImage(img, 0, 0, W, H);
+      const px = ctx?.getImageData(0, 0, W, H).data;
+      if (!px) continue;
       let minX = W, minY = H, maxX = -1, maxY = -1;
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
@@ -191,9 +196,14 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
       }
       if (maxX > minX && maxY > minY) {
         const ux = vw / W, uy = vh / H;
-        ink = { x0: vx + minX * ux, y0: vy + minY * uy, x1: vx + (maxX + 1) * ux, y1: vy + (maxY + 1) * uy };
+        const b = { x0: vx + minX * ux, y0: vy + minY * uy, x1: vx + (maxX + 1) * ux, y1: vy + (maxY + 1) * uy };
+        box = found
+          ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) }
+          : b;
+        found = true;
       }
     }
+    if (found) ink = box;
   } catch {
     // No canvas (a test, or a device that refuses): the declared box is the ink.
   }
@@ -435,7 +445,7 @@ export async function sheetPdf(p: Project, technicalShot?: { dataUrl: string; wi
     // block, the key, the unit table and the 1:2 aluminium section used to share the sheet, and between them they held
     // a 3.6 m wall to 48 mm on the paper. Everything outside this box is clipped off the page — the unit table is on
     // the cut list, the key has its own page, and the section is a detail of a profile, not of a wall.
-    const box = `viewBox="-2300 -1000 ${(f.length + 3000).toFixed(1)} ${(p.ceilingHeight + 1300).toFixed(1)}"`;
+    const box = `viewBox="-2620 -1150 ${(f.length + 3500).toFixed(1)} ${(p.ceilingHeight + 1500).toFixed(1)}"`;
     const wallSvg = elevationSvg(p, f.index, { fontScale: 2 })
       // The title block belongs to the plan, which carries the project, the client, the date and the finishes. On the
       // wall page it sat to the right of the drawing and a clipped half of it printed along the edge.
