@@ -2149,13 +2149,32 @@ export function ThreeView({
         }
         if (!technical && (mesh.userData.geoSig !== splashGeoSig || !mesh.userData.geoBuilt)) {
           const W = Math.max(1, along1 - along0);
+          const yOf = (mm2: number): number => Math.max(0, (mm2 - worktopTop) / height);
+          // An opening whose head is above the band does not leave a hole: it takes the top edge off. A hole that
+          // ended exactly on the edge left a zero-width slit across the window, and the extruded side wall of that
+          // slit drew as a bright line through the glass. It is a notch in the outline instead.
+          const reachesTop = holes.filter((h) => yOf(h.to) >= 0.999);
+          const inner = holes.filter((h) => yOf(h.to) < 0.999);
+          const notches = reachesTop
+            .map((h) => ({ x0: (h.a - along0) / W, x1: (h.b - along0) / W, y0: yOf(h.from) }))
+            .sort((q, r) => r.x1 - q.x1);
           const shape = new THREE.Shape();
-          shape.moveTo(0, 0); shape.lineTo(1, 0); shape.lineTo(1, 1); shape.lineTo(0, 1); shape.lineTo(0, 0);
-          for (const h of holes) {
+          shape.moveTo(0, 0);
+          shape.lineTo(1, 0);
+          shape.lineTo(1, 1);
+          for (const n of notches) {
+            shape.lineTo(Math.min(1, n.x1), 1);
+            shape.lineTo(n.x1, n.y0);
+            shape.lineTo(n.x0, n.y0);
+            shape.lineTo(n.x0, 1);
+          }
+          shape.lineTo(0, 1);
+          shape.lineTo(0, 0);
+          for (const h of inner) {
             const x0 = (h.a - along0) / W;
             const x1 = (h.b - along0) / W;
-            const y0 = Math.max(0, (h.from - worktopTop) / height);
-            const y1 = Math.min(1, (h.to - worktopTop) / height);
+            const y0 = yOf(h.from);
+            const y1 = yOf(h.to);
             if (y1 - y0 < 0.001) continue;
             const hole = new THREE.Path();
             hole.moveTo(x0, y0); hole.lineTo(x1, y0); hole.lineTo(x1, y1); hole.lineTo(x0, y1); hole.lineTo(x0, y0);
