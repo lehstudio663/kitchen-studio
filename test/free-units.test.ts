@@ -145,3 +145,10 @@ test('a free unit gets a sheet of its own, with its face and its size', () => {
 test('a kitchen with no free units has no free-unit sheet', () => {
   assert.equal(freeUnitsSvg(withTrolley(false)), null);
 });
+
+test('the free-unit sheet declares its scale and prints it, like every other page', () => {
+  const svg = freeUnitsSvg(withTrolley(true))!;
+  assert.ok(/data-scale="\d+"/.test(svg), 'the sheet states its scale, so the PDF can size the page to it');
+  assert.ok(svg.includes('مقياس الوحدات الحرة'), 'and prints it, so the drawing is a sheet and not a picture');
+  assert.ok(/width="[\d.]+mm"/.test(svg), 'its width is in millimetres');
+});

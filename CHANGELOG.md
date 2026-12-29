@@ -1,3 +1,8 @@
+## Build 237 — 29 Dec 2026, 04:23
+- **The free-unit sheet declares and prints its scale.** It had none, so the PDF fell back to a default page whose
+  proportions did not match the drawing's and the title was cut off the right-hand edge, the date with it. It now
+  states `data-scale`, its width in millimetres, and prints «مقياس الوحدات الحرة: 1:20» like every other page.
+- Tests: 514 pass, 0 fail.
 ## Build 236 — 29 Dec 2026, 04:22
 - **The points schedule.** `src/render2d/pointsScheduleSvg.ts`: every water, gas and electric point with its wall, its
   distance from each end of that wall and its height above the floor — one page for the electrician and the plumber
