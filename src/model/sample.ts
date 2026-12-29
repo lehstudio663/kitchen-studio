@@ -1,4 +1,5 @@
 import type { Opening, Project, StraightUnit, CornerUnit } from '../core/types';
+import { STD } from '../core/standards';
 import { createProject } from './project';
 
 /**
@@ -15,7 +16,7 @@ export function sampleKitchen(): Project {
     shape: 'straight', id, name, category: 'base', wall: 0, along, width, depth: 600, height: 850, elevation: 0, ...extra,
   });
   const upper = (id: string, name: string, along: number, width: number, extra: Partial<StraightUnit> = {}): StraightUnit => ({
-    shape: 'straight', id, name, category: 'wall', wall: 0, along, width, depth: 350, height: 800, elevation: 1440, doors: 1, ...extra,
+    shape: 'straight', id, name, category: 'wall', wall: 0, along, width, depth: 350, height: 800, elevation: STD.wallElevation, doors: 1, ...extra,
   });
 
   const cornerBase: CornerUnit = {
@@ -24,7 +25,7 @@ export function sampleKitchen(): Project {
   };
   const cornerUpper: CornerUnit = {
     shape: 'corner', id: 'c-upper', name: 'ركنة 135 علوي', category: 'wall', vertex: 0,
-    legA: 600, legB: 600, depthA: 350, depthB: 350, height: 800, elevation: 1440,
+    legA: 600, legB: 600, depthA: 350, depthB: 350, height: 800, elevation: STD.wallElevation,
   };
 
   const openings: Opening[] = [

@@ -2,6 +2,19 @@
 
 Newest first. One entry per build. "Verified against" names the tests that ran and their result at that build.
 
+## 29 Dec 2026 — «فراغ العلوي ٦٠ سم»
+
+- **The gap between the worktop and the wall units is 600 mm, his ruling of 29 Dec 2026.** The worktop top is 930
+  (80 plinth + 820 body + 30 stone), so wall units now stand at **1530**, not 1440. One number in
+  `src/core/standards.ts` (`STD.wallElevation`), plus `WALL_GAP_MM = 600` beside it; the six places that place or
+  measure an upper unit read it from there — `core/checks.ts`, `model/templates.ts` (three), `ui/logic.ts` (three).
+  Nothing writes 1530 by hand.
+- **Stored units do not move.** A unit keeps the elevation saved in his own file (his 3000×2400 kitchen still has its
+  uppers at 1440); the new number is for new work and for the checks.
+- A 1500-head window now clears the uppers instead of being crossed by them, which is what a 600 gap buys.
+- Verified against: `test/wall-gap.test.ts` (a new wall unit at 1530, the gap 600, his own file unchanged),
+  `test/templates.test.ts` and `test/elevation.test.ts` moved with the number; 603 unit tests, 0 fail; tsc clean.
+
 ## build 117 — 22 Dec 2026, 04:00
 
 - **Real appliance bodies** (REQ-119). A washing machine now has a round door with a darker drum behind it (a

@@ -48,8 +48,9 @@ test('wall units are drawn above the base units, at their own elevation', () => 
   const north = elevationSvg(p, 0);
   assert.ok(count(north, 'unit') >= 6);
   const u = p.units.find((x) => x.id === 'u800') as StraightUnit;
-  assert.equal(u.elevation, 1440);
-  // 1440 + 800 = 2240, well under the 2700 ceiling
+  // «فراغ العلوي ٦٠ سم»: 930 of worktop plus 600 is 1530 (his ruling, 29 Dec 2026).
+  assert.equal(u.elevation, 1530);
+  // 1530 + 800 = 2330, under the 2700 ceiling
   assert.ok(u.elevation + u.height < p.ceilingHeight);
 });
 

@@ -77,8 +77,9 @@ test('a leftover narrower than the minimum unit width becomes a filler with its 
 
 test('fill upper keeps wall units off a window and splits the wall into two runs', () => {
   let p = createProject({ name: 'x', width: 3000, length: 2400 });
-  // window 1300 wide on wall 0, sill 1050, head 1500: it crosses the wall-unit layer (1440..2240)
-  p = { ...p, openings: [{ id: 'w', kind: 'window', wall: 0, along: 850, width: 1300, sill: 1050, head: 1500 }] };
+  // window 1300 wide on wall 0, sill 1050, head 1600: it crosses the wall-unit layer (1530..2330). At the old head of 1500
+  // the window cleared the uppers — a real improvement of the 600 gap, and the reason this fixture moved up with it.
+  p = { ...p, openings: [{ id: 'w', kind: 'window', wall: 0, along: 850, width: 1300, sill: 1050, head: 1600 }] };
   const filled = fillWall(0, 'wall', LABELS_AR)(p);
   const gaps = freeIntervals(filled, 0, 'wall');
   const units = filled.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === 0 && u.elevation >= 1000);
@@ -93,7 +94,7 @@ test('fill upper keeps wall units off a window and splits the wall into two runs
 
 test('window side clearance widens the blocked span on both sides', () => {
   const base = createProject({ name: 'x', width: 3000, length: 2400 });
-  const withWindow = { ...base, openings: [{ id: 'w', kind: 'window' as const, wall: 0, along: 850, width: 1300, sill: 1050, head: 1500 }] };
+  const withWindow = { ...base, openings: [{ id: 'w', kind: 'window' as const, wall: 0, along: 850, width: 1300, sill: 1050, head: 1600 }] };
   const tight = freeIntervals(withWindow, 0, 'wall');
   const loose = freeIntervals({ ...withWindow, settings: { windowClearance: 100, minUnitWidth: 100 } }, 0, 'wall');
   const width = (g: Array<[number, number]>): number => g.reduce((s, [a, b]) => s + (b - a), 0);
