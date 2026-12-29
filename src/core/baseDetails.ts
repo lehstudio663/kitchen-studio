@@ -350,32 +350,35 @@ export function sinkParts(p: Project, u: Unit, topThickness: number, fronts: Fro
   // bottom of the bowl, and the basin's sides are the dark steel they are rolled from.
   // A gooseneck tap: a post, a bend forward in the vertical plane, a run over the bowl and a drop into it.
   //
-  // The spout used to stop one radius in front of the post — which is behind the bowl's own back edge, so the water
-  // would have landed on the stone. It now ends a third of the way into the bowl. The parts a scene can carry are
-  // prisms, so the bend is sliced into overlapping discs; the slices are circles of one radius, not squares, or the
-  // bend reads as a stack of coins.
+  // The bend is a chain of thin prisms: one disc every 4 mm along the curve, 6 mm tall, one radius. Ten thick slices
+  // read as a comb; sixty thin ones read as a pipe, and they need no new primitive — they go through the same transform
+  // the rest of the scene does.
   const tapX = s.w / 2;
-  const R = 19;
+  const R = 10;
   const postTop = top + 250;
   const bendR = 90;
   const spoutY = s.y0 + s.bd * 0.35;
   const spoutZ = postTop + bendR;
-  const segs = 16;
-  add('sink-tap-post', s.circle(tapX, s.tapY, R), top, postTop + 4, '#C4CDD4', .43);
-  for (let k = 0; k <= segs; k += 1) {
-    const a = (k / segs) * (Math.PI / 2);
-    add(`sink-tap-arc-${k}`, s.circle(tapX, s.tapY - bendR + Math.cos(a) * bendR, R), postTop + Math.sin(a) * bendR - R * 0.7, postTop + Math.sin(a) * bendR + R * 0.7, '#C4CDD4', .43);
+  const slice = 6;
+  const step = 4;
+  add('sink-tap-post', s.circle(tapX, s.tapY, R), top, postTop + 2, '#C4CDD4', .43);
+  // The bend: quarter circle, sampled every 4 mm of arc.
+  const arcLen = (Math.PI / 2) * bendR;
+  const arcSteps = Math.max(12, Math.round(arcLen / step));
+  for (let k = 0; k <= arcSteps; k += 1) {
+    const a = (k / arcSteps) * (Math.PI / 2);
+    const z = postTop + Math.sin(a) * bendR;
+    add(`sink-tap-arc-${k}`, s.circle(tapX, s.tapY - bendR + Math.cos(a) * bendR, R), z - slice / 2, z + slice / 2, '#C4CDD4', .43);
   }
-  // The run forward, over the bowl, then the drop into it.
+  // The run forward, over the bowl, sampled the same way, then the drop into it.
   const runFrom = s.tapY - bendR;
-  const runTo = spoutY;
-  const steps = Math.max(2, Math.round(Math.abs(runTo - runFrom) / 25));
-  for (let k = 0; k <= steps; k += 1) {
-    const y = runFrom + ((runTo - runFrom) * k) / steps;
-    add(`sink-tap-run-${k}`, s.circle(tapX, y, R), spoutZ - R, spoutZ + R, '#C4CDD4', .43);
+  const runSteps = Math.max(4, Math.round(Math.abs(spoutY - runFrom) / step));
+  for (let k = 0; k <= runSteps; k += 1) {
+    const y = runFrom + ((spoutY - runFrom) * k) / runSteps;
+    add(`sink-tap-run-${k}`, s.circle(tapX, y, R), spoutZ - slice / 2, spoutZ + slice / 2, '#C4CDD4', .43);
   }
-  add('sink-tap-drop', s.circle(tapX, spoutY, R), top + 130, spoutZ + 2, '#C4CDD4', .43);
-  add('sink-tap-tip', s.circle(tapX, spoutY, R * 0.8), top + 118, top + 134, '#C4CDD4', .43);
+  add('sink-tap-drop', s.circle(tapX, spoutY, R), top + 130, spoutZ + 1, '#C4CDD4', .43);
+  add('sink-tap-tip', s.circle(tapX, spoutY, R * 0.85), top + 118, top + 134, '#C4CDD4', .43);
   // The soap dispenser, beside the tap: the bottle's neck and pump, which every one of these units has.
   add('sink-soap', s.circle(tapX + 170, s.tapY, 24), top, top + 105, '#C4CDD4', .5);
   // Plates sit a few millimetres proud of the body so they cannot share the carcass face.

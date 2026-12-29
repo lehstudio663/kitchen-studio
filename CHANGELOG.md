@@ -1,3 +1,11 @@
+## Build 247 — 29 Dec 2026, 06:51
+- **The tap is a pipe, not a comb.** The bend is a chain of thin prisms — one disc every 4 mm along the curve, 6 mm tall,
+  one radius — so it reads as a continuous tube. Ten thick slices read as a comb; sixty thin ones read as a pipe, and
+  they need no new primitive: they go through the same transform as the rest of the scene.
+- The two attempts at a real swept tube (a `tubes` array with TubeGeometry) are recorded in the changelog above: the
+  first was deleted by the scene's mesh clean-up (it did not know the tube ids), the second drew in the wrong place
+  because the path was assumed to run along -z whatever the wall's direction. The prism chain avoids both.
+- Tests: 533 pass, 0 fail.
 ## Build 246 — 29 Dec 2026, 06:40
 - **The spout ends inside the bowl.** It stopped one radius in front of the post — behind the bowl's own back edge —
   so the water would have landed on the stone. The tap now rises 250, bends forward in the vertical plane, runs over
