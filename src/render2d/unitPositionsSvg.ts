@@ -1,3 +1,4 @@
+import { unitNumbers } from '../core/numbering';
 import { bidi, fmtMm } from '../core/format';
 import { layerOf } from '../core/units';
 import { wallFrames } from '../core/room';
@@ -12,6 +13,8 @@ import type { Project } from '../core/types';
  * height off the floor — so the fitter can set out from the page alone.
  */
 export interface UnitPositionRow {
+  /** The number the plan prints and the elevation tags — the same number, from `unitNumbers`. */
+  number: number | null;
   unitId: string;
   name: string;
   /** The wall the row is measured on. `null` for a unit that stands on no wall. */
@@ -32,6 +35,9 @@ const LAYER_AR = { floor: 'أرضية', wall: 'علوية' } as const;
 export function unitPositionRows(p: Project): UnitPositionRow[] {
   const frames = wallFrames(p.room);
   const n = frames.length;
+  // «نفس الرقم على المسقط والواجهة والجدول»: the table read the unit's name and never its number, so the row a fitter
+  // looks for could not be found on the drawing. One function numbers the kitchen and this table prints it.
+  const numbers = unitNumbers(p);
   const rows: UnitPositionRow[] = [];
   for (const u of p.units) {
     if (u.shape === 'straight') {
@@ -39,6 +45,7 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
       const L = f ? f.length : 0;
       rows.push({
         unitId: u.id,
+        number: numbers.get(u.id) ?? null,
         name: u.name || 'وحدة',
         wall: u.wall,
         layer: LAYER_AR[layerOf(u)],
@@ -58,6 +65,7 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
       const fb = frames[prev];
       rows.push({
         unitId: u.id,
+        number: numbers.get(u.id) ?? null,
         name: `${u.name || 'كورنر'} · رجل A`,
         wall: u.vertex,
         layer: LAYER_AR[layerOf(u)],
@@ -69,6 +77,7 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
       });
       rows.push({
         unitId: u.id,
+        number: numbers.get(u.id) ?? null,
         name: `${u.name || 'كورنر'} · رجل B`,
         wall: prev,
         layer: LAYER_AR[layerOf(u)],
@@ -84,6 +93,7 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
     // a number invented from the room's corner would be a number nobody can set out from.
     rows.push({
       unitId: u.id,
+      number: numbers.get(u.id) ?? null,
       name: u.name || 'وحدة حرة',
       wall: null,
       layer: 'حرة',
@@ -113,10 +123,10 @@ const dash = (v: number | null): string => (v === null ? '—' : fmtMm(v));
  * the rows at the other, and on paper it is a strip nobody can hold. Two blocks of half the rows each keep the page
  * close to A4 landscape, and every block carries its own header row so a row is never read against the wrong column.
  */
-const COL_HEADERS = ['الوحدة', 'الحيطة', 'الطبقة', 'من أول الحيطة', 'من آخر الحيطة', 'العرض', 'الارتفاع', 'من الأرض'];
+const COL_HEADERS = ['الرقم', 'الوحدة', 'الحيطة', 'الطبقة', 'من أول الحيطة', 'من آخر الحيطة', 'العرض', 'الارتفاع', 'من الأرض'];
 // Each column's own width, from the right edge leftwards. A fixed step put «من أول الحيطة» on top of «من آخر الحيطة»
 // and let a corner's «ركنة L بضلفتين · رجل A» run into the wall number: a column is as wide as the longest thing in it.
-const COL_W = [470, 120, 150, 300, 300, 160, 190, 210];
+const COL_W = [110, 470, 120, 150, 300, 300, 160, 190, 210];
 const ROW_H = 110;
 const HEAD_Y = 470;
 const BLOCK_W = COL_W.reduce((a, b) => a + b, 0) + 80;
@@ -141,6 +151,7 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
     .map((r, i) => {
       const y = topY + (i + 1) * ROW_H;
       const vals = [
+        r.number === null ? '—' : String(r.number),
         r.name,
         r.wall === null ? '—' : String(r.wall),
         r.layer,
@@ -153,7 +164,7 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
       return vals
         .map(
           (v, c) =>
-            `<text x="${colX[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="${c === 0 ? 38 : 42}" fill="#24303a"${c === 0 ? ' data-kind="position-name"' : ''}>${esc(bidi(String(v)))}</text>`,
+            `<text x="${colX[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="${c === 1 ? 38 : 42}" fill="#24303a"${c === 1 ? ' data-kind="position-name"' : ''}${c === 0 ? ' data-kind="position-number"' : ''}>${esc(bidi(String(v)))}</text>`,
         )
         .join('');
     })

@@ -230,7 +230,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const fitSize = Math.min(nameSize, fits);
       if (fitSize >= nameSize * 0.5) {
         out.push(
-          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin} data-kind="unit-name" data-id="${esc(u.id)}">${esc(bidi(label))}</text>`,
+          `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="${fitSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#1f2933" ${halo}${spin} data-kind="unit-name" data-id="${esc(u.id)}">${esc(bidi(label))}</text>`,
         );
         const halfW = (label.length * fitSize * 0.56) / 2;
         roomLabels.push({ x0: tx - halfW, y0: ty - fitSize * 0.62, x1: tx + halfW, y1: ty + fitSize * 0.62 });
@@ -242,7 +242,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           const tagSize = Math.max(40, fitSize * 0.8);
           const tyTag = ty - fitSize * 1.35;
           out.push(
-            `<text x="${tx.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
+            `<text x="${tx.toFixed(1)}" y="${tyTag.toFixed(1)}" font-size="${tagSize.toFixed(1)}" text-anchor="middle" direction="rtl" fill="#B4552A" ${halo}${spin} data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`,
           );
           const tagHalf = Math.max(tagSize, String(no).length * tagSize * 0.56) / 2;
           roomLabels.push({ x0: tx - tagHalf, y0: tyTag - tagSize * 0.62, x1: tx + tagHalf, y1: tyTag + tagSize * 0.62 });
