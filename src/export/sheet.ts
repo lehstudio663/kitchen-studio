@@ -212,8 +212,10 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // it was drawn at 1:14. `1:nn` is unambiguous on these sheets: it is the scale, and nothing else is written that way.
   // The digits may be separated from the colon by a direction mark: bidi() pins Latin runs inside an Arabic line and
   // the marks it inserts broke a plain `1:nn` pattern, so the sheet kept printing the scale it was drawn at before.
-  const stripped = svg.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, "");
-  const relabelled = stripped.replace(/1:(\d+)/g, `1:${printedScale}`).replace(/(\d+):1(?!\d)/g, `${printedScale}:1`);
+  // Only the scale is touched, and only its own digits: stripping every direction mark out of the sheet re-ordered
+  // the date stamp ("2026-12-29" printed as "4301:4") and every other Latin run on the page.
+  const MARKS = '[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]*';
+  const relabelled = svg.replace(new RegExp(`1${MARKS}:${MARKS}\\d+`, 'g'), `1:${printedScale}`);
   const body = relabelled.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
