@@ -109,3 +109,14 @@ test('an appliance niche is an opening with a 20 mm reveal, not a door', () => {
   const svg = elevationSvg(base, 0, { date: new Date('2026-12-29') });
   assert.ok(svg.includes('data-kind="niche-opening"'), 'and the sheet shows the opening');
 });
+
+test('an integrated fridge carries its vent grille and the door above it', () => {
+  const tall = kitchen({ name: 'تلاجة', category: 'tall', elevation: 0, height: 2000, doors: 0, leaves: 0, displayRow: undefined, topBox: undefined, integration: { grille: true, topDoor: true } });
+  const scene = buildScene(tall);
+  const grille = scene.polygons.find((q) => q.cue === 'grille');
+  const topDoor = scene.polygons.find((q) => q.cue === 'front' && q.id.includes('topdoor'));
+  assert.ok(grille, 'the vent grille is drawn at the top of the unit');
+  assert.ok(topDoor, 'and the door above it');
+  assert.equal(grille!.z1 - grille!.z0, 100, 'the grille is a 100 mm band, not a panel');
+  assert.equal(topDoor!.z0, 2000, 'the door sits on the unit, not in it');
+});

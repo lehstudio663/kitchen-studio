@@ -1,3 +1,9 @@
+## Build 258 — 29 Dec 2026, 07:40
+- **An integrated fridge can be switched on in the app.** The grille and the small door above it were drawn in the 3D
+  since the geometry went in, but nothing in the panel set them: a fridge that cooks in a closed box, or a hole above
+  it, was the only thing you could build. A tall unit now carries two buttons — «شبكة تهوية فوق التلاجة» and «ضلفة فوق
+  التلاجة» — and both are drawn from the unit's own top: the grille is a 100 mm band, the door stands ON the unit.
+- Tests: 539 pass, 0 fail (new: a fridge draws the grille band and the door above it at the unit's own top).
 ## Build 257 — 29 Dec 2026, 07:36
 - **An appliance niche in a tall column.** The open bay existed for wall units only, so a built-in oven or microwave
   had no way to sit IN a hole with a lip. A non-wall unit with `niche` now gets a dark interior and a **20 mm reveal**

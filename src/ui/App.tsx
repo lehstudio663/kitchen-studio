@@ -600,6 +600,18 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 </button>
               </div>
             )}
+            {u.category === 'tall' && (
+              <div className="grid2" data-testid="integrated-fridge">
+                <button className="btn sm" data-testid="grille-toggle"
+                  onClick={() => up({ integration: { grille: !u.integration?.grille, topDoor: u.integration?.topDoor ?? false } })}>
+                  {u.integration?.grille ? 'شيل شبكة التهوية' : 'شبكة تهوية فوق التلاجة'}
+                </button>
+                <button className="btn sm" data-testid="top-door-toggle"
+                  onClick={() => up({ integration: { grille: u.integration?.grille ?? false, topDoor: !u.integration?.topDoor } })}>
+                  {u.integration?.topDoor ? 'شيل الضلفة العلوية' : 'ضلفة فوق التلاجة'}
+                </button>
+              </div>
+            )}
             {u.category === 'wall' && (
               <div className="grid2" data-testid="display-row">
                 <button className="btn sm" data-testid="display-row-toggle"
