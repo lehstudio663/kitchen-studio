@@ -20,6 +20,32 @@ export interface Worktop {
 
 export const DEFAULT_WORKTOP: Worktop = { thickness: 30, frontOverhang: 20, sideOverhang: 0 };
 
+/**
+ * The upstand — «البازة» — where the worktop meets the wall, mm high and mm thick. 100 mm high and 20 thick is what his
+ * own kitchens have: a stone skirt standing on the counter, not a tile line. It is part of the worktop, not a wall
+ * finish, so it is drawn with the slab.
+ */
+export const WORKTOP_UPSTAND = { heightMm: 100, thicknessMm: 20 } as const;
+
+/** How far the worktop reaches past a SINK unit's front face, mm: his own number, less than the run's 20. */
+export const SINK_OVERHANG_MM = 15;
+
+/** The upstands of one wall: merged spans of the units that carry a worktop, in the wall's own along-axis. */
+export function worktopUpstands(p: Project, wall: number): Array<{ from: number; to: number; z0: number; z1: number }> {
+  const units = p.units
+    .filter((u): u is Extract<Unit, { shape: 'straight' }> => u.shape === 'straight' && u.wall === wall && carriesWorktop(u))
+    .sort((a, b) => a.along - b.along);
+  const spans: Array<{ from: number; to: number; z0: number; z1: number }> = [];
+  for (const u of units) {
+    const z0 = u.elevation + u.height + worktopOf(p).thickness;
+    const z1 = z0 + WORKTOP_UPSTAND.heightMm;
+    const last = spans[spans.length - 1];
+    if (last && u.along - last.to <= 30 && last.z0 === z0) last.to = Math.max(last.to, u.along + u.width);
+    else spans.push({ from: u.along, to: u.along + u.width, z0, z1 });
+  }
+  return spans;
+}
+
 /** The worktop the project uses: its own if it has one, otherwise the default. */
 export function worktopOf(p: Project): Worktop {
   const w = p.worktop;
@@ -93,9 +119,12 @@ export function slabFor(p: Project, u: Unit): WorktopSlab | null {
   }
   const a0 = u.along - w.sideOverhang;
   const a1 = u.along + u.width + w.sideOverhang;
+  // A sink unit's slab reaches 15 mm past its front, not the run's 20: his own number, and the one that leaves the
+  // sink's front sitting slightly proud instead of buried under a lip of stone.
+  const front = isSinkUnit(u) ? SINK_OVERHANG_MM : w.frontOverhang;
   return {
     unitId: u.id,
-    points: [at(a0, 0), at(a1, 0), at(a1, u.depth + w.frontOverhang), at(a0, u.depth + w.frontOverhang)],
+    points: [at(a0, 0), at(a1, 0), at(a1, u.depth + front), at(a0, u.depth + front)],
     z0,
     z1,
     ...cut,

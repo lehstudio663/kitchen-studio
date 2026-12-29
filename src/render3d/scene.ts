@@ -7,7 +7,7 @@ import { mm } from './units';
 import { hasSinkBase, plinthPart, sinkParts, plinthHeight, sinkTowelBar } from '../core/baseDetails';
 import { applianceParts } from '../core/applianceParts';
 import { applianceKindOf } from '../core/applianceNames';
-import { worktopOf } from '../core/worktop';
+import { carriesWorktop, WORKTOP_UPSTAND, worktopOf, worktopUpstands } from '../core/worktop';
 import { frontsOf } from '../core/fronts2';
 import {
   cornerCarcassParts, cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerOpen, leafQuad, leafOutward,
@@ -452,6 +452,24 @@ export function buildScene(
             });
           }
         });
+      }
+    }
+    // The worktop's upstand — «البازة» — where the stone meets the wall: 100 mm high, 20 thick, one strip per run,
+    // drawn with the slab because it is part of the stone and not a wall finish.
+    if (u.shape === 'straight' && carriesWorktop(u) && u.wall !== undefined) {
+      const frames2 = wallFrames(p.room)[u.wall];
+      const ups = worktopUpstands(p, u.wall);
+      if (frames2) {
+        for (const sp of ups) {
+          // One strip per run: the span is merged, so only the unit that starts it draws it.
+          if (Math.abs(u.along - sp.from) > 0.5) continue;
+          const at2 = (x: number, y: number) => frameToWorld(frames2, x, y);
+          polygons.push({
+            id: `${u.id}-upstand-${Math.round(sp.from)}`, kind: 'unit', layer,
+            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, WORKTOP_UPSTAND.thicknessMm), at2(sp.from, WORKTOP_UPSTAND.thicknessMm)],
+            z0: sp.z0, z1: sp.z1, unitId: u.id, cue: 'upstand',
+          });
+        }
       }
     }
     // «الترولي»: a box that opens like a drawer and carries an appliance inside it. The box comes out of the

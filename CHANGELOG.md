@@ -1,3 +1,11 @@
+## Build 222 — 29 Dec 2026, 03:42
+- **The stone's upstand — «البازة» — is built.** One strip per run along the wall where the worktop meets it: **100 mm
+  high, 20 thick**, standing on the slab (his own kitchens' numbers). Drawn once per merged run, not once per unit.
+- **A sink unit's slab reaches 15 mm past its front**, not the run's 20 — his own number, so the sink's front sits
+  slightly proud instead of buried under a lip of stone. The pin on his own kitchen file was re-recorded for exactly
+  that change and nothing else: every outline and every wall total came out identical, and the only moved number is the
+  sink slab's front edge (620 → 615).
+- Tests: 492 pass, 0 fail (2 new; the worktop test that assumed a flat 20 mm lip now reads the sink's own 15).
 ## Build 221 — 29 Dec 2026, 03:38
 - **The trolley is free-standing, anywhere in the room** — his ruling, 29 Dec 03:34: «الترولي يبقى حر المكان ومش قاعدة
   ثابتة، وشكله علبة بتتشد زي الدرج جواها جهاز». It was a base unit on a named wall (an earlier voice note); it is now a

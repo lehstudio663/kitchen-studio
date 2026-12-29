@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DEFAULT_WORKTOP, carriesWorktop, slabFor, worktopOf, worktopSlabs } from '../src/core/worktop';
+import { isSinkUnit } from '../src/core/baseDetails';
 import { unitFootprint } from '../src/core/units';
 import { createProject, migrateProject } from '../src/model/project';
 
@@ -46,7 +47,10 @@ test('the slab reaches past the front face by the overhang and no further', () =
       return s + (q.x * r.y - r.x * q.y);
     }, 0) / 2,
   );
-  if (base.shape === 'straight') assert.ok(Math.abs(slabArea - (footArea + base.width * 20)) < 1, 'slab = footprint + a 20 mm front lip');
+  // A sink unit's slab reaches 15 mm past its front — his own number — and a plain run 20. Either way it is the
+  // footprint plus exactly one front lip, and no further.
+  const lip = base.shape === 'straight' && isSinkUnit(base) ? 15 : 20;
+  if (base.shape === 'straight') assert.ok(Math.abs(slabArea - (footArea + base.width * lip)) < 1, `slab = footprint + a ${lip} mm front lip`);
 });
 
 test('wall units, tall units and separators never carry a slab', () => {
