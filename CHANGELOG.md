@@ -1,3 +1,10 @@
+## Build 261 — 29 Dec 2026, 07:47
+- **«رخام طالع على الحيطة» — stone up the wall.** A base unit can carry stone all the way up: from the worktop's
+  upstand to the underside of the wall cabinets above it, or to the ceiling where there are none. It is the worktop's
+  own material, drawn in the 3D and on the elevation (`data-kind="stone-splash"`), switched per unit in the panel.
+- Honest: tested (the splash stops under the wall cabinet, not at the ceiling) but **not yet seen in a render** — the
+  camera in the last shot was inside the wall. Open until a picture shows it.
+- Tests: 541 pass, 0 fail.
 ## Build 259 — 29 Dec 2026, 07:43
 - **The door above an integrated fridge hangs on a cabinet.** It was a 20 mm plate standing on the unit's front edge with
   nothing behind it, so the render showed a board floating off the top of the run — his eye caught it at once. The

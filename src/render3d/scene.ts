@@ -614,6 +614,25 @@ export function buildScene(
         }
       }
     }
+    // «رخام طالع على الحيطة»: the stone carries on up the wall over this unit, to the underside of the wall cabinets
+    // above it and to the ceiling when there are none. Tiles behind a run are one kitchen; his is stone to the top.
+    if (u.shape === 'straight' && carriesWorktop(u) && u.stoneSplash && u.wall !== undefined) {
+      const f3 = wallFrames(p.room)[u.wall];
+      if (f3) {
+        const above = p.units.filter((w) => w.shape === 'straight' && w.category === 'wall' && w.wall === u.wall
+          && w.along < u.along + u.width && w.along + w.width > u.along);
+        const top = above.length ? Math.min(...above.map((w) => w.elevation)) : p.ceilingHeight;
+        const z0 = u.elevation + u.height + worktopOf(p).thickness + WORKTOP_UPSTAND.heightMm - 2;
+        if (top > z0) {
+          const at3 = (x: number, y: number) => frameToWorld(f3, x, y);
+          polygons.push({
+            id: `${u.id}-stone-splash`, kind: 'unit', layer,
+            points: [at3(u.along, 0), at3(u.along + u.width, 0), at3(u.along + u.width, WORKTOP_UPSTAND.thicknessMm), at3(u.along, WORKTOP_UPSTAND.thicknessMm)],
+            z0, z1: top, unitId: u.id, cue: 'stone-splash',
+          });
+        }
+      }
+    }
     // «الترولي»: a box that opens like a drawer and carries an appliance inside it. The box comes out of the
     // carcass with the appliance in it, because that is the point of the unit — a pull-out that shows an empty
     // shell is a cupboard with a hole in it.

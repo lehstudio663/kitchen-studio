@@ -304,6 +304,17 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (carriesWorktop(u)) {
       out.push(rect(u.along + rStart, u.elevation + u.height, Math.max(0, u.width - rStart - rEnd), worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(u.id)}"`));
     }
+    // Stone up the wall over this unit — «رخام طالع» — to the wall cabinets above it, or to the ceiling.
+    if (u.shape === 'straight' && carriesWorktop(u) && u.stoneSplash && u.wall === wall) {
+      const above = p.units.filter((w) => w.shape === 'straight' && w.category === 'wall' && w.wall === wall
+        && w.along < u.along + u.width && w.along + w.width > u.along);
+      const top = above.length ? Math.min(...above.map((w) => w.elevation)) : p.ceilingHeight;
+      const z0 = u.elevation + u.height + worktopOf(p).thickness;
+      if (top > z0) {
+        out.push(rect(u.along, z0, u.width, top - z0, '', `data-kind="stone-splash" data-id="${esc(u.id)}" fill="#e6e0d4" stroke="#928878" stroke-width="4"`));
+        out.push(note(u.along + u.width / 2, z0 + (top - z0) / 2, 'رخام طالع', 36, '#3b4652'));
+      }
+    }
     // An appliance niche on the elevation: the opening with its 20 mm reveal, and the appliance's own space inside.
     if (u.shape === 'straight' && u.niche) {
       const R = 20;

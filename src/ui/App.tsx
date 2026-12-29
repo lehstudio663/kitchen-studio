@@ -593,6 +593,13 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 </button>
               </div>
             )}
+            {u.category === 'base' && u.shape === 'straight' && (
+              <div className="grid2" data-testid="stone-splash">
+                <button className="btn sm" data-testid="stone-splash-toggle" onClick={() => up({ stoneSplash: !u.stoneSplash })}>
+                  {u.stoneSplash ? 'شيل الرخام الطالع' : 'رخام طالع على الحيطة'}
+                </button>
+              </div>
+            )}
             {u.category !== 'wall' && (
               <div className="grid2" data-testid="appliance-niche">
                 <button className="btn sm" data-testid="appliance-niche-toggle" onClick={() => up({ niche: !u.niche })}>

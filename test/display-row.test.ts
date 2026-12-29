@@ -128,7 +128,7 @@ test('the three new units arrive from the catalogue with their own size and part
   const p = migrateProject({ version: 1, id: 'p20', name: 'cat', room: [{ x: 0, y: 0 }, { x: 6000, y: 0 }, { x: 6000, y: 3000 }, { x: 0, y: 3000 }],
     ceilingHeight: 3000, wallThickness: 100, openings: [], columns: [], points: [], units: [], settings: { windowClearance: 0, minUnitWidth: 200 } } as never);
   const baskets = newUnitOr(p, 'basketColumn', 0, 'عمود سلات').unit!;
-  assert.equal(baskets.width, 300, 'a basket column is 300 wide');
+  assert.equal((baskets as { width: number }).width, 300, 'a basket column is 300 wide');
   assert.deepEqual(baskets.baskets, { count: 3, open: true }, 'three baskets, open, no door');
   const cooler = newUnitOr(p, 'cooler', 0, 'مبرد مياه').unit!;
   assert.equal(cooler.applianceKind, 'cooler', 'the cooler is an appliance, not a cabinet');

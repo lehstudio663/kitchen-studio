@@ -195,3 +195,14 @@ test('every row of the cut list says which units its pieces go to', () => {
   assert.ok(joined.includes('قاعدة تحت الشباك ٦٠٠'), 'the first unit is named');
   assert.ok(joined.includes('قاعدة تانية'), 'and so is the second, on the same row');
 });
+
+test('the stone carries up the wall to the wall cabinets above it', () => {
+  const p = room();
+  const base = p.units[0]!;
+  const withSplash = { ...p, units: [base, newUnitOr(p, 'wall', 0, 'علوي').unit!].filter(Boolean) as never[] };
+  const scene = buildScene({ ...withSplash, units: (withSplash.units as never[]).map((u) => ({ ...(u as object), stoneSplash: true })) as never });
+  const splash = scene.polygons.find((q) => q.cue === 'stone-splash');
+  assert.ok(splash, 'the stone is drawn up the wall');
+  const wallUnit = (withSplash.units as Array<{ category?: string; elevation?: number }>).find((u) => u.category === 'wall')!;
+  assert.equal(splash!.z1, wallUnit.elevation, 'and stops under the wall cabinet, not at the ceiling');
+});

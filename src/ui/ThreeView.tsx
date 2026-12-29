@@ -684,7 +684,7 @@ export function polygonColour(
   // else keeps the finish it had, so a file written before the channels existed draws exactly as it did.
   // The upstand is STONE: it was painted with the cabinet's own finish, so a black granite top stood on a brown
   // skirt. It belongs to the worktop's material, like the slab it stands on.
-  if ((poly.cue ?? '').includes('upstand')) return colourHex(fin.worktop.colour);
+  if ((poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash')) return colourHex(fin.worktop.colour);
   const isLeaf = (poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front');
   if (isLeaf) return colourHex(fin.door.colour);
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);

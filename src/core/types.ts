@@ -127,6 +127,9 @@ interface UnitBase {
   displayRow?: { heightMm: number; led: boolean };
   /** The thin closed box above the display row, mm tall. */
   topBox?: { heightMm: number };
+  /** Stone all the way up the wall over this unit, to the wall cabinets above it (or the ceiling when there are
+   *  none) — «رخام طالع على الحيطة», which his kitchens have instead of tiles behind a run. */
+  stoneSplash?: boolean;
   /** An open bay with no front: shelves and a warm LED inside, the way a niche is built between two cabinets. */
   niche?: boolean;
   /**
