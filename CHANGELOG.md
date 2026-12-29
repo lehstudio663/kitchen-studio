@@ -1,3 +1,8 @@
+## Build 226 — 29 Dec 2026, 03:51
+- **The ceiling hood («الشفاط السحاب») is a choice beside the wall hood**, never a replacement: a switch in the unit
+  panel, «حائطي بقناة للسقف» or «سحاب مدموج تحت الدولاب». The ceiling hood has no chimney; it carries a glass panel
+  that pulls down over the hob instead. The wall hood keeps its canopy, lip and chimney exactly as it was.
+- Tests: 498 pass, 0 fail (new: the wall hood has a chimney, the ceiling hood has none and pulls down a glass panel).
 ## Build 225 — 29 Dec 2026, 03:49
 - **Bar handles: copper, silver or black.** The other handle his delivered kitchens carry — a thin bar standing 25 mm
   proud of the leaf, **vertical on a door** and **across a drawer**, near the opening edge where a hand goes. Chosen in

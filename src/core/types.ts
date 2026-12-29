@@ -125,6 +125,11 @@ interface UnitBase {
    */
   integration?: { grille: boolean; topDoor: boolean };
   /**
+   * Which hood: `wall` is the standard canopy with a chimney up to the ceiling; `ceiling` is the pull-down «شفاط سحاب»
+   * built into the bottom of the wall cabinet, with no chimney and a glass lip that drops down over the hob.
+   */
+  hoodKind?: 'wall' | 'ceiling';
+  /**
    * The handle. `integrated` is the black profile he pointed at in the delivered kitchens: a strip across the WHOLE
    * leaf width on the top edge of a base front and the bottom edge of a wall front, part of the leaf and not a bar
    * screwed in the middle. The kitchen then reads as having no handles at all, which is the look he asked for.

@@ -62,3 +62,19 @@ test('an integrated fridge gets its ventilation grille and the door above it', (
   const top = scene.polygons.filter((q) => q.unitId === 'f1' && q.cue === 'front').find((q) => q.z0 === 1800);
   assert.ok(top, 'and a small door above it, so the run closes to the ceiling');
 });
+
+test('the ceiling hood is a choice beside the wall hood, with no chimney', () => {
+  const mk = (hoodKind: 'wall' | 'ceiling') => migrateProject({
+    version: 1, id: 'p12', name: 'hood', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [{
+      shape: 'straight', id: 'h1', name: 'شفاط', category: 'appliance', wall: 0, along: 0, width: 900, depth: 500,
+      height: 700, elevation: 1450, hoodKind,
+    }],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  } as never);
+  const wall = buildScene(mk('wall')).polygons;
+  const ceiling = buildScene(mk('ceiling')).polygons;
+  assert.ok(wall.some((q) => (q.id ?? '').includes('chimney')), 'the wall hood has its chimney');
+  assert.equal(ceiling.some((q) => (q.id ?? '').includes('chimney')), false, 'the ceiling hood has none');
+  assert.ok(ceiling.some((q) => (q.id ?? '').includes('pull-down-glass')), 'and it pulls down a glass panel instead');
+});

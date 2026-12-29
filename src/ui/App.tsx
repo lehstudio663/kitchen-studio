@@ -499,6 +499,12 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <NumField label={t.depthB} value={(u as CornerUnit).depthB} min={50} onCommit={(n) => up({ depthB: n })} />
           </>
         )}
+      {applianceKindOf(u) === 'hood' && (
+        <fieldset className="card" data-testid="hood-kind" style={{ marginTop: 8 }}>
+          <legend>نوع الشفاط</legend>
+          <Select label="نوع الشفاط" value={u.hoodKind ?? 'wall'} options={[['wall', 'حائطي بقناة للسقف'], ['ceiling', 'سحاب مدموج تحت الدولاب']]} onChange={(v) => up({ hoodKind: v === 'ceiling' ? 'ceiling' : 'wall' })} />
+        </fieldset>
+      )}
       {applianceKindOf(u) === 'washer' && (
         <fieldset className="card" data-testid="washer-kind" style={{ marginTop: 8 }}>
           <legend>{t.washerKind}</legend>

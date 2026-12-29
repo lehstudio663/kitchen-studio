@@ -129,9 +129,15 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     // at the front edge so the canopy catches light instead of reading as a grey box stuck between cabinets.
     add('canopy', box(0, 0, w, d), z0, z0 + 60, undefined, 0.3);
     add('canopy-lip', box(0, d - 40, w, d), z0, z0 + 25, '#9aa3a9', 0.35);
-    const chimW = Math.min(320, w * 0.5);
-    const chimD = Math.min(300, d * 0.5);
-    add('chimney', box((w - chimW) / 2, (d - chimD) / 2, (w + chimW) / 2, (d + chimD) / 2), z0 + 60, top, '#aeb6bc', 0.4);
+    if (u.hoodKind === 'ceiling') {
+      // «الشفاط السحاب»: built into the bottom of the wall cabinet, no chimney up to the ceiling — a glass panel that
+      // pulls down over the hob. It is a choice beside the standard hood, never a replacement for it.
+      add('pull-down-glass', box(6, d - 26, w - 6, d - 6), z0 - 220, z0, '#cfd8dc', 0.15);
+    } else {
+      const chimW = Math.min(320, w * 0.5);
+      const chimD = Math.min(300, d * 0.5);
+      add('chimney', box((w - chimW) / 2, (d - chimD) / 2, (w + chimW) / 2, (d + chimD) / 2), z0 + 60, top, '#aeb6bc', 0.4);
+    }
   }
   if (kind === 'microwave') add('window', box(w * 0.1, d - 15, w * 0.9, d), z0 + u.height * 0.25, top - u.height * 0.25, '#20242a', 0.1);
   return out;
