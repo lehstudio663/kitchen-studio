@@ -158,9 +158,12 @@ export function plinthPart(p: Project, u: Unit): BasePart | null {
     };
   }
   // A corner carries its own foot: its body starts at the top of the plinth, and the two wall runs meet its legs.
+  // The foot is INSET by the same setback as the runs. Drawn at the full footprint it stood 50 mm proud of the strips
+  // on both sides, and that step at the corner is exactly what he saw as the plinth «بايظ عند الركنة».
   const fp = unitFootprint(p.room, u);
+  const inset = offsetPolygon(fp, PLINTH_SETBACK);
   const z0 = u.elevation > 0 ? u.elevation - h : u.elevation;
-  return { id: `plinth-${u.id}`, unitId: u.id, points: fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
+  return { id: `plinth-${u.id}`, unitId: u.id, points: inset.length >= 3 ? inset : fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
 }
 
 /** Sink and tap footprints are visual geometry, not a manufacturer's stone cutting template. */

@@ -1,3 +1,10 @@
+## Build 208 — 29 Dec 2026, 02:20
+- **The plinth no longer steps at the corner.** The wall runs are inset 50 mm behind the door face; the corner's own
+  foot was drawn at its full footprint, so it stood 50 mm proud of the strips on both sides and the strip read as a
+  broken line at the corner — exactly what he saw. The corner foot is now inset by the same setback, so the runs and
+  the corner meet at one line, one height and one projection. Checked on his own kitchen: the corner foot went from a
+  1000 x 1000 footprint to a 50..950 inset on both legs, flush with the runs.
+- Tests: 468 pass, 0 fail. tsc clean.
 ## Build 207 — 29 Dec 2026, 02:18
 - **The corner leaves take the integrated profile too, and the silver bar is gone.** In his render the corner door had
   no handle at all and the corner WALL door carried a silver bar down its side: the corner block drew the handleless
