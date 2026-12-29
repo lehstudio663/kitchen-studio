@@ -682,6 +682,9 @@ export function polygonColour(
   poly: { kind: string; layer?: 'floor' | 'wall'; colour?: string; cue?: string; id?: string },
   fin: Finishes,
 ): number {
+  // The plate behind the leaves, seen through the slots between them: it is a shadow, not a finish, so it carries
+  // no colour of its own and never answers to a unit's colour.
+  if ((poly.cue ?? '').includes('shadow-plate')) return 0x161616;
   if (poly.colour) return colourHex(poly.colour);
   if (poly.kind === 'floor') return COLOURS.floor!;
   // A leaf is a leaf on a base cabinet and on a wall cabinet alike: one door channel, not one per layer. Everything
@@ -808,6 +811,7 @@ export function ThreeView({
   const techMode = useRef<boolean | null>(null);
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
+  const underLights = useRef<THREE.RectAreaLight[]>([]);
   const fillLight = useRef<THREE.DirectionalLight | null>(null);
   const skyLight = useRef<THREE.HemisphereLight | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
@@ -886,8 +890,10 @@ export function ThreeView({
       // A sub-pixel edge with MSAA off breaks into a dashed line — a stone upstand's top edge was 17 dashes, and a
       // chamfer made it 33, because the fault is the sampling and not the shape. The capture path (?aa=1, used by the
       // screenshots and the sheets) turns antialiasing on; the phone keeps `dpr < 2`, so it pays nothing for it.
-      const wantAa = new URLSearchParams(window.location.search).has('aa') || dpr < 2;
-      r = new THREE.WebGLRenderer({ antialias: wantAa, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      // Antialiasing is always on now. It was switched off on a 2x screen to save fill, and the cost of that saving
+      // was a 2 mm joint between two leaves - 0.4 of a pixel - breaking into a dashed line, which reads as a sketch
+      // mark and not as a joint. The geometry stays at a real 2 mm; the sampler is what had to change.
+      r = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     } catch {
       // No WebGL on this device: say so plainly instead of leaving a dead screen.
       setFailed(true);
@@ -2075,6 +2081,8 @@ export function ThreeView({
     }
     // corner units as extruded footprints
     const ledGeos: THREE.BufferGeometry[] = [];
+    // Where each strip is, so a light can be put under it: the strip alone glows and lights nothing.
+    const ledSpots: Array<{ minX: number; maxX: number; minY: number; maxY: number; z0: number }> = [];
     for (const poly of data.polygons) {
       // Every LED strip — under a wall unit, inside a glazed bay, at the top of a glass door — is drawn, but not
       // as its own mesh: they are collected here and merged into one emissive mesh after the loop. A strip is a
@@ -2082,6 +2090,11 @@ export function ThreeView({
       // every unit of the room, which is the frame rate on his phone spent on an 8 mm line.
       if ((poly.cue ?? '').includes('led')) {
         ledGeos.push(ledGeometry(poly));
+        ledSpots.push({
+          minX: Math.min(...poly.points.map((q) => q.x)), maxX: Math.max(...poly.points.map((q) => q.x)),
+          minY: Math.min(...poly.points.map((q) => q.y)), maxY: Math.max(...poly.points.map((q) => q.y)),
+          z0: poly.z0,
+        });
         continue;
       }
       // The footprint is a flat shape in plan; rotating it -90° about X stands it up so the
@@ -2139,6 +2152,8 @@ export function ThreeView({
         // ?edge=outline draws the whole leaf contour (a joint line, like a drawn kitchen), ?edge=arris puts a
         // pale line on the top arris and a dark one on the bottom, which is what the key light actually does.
         if (isLeafPlate) {
+          // «outline» is the default: one closed loop on the leaf's front face at 0.22 reads as the joint between two
+          // doors. «none» and «arris» stay reachable from the URL for comparison; nothing on the sheet reads this.
           let mode = 'outline';
           try { mode = new URLSearchParams(window.location.search).get('edge') ?? 'outline'; } catch { mode = 'outline'; }
           const lineMat = (colour: number, opacity: number) => new THREE.LineBasicMaterial({
@@ -2379,6 +2394,26 @@ export function ThreeView({
         ledMesh.receiveShadow = false;
         s.add(ledMesh);
         meshes.current.set('led-strips', ledMesh);
+      }
+    }
+    // The light a strip actually throws. The strip was an emissive line only: it glowed and lit nothing, so the
+    // stone under the wall units stayed the same value as the stone in the open - «الرخام تحت الدولاب لسه مش بينوّر».
+    // One downward area light per run, under the strip itself, capped at four: a light per strip is the phone's
+    // frame rate spent on a line, and four carry the whole kitchen.
+    for (const l of underLights.current) s.remove(l);
+    underLights.current = [];
+    if (!technical) {
+      const spots = [...ledSpots]
+        .sort((a, b) => (b.maxX - b.minX) * (b.maxY - b.minY) - (a.maxX - a.minX) * (a.maxY - a.minY))
+        .slice(0, 4);
+      for (const sp of spots) {
+        const w = Math.max(0.2, mm(sp.maxX - sp.minX));
+        const d = Math.max(0.12, mm(sp.maxY - sp.minY) * 2.4);
+        const l = new THREE.RectAreaLight(0xfff0d2, 3.4, w, d);
+        l.position.set(mm((sp.minX + sp.maxX) / 2), mm(sp.z0) - 0.004, mm((sp.minY + sp.maxY) / 2));
+        l.lookAt(l.position.x, l.position.y - 1, l.position.z);
+        s.add(l);
+        underLights.current.push(l);
       }
     }
     // the marble slab, extruded from the same polygons the export uses

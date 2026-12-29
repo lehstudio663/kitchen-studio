@@ -586,6 +586,24 @@ export function buildScene(
         });
       }
     }
+    // The joint between two leaves is a GAP, not a drawn line: a 2 mm slot with nothing dark behind it showed the
+    // pale carcass and read as no joint at all, and the line drawn over the face to stand in for it came back
+    // dashed - a drawn line at sub-pixel is a dashed line, and a dashed line is a sketch. A near-black plate 4 mm
+    // behind the leaf plane makes every slot between leaves a solid shadow gap, in geometry.
+    // Only between two leaves: a slot is what two fronts make between them. One leaf has no slot, so a plate behind it
+    // is a part that draws nothing - and it made a free-standing unit count one part fewer than the same unit on a wall.
+    if (u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
+      const frs = frontsOf(u);
+      const fBack = unitFaceOf(p, u);
+      if (fBack) {
+        polygons.push({
+          id: `${u.id}-front-shadow`, kind: 'unit', layer,
+          points: [fBack(0, u.depth - 6), fBack(u.width, u.depth - 6), fBack(u.width, u.depth - 4), fBack(0, u.depth - 4)],
+          z0: bottom + Math.min(...frs.map((q) => q.y)), z1: bottom + Math.max(...frs.map((q) => q.y + q.height)),
+          unitId: u.id, cue: 'shadow-plate',
+        });
+      }
+    }
     // The shadow line under a wall unit: a 12 mm near-black strip on its front bottom edge. Without it the
     // cabinet's underside and the stone behind it meet in one pale plane, and the whole wall run reads as a single
     // board hung on the wall - the line he keeps pointing at under the right-hand wall cabinet.
@@ -725,7 +743,38 @@ export function buildScene(
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
             ...(u.colour ? { colour: u.colour } : {}),
           });
+          // The handle, on the same terms as a unit on a wall. A free-standing column with a leaf and nothing to open
+          // it by is the same defect the wall run had, and the parts test caught it: free gave one part fewer.
+          // No default here: the app's own default is «من غير مقبض ظاهر», and every other renderer reads the model
+          // the same way. A `?? 'integrated'` drew a groove the user never chose.
+          if (u.handleStyle === 'integrated' && fr.kind !== 'panel') {
+            const outMmF = u.elevation >= 1000 ? PROFILE_PROUD_MM : 6;
+            const topF = bottom + fr.y + fr.height;
+            const z0F = u.elevation >= 1000 ? bottom + fr.y : topF - PROFILE_MM;
+            polygons.push({
+              id: `${u.id}-profile${i}`, kind: 'unit', layer,
+              points: [
+                pts[3]!, pts[2]!,
+                { x: pts[2]!.x + nrm.x * outMmF, y: pts[2]!.y + nrm.y * outMmF },
+                { x: pts[3]!.x + nrm.x * outMmF, y: pts[3]!.y + nrm.y * outMmF },
+              ],
+              z0: z0F, z1: z0F + PROFILE_MM, unitId: u.id, cue: 'profile', colour: PROFILE_COLOUR, metal: 0.25,
+            });
+          }
         });
+        // The plate a wall unit gets behind its leaves, for the same reason and off this unit's own face: the slot
+        // between two leaves must read as shadow, not as the pale carcass. Without it a free-standing column came out
+        // one part short of the same column on a wall, and its joint read as no joint.
+        const frsFree = frontsOf(u);
+        if (frsFree.length > 1) {
+          polygons.push({
+            id: `${u.id}-front-shadow`, kind: 'unit', layer,
+            points: [face(0, u.depth - 6), face(u.width, u.depth - 6), face(u.width, u.depth - 4), face(0, u.depth - 4)],
+            z0: bottom + Math.min(...frsFree.map((q) => q.y)),
+            z1: bottom + Math.max(...frsFree.map((q) => q.y + q.height)),
+            unitId: u.id, cue: 'shadow-plate',
+          });
+        }
       }
     }
     if (u.pullout && (u.shape === 'straight' || u.shape === 'free')) {
