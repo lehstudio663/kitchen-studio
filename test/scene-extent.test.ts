@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { migrateProject } from '../src/model/project';
-import { buildScene, FRAME_MM } from '../src/render3d/scene';
+import { buildScene, FRAME_MM, FRAME_SETBACK_MM } from '../src/render3d/scene';
 import type { Project } from '../src/core/types';
 
 /**
@@ -67,5 +67,22 @@ test('no cabinet overlaps the window frame, in width or in height', () => {
       `${b.unitId} covers the frame: x ${b.min.x}..${b.max.x} against ${frameAlong[0]}..${frameAlong[1]}, ` +
       `z ${b.min.z}..${b.max.z} against ${frameUp[0]}..${frameUp[1]}`);
   }
+  assert.ok(o);
+});
+
+test('the frame is buried in the wall, and the sill is the only part that comes into the room', () => {
+  const p = his();
+  const o = p.openings.find((x) => x.id === 'win1')!;
+  const polys = buildScene(p).polygons.filter((q) => q.id.startsWith('win1-'));
+  const frame = polys.filter((q) => q.kind === 'frame' && !q.cue);
+  const sill = polys.find((q) => q.kind === 'sill');
+  assert.ok(frame.length && sill);
+  // Wall 0 runs along x and its room face is y = 0: every bar of the frame is behind that face.
+  for (const q of frame) {
+    const deepest = Math.max(...q.points.map((v) => v.y));
+    assert.ok(deepest <= -FRAME_SETBACK_MM + 0.01, `${q.id} reaches y ${deepest}, out in the room`);
+  }
+  // The sill board is the one thing that projects, or the reveal has nothing to sit on.
+  assert.ok(Math.max(...sill.points.map((v) => v.y)) > 40, 'the sill does not come into the room');
   assert.ok(o);
 });

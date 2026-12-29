@@ -179,6 +179,9 @@ function drawerBox(
  * measures a frame against a cabinet all read it from here.
  */
 export const FRAME_MM = 50;
+/** How deep the bar is, and how far behind the room's face of the wall its front edge sits: the reveal. */
+export const FRAME_DEPTH_MM = 45;
+export const FRAME_SETBACK_MM = 5;
 /** The meeting stile between two leaves, and the sash each leaf carries inside it. */
 export const MULLION_MM = 60;
 export const SASH_MM = 40;
@@ -901,30 +904,35 @@ export function buildScene(
       // the frame's outer edge is the opening's own edge, so a cabinet that butts the opening butts the frame and
       // covers nothing of it.
       const FW = FRAME_MM; // the face width of the bar, in millimetres
-      const FD = 45; // how far the bar stands into the room
+      const FD = FRAME_DEPTH_MM;
+      // «الحلق مدفون»: the bar used to stand 45 mm INTO the room, so it read as a frame stuck on the wall's face with
+      // its own shadow under it. It now sits inside the reveal, its front edge 5 mm behind the room's face, and the
+      // wall's own thickness shows round it.
+      const v0 = -FD - FRAME_SETBACK_MM;
+      const v1 = -FRAME_SETBACK_MM;
       const u0 = o.along;
       const u1 = o.along + o.width;
-      quad(u0, u1, 0, FD, o.head - FW, o.head, `${o.id}-head`, 'frame');
-      quad(u0, u1, 0, FD, o.sill, o.sill + FW, `${o.id}-frame-bottom`, 'frame');
-      quad(u0, u0 + FW, 0, FD, o.sill + FW, o.head - FW, `${o.id}-jamb-a`, 'frame');
-      quad(u1 - FW, u1, 0, FD, o.sill + FW, o.head - FW, `${o.id}-jamb-b`, 'frame');
+      quad(u0, u1, v0, v1, o.head - FW, o.head, `${o.id}-head`, 'frame');
+      quad(u0, u1, v0, v1, o.sill, o.sill + FW, `${o.id}-frame-bottom`, 'frame');
+      quad(u0, u0 + FW, v0, v1, o.sill + FW, o.head - FW, `${o.id}-jamb-a`, 'frame');
+      quad(u1 - FW, u1, v0, v1, o.sill + FW, o.head - FW, `${o.id}-jamb-b`, 'frame');
       // His reference: two leaves with a meeting stile between them, and each leaf has its own sash inside it — four
       // thin lines, not one thick frame. The sashes sit deeper in the wall than the outer frame, so the reveal reads
       // and the window is buried in the masonry instead of pasted on its face.
       const uc = (u0 + u1) / 2;
-      quad(uc - MULLION_MM / 2, uc + MULLION_MM / 2, 0, FD, o.sill + FW, o.head - FW, `${o.id}-mullion`, 'frame');
+      quad(uc - MULLION_MM / 2, uc + MULLION_MM / 2, v0, v1, o.sill + FW, o.head - FW, `${o.id}-mullion`, 'frame');
       const inA: [number, number] = [u0 + FW, uc - MULLION_MM / 2];
       const inB: [number, number] = [uc + MULLION_MM / 2, u1 - FW];
       const leafTop = o.head - FW;
       const leafSill = o.sill + FW;
       ([['a', inA], ['b', inB]] as Array<[string, [number, number]]>).forEach(([tag, [a, b]]) => {
-        const v0 = SASH_DEPTH_MM, v1 = SASH_DEPTH_MM + FD;
-        quad(a, b, v0, v1, leafTop - SASH_MM, leafTop, `${o.id}-sash-${tag}-top`, 'frame');
-        quad(a, b, v0, v1, leafSill, leafSill + SASH_MM, `${o.id}-sash-${tag}-bottom`, 'frame');
-        quad(a, a + SASH_MM, v0, v1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-l`, 'frame');
-        quad(b - SASH_MM, b, v0, v1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-r`, 'frame');
+        const sv0 = v0 - SASH_DEPTH_MM, sv1 = v1 - SASH_DEPTH_MM;
+        quad(a, b, sv0, sv1, leafTop - SASH_MM, leafTop, `${o.id}-sash-${tag}-top`, 'frame');
+        quad(a, b, sv0, sv1, leafSill, leafSill + SASH_MM, `${o.id}-sash-${tag}-bottom`, 'frame');
+        quad(a, a + SASH_MM, sv0, sv1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-l`, 'frame');
+        quad(b - SASH_MM, b, sv0, sv1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-r`, 'frame');
         // Frosted: his window looks at nothing, and a pane that shows sky turns a wall into a picture.
-        quad(a + SASH_MM, b - SASH_MM, SASH_DEPTH_MM + 12, SASH_DEPTH_MM + 18, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-pane-${tag}`, 'frame', 'frosted-glass');
+        quad(a + SASH_MM, b - SASH_MM, sv0 - 8, sv0 - 2, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-pane-${tag}`, 'frame', 'frosted-glass');
       });
       // The sill board: 30 mm thick, standing 60 mm into the room, under the frame and never over a cabinet beside it.
       quad(u0, u1, -10, 60, o.sill - 30, o.sill, `${o.id}-sill`, 'sill');
