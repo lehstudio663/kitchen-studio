@@ -8,7 +8,7 @@ import { endRadiusOf, frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Layer, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
-import { carriesWorktop, worktopOf } from '../core/worktop';
+import { carriesWorktop, worktopOf, WORKTOP_UPSTAND } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf } from '../core/points';
 import { boxesOverlap, labelBox, type Box } from './labelPlace';
@@ -198,7 +198,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // instead of the sheet. On a phone the sheet is mostly dimension margin, and 1:1 put the drawing at half width.
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" data-wall-w="${L.toFixed(1)}" data-wall-h="${H.toFixed(1)}" data-sheet-w="${vb.w.toFixed(1)}" data-sheet-h="${vb.h.toFixed(1)}" data-sheet-x="${vb.x.toFixed(1)}" data-sheet-y="${vb.y.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
-  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.bar{fill:#E7EAEC;stroke:#1f2933;stroke-width:5}.grip{fill:#6b7280;stroke:#1f2933;stroke-width:3}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.app{fill:#DCE3E6;stroke:#35444c;stroke-width:9}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:#CDBF9F;stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
+  out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.bar{fill:#E7EAEC;stroke:#1f2933;stroke-width:5}.grip{fill:#6b7280;stroke:#1f2933;stroke-width:3}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.app{fill:#DCE3E6;stroke:#35444c;stroke-width:9}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:#3d3a33;stroke:#1f2933;stroke-width:6}.work{fill:${fin.worktop.colour};stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
   out.push(`<rect x="0" y="0" width="${L.toFixed(1)}" height="${H.toFixed(1)}" class="wall" data-kind="wall"/>`);
 
@@ -309,9 +309,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       const above = p.units.filter((w) => w.shape === 'straight' && w.category === 'wall' && w.wall === wall
         && w.along < u.along + u.width && w.along + w.width > u.along);
       const top = above.length ? Math.min(...above.map((w) => w.elevation)) : p.ceilingHeight;
-      const z0 = u.elevation + u.height + worktopOf(p).thickness;
+      // The sheet and the 3D must close on the same number. The 3D stands the stone on the upstand — the 100 mm
+      // «بازة» is stone too, and the rising slab starts at its top, 2 mm bedded in — while the sheet started it at
+      // the worktop's face and drew the upstand's 100 mm twice. Same formula here as in `buildScene`.
+      const z0 = u.elevation + u.height + worktopOf(p).thickness + WORKTOP_UPSTAND.heightMm - 2;
       if (top > z0) {
-        out.push(rect(u.along, z0, u.width, top - z0, '', `data-kind="stone-splash" data-id="${esc(u.id)}" fill="#e6e0d4" stroke="#928878" stroke-width="4"`));
+        // The rising stone is the SAME stone as the slab under it: it was a hardcoded #e6e0d4 with a #928878 edge,
+        // a second, greyer stone on the sheet the workshop cuts from. It now takes the worktop's class, so the two
+        // read one material and both follow the finish he picks.
+        out.push(rect(u.along, z0, u.width, top - z0, 'work', `data-kind="stone-splash" data-id="${esc(u.id)}"`));
         out.push(note(u.along + u.width / 2, z0 + (top - z0) / 2, 'رخام طالع', 36, '#3b4652'));
       }
     }

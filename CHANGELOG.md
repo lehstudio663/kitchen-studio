@@ -1,3 +1,15 @@
+## Build 272 — 29 Dec 2026, 09:24
+- **One stone on the sheet.** The rising stone slab was drawn with a colour written into the code — fill `#e6e0d4`,
+  edge `#928878` — while the marble under it was `#CDBF9F` from a second constant in the same file, and neither was
+  the stone the project had picked. The workshop was reading two different stones on one sheet. The rising slab now
+  takes the worktop's own class, and that class carries `fin.worktop.colour`, so there is one stone and it follows
+  the finish. The 3D was already right (`#EFEAE1`); the sheet now says the same number.
+- **The sheet and the 3D close on the same height.** The sheet started the rising stone on the worktop's face (930)
+  while the 3D stands it on the upstand (1028): the «بازة» was drawn twice on the sheet and once in the model. Both
+  now use the same formula — worktop top + the 100 mm upstand, 2 mm bedded in.
+- Locked by a test that reads the elevation's own `stone-splash` rect: its class is `work`, its height equals the
+  scene polygon's height, and no hardcoded stone colour survives on the sheet.
+- Tests: 554 pass, 0 fail.
 ## Build 271 — 29 Dec 2026, 09:03
 - **The stone that runs up the wall is the slab's own stone.** The upstand and «رخام طالع على الحيطة» took the
   worktop's colour and nothing else — flat, roughness 0.9, no veins and no polish — so a marble top stood beside a

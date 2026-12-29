@@ -6,7 +6,9 @@ import { migrateProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
 import { slabFor, WORKTOP_UPSTAND, worktopUpstands, worktopOf, worktopSlabs, SINK_OVERHANG_MM } from '../src/core/worktop';
 import { planSvg } from '../src/render2d/planSvg';
+import { elevationSvg } from '../src/render2d/elevationSvg';
 import { newUnitOr } from '../src/ui/logic';
+import { finishesOf } from '../src/core/finish';
 
 /**
  * The stone details he listed: the upstand («البازة») 100 mm high on the wall, and a sink unit's slab reaching 15 mm
@@ -205,4 +207,26 @@ test('the stone carries up the wall to the wall cabinets above it', () => {
   assert.ok(splash, 'the stone is drawn up the wall');
   const wallUnit = (withSplash.units as Array<{ category?: string; elevation?: number }>).find((u) => u.category === 'wall')!;
   assert.equal(splash!.z1, wallUnit.elevation, 'and stops under the wall cabinet, not at the ceiling');
+});
+
+test("the rising stone on the sheet is the slab's stone, at the numbers the 3D uses", () => {
+  const p = room();
+  const base = p.units[0]!;
+  const wallUnit = newUnitOr(p, 'wall', 0, 'علوي').unit!;
+  const withSplash = {
+    ...p,
+    units: [base, wallUnit].map((u) => ({ ...(u as object), stoneSplash: true })),
+  } as never;
+  const svg = elevationSvg(withSplash, 0);
+  // One stone on the sheet: the rising slab takes the worktop's own class, so it cannot carry a second colour.
+  const row = /<rect[^>]*data-kind="stone-splash"[^>]*>/.exec(svg)?.[0];
+  assert.ok(row, 'the stone is on the elevation');
+  assert.ok(row!.includes('class="work"'), 'and it is drawn as the worktop stone, not as a colour of its own');
+  assert.equal(/#e6e0d4/i.test(row!), false, 'no hardcoded stone colour survives on the sheet');
+  assert.ok(svg.includes(`.work{fill:${finishesOf(withSplash as never).worktop.colour};`), 'the worktop class carries the project stone');
+  // …and the sheet's stone is the same height the 3D gives it: on top of the upstand, not on the worktop's face.
+  const scene = buildScene(withSplash as never);
+  const poly = scene.polygons.find((q) => q.cue === 'stone-splash')!;
+  const h = Number(/height="([-\d.]+)"/.exec(row!)![1]);
+  assert.ok(Math.abs(h - (poly.z1 - poly.z0)) < 1, `the sheet draws ${h} mm of stone, the 3D draws ${poly.z1 - poly.z0}`);
 });
