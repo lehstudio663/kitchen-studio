@@ -6,6 +6,9 @@ import { applianceKindOf } from '../src/core/applianceNames';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { newUnitOr } from '../src/ui/logic';
+import { applianceParts } from '../src/core/applianceParts';
+import { frontsAreDrawn, frontsOf } from '../src/core/fronts2';
+import { cutListRows } from '../src/render2d/cutListSvg';
 
 /**
  * The glass display row, from his own kitchens: it sits ON TOP of the wall cabinet, never instead of it — a plain white
@@ -136,4 +139,32 @@ test('the three new units arrive from the catalogue with their own size and part
   const column = newUnitOr(p, 'applianceColumn', 0, 'عمود أجهزة').unit!;
   assert.equal(column.category, 'tall', 'the appliance column is a tall carcass');
   assert.equal(column.height, 2200);
+});
+
+test('a water cooler is drawn as a cooler: a recess, two taps, a tray and a vent', () => {
+  const p = migrateProject({ version: 1, id: 'p21', name: 'cooler', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 3000, wallThickness: 100, openings: [], columns: [], points: [], settings: { windowClearance: 0, minUnitWidth: 200 },
+    units: [{ shape: 'straight', id: 'c1', name: 'مبرد مياه', category: 'appliance', applianceKind: 'cooler', wall: 0, along: 0,
+      width: 300, depth: 400, height: 900, elevation: 850 }] } as never);
+  const parts = applianceParts(p, p.units[0]!);
+  const cues = parts.map((q) => q.cue);
+  assert.ok(cues.includes('cooler-recess'), 'the dispenser recess');
+  assert.equal(cues.filter((c) => c === 'cooler-tap-l' || c === 'cooler-tap-r').length, 2, 'two taps');
+  assert.ok(cues.includes('cooler-tray'), 'a drip tray');
+  assert.ok(cues.includes('cooler-vent'), 'and a vent at the bottom');
+});
+
+test('an open bay is not cut: no leaf on the drawing means no leaf on the cut list', () => {
+  // The 3D dropped the doors of a niche and an open basket column; the cut list still cut two full leaves, so the
+  // workshop cut a door that is not on the drawing. One answer decides for both.
+  for (const patch of [{ niche: true }, { baskets: { count: 3, open: true } }, { openShelves: true }]) {
+    const p = migrateProject({ version: 1, id: 'p22', name: 'open', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+      ceilingHeight: 3000, wallThickness: 100, openings: [], columns: [], points: [], settings: { windowClearance: 0, minUnitWidth: 200 },
+      units: [{ shape: 'straight', id: 'o1', name: 'بيت مفتوح', category: 'base', wall: 0, along: 0, width: 600, depth: 600,
+        height: 820, elevation: 80, doors: 2, leaves: 2, ...patch }] } as never);
+    const u = p.units[0]!;
+    assert.equal(frontsOf(u).length, 2, 'the model still carries two leaves');
+    assert.equal(cutListRows(p).length, 0, `nothing is cut for ${JSON.stringify(patch)}`);
+    assert.equal(frontsAreDrawn(u), false, 'and the one answer says the bay is open');
+  }
 });

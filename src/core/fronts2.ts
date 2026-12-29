@@ -152,6 +152,20 @@ export interface FrontProblem {
   value: number;
 }
 
+
+/**
+ * Whether this unit's leaves are drawn at all.
+ *
+ * One answer for the whole app: an open bay (a niche, an open basket column, an open shelf column) has no front, and
+ * the 3D, the elevation and the cut list all have to say so together. They did not: the 3D dropped the doors and the
+ * cut list still cut two full leaves, so the workshop cut a door that is not on the drawing.
+ */
+export function frontsAreDrawn(u: Unit): boolean {
+  if (u.panel) return false;
+  if (u.niche || u.baskets?.open || u.openShelves) return false;
+  return true;
+}
+
 /** Every way a front layout can disagree with its unit, with the exact millimetres. */
 export function frontProblems(u: Unit): FrontProblem[] {
   const fronts = frontsOf(u);

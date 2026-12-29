@@ -139,6 +139,18 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
       add('chimney', box((w - chimW) / 2, (d - chimD) / 2, (w + chimW) / 2, (d + chimD) / 2), z0 + 60, top, '#aeb6bc', 0.4);
     }
   }
+  if (kind === 'cooler') {
+    // A water cooler sunk into a tall run: a dark dispenser recess with two taps and a drip tray, a vent at the
+    // bottom. A plain grey box is a cabinet — the recess is the one thing that says «مبرد مياه».
+    const recess = Math.min(240, u.height * 0.3);
+    const rz0 = top - 60 - recess;
+    add('cooler-face', box(6, d - 10, w - 6, d), z0 + 6, top - 6, '#2b3138', 0.12);
+    add('cooler-recess', box(w * 0.12, d, w * 0.88, d + 8), rz0, top - 60, '#11161a', 0.05);
+    add('cooler-tap-l', box(w * 0.30, d + 8, w * 0.38, d + 30), rz0 + recess * 0.35, rz0 + recess * 0.65, '#c9d0d6', 0.6);
+    add('cooler-tap-r', box(w * 0.62, d + 8, w * 0.70, d + 30), rz0 + recess * 0.35, rz0 + recess * 0.65, '#c9d0d6', 0.6);
+    add('cooler-tray', box(w * 0.16, d + 4, w * 0.84, d + 34), rz0, rz0 + 12, '#3a4148', 0.3);
+    add('cooler-vent', box(w * 0.10, d + 2, w * 0.90, d + 8), z0 + 12, z0 + 92, '#3a3a3a', 0.3);
+  }
   if (kind === 'microwave') add('window', box(w * 0.1, d - 15, w * 0.9, d), z0 + u.height * 0.25, top - u.height * 0.25, '#20242a', 0.1);
   return out;
 }

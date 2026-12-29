@@ -1,3 +1,13 @@
+## Build 262 — 29 Dec 2026, 08:00
+- **One answer for «does this unit have a front».** `frontsAreDrawn(u)` in `fronts2` is now read by the 3D, the
+  elevation and the cut list together. Before, the 3D dropped the leaves of a niche or an open basket column and the
+  cut list still cut two full leaves — the workshop cut a door that is not on the drawing. On the expanded kitchen he
+  sent: a niche unit and an open basket column now contribute nothing to the cut, and the pieces drop by exactly the
+  eight leaf-rows those two leaves were adding.
+- **The water cooler is drawn as a cooler**: a dark dispenser recess, two taps, a drip tray and a vent at the bottom —
+  six parts, where it was one grey box.
+- Tests: 543 pass, 0 fail (new: an open bay is cut for nothing, whether it is a niche, an open basket column or an open
+  shelf column; and a cooler has its recess, two taps, tray and vent).
 ## Build 261 — 29 Dec 2026, 07:47
 - **«رخام طالع على الحيطة» — stone up the wall.** A base unit can carry stone all the way up: from the worktop's
   upstand to the underside of the wall cabinets above it, or to the ceiling where there are none. It is the worktop's

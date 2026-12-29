@@ -1,6 +1,6 @@
 import { cutRows, ALU_SECTION, CUT_END_SQUARE, MIN_SASH_W, STANDARD_BAR_MM, type CutPiece } from '../core/aluminium';
 import { bidi, fmtMm } from '../core/format';
-import { frontsOf } from '../core/fronts2';
+import { frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
 
 import { isSinkUnit } from '../core/baseDetails';
@@ -117,6 +117,8 @@ export function cutListRows(p: Project): Row[] {
     // as an appliance — «قاعدة تحت الشباك», «علوي قلاب» — and left three units with doors on the drawing and no rows
     // on the sheet. A cabinet is cut whatever it is called; an appliance is skipped whatever it is called.
     if (u.category === 'appliance' && !isSinkUnit(u)) continue;
+    // An open bay has no leaf to cut. The 3D and the sheet both read this one answer.
+    if (!frontsAreDrawn(u)) continue;
     // A fixed panel is not leaf 1 of anything: it is the strip that never opens, and the sheet names it that way.
     frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`, u.name));
     // The integrated profile is cut to the leaf's own width, one per leaf: it runs the whole way across, so its

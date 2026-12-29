@@ -4,7 +4,7 @@ import { fmtMm } from '../core/format';
 import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
 import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware';
 import { cornerGrip, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
-import { endRadiusOf, frontsOf } from '../core/fronts2';
+import { endRadiusOf, frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import type { CornerUnit, Layer, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
@@ -349,7 +349,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(note(u.along + u.width / 2, u.elevation + u.height / 2, u.name || 'جهاز', 44, '#24303a'));
     }
     // An appliance niche has no front: the opening is what the workshop builds, so no leaf is drawn over it.
-    for (const [frontIndex, s] of (isAppliance || u.niche ? [] : fronts).entries()) {
+    for (const [frontIndex, s] of (isAppliance || !frontsAreDrawn(u) ? [] : fronts).entries()) {
       const x = u.along + s.x;
       const yb = u.elevation + s.y;
       if (s.kind === 'drawer') {

@@ -8,7 +8,7 @@ import { hasSinkBase, isSinkUnit, plinthPart, sinkBowlFloor, sinkModel, sinkPart
 import { applianceParts } from '../core/applianceParts';
 import { applianceKindOf } from '../core/applianceNames';
 import { carriesWorktop, WORKTOP_UPSTAND, worktopOf, worktopUpstands } from '../core/worktop';
-import { frontsOf } from '../core/fronts2';
+import { frontsAreDrawn, frontsOf } from '../core/fronts2';
 import {
   cornerCarcassParts, cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerOpen, leafQuad, leafOutward,
   type CornerOpenLeaf,
@@ -456,7 +456,7 @@ export function buildScene(
           });
         }
         frontsOf(u).forEach((fr, i) => {
-          if (u.niche || u.baskets?.open || u.openShelves) return;
+          if (!frontsAreDrawn(u)) return;
           // A glass leaf carries the integrated profile too: the cut list already cuts it, and a bar that is cut and
           // not drawn is a bar the workshop fits to a drawing that does not show it.
           if (fr.face === 'glass') {
