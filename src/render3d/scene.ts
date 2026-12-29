@@ -14,6 +14,7 @@ import {
   cornerCarcassParts, cornerGeom, cornerGrip, cornerInterior, cornerLeaves, cornerOpen, leafQuad, leafOutward,
   type CornerOpenLeaf,
 } from '../core/corner';
+import { finishesOf } from '../core/finish';
 import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
 
 /**
@@ -250,7 +251,9 @@ export function buildScene(
     // added again: doing that lifted every corner 80 mm off its own feet.
     const z0 = u.shape === 'corner' ? bottom : bottom + plinthHeight(u);
     const plinth = plinthPart(p,u);
-    if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u) });
+    // «البطانة مربوطة بالوحدة، بلون جسمها، مش فراغ»: the plinth defaulted to a near-black #433C34, so every run
+    // floated on a black gap. It is the cabinet's own foot and takes the carcass colour unless he set one himself.
+    if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u), colour: u.plinth?.colour ? plinth.colour : finishesOf(p).carcass.colour });
     const appliances = applianceParts(p,u);
     if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const glazed = [...glassFrontParts(p, u, frameColourOf(p)), ...shelfParts(p,u), ...underUnitLedParts(p,u)];

@@ -694,6 +694,9 @@ export function polygonColour(
   const face = `${poly.cue ?? ''} ${poly.id ?? ''}`;
   const isLeaf = /front|door|drawer|leaf/.test(face) && !/interior|box|niche|shelf/.test(face);
   if (isLeaf) return colourHex(fin.door.colour);
+  // «البطانة مربوطة بالوحدة، بلون جسمها»: the plinth is the cabinet's own foot, not a piece of the run's finish —
+  // painted with the base colour it read as a separate grey skirt standing under a grey cabinet.
+  if ((poly.cue ?? '').includes('plinth')) return colourHex(fin.carcass.colour);
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
 
@@ -1719,9 +1722,11 @@ export function ThreeView({
         hood: { colour: 0xc8ced4, roughness: 0.5, metalness: 0.28 },
         // A washer front is stainless, not white enamel: he asked for the steel face with the porthole in it.
         washer: { colour: 0xc3c8cc, roughness: 0.48, metalness: 0.28 },
-        cooker: { colour: 0x2b2b2f, roughness: 0.3, metalness: 0.1 },
-        oven: { colour: 0x2b2b2f, roughness: 0.32, metalness: 0.12 },
-        microwave: { colour: 0x2b2b2f, roughness: 0.34, metalness: 0.1 },
+        // A cooker is a steel body with a black glass hob on top. Painted all over in charcoal it was the «صندوق أسود»
+        // filling the end of the run: a slab with no edge, no door line and no sheen.
+        cooker: { colour: 0xb9bec4, roughness: 0.42, metalness: 0.3 },
+        oven: { colour: 0xb9bec4, roughness: 0.4, metalness: 0.3 },
+        microwave: { colour: 0xb9bec4, roughness: 0.42, metalness: 0.28 },
         dishwasher: { colour: 0xc8ced4, roughness: 0.46, metalness: 0.3 },
       };
       const look = ownKind ? APPLIANCE_LOOK[ownKind] : undefined;
@@ -2125,7 +2130,9 @@ export function ThreeView({
       if (!technical && !glassPoly) material.color.setHex(polygonColour(poly, fin));
       if (!glassPoly) {
         material.roughness = poly.metal ? (poly.rough ?? 0.22) : (poly.layer === 'floor' ? 0.88 : 0.9);
-        material.metalness = poly.metal ?? 0.02;
+        // «الصندوق الأسود»: a metalness of 0.8 on a big face has nothing to reflect here, so it draws as black with
+        // one white streak. Capped, a steel appliance reads as steel and a bar still catches the light.
+        material.metalness = Math.min(poly.metal ?? 0.02, 0.42);
       }
       // A leaf is lacquer: matt, satin or gloss, with a clear coat that catches the window. The flat 0.9 above is
       // chalk, and chalk is what made every door in the view read as painted cardboard.
@@ -2761,6 +2768,7 @@ export function ThreeView({
     draw();
     (window as unknown as Record<string, unknown>).__three = {
       orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(), size: [host.current?.clientWidth, host.current?.clientHeight],
+
       /**
        * What the frame actually costs: draw calls and triangles for one render, and the frame rate the browser
        * manages over `ms`. Measured, not guessed — a feature that looks free in the code still costs a draw call
