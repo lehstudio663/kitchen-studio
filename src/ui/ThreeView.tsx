@@ -937,7 +937,9 @@ export function ThreeView({
     s.environment = envTex;
     // Tried at 0.75 for the dark blocks: it lifted the whole frame into a pale wash (mean 169 -> 193) and the black
     // area stayed black, so it is not a metal starved of reflections — it is a gap in the geometry. Back to 0.3.
-    s.environmentIntensity = 0.3;
+    // The environment lit every surface by the same amount, so no face was ever brighter than another and the room
+    // read flat however strong the key was. It is a bounce, not a fill: the key does the lighting.
+    s.environmentIntensity = 0.05;
     pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
     cam.fov = fovFor(cam.aspect);
