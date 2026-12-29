@@ -1,3 +1,14 @@
+## Build 255 — 29 Dec 2026, 07:25
+- **The 2 mm chamfer is pulled back out.** It made the fault worse, not better: the upstand's edge went from 17 dashes
+  to 33. The edge was never the problem — a sub-pixel line with MSAA off at dpr 2 is, and no shape fixes sampling.
+- **Antialiasing on the capture path only.** `?aa=1` forces `antialias: true` in the renderer; the phone keeps
+  `dpr < 2`. The sheets and the screenshots get clean edges, and the live app pays nothing for them.
+- **The detail title states the size it drew.** It printed the unit's name, so a cabinet called «علوي زجاج ٦٠٠» that
+  is 360 wide went to the workshop with «٦٠٠» in the title and 360 on the drawing. The title now carries
+  `(360×800)` from the same numbers the drawing uses.
+- **Shelves follow the unit's own count.** A glazed column with five shelves is five at its spacing, not a board every
+  400 whatever the cabinet's height; with no count given, the 400 spacing stands.
+- Tests: 536 pass, 0 fail.
 ## Build 254 — 29 Dec 2026, 07:21
 - **The cut list decides by category, not by name.** A unit was skipped when its NAME read as an appliance, so a base
   called «قاعدة تحت الشباك» or a wall called «علوي قلاب» stood on the drawing with its doors and had no rows on the

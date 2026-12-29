@@ -587,22 +587,13 @@ export function buildScene(
           // One strip per run: the span is merged, so only the unit that starts it draws it.
           if (Math.abs(u.along - sp.from) > 0.5) continue;
           const at2 = (x: number, y: number) => frameToWorld(frames2, x, y);
-          const t = WORKTOP_UPSTAND.thicknessMm;
-          // A 2 mm chamfer on the edge that faces the room. A stone upstand is eased at the top in the workshop, and a
-          // square edge is the one place the frame has no samples to give it: with MSAA off at dpr 2 the top edge
-          // broke into a dashed white line, 17 dashes long, right where he saw it. The chamfer is two prisms, not a
-          // new primitive: the body full thickness, and a 2 mm band set back 2 mm, so the edge catches the light
-          // instead of stepping.
-          const CH = 2;
+          // The edge is square again. A 2 mm chamfer was tried here and made it worse — 17 dashes became 33 — because
+          // the fault is not the geometry: it is a sub-pixel edge with MSAA off at dpr 2. The capture path turns
+          // antialiasing on instead (see ThreeView), and the live app keeps its performance.
           polygons.push({
             id: `${u.id}-upstand-${Math.round(sp.from)}`, kind: 'unit', layer,
-            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, t), at2(sp.from, t)],
-            z0: sp.z0, z1: sp.z1 - CH, unitId: u.id, cue: 'upstand',
-          });
-          polygons.push({
-            id: `${u.id}-upstand-nose-${Math.round(sp.from)}`, kind: 'unit', layer,
-            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, t - CH), at2(sp.from, t - CH)],
-            z0: sp.z1 - CH, z1: sp.z1, unitId: u.id, cue: 'upstand',
+            points: [at2(sp.from, 0), at2(sp.to, 0), at2(sp.to, WORKTOP_UPSTAND.thicknessMm), at2(sp.from, WORKTOP_UPSTAND.thicknessMm)],
+            z0: sp.z0, z1: sp.z1, unitId: u.id, cue: 'upstand',
           });
         }
       }

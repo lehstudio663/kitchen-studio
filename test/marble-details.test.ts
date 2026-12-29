@@ -32,14 +32,8 @@ test('the upstand is one strip per run, 100 mm high, standing on the worktop', (
   assert.equal(spans[0]!.z1 - spans[0]!.z0, WORKTOP_UPSTAND.heightMm, 'and is 100 mm high');
   const scene = buildScene(p);
   const ups = scene.polygons.filter((q) => q.cue === 'upstand');
-  assert.equal(ups.length, 2, 'the body and the 2 mm chamfer at its top edge');
-  const body = ups.find((q) => q.z1 === spans[0]!.z1 - 2)!;
-  const nose = ups.find((q) => q.z1 === spans[0]!.z1)!;
-  assert.ok(body && nose, 'the body runs up to 2 mm short, the nose takes the last 2 mm');
-  const frontOf = (q: { points: Array<{ x: number; y: number }> }) =>
-    Math.max(...q.points.map((pt) => Math.abs(pt.y)));
-  assert.ok(Math.abs(frontOf(body) - 20) < 0.5, 'the body is the full 20 mm');
-  assert.ok(Math.abs(frontOf(nose) - 18) < 0.5, 'and the nose is set back 2 mm: the chamfer');
+  assert.equal(ups.length, 1, 'and it is drawn once, as one closed strip');
+  assert.equal(ups[0]!.z1, spans[0]!.z1, 'right up to its full height');
 });
 
 test('a sink unit slab reaches 15 mm past the front, the run 20', () => {

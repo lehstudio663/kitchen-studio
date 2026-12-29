@@ -220,7 +220,7 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   // proportions cut the title and the date off the right-hand edge.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / sheetScale).toFixed(1)}mm" height="${(H / sheetScale).toFixed(1)}mm" data-scale="${sheetScale}" data-kind="unit-detail" data-id="${esc(u.id)}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="90" font-weight="700" fill="#24303a">${esc(bidi(`تفصيل وحدة — ${u.name}`))}</text>`
+    + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="90" font-weight="700" fill="#24303a">${esc(bidi(`تفصيل وحدة — ${u.name} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`))}</text>`
     + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
     + `<text x="${W - 120}" y="${H - 90}" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`مقياس التفصيل: 1:${sheetScale}`))}</text>`
     + out.join('')

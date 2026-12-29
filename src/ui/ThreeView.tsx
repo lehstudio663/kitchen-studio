@@ -867,7 +867,11 @@ export function ThreeView({
     // DPR 2 the display already resolves them; the phone keeps the sharpness and loses the per-frame fill.
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     try {
-      r = new THREE.WebGLRenderer({ antialias: dpr < 2, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+      // A sub-pixel edge with MSAA off breaks into a dashed line — a stone upstand's top edge was 17 dashes, and a
+      // chamfer made it 33, because the fault is the sampling and not the shape. The capture path (?aa=1, used by the
+      // screenshots and the sheets) turns antialiasing on; the phone keeps `dpr < 2`, so it pays nothing for it.
+      const wantAa = new URLSearchParams(window.location.search).has('aa') || dpr < 2;
+      r = new THREE.WebGLRenderer({ antialias: wantAa, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     } catch {
       // No WebGL on this device: say so plainly instead of leaving a dead screen.
       setFailed(true);

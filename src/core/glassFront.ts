@@ -1,6 +1,7 @@
 import { frameToWorld, wallFrames } from './room';
 import { finishesOf } from './finish';
 import { frontsOf } from './fronts2';
+import { plinthHeight } from './baseDetails';
 import type { BasePart } from './baseDetails';
 import type { Project, Unit } from './types';
 
@@ -79,7 +80,8 @@ export function shelfParts(p: Project, u: Unit): BasePart[] {
   if (!wall) return out;
   const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
   const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
-  for (let z = u.elevation + SHELF_GAP; z < u.elevation + u.height - 120; z += SHELF_GAP) {
+  for (const h of shelfHeightsOf(u)) {
+    const z = u.elevation + h;
     // the light that lights the shelf below it, inside the bay
     out.push({
       id: `${u.id}-shelf-led-${Math.round(z)}`, unitId: u.id,
@@ -92,6 +94,28 @@ export function shelfParts(p: Project, u: Unit): BasePart[] {
 
 /** The shelf itself, one board every 400 up the carcass, 20 thick and 20 clear of the front. */
 const SHELF_GAP = 400;
+/**
+ * The heights a unit's shelves are fitted at, above its own floor.
+ *
+ * The count is the unit's own when it has one — a display column is five shelves at his spacing, not a board every
+ * 400 whatever the cabinet's height — and 400 spacing when nobody said. Evenly spread in the clear opening, the same
+ * arithmetic the detail sheet prints, so the drawing and the render cannot disagree about where a shelf goes.
+ */
+export function shelfHeightsOf(u: Unit): number[] {
+  const panelT = Math.round(u.panelThickness ?? 18);
+  const clearBottom = Math.round(plinthHeight(u)) + panelT;
+  const clearTop = u.height - panelT;
+  const count = Math.max(0, Math.round(u.shelves ?? 0));
+  if (count > 0) {
+    const out: number[] = [];
+    for (let i = 1; i <= count; i += 1) out.push(Math.round(clearBottom + ((clearTop - clearBottom) * i) / (count + 1)));
+    return out;
+  }
+  const out: number[] = [];
+  for (let z = SHELF_GAP; z < u.height - 120; z += SHELF_GAP) out.push(z);
+  return out;
+}
+
 
 /**
  * The shelves inside a closed carcass, for the views that open its doors or make it see-through. Same spacing as
@@ -105,7 +129,8 @@ export function carcassShelves(p: Project, u: Unit): BasePart[] {
   const at = (x: number, y: number) => frameToWorld(wall, u.along + x, y);
   const rect = (x0: number, x1: number, y0: number, y1: number) => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
   const out: BasePart[] = [];
-  for (let z = u.elevation + SHELF_GAP; z < u.elevation + u.height - 120; z += SHELF_GAP) {
+  for (const h of shelfHeightsOf(u)) {
+    const z = u.elevation + h;
     out.push({
       id: `${u.id}-shelf-${Math.round(z)}`, unitId: u.id,
       points: rect(20, u.width - 20, 20, u.depth - 60), z0: z, z1: z + 20,
