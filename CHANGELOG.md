@@ -1,3 +1,9 @@
+## Build 277 — 29 Dec 2026, 10:55 (branch build/191, not merged)
+- **A free-standing unit's leaf opens.** The plates were drawn closed on the unit's own face; they now turn about the
+  hinge and pull like a wall unit's, using the free unit's own axes. Both frames are right-handed (along, into the
+  room), so the hinge sign and the pull direction are the wall units' own — no second convention to drift.
+- The free-unit fault is closed end to end and `PENDING_TASKS.md` says so.
+- Tests: 562 pass, 0 fail.
 ## Build 276 — 29 Dec 2026, 10:24 (branch build/191, not merged)
 - **A free-standing appliance column has its door back.** The fronts block reads its frame off a wall, so a column
   dragged into the middle of the room was a body with no leaf. Its fronts are drawn on the unit's own face now, and

@@ -642,15 +642,42 @@ export function buildScene(
     const pullOpen = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
     // A free-standing unit's fronts, on its own face. The block above reads its frame off a wall — `frames[u.wall]` —
     // so a free-standing appliance column was a body with no leaf on it: three parts on wall 0, one in the middle of
-    // the room. The plates go on the unit's own face here, closed; a free unit's leaf opening in the swing view is its
-    // own piece of work and is logged, not pretended.
+    // the room. The plates go on the unit's own face, and they open the way a wall unit's do.
     if (u.shape === 'free' && !bareAppliance && !u.pullout && frontsAreDrawn(u)) {
       const face = unitFaceOf(p, u);
       if (face) {
+        // The unit's own axes: `nrm` points out of its front face, into the room. Both frames — the wall's and the
+        // free unit's — are right-handed (u, n), so the hinge sign and the pull direction are the wall units' own.
+        const rot = (u.rot * Math.PI) / 180;
+        const nrm = { x: -Math.sin(rot), y: Math.cos(rot) };
+        const openThis = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
         frontsOf(u).forEach((fr, i) => {
+          let pts = [face(fr.x, u.depth), face(fr.x + fr.width, u.depth), face(fr.x + fr.width, u.depth + 20), face(fr.x, u.depth + 20)];
+          if (openThis && fr.kind === 'drawer') {
+            const pull = Math.min(420, u.depth * 0.7) * (1 - 0.22 * Math.min(i, 3));
+            pts = pts.map((q) => ({ x: q.x + nrm.x * pull, y: q.y + nrm.y * pull }));
+          } else if (openThis && fr.hinge !== 'top') {
+            // A leaf turns about its hinge edge, exactly as a wall unit's does: the plate's own plan points rotate
+            // about the hinge in world terms, and the widest angle that fits without hitting anything wins.
+            const hingeRight = fr.hinge ? fr.hinge === 'right' : i % 2 === 1;
+            const h = face(hingeRight ? fr.x + fr.width : fr.x, u.depth);
+            const sign = hingeRight ? -1 : 1;
+            let chosen: Vec[] | null = null;
+            for (const a of DOOR_ANGLES) {
+              const cos = Math.cos(sign * a), sin = Math.sin(sign * a);
+              const quad = pts.map((q) => {
+                const dx = q.x - h.x, dy = q.y - h.y;
+                return { x: h.x + dx * cos - dy * sin, y: h.y + dx * sin + dy * cos };
+              });
+              const hits = obstacles.some((o) => o.id !== u.id && overlaps(quad, o.poly))
+                || openLeaves.some((other) => overlaps(quad, other));
+              if (!hits) { chosen = quad; break; }
+            }
+            if (chosen) { pts = chosen; openLeaves.push(chosen); }
+          }
           polygons.push({
             id: `${u.id}-front${i}`, kind: 'unit', layer,
-            points: [face(fr.x, u.depth), face(fr.x + fr.width, u.depth), face(fr.x + fr.width, u.depth + 20), face(fr.x, u.depth + 20)],
+            points: pts,
             z0: bottom + fr.y, z1: bottom + fr.y + fr.height, unitId: u.id, cue: 'front',
             ...(u.colour ? { colour: u.colour } : {}),
           });

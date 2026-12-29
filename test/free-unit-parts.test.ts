@@ -32,3 +32,22 @@ test('a free-standing unit is built from the same parts as the same unit on a wa
     assert.equal(freeParts, wallParts, `${key} free gives ${freeParts} parts, on a wall ${wallParts}`);
   }
 });
+
+test("a free-standing unit's leaf opens in the swing view", () => {
+  const p = createProject({ name: 't', width: 4100, length: 3600 });
+  const col = newUnitOr(p, 'applianceColumn', 0, 'عمود أجهزة').unit!;
+  const free = { ...col, shape: 'free', pos: { x: 2050, y: 1800 }, rot: 0 } as Unit;
+  const leaf = (swing: 'closed' | 'all'): number[] => {
+    const s = buildScene({ ...p, units: [free] }, { swing: { mode: swing } });
+    const front = s.polygons.find((q) => q.id === `${free.id}-front0`);
+    assert.ok(front, 'the leaf is on the free unit');
+    return front!.points.flatMap((q) => [Math.round(q.x), Math.round(q.y)]);
+  };
+  const shut = leaf('closed');
+  const open = leaf('all');
+  assert.notDeepEqual(open, shut, 'the leaf turns about its hinge when the swing view opens it');
+  // It opens out of the front face, not into the carcass: the leaf's own front corner moves away from the unit's centre.
+  const cx = 2050, cy = 1800;
+  const far = (pts: number[]): number => Math.max(...pts.filter((_, i) => i % 2 === 0).map((x, i) => Math.hypot(x - cx, pts[i * 2 + 1]! - cy)));
+  assert.ok(far(open) > far(shut), 'and it swings outward');
+});

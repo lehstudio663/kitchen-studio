@@ -1,12 +1,9 @@
-## Open in build 276
+## Closed in build 277
 
-- **A free-standing unit's leaf does not open in the swing view.** The leaf is drawn on the unit's own face now, so a
-  free-standing appliance column is a cabinet with a door again instead of a bare box — but the plates are drawn
-  closed. The wall units' opening math reads the wall's normal, and a free unit needs its own; that is the next piece,
-  and it is stated here rather than hidden.
-  The rest of the free-unit fault is closed: the cooler's body, face and band and the column's leaf are built from
-  `unitFaceOf`, and `test/free-unit-parts.test.ts` holds all three (trolley, cooler, column) to the same part count
-  free and on a wall.
+- **The free-unit fault is closed.** A free-standing unit is built from its own face: the water cooler's body, face and
+  band, the appliance column's leaf, and the trolley's pull-out all come out free exactly as they do on a wall, and
+  the leaf turns about its hinge in the swing view. Held by `test/free-unit-parts.test.ts` (three units, free against
+  on a wall) and by the swing test beside it.
 
 ## Open in build 179
 
