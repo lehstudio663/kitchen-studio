@@ -77,7 +77,10 @@ test('the sill is stone, whatever the frame is', () => {
 test('a wall-bound polygon is cut with its wall; a unit and the floor are not', () => {
   assert.equal(wallBoundPoly({ kind: 'frame', layer: 'wall' }), true, 'the window frame');
   assert.equal(wallBoundPoly({ kind: 'sill', layer: 'wall' }), true, 'the sill');
-  assert.equal(wallBoundPoly({ kind: 'panel', layer: 'wall' }), true, 'the wall cladding');
+  assert.equal(wallBoundPoly({ kind: 'wall', layer: 'wall' }), true, 'the wall cladding');
+  // An appliance's parts are pushed as `kind: 'unit'` and inherit their unit's layer, so a hood on the wall layer
+  // was cut away with the wall and the hood came back as a plain box.
+  assert.equal(wallBoundPoly({ kind: 'unit', layer: 'wall' }), false, 'a hood canopy on a wall cabinet is not wall');
   assert.equal(wallBoundPoly({ kind: 'floor', layer: 'floor' }), false, 'the floor is not a wall');
   assert.equal(wallBoundPoly({ kind: 'front', unitId: 'b01' }), false, 'a unit polygon has its own cut');
 });

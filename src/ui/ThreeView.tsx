@@ -794,8 +794,11 @@ export function outwardPoint(xMm: number, yMm: number, midX: number, midY: numbe
  */
 export function wallBoundPoly(poly: { kind: string; layer?: 'floor' | 'wall'; unitId?: string }): boolean {
   if (poly.unitId) return false;
-  if (poly.kind === 'floor') return false;
-  return poly.layer === 'wall' || poly.kind === 'frame' || poly.kind === 'sill' || poly.kind === 'opening';
+  // By KIND, never by layer: an appliance's own parts are pushed as `kind: 'unit'` and they inherit the layer of the
+  // unit they belong to, so a hood on the wall layer was read as part of the wall and cut away with it — the canopy,
+  // its lip and the chimney all vanished and the hood came back as a plain box.
+  if (poly.kind === 'unit' || poly.kind === 'floor') return false;
+  return poly.kind === 'wall' || poly.kind === 'frame' || poly.kind === 'sill' || poly.kind === 'opening';
 }
 
 export function drawsBox(

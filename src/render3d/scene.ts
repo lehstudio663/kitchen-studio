@@ -174,6 +174,12 @@ function drawerBox(
   ];
 }
 
+/**
+ * The face width of the window's aluminium, in millimetres. One number: the 3D bars, the sill and any test that
+ * measures a frame against a cabinet all read it from here.
+ */
+export const FRAME_MM = 50;
+
 export function buildScene(
   p: Project,
   opt: { internals?: boolean; swing?: { mode: 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
@@ -885,16 +891,20 @@ export function buildScene(
       polygons.push({ id, kind, points: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], z0, z1 });
     // A doorway to the next room is not a window: no bars and no sill, or the room reads as a shop window.
     if (!(o.sill <= 5 && o.head >= 1900)) {
-      const FW = 55; // the face width of the bar, in millimetres
+      // «الحلق 10 سنتي حوالين الشباك»: the bar was 55 mm and it was drawn OUTSIDE the opening, so the aluminium
+      // round the window read as 110 mm of it. A real window's aluminium is 50 mm and it sits INSIDE the opening:
+      // the frame's outer edge is the opening's own edge, so a cabinet that butts the opening butts the frame and
+      // covers nothing of it.
+      const FW = FRAME_MM; // the face width of the bar, in millimetres
       const FD = 45; // how far the bar stands into the room
       const u0 = o.along;
       const u1 = o.along + o.width;
-      quad(u0 - FW, u1 + FW, 0, FD, o.head, o.head + FW, `${o.id}-head`, 'frame');
-      quad(u0 - FW, u1 + FW, 0, FD, o.sill - FW, o.sill, `${o.id}-frame-bottom`, 'frame');
-      quad(u0 - FW, u0, 0, FD, o.sill, o.head, `${o.id}-jamb-a`, 'frame');
-      quad(u1, u1 + FW, 0, FD, o.sill, o.head, `${o.id}-jamb-b`, 'frame');
-      // The sill board: 30 mm thick, standing 60 mm into the room and 40 mm past the frame at each end.
-      quad(u0 - FW - 40, u1 + FW + 40, -10, 60, o.sill - FW - 30, o.sill - FW, `${o.id}-sill`, 'sill');
+      quad(u0, u1, 0, FD, o.head - FW, o.head, `${o.id}-head`, 'frame');
+      quad(u0, u1, 0, FD, o.sill, o.sill + FW, `${o.id}-frame-bottom`, 'frame');
+      quad(u0, u0 + FW, 0, FD, o.sill + FW, o.head - FW, `${o.id}-jamb-a`, 'frame');
+      quad(u1 - FW, u1, 0, FD, o.sill + FW, o.head - FW, `${o.id}-jamb-b`, 'frame');
+      // The sill board: 30 mm thick, standing 60 mm into the room, under the frame and never over a cabinet beside it.
+      quad(u0, u1, -10, 60, o.sill - 30, o.sill, `${o.id}-sill`, 'sill');
     }
   }
 
