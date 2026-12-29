@@ -26,7 +26,7 @@ import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shel
  */
 /** The integrated handle profile: how tall it is, how far it stands proud, and its colour. */
 export const PROFILE_MM = 40;
-export const PROFILE_PROUD_MM = 12;
+export const PROFILE_PROUD_MM = 22;
 export const PROFILE_COLOUR = '#141414';
 
 export function gripSpotOnLeaf(points: Vec[], alongMm: number): { at: Vec; along: Vec } | null {
