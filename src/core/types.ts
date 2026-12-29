@@ -294,7 +294,7 @@ export interface Project {
   units: Unit[];
   settings?: ProjectSettings;
   /** The marble on the base run. Absent in old files: the default slab is used then. */
-  worktop?: { thickness: number; frontOverhang: number; sideOverhang: number };
+  worktop?: { thickness: number; frontOverhang: number; sideOverhang: number; edge?: 'round' | 'square' };
   /** Water, gas and electric points. Absent in old files: none placed. */
   points?: ServicePoint[];
 }

@@ -7,7 +7,7 @@ import type { Project } from '../core/types';
 import { plinthPlan, sinkPlan } from './baseDetailsSvg';
 import { applianceSymbol, cabinetFrontSymbol, escapeSvg as esc, planAppliance } from './unitSymbols';
 import { layerOf, unitFootprint, unitSpans } from '../core/units';
-import { worktopSlabs } from '../core/worktop';
+import { STONE_JOINT_ANGLE, worktopSlabs } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf, pointAt } from '../core/points';
 import { boxesOverlap, labelBox, type Box } from './labelPlace';
@@ -260,6 +260,22 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   for (const slab of worktopSlabs(p)) {
     const pts = slab.points.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
     out.push(`<polygon points="${pts}" fill="none" stroke="#6b5b3e" stroke-width="18" stroke-dasharray="90 50" data-kind="worktop" data-id="${esc(slab.unitId)}"/>`);
+    // The 45° joint across a corner slab: two runs of stone meet on the diagonal, never on a butt joint. A mason
+    // marks it on the plan before he cuts, so the plan draws it — a solid line, because it is a cut, not a reach.
+    const u = p.units.find((x) => x.id === slab.unitId);
+    if (u && u.shape === 'corner') {
+      const g = slab.points;
+      const c = centroid(g);
+      const a = { x: c.x - 1, y: c.y - 1 }, b = { x: c.x + 1, y: c.y + 1 };
+      // The longest chord through the slab's centre at 45°: the cut a mason makes to join two runs.
+      const reach = Math.max(...g.map((q) => Math.hypot(q.x - c.x, q.y - c.y)));
+      const p0 = { x: a.x - (a.x - c.x) * 0, y: a.y };
+      const d = { x: b.x - a.x, y: b.y - a.y };
+      const len = Math.hypot(d.x, d.y) || 1;
+      const dir = { x: d.x / len, y: d.y / len };
+      out.push(`<line x1="${(c.x - dir.x * reach).toFixed(1)}" y1="${(c.y - dir.y * reach).toFixed(1)}" x2="${(c.x + dir.x * reach).toFixed(1)}" y2="${(c.y + dir.y * reach).toFixed(1)}" stroke="#6b5b3e" stroke-width="14" data-kind="stone-joint" data-id="${esc(slab.unitId)}" data-angle="${STONE_JOINT_ANGLE}"/>`);
+      void p0;
+    }
   }
   // Water, gas and electric points: a coloured marker on the wall, and beside it the two distances that
   // place it, from the wall's start and from its end, so he can read the position from either side.

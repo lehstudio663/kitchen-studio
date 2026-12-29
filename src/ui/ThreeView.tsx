@@ -15,7 +15,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import type { Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
-import { worktopOf } from '../core/worktop';
+import { worktopOf, WORKTOP_EDGE_ROUND_MM } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
 import { applianceKindOf } from '../core/applianceNames';
 import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, TILE_CELLS, tileSize, trimMm as trimOf, type Finishes } from '../core/finish';
@@ -2214,8 +2214,14 @@ export function ThreeView({
         for (const h of slab.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
         // A stone top's edge is eased, never a razor: a 1.5 mm chamfer on the worktop's own edge is what the eye
         // reads as a real slab instead of an extruded polygon.
+        // The edge he asked for: «round» eases the nose over 8 mm in four steps, which is what makes the light run
+        // along a stone top instead of stopping on a razor line; «square» keeps the 1.5 mm arris a flat-polished
+        // top has. Both come off the same number the sheet reads, so the drawing and the render cannot disagree.
+        const round = worktopOf(project).edge !== 'square';
+        const ease = round ? mm(WORKTOP_EDGE_ROUND_MM) : 0.0015;
         const geo = new THREE.ExtrudeGeometry(shape, {
-          depth: mm(slab.z1 - slab.z0), bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0015, bevelSegments: 1,
+          depth: mm(slab.z1 - slab.z0), bevelEnabled: true, bevelThickness: ease, bevelSize: ease,
+          bevelSegments: round ? 4 : 1,
         });
         // Physical, not Standard: the polish below is written as a clear coat, and a Standard material has no
         // clearcoat property at all — so the block that gives a stone top its sheen never ran, and marble came out

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
-import { slabFor, WORKTOP_UPSTAND, worktopUpstands, SINK_OVERHANG_MM } from '../src/core/worktop';
+import { slabFor, WORKTOP_UPSTAND, worktopUpstands, worktopOf, SINK_OVERHANG_MM } from '../src/core/worktop';
+import { planSvg } from '../src/render2d/planSvg';
 import { newUnitOr } from '../src/ui/logic';
 
 /**
@@ -126,4 +127,25 @@ test('an open shelf column has no front, and a wall unit can carry a utensil rai
   const rail = scene.polygons.find((q) => q.cue === 'utensil-rail');
   assert.ok(rail, 'the rail is on the wall under the unit');
   assert.ok(rail!.z1 < 1450, 'below the wall unit, where the tools hang');
+});
+
+test('the stone edge is round by default, square on request, and the 45° joint is on the plan', () => {
+  const p = room();
+  assert.equal(worktopOf(p).edge, 'round', 'his kitchens have an eased nose');
+  const square = { ...p, worktop: { ...worktopOf(p), edge: 'square' as const } };
+  assert.equal(worktopOf(square).edge, 'square');
+  // A corner slab carries the 45° joint, a straight run does not.
+  const withCorner = migrateProject({
+    version: 1, id: 'p16', name: 'joint', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
+    ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [{
+      shape: 'corner', id: 'c1', name: 'ركنة', category: 'base', vertex: 1, cornerKind: 'chamfer135',
+      legA: 900, legB: 900, depthA: 600, depthB: 600, height: 820, elevation: 80, doors: 1,
+    }],
+    settings: { windowClearance: 0, minUnitWidth: 200 },
+  } as never);
+  const svg = planSvg(withCorner, {});
+  assert.ok(svg.includes('data-kind="stone-joint"'), 'the 45° cut is drawn on the corner slab');
+  assert.ok(svg.includes('data-angle="45"'));
+  const plain = planSvg(p, {});
+  assert.equal(plain.includes('data-kind="stone-joint"'), false, 'a straight run has no joint');
 });

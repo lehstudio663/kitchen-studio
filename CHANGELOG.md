@@ -1,3 +1,13 @@
+## Build 230 — 29 Dec 2026, 04:00
+- **The stone edge and the 45° cut.** `Worktop.edge` is `round` by default — the eased nose his kitchens have, 8 mm over
+  four steps in the 3D — with `square` for a flat-polished arris, chosen in the room tab. Both come from one number, so
+  the drawing and the render cannot disagree.
+- **The 45° joint is drawn on the plan** across a corner slab (`data-kind="stone-joint"`, `data-angle="45"`): a mason
+  marks it before he cuts, so the plan carries it as a solid line while the slab's reach stays dashed.
+- Proof by measurement, not by eye: the round and square renders differ on 9.97% of the pixels (mean difference 2.05,
+  peak 140), which is the edge and nothing else — same camera, same kitchen, one setting changed.
+- Tests: 502 pass, 0 fail (new: the default is round, square on request, the joint is on a corner slab and not on a
+  straight run).
 ## Build 229 — 29 Dec 2026, 03:54
 - **An open shelf column and a utensil rail.** A tall or base unit can be an open column — no front, a shelf every
   350 mm up the carcass — and a wall unit can carry a utensil rail: one bar 20 mm off the wall, below the cabinet, where

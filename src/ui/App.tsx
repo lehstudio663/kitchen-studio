@@ -151,6 +151,8 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
         <NumField label={t.minUnit} value={settingsOf(p).minUnitWidth} min={0} onCommit={(n) => store.apply(setSettings({ minUnitWidth: n }))} />
         <NumField label={t.worktopT} value={worktopOf(p).thickness} min={0} testId="worktop-thickness" onCommit={(n) => store.apply(setWorktopThickness(n))} />
+        <Select label="حرف الرخام" value={worktopOf(p).edge} options={[['round', 'مدور'], ['square', 'مستقيم']]}
+          onChange={(v) => store.apply((pr) => ({ ...pr, worktop: { ...worktopOf(pr), edge: v === 'square' ? 'square' : 'round' } }))} />
       </div>
       <h3>{t.finishes}</h3>
       <div className="grid2" data-testid="finishes">

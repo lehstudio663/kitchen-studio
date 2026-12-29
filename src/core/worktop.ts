@@ -16,9 +16,21 @@ export interface Worktop {
   frontOverhang: number;
   /** How far it reaches past the ends of a run, mm. */
   sideOverhang: number;
+  /**
+   * The edge of the stone. `round` is the eased nose his kitchens have — the edge is rounded off over about 8 mm, so
+   * the light runs along it instead of stopping on a razor line. `square` is a plain arris, for a top that is cut and
+   * polished flat.
+   */
+  edge: 'round' | 'square';
 }
 
-export const DEFAULT_WORKTOP: Worktop = { thickness: 30, frontOverhang: 20, sideOverhang: 0 };
+/** How far a rounded edge is eased, mm. The radius a mason puts on a stone nose. */
+export const WORKTOP_EDGE_ROUND_MM = 8;
+
+/** The 45° joint across a corner slab: two runs of stone meet on the diagonal, never on a butt joint. */
+export const STONE_JOINT_ANGLE = 45;
+
+export const DEFAULT_WORKTOP: Worktop = { thickness: 30, frontOverhang: 20, sideOverhang: 0, edge: 'round' };
 
 /**
  * The upstand — «البازة» — where the worktop meets the wall, mm high and mm thick. 100 mm high and 20 thick is what his
@@ -53,6 +65,7 @@ export function worktopOf(p: Project): Worktop {
     thickness: w?.thickness ?? DEFAULT_WORKTOP.thickness,
     frontOverhang: w?.frontOverhang ?? DEFAULT_WORKTOP.frontOverhang,
     sideOverhang: w?.sideOverhang ?? DEFAULT_WORKTOP.sideOverhang,
+    edge: w?.edge === 'square' ? 'square' : 'round',
   };
 }
 
