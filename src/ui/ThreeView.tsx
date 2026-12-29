@@ -729,6 +729,24 @@ export const SPLASH_GEO_Y_SHIFT = -0.5;
  */
 export const SPLASH_GEO_X_SHIFT = -0.5;
 
+/**
+ * The aluminium trim on the band's top edge, cut into the pieces between the openings. It was one bar the length of
+ * the wall, so it ran straight across the window and read as a bar of its own in the glass — the "horizontal line"
+ * he saw in the window.
+ */
+export function trimSegments(
+  along0: number, along1: number, holes: ReadonlyArray<{ a: number; b: number }>, leastMm = 20,
+): Array<{ from: number; to: number }> {
+  const out: Array<{ from: number; to: number }> = [];
+  let at = along0;
+  for (const h of [...holes].sort((x, y) => x.a - y.a)) {
+    if (h.a - at >= leastMm) out.push({ from: at, to: h.a });
+    at = Math.max(at, h.b);
+  }
+  if (along1 - at >= leastMm) out.push({ from: at, to: along1 });
+  return out;
+}
+
 /** A point in the band's shape space (0..1 along the wall) back in millimetres along the wall. */
 export function splashAlongFromShape(x: number, along0: number, along1: number): number {
   // The mesh stands at the wall's midpoint and the shape is shifted back by half, so shape 0..1 is the wall itself.
@@ -2154,25 +2172,30 @@ export function ThreeView({
         // The top edge of a tiled band is a cut tile, and every install he has seen covers it with an aluminium trim.
         // Without it the band ends in a raw line at the underside of the wall units. Only tiles get one: a painted
         // band and the bare wall have no edge to cap.
-        let trim = meshes.current.get(trimKey);
         const wantsTrim = bs.kind === 'tile' && height >= 40;
-        if (!wantsTrim) {
-          if (trim) { s.remove(trim); trim.geometry.dispose(); disposeMaterial(trim.material as THREE.Material | THREE.Material[]); meshes.current.delete(trimKey); }
-        } else {
+        const trimPieces = wantsTrim ? trimSegments(along0, along1, holes) : [];
+        // Anything beyond this wall's own pieces is stale: a wall with a window keeps two runs of trim, not one.
+        for (let k = trimPieces.length; k < 8; k += 1) {
+          const gone = meshes.current.get(`${trimKey}-${k}`);
+          if (gone) { s.remove(gone); gone.geometry.dispose(); disposeMaterial(gone.material as THREE.Material | THREE.Material[]); meshes.current.delete(`${trimKey}-${k}`); }
+        }
+        for (const [k, piece] of trimPieces.entries()) {
+          const key = `${trimKey}-${k}`;
+          let trim = meshes.current.get(key);
           if (!trim) {
             trim = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.72 }));
-            trim.name = trimKey;
+            trim.name = key;
             trim.castShadow = false;
             trim.receiveShadow = false;
             s.add(trim);
-            meshes.current.set(trimKey, trim);
+            meshes.current.set(key, trim);
           }
           const tm = trim.material as THREE.MeshStandardMaterial;
           if (!technical) tm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
           const capH = trimOf(bs.trimMm);
           // 14 mm off the wall, not 3: at the band's own depth the trim sat inside the tile and was never seen.
-          const atTrim = frameToWorld(f, mid, 14);
-          trim.scale.set(mm(along1 - along0), mm(capH), 0.012);
+          const atTrim = frameToWorld(f, (piece.from + piece.to) / 2, 14);
+          trim.scale.set(mm(piece.to - piece.from), mm(capH), 0.012);
           trim.position.set(mm(atTrim.x), mm(worktopTop + height - capH / 2), planZ(atTrim.y));
           trim.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
           trim.visible = !bandCut;

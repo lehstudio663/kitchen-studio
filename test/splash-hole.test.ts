@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SPLASH_GEO_X_SHIFT, SPLASH_GEO_Y_SHIFT, splashAlongFromShape, splashHoles } from '../src/ui/ThreeView';
+import { SPLASH_GEO_X_SHIFT, SPLASH_GEO_Y_SHIFT, splashAlongFromShape, splashHoles, trimSegments } from '../src/ui/ThreeView';
 
 /**
  * «السيراميك بيعدّي قدام فتحة الشباك» — the gate's first finding.
@@ -91,4 +91,13 @@ test('a window at 1300..2500 is cut at 1300..2500 on every wall, measured back f
   assert.ok(h3);
   assert.equal(splashAlongFromShape((h3.a - 0) / 3000, 0, 3000), 1300, 'wall 3');
   assert.equal(splashAlongFromShape((h3.b - 0) / 3000, 0, 3000), 2500, 'wall 3');
+});
+
+test('the trim stops at the window instead of running across it', () => {
+  // The bar was one piece the length of the wall, so it crossed the glass as a thick black line.
+  const holes = splashHoles([{ wall: 0, along: 1300, width: 1200, sill: 1100, head: 2100 }], 0, 0, 3600, 1500);
+  assert.deepEqual(trimSegments(0, 3600, holes), [{ from: 0, to: 1300 }, { from: 2500, to: 3600 }]);
+  // A wall with no opening is still one bar, and a sliver beside a jamb is not a piece of trim.
+  assert.deepEqual(trimSegments(0, 3600, []), [{ from: 0, to: 3600 }]);
+  assert.deepEqual(trimSegments(0, 3600, [{ a: 10, b: 2500 }]), [{ from: 2500, to: 3600 }]);
 });
