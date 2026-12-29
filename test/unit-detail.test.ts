@@ -108,3 +108,26 @@ test('the detail page declares its scale and prints it', () => {
   assert.ok(/data-scale="\d+"/.test(svg));
   assert.ok(svg.includes('مقياس التفصيل'));
 });
+
+test('the section carries the carcass: panel thickness, back, every shelf at its height and the hinges', () => {
+  const p = kitchen();
+  const u = p.units.find((x) => x.shape === 'straight' && !x.panel && (x.shelves ?? 0) >= 1)!;
+  const n = unitDetailNumbers(p, u);
+  assert.equal(n.panelMm, 18);
+  assert.equal(n.backMm, 18);
+  assert.equal(n.shelfHeightsMm.length, Math.round(u.shelves ?? 0), 'one height per shelf');
+  const bottom = n.plinthMm + n.panelMm;
+  const top = u.height - n.panelMm;
+  for (const h of n.shelfHeightsMm) assert.ok(h > bottom && h < top, `shelf at ${h} sits in the clear opening ${bottom}..${top}`);
+  for (let i = 1; i < n.shelfHeightsMm.length; i += 1) assert.ok(n.shelfHeightsMm[i]! > n.shelfHeightsMm[i - 1]!, 'bottom to top');
+  const svg = unitDetailSvg(p, u.id)!;
+  assert.equal((svg.match(/data-kind="detail-shelf"/g) ?? []).length, n.shelfHeightsMm.length);
+  assert.match(svg, /data-kind="detail-back"/);
+  assert.match(svg, /data-kind="detail-top-panel"/);
+  assert.match(svg, /data-kind="detail-bottom-panel"/);
+  assert.ok(n.hinges.length > 0, 'a leaf has hinges');
+  const leaf = frontsOf(u).find((f) => f.kind === 'leaf')!;
+  assert.ok(Math.abs(n.hinges[0]!.fromBottomMm - (leaf.y + 100)) < 1, 'the bottom hinge is 100 from the leaf bottom');
+  assert.ok(Math.abs(n.hinges[0]!.fromTopMm - (leaf.y + leaf.height - 100)) < 1, 'the top hinge is 100 from the leaf top');
+  assert.equal((svg.match(/data-kind="detail-hinge"/g) ?? []).length, 2);
+});

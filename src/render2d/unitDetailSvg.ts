@@ -17,11 +17,25 @@ export interface UnitDetailOptions { date?: Date }
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** The unit's own numbers, as the sheet states them. */
+/** The carcass board the app builds everywhere: sides, top, bottom, shelves and back. */
+export const PANEL_T = 18;
+/**
+ * Where a cup hinge sits from each end of a leaf. It is the workshop's own 100 mm, not a measured value: the model
+ * records which side a leaf is hinged on, never the height of the cup, so the sheet states the standard it is drawn at.
+ */
+export const HINGE_END_MM = 100;
+
 export interface UnitDetailNumbers {
   widthMm: number;
   heightMm: number;
   depthMm: number;
   plinthMm: number;
+  panelMm: number;
+  backMm: number;
+  /** Height of every shelf above the unit's floor, bottom to top. */
+  shelfHeightsMm: number[];
+  /** The hinges on the first leaf, measured from its bottom and its top edge. */
+  hinges: Array<{ fromBottomMm: number; fromTopMm: number }>;
   fronts: Array<{ kind: string; xMm: number; widthMm: number; heightMm: number; fromBottomMm: number }>;
 }
 
@@ -45,11 +59,38 @@ function cornerLeavesAcross(u: Unit): Array<{ side: string; along: number; width
 export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   const width = u.shape === 'straight' || u.shape === 'free' ? u.width : u.shape === 'corner' ? Math.max(u.legA, u.legB) : 0;
   const depth = u.shape === 'straight' || u.shape === 'free' ? u.depth : u.shape === 'corner' ? Math.max(u.depthA, u.depthB) : 0;
+  // The shelves, spaced evenly in the clear opening between the bottom panel and the top one. The count is the unit's
+  // own; where they land is arithmetic, not a guess, and every height is printed on the section so a bench can set
+  // them out without dividing anything.
+  const plinth = Math.round(plinthHeight(u));
+  const clearBottom = plinth + PANEL_T;
+  const clearTop = u.height - PANEL_T;
+  const shelfCount = Math.max(0, Math.round(u.shelves ?? 0));
+  const shelfHeightsMm: number[] = [];
+  for (let i = 1; i <= shelfCount; i += 1) {
+    shelfHeightsMm.push(Math.round(clearBottom + ((clearTop - clearBottom) * i) / (shelfCount + 1)));
+  }
+  // The hinges belong to the first leaf that hangs: a drawer front has none. A corner's leaves come from
+  // `cornerFronts()` and sit at the bottom of the opening.
+  const firstLeaf: { y: number; height: number } | null =
+    u.shape === 'corner'
+      ? (() => {
+          const leaf = cornerFronts(u).find((l) => l.side !== 'face') ?? cornerFronts(u)[0];
+          return leaf ? { y: 0, height: leaf.height } : null;
+        })()
+      : (frontsOf(u).find((fr) => fr.kind === 'leaf') ?? null);
+  const hinges = firstLeaf
+    ? [{ fromBottomMm: firstLeaf.y + HINGE_END_MM, fromTopMm: firstLeaf.y + firstLeaf.height - HINGE_END_MM }]
+    : [];
   return {
     widthMm: Math.round(width),
     heightMm: Math.round(u.height),
     depthMm: Math.round(depth),
-    plinthMm: Math.round(plinthHeight(u)),
+    plinthMm: plinth,
+    panelMm: PANEL_T,
+    backMm: PANEL_T,
+    shelfHeightsMm,
+    hinges,
     // A corner's leaves are ITS OWN: `frontsOf()` answers an empty list for a corner, and the detail used to fall
     // back to splitting the leg in two — so the sheet printed two 448×736 doors on a 135° corner whose one door is
     // 418×814, against every other page in the same PDF. `cornerFronts()` is the one place that knows a corner's
@@ -112,6 +153,34 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
     out.push(`<rect x="${secX + 20}" y="${faceY + fh - n.plinthMm * scale}" width="${secW - 20}" height="${n.plinthMm * scale}" fill="#d9d2c4" stroke="#5b6670" stroke-width="4" data-kind="detail-plinth"/>`);
     out.push(`<text x="${secX + secW + 30}" y="${faceY + fh - n.plinthMm * scale / 2}" font-size="46" fill="#24303a">${esc(bidi(`سوكلو ${fmtMm(n.plinthMm)}`))}</text>`);
   }
+  // The carcass in section: the back board on the wall side, the top and bottom boards, and every shelf at the height
+  // it will be fitted at. Without these the section was an empty rectangle and the sheet stopped short of the bench.
+  const t = n.panelMm * scale;
+  const tb = n.backMm * scale;
+  const secLeft = secX;
+  const secRight = secX + secW;
+  // The back: on the right of the section, which is the wall side (the plinth is recessed from the left, the face).
+  out.push(`<rect x="${secRight - tb}" y="${faceY}" width="${tb}" height="${fh}" fill="#cfc7b6" stroke="#5b6670" stroke-width="3" data-kind="detail-back"/>`);
+  out.push(`<rect x="${secLeft}" y="${faceY}" width="${secW}" height="${t}" fill="#dcd5c6" stroke="#5b6670" stroke-width="3" data-kind="detail-top-panel"/>`);
+  const bottomY = faceY + fh - n.plinthMm * scale - t;
+  out.push(`<rect x="${secLeft}" y="${bottomY}" width="${secW}" height="${t}" fill="#dcd5c6" stroke="#5b6670" stroke-width="3" data-kind="detail-bottom-panel"/>`);
+  n.shelfHeightsMm.forEach((h, i) => {
+    const y = faceY + fh - h * scale;
+    out.push(`<rect x="${secLeft}" y="${y}" width="${secW - tb}" height="${t}" fill="#e6dfd0" stroke="#5b6670" stroke-width="3" data-kind="detail-shelf" data-index="${i + 1}"/>`);
+    out.push(`<text x="${secLeft - 24}" y="${y + t / 2 + 16}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} — ${fmtMm(h)}`))}</text>`);
+  });
+  // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
+  for (const hg of n.hinges) {
+    for (const mm of [hg.fromBottomMm, hg.fromTopMm]) {
+      const cy = faceY + fh - mm * scale;
+      out.push(`<circle cx="${secLeft}" cy="${cy}" r="${Math.max(7, t * 0.55).toFixed(1)}" fill="none" stroke="#B4552A" stroke-width="5" data-kind="detail-hinge"/>`);
+    }
+  }
+  if (n.hinges.length) {
+    const hg = n.hinges[0]!;
+    out.push(`<text x="${secLeft - 24}" y="${faceY + fh - hg.fromBottomMm * scale + 60}" text-anchor="end" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(HINGE_END_MM)} مم`))}</text>`);
+  }
+  out.push(`<text x="${secRight - tb / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="44" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
   // The page declares its own scale, like every other sheet: without it the PDF falls back to a default page whose

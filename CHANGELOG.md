@@ -1,3 +1,14 @@
+## Build 241 — 29 Dec 2026, 05:41
+- **The section is a carcass, not an empty rectangle.** It carries the boards and the fittings a bench needs:
+  - the **panel thickness** (18 mm) as the top and bottom boards, drawn to scale;
+  - the **back** (18 mm) on the wall side, named on the section;
+  - **every shelf at the height it is fitted at**, one line each, numbered and dimensioned («رف ١ — ٤٥٠»), spaced
+    evenly in the clear opening between the bottom board and the top one;
+  - the **hinges**, at the cup position 100 mm from each end of the leaf, marked on the face edge and named in mm.
+- The 100 mm is the workshop's own cup position, not a measured value: the model records which side a leaf is hinged
+  on, never the height of the cup, so the sheet states the standard it is drawn at and says so in the code.
+- Tests: 530 pass, 0 fail (one new: one shelf height per shelf, all inside the clear opening and in order, a board per
+  board drawn, two hinges 100 mm from the leaf's ends).
 ## Build 240 — 29 Dec 2026, 05:38
 - **The L corner shows its two leaves.** `cornerFronts()` gives every leaf the same `along` (the 3 mm gap) because on
   the corner they hang on two different legs; flattened onto the detail's face that put both on the same x and the
