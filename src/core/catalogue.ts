@@ -270,6 +270,15 @@ export const DOOR_FINISHES: DoorFinish[] = [
 export const doorFinishById = (id: string | undefined): DoorFinish | undefined => DOOR_FINISHES.find((d) => d.id === id);
 
 /**
+ * Does this leaf carry a wood grain? Only a catalogue product that says it is wood.
+ *
+ * The renderer used to answer `product ? product.family === 'wood' : face !== 'glass'`, so a project with no product —
+ * «رمادي مطفي» at #9AA0A6, which is what he designs with — was drawn as a wood leaf and came out with grain on a matt
+ * grey front. Absence is not evidence of wood: no product is a lacquered panel in his own colour.
+ */
+export const leafCarriesGrain = (id: string | undefined): boolean => doorFinishById(id)?.family === 'wood';
+
+/**
  * The natural stone in the catalogue: the entries that carry the cuts a yard sells them in. A tile has no thickness
  * of its own — it comes in the size printed on the box — so this is also how the two are told apart in the UI.
  */

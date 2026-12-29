@@ -19,7 +19,7 @@ import { worktopOf, WORKTOP_EDGE_ROUND_MM } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
 import { applianceKindOf } from '../core/applianceNames';
 import { colourHex, finishesOf, floorTileRepeat, jointMm as jointOf, splashTileRepeat, TILE_CELLS, tileSize, trimMm as trimOf, type Finishes } from '../core/finish';
-import { doorFinishById, entryById } from '../core/catalogue';
+import { doorFinishById, entryById, leafCarriesGrain } from '../core/catalogue';
 import { wallFrames } from '../core/room';
 import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
@@ -2174,9 +2174,13 @@ export function ThreeView({
         // the brushed metal, and fibre/UV/cladding are films with no grain at all. That difference is the whole
         // reason the catalogue lists them separately.
         const df = doorFinishById(fin.door.finishId);
-        // The base «بنّي» leaf is a panel, not a glass: it is the wood-look front every project starts on, so it takes
-        // the grain too. A catalogue product decides for itself — an aluminium sheet or a fibre film has none.
-        const woodLeaf = df ? df.family === 'wood' : fin.door.face !== 'glass';
+        // The grain comes from a catalogue product, and only from one: `family === 'wood'`.
+        //
+        // This used to read `df ? df.family === 'wood' : face !== 'glass'`, so a project with NO product — «رمادي مطفي»
+        // at #9AA0A6, which is what he designs with — was drawn as a wood leaf, and a matt grey front came out with
+        // wood grain on it. Absence is not evidence of wood: no product means a lacquered panel in the colour he
+        // picked, no grain, and the gloss his own setting asks for.
+        const woodLeaf = leafCarriesGrain(fin.door.finishId);
         // The veneer's photograph is not used as the leaf's colour: an extruded panel's UVs are in metres, so the map
         // samples one corner of the sheet and the door comes out near black. The grain he sees comes from the veneer's
         // relief and its gloss; the colour is the product he picked. A UV-mapped wood face is its own job.
