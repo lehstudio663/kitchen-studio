@@ -1,3 +1,12 @@
+## Build 253 — 29 Dec 2026, 07:19
+- **The detail page draws a glazed leaf as glass.** `unitDetailSvg` had no glass in it at all: every front came out as a
+  plain leaf in the cabinet's own colour, so the page titled «علوي زجاج» went to the bench as a painted door — no
+  frame, no pane, no sheen, and nothing in the section either. A glazed leaf now carries a frame round the pane, the
+  pane in its own tint with the diagonal a draughtsman uses for glass, and its size labelled «… زجاج»; the section
+  carries the 4 mm glass at the face and the words «زجاج ٤ مم».
+- **A glazed cabinet starts with one shelf.** It defaulted to zero, so a display row was a glass box with nothing in it.
+  The shelf count is now at least one whenever the unit has a glass front, and the section prints its height.
+- Tests: 535 pass, 0 fail (new: a glazed unit's detail has the pane, the word, the section glass and exactly one shelf).
 ## Build 252 — 29 Dec 2026, 07:14
 - **A 2 mm chamfer on the upstand's edge.** The top edge that faces the room broke into a dashed white line — 17 dashes,
   right behind the tap — because the frame has no samples to give a square edge with MSAA off at dpr 2. A stone

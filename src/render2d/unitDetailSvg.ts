@@ -36,7 +36,7 @@ export interface UnitDetailNumbers {
   shelfHeightsMm: number[];
   /** The hinges on the first leaf, measured from its bottom and its top edge. */
   hinges: Array<{ fromBottomMm: number; fromTopMm: number }>;
-  fronts: Array<{ kind: string; xMm: number; widthMm: number; heightMm: number; fromBottomMm: number }>;
+  fronts: Array<{ kind: string; xMm: number; widthMm: number; heightMm: number; fromBottomMm: number; face?: 'glass' | 'panel' }>;
 }
 
 /**
@@ -66,7 +66,10 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   const panelT = Math.round(u.panelThickness ?? PANEL_T);
   const clearBottom = plinth + panelT;
   const clearTop = u.height - panelT;
-  const shelfCount = Math.max(0, Math.round(u.shelves ?? 0));
+  // A glazed cabinet is a display: it starts with one shelf, not with none. Zero shelves in a display row is a glass
+  // box, and the sheet drew exactly that.
+  const glazed = frontsOf(u).some((fr) => fr.face === 'glass');
+  const shelfCount = Math.max(Math.round(u.shelves ?? 0), glazed ? 1 : 0);
   const shelfHeightsMm: number[] = [];
   for (let i = 1; i <= shelfCount; i += 1) {
     shelfHeightsMm.push(Math.round(clearBottom + ((clearTop - clearBottom) * i) / (shelfCount + 1)));
@@ -110,6 +113,7 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
           widthMm: Math.round(fr.width),
           heightMm: Math.round(fr.height),
           fromBottomMm: Math.round(fr.y),
+          face: fr.face,
         })),
   };
 }
@@ -142,8 +146,20 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
     const y = faceY + fh - (fr.fromBottomMm + fr.heightMm) * scale;
     const x = faceX + fr.xMm * scale;
     const w = fr.widthMm * scale;
-    out.push(`<rect x="${x + 2}" y="${y}" width="${w - 4}" height="${fr.heightMm * scale - 4}" fill="none" stroke="#5b6670" stroke-width="5" data-kind="detail-front"/>`);
-    out.push(`<text x="${x + w / 2}" y="${y + fr.heightMm * scale / 2}" text-anchor="middle" font-size="46" fill="#24303a">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)}`))}</text>`);
+    const hh = fr.heightMm * scale - 4;
+    out.push(`<rect x="${x + 2}" y="${y}" width="${w - 4}" height="${hh}" fill="none" stroke="#5b6670" stroke-width="5" data-kind="detail-front"/>`);
+    if (fr.face === 'glass') {
+      // A glazed leaf is drawn as glass: a frame round the pane, the pane itself in its own tint, and the diagonal a
+      // draughtsman uses for glass. Drawn as a plain leaf, the workshop took a panel door to the bench for a display
+      // cabinet — the sheet said «علوي زجاج» in its title and showed a painted door.
+      const frameMm = Math.min(60, Math.max(30, fr.widthMm * 0.08)) * scale;
+      const gx = x + 2 + frameMm, gy = y + frameMm, gw = w - 4 - frameMm * 2, gh = hh - frameMm * 2;
+      out.push(`<rect x="${gx}" y="${gy}" width="${gw}" height="${gh}" fill="#cfe2ea" stroke="#3b7d96" stroke-width="4" data-kind="detail-glass"/>`);
+      out.push(`<line x1="${gx}" y1="${gy + gh}" x2="${gx + Math.min(gw, gh)}" y2="${gy + gh - Math.min(gw, gh)}" stroke="#3b7d96" stroke-width="4" data-kind="detail-glass-hatch"/>`);
+      out.push(`<text x="${x + w / 2}" y="${y + hh / 2}" text-anchor="middle" font-size="46" fill="#1d4658">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)} زجاج`))}</text>`);
+    } else {
+      out.push(`<text x="${x + w / 2}" y="${y + fr.heightMm * scale / 2}" text-anchor="middle" font-size="46" fill="#24303a">${esc(bidi(`${fmtMm(fr.widthMm)}×${fmtMm(fr.heightMm)}`))}</text>`);
+    }
   }
   out.push(`<text x="${faceX + fw / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">الوش</text>`);
   out.push(`<text x="${faceX + fw / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`${fmtMm(n.widthMm)} مم`))}</text>`);
@@ -171,6 +187,17 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
     out.push(`<rect x="${secLeft}" y="${y}" width="${secW - tb}" height="${t}" fill="#e6dfd0" stroke="#5b6670" stroke-width="3" data-kind="detail-shelf" data-index="${i + 1}"/>`);
     out.push(`<text x="${secLeft - 24}" y="${y + t / 2 + 16}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} — ${fmtMm(h)}`))}</text>`);
   });
+  // The glass in section: 4 mm at the face, over the height the glazed leaf covers. Without it the section was a
+  // carcass with no front at all, and the one thing the page exists to tell a workshop — this cabinet has glass in
+  // the door — was missing from the drawing.
+  const glassLeaf = n.fronts.find((fr) => fr.face === 'glass');
+  if (glassLeaf) {
+    const g0 = faceY + fh - (glassLeaf.fromBottomMm + glassLeaf.heightMm) * scale;
+    const gh2 = glassLeaf.heightMm * scale;
+    const gt = Math.max(3, 4 * scale);
+    out.push(`<rect x="${secLeft}" y="${g0}" width="${gt}" height="${gh2}" fill="#9fc3d4" stroke="#3b7d96" stroke-width="3" data-kind="detail-section-glass"/>`);
+    out.push(`<text x="${secLeft + gt + 16}" y="${g0 + gh2 / 2}" font-size="40" fill="#1d4658">${esc(bidi('زجاج ٤ مم'))}</text>`);
+  }
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
   for (const hg of n.hinges) {
     for (const mm of [hg.fromBottomMm, hg.fromTopMm]) {

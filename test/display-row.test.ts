@@ -4,6 +4,7 @@ import { migrateProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
 import { applianceKindOf } from '../src/core/applianceNames';
 import { elevationSvg } from '../src/render2d/elevationSvg';
+import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 
 /**
  * The glass display row, from his own kitchens: it sits ON TOP of the wall cabinet, never instead of it — a plain white
@@ -82,4 +83,17 @@ test('a water cooler and an appliance column are appliances the app recognises b
   }
   // And a cooler is an appliance, not a cabinet: it is drawn as an appliance, with no kitchen door in front of it.
   assert.equal(applianceKindOf({ name: 'مبرد مياه', category: 'appliance' } as never), 'cooler');
+});
+
+test('a glazed cabinet is drawn as glass on its own detail page, with a shelf', () => {
+  // The detail page is what the workshop builds from. It drew the face as a plain leaf whatever the door was, so a
+  // display cabinet went to the bench as a painted door — and with no shelf in it at all.
+  const p = kitchen({ displayRow: undefined, topBox: undefined, leafTypes: ['glass'] });
+  const u = p.units[0]!;
+  const svg = unitDetailSvg(p, u.id, { date: new Date('2026-12-29') })!;
+  assert.ok(svg.includes('data-kind="detail-glass"'), 'the pane is drawn as glass, not as a leaf');
+  assert.ok(svg.includes('زجاج'), 'and it says so');
+  assert.ok(svg.includes('data-kind="detail-section-glass"'), 'the section carries the 4 mm glass at the face');
+  const shelves = (svg.match(/data-kind="detail-shelf"/g) ?? []).length;
+  assert.equal(shelves, 1, 'a display cabinet starts with one shelf, not none');
 });
