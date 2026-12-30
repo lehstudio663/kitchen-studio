@@ -352,13 +352,18 @@ export async function fitPage(
     glass: { fill: '#cfe3ee', stroke: '#1565C0' },
     void: { fill: '#ffffff', stroke: '#8a939c', dash: '8 6' },
   };
+  // Right to left, on the band's own right: the reader meets the swatch first and its name beside it, and the scale
+  // note and the print line keep the left of the band. Placed on the left it sat on the scale bar and on «اطبع 100%».
   const keySvg = (key ?? []).map(([cls, label], i) => {
     const f = KEY_FILL[cls] ?? KEY_FILL.unit!;
-    const x = pad + 40 + i * 560;
-    const y = bandTop + 26;
+    // In the heading band, on the left: the heading is centred and the page's header line sits on the right, so this
+    // strip is the one place on the page that is free. The footer is full — the scale note, the bar and its numbers
+    // are already three rows — and growing the footer would shrink the drawing, which is the one thing it may not do.
+    const x = pad + 20 + i * 430;
+    const y = pad + head - 62;
     return `<g data-kind="page-key">`
-      + `<rect x="${x}" y="${y}" width="70" height="56" fill="${f.fill}" stroke="${f.stroke}" stroke-width="4"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''}/>`
-      + `<text x="${x + 84}" y="${y + 42}" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#24303a">${bidi(label)}</text>`
+      + `<rect x="${x}" y="${y}" width="70" height="52" fill="${f.fill}" stroke="${f.stroke}" stroke-width="4"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''}/>`
+      + `<text x="${x - 12}" y="${y + 40}" text-anchor="end" direction="rtl" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#24303a">${bidi(label)}</text>`
       + `</g>`;
   }).join('');
   const scaleBar = `<g stroke="#111" stroke-width="4" fill="none">`
@@ -382,7 +387,7 @@ export async function fitPage(
   const scaleNote = noteText
     ? `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${noteText === 'بلا مقياس' ? '#3b4652' : '#111'}">${bidi(noteText)}</text>`
     : '';
-  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
+  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 40).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
   // No scale number is read out of the drawing. The frame prints the scale it computed, and a view drawn at a scale
