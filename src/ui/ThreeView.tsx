@@ -10,6 +10,10 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { cityRows } from '../render3d/city';
+
+/** The bevel cut into every cabinet box, in the mesh's own units. See the note where it is used. */
+export const FRONT_BEVEL = 0.0012;
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Opening, Project } from '../core/types';
@@ -120,26 +124,31 @@ function skyTexture(): THREE.Texture {
   g.fillRect(0, 0, 128, 256);
   // Two rows of roofs, the far one first: it is paler and bluer, which is what makes the near row read as nearer.
   // A single flat row of grey blocks is a board; distance is a colour, not a size.
-  const row = (base: number, colour: string, alpha: number, seed: number): void => {
-    let x = -8;
-    let k = seed;
-    while (x < 136) {
-      const w = 12 + ((k * 29) % 30);
-      const h = 7 + ((k * 41) % 26);
+  // The blocks, their roof lines, the shade under each roof and the windows all come from `cityRows`, so a window
+  // can never land on the join between two buildings: the arithmetic that placed the block placed the window.
+  const rows = cityRows();
+  const row = (blocks: ReturnType<typeof cityRows>[number]['blocks'], colour: string, alpha: number): void => {
+    for (const b of blocks) {
       g.fillStyle = colour;
       g.globalAlpha = alpha;
-      g.fillRect(x, base - h, w, h + 70);
+      g.fillRect(b.x, b.y, b.w, b.h + 70);
       // A roof line: two tones per block so a house is a solid, not a rectangle of paint.
       g.globalAlpha = Math.min(1, alpha + 0.12);
-      g.fillRect(x, base - h, w, 3);
+      g.fillRect(b.x, b.y, b.w, 3);
+      // The wall in shade under its own roof. Without it every block ends in a hard edge and the row reads as a board.
+      g.globalAlpha = Math.min(1, alpha + 0.2);
+      g.fillStyle = 'rgba(40,44,50,1)';
+      g.fillRect(b.shadow.x, b.shadow.y, b.shadow.w, b.shadow.h);
+      // Windows: a building with none is a rectangle, and at this size two or three dots are all the detail it needs.
+      g.globalAlpha = Math.min(1, alpha * 0.9);
+      g.fillStyle = 'rgba(232,236,240,1)';
+      for (const wdw of b.windows) g.fillRect(wdw.x, wdw.y, wdw.w, wdw.h);
       g.globalAlpha = 1;
-      x += w + 2 + ((k * 13) % 6);
-      k += 7;
     }
     g.globalAlpha = 1;
   };
-  row(150, 'rgba(150,168,182,0.85)', 0.55, 3);   // far: pale and blue
-  row(158, 'rgba(108,112,116,0.95)', 0.85, 11);  // near: darker, warmer
+  row(rows[0]!.blocks, 'rgba(150,168,182,0.85)', 0.55);  // far: pale and blue
+  row(rows[1]!.blocks, 'rgba(108,112,116,0.95)', 0.85);  // near: darker, warmer
   const t = new THREE.CanvasTexture(c);
   // A canvas is authored in sRGB, and three reads a texture with no colour space as linear: the sky came out a
   // washed-out near-white instead of blue, and the same fault flattened the marble's veins into nothing.
@@ -2648,13 +2657,15 @@ export function ThreeView({
       const endsOnX = (b.max.x - b.min.x) >= (b.max.y - b.min.y);
       let mesh = meshes.current.get(id);
       if (!mesh) {
-        // A 3 mm bevel on every box: a highlight runs along a door edge instead of ending at nothing.
+        // A 3 mm bevel on every box: a highlight runs along a door edge instead of ending at nothing. 1.2 mm now: at
+        // 3 mm the bevel itself caught the key and drew a bright line down every gap between two doors, which is the
+        // one thing a gap must not do — it reads as a strip of aluminium between two panels.
         // Walls, the floor and the ceiling take a plain box: a bevel is cut INTO the unit cube, so two wall
         // pieces that meet at an opening each came up a few millimetres short and left a vertical sliver of the
         // clear colour between them. That sliver was the bright white stripe down the wall beside the window.
         const geo = (b.kind === 'wall' || b.kind === 'ceiling' || b.kind === 'floor')
           ? new THREE.BoxGeometry(1, 1, 1)
-          : (new RoundedBoxGeometry(1, 1, 1, 2, 0.003) as unknown as THREE.BoxGeometry);
+          : (new RoundedBoxGeometry(1, 1, 1, 2, FRONT_BEVEL) as unknown as THREE.BoxGeometry);
         // A cabinet front is a material, not a colour: brushed aluminium is metal with a direction in it.
         // Brushed aluminium is a metal, so only an appliance gets the brushed map. On a lacquered panel it
         // read as a sheet of glass: he said not one base unit in his design is glass, and the brown run was
