@@ -951,8 +951,10 @@ export function buildScene(
         quad(a, b, sv0, sv1, leafSill, leafSill + SASH_MM, `${o.id}-sash-${tag}-bottom`, 'frame');
         quad(a, a + SASH_MM, sv0, sv1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-l`, 'frame');
         quad(b - SASH_MM, b, sv0, sv1, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-sash-${tag}-r`, 'frame');
-        // Frosted: his window looks at nothing, and a pane that shows sky turns a wall into a picture.
-        quad(a + SASH_MM, b - SASH_MM, sv0 - 8, sv0 - 2, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-pane-${tag}`, 'frame', 'frosted-glass');
+        // Clear, not frosted. The frosted pane was chosen when there was nothing behind the opening, and a window that
+        // shows a grey rectangle is the one thing in the frame that reads as a drawing: a kitchen is lit through its
+        // window, and the sky behind it is where that light comes from.
+        quad(a + SASH_MM, b - SASH_MM, sv0 - 8, sv0 - 2, leafSill + SASH_MM, leafTop - SASH_MM, `${o.id}-pane-${tag}`, 'frame', 'clear-glass');
       });
       // The sill board: 30 mm thick, standing 60 mm into the room, under the frame and never over a cabinet beside it.
       quad(u0, u1, -10, 60, o.sill - 30, o.sill, `${o.id}-sill`, 'sill');

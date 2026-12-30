@@ -307,6 +307,43 @@ function doorBow(): THREE.Texture {
   return t;
 }
 
+/**
+ * What is outside the window.
+ *
+ * The opening was a grey rectangle with nothing behind it: no sky, no daylight, and no bright source for the floor
+ * to reflect. A kitchen photographed with a window in it has a sky in that window, and every reference the ruler was
+ * built on has one. This is a card behind the opening, not a world: a gradient sky with a soft sun, drawn once, and
+ * `toneMapped: false` so the exposure does not turn it grey.
+ */
+let skyTex: THREE.Texture | null = null;
+function skyCard(): THREE.Texture {
+  if (skyTex) return skyTex;
+  const w = 256, h = 256;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  if (g) {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#5d8fc4');
+    grd.addColorStop(0.45, '#9fc0dd');
+    grd.addColorStop(0.78, '#d8e3ea');
+    grd.addColorStop(1, '#eef0ec');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+    // One soft sun, low and to the left: a hard disc reads as a graphic, a wide warm bloom reads as daylight.
+    const sun = g.createRadialGradient(w * 0.32, h * 0.34, 2, w * 0.32, h * 0.34, w * 0.3);
+    sun.addColorStop(0, 'rgba(255,252,240,1)');
+    sun.addColorStop(0.18, 'rgba(255,246,222,0.85)');
+    sun.addColorStop(1, 'rgba(255,240,210,0)');
+    g.fillStyle = sun;
+    g.fillRect(0, 0, w, h);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  skyTex = t;
+  return t;
+}
+
 function leafGrain(): THREE.Texture {
   if (grainTex) return grainTex;
   const cv = document.createElement('canvas');
@@ -1770,7 +1807,7 @@ export function ThreeView({
         // sitting at the wall's centre line is buried inside the slab and the window shows the wall's own inner
         // face — a flat pale rectangle with no sky in it, which is what he kept seeing.
         const out = skyOut.current.get(o.id) ?? { x: 0, y: 0 };
-        const bx = px + mm(out.x * 150), bz = pz + planZ(out.y * 150);
+        const bx = px + mm(out.x * 420), bz = pz + planZ(out.y * 420);
         mesh.position.set(bx, py, bz);
         // Face the room, whatever the wall's own direction: a plane's front is its +Z, so looking at the room centre
         // is what puts the sky in the window on all four walls and not on two of them.
@@ -1943,6 +1980,34 @@ export function ThreeView({
       }
     }
     {
+      // The sky behind every opening, built here because this pass already walks the boxes and knows the room's
+      // centre: the card goes on the far side of the wall from that centre, which is the outside.
+      for (const b of wanted.values()) {
+        if (b.kind !== 'opening') continue;
+        const key = `sky-${b.id ?? `${b.min.x}-${b.min.y}`}`;
+        let card = meshes.current.get(key);
+        const cx = mm((b.min.x + b.max.x) / 2), cz = planZ((b.min.y + b.max.y) / 2);
+        const cy = mm((b.min.z + b.max.z) / 2);
+        const wMm = Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
+        const hMm = Math.max(b.max.z - b.min.z, 40);
+        const thinX = (b.max.x - b.min.x) <= (b.max.y - b.min.y);
+        const ox = thinX ? Math.sign(cx - mm(roomMid.x)) || 1 : 0;
+        const oz = thinX ? 0 : Math.sign(cz - planZ(roomMid.y)) || 1;
+        if (!card) {
+          card = new THREE.Mesh(
+            new THREE.PlaneGeometry(1, 1),
+            new THREE.MeshBasicMaterial({ map: skyCard(), toneMapped: false, side: THREE.DoubleSide, depthWrite: true }),
+          );
+          card.name = key;
+          card.renderOrder = -1;
+          s.add(card);
+          meshes.current.set(key, card);
+        }
+        card.scale.set(mm(wMm) * 2.2, mm(hMm) * 2.2, 1);
+        card.position.set(cx + ox * 0.42, cy, cz + oz * 0.42);
+        card.rotation.set(0, thinX ? (ox > 0 ? -Math.PI / 2 : Math.PI / 2) : (oz > 0 ? Math.PI : 0), 0);
+        card.visible = true;
+      }
       const on = contactWanted();
       if (!on) {
         if (contact.current) { s.remove(contact.current); contact.current.geometry.dispose(); contact.current = null; }
