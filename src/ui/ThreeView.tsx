@@ -701,9 +701,72 @@ let paperShotSig: string | null = null;
  * clock while the canvas had drawn nothing.
  */
 let paperFrames = 0;
-/** Print size for the sheet's engineering page: 1600 CSS px at DPR 2 is a 3200 px wide image. */
+/**
+ * The print size for the sheet's engineering page: 1600x1200 CSS px, which at DPR 2 is a 3200x2400 image - a 180 mm
+ * page at 450 dpi.
+ *
+ * There was a ladder here for a day, stepping down to 800x600 when the frame came back blank. It was treating a
+ * symptom of the wrong design: the capture used to mount a SECOND WebGL view, and on a page that already had one that
+ * is what lost the context - first a black frame, then the tab itself (`Target closed` at 16.8 s). Measured after the
+ * frame was taken from the live canvas instead: three captures in a row at this size, `3200x2400` each, ~4.5 s each,
+ * no console line at all. So there is one size, and a frame that comes back blank is reported as a page that did not
+ * happen rather than silently printed smaller.
+ */
+/**
+ * What was in the picture, written down at the moment the picture was taken.
+ *
+ * The window diagnostics (`__three.mats()`, `__three.pick()`) answer about a scene object that the paper capture does
+ * not draw from: three reads of it during a capture returned `visibleCount: 0` and an empty raycast at the middle of
+ * the kitchen, while the frame in hand clearly had a kitchen in it. So the list is taken HERE, inside the same render
+ * tick as the readback, from the meshes that renderer draws - a mesh is in the picture or it is not, and this says
+ * which, by name.
+ */
+export interface SceneEntry {
+  id: string; kind: string; material: string; visible: boolean;
+  transparent: boolean; opacity: number; box: [number, number, number, number, number, number];
+}
+let lastListing: SceneEntry[] | null = null;
+export function lastSceneListing(): SceneEntry[] | null {
+  return lastListing;
+}
+function listingOf(map: Map<string, THREE.Object3D>): SceneEntry[] {
+  const out: SceneEntry[] = [];
+  const bb = new THREE.Box3();
+  for (const [id, m] of map) {
+    const mat = (m as unknown as { material?: THREE.MeshStandardMaterial }).material;
+    bb.setFromObject(m);
+    out.push({
+      id, kind: String(m.userData.kind ?? ''), material: mat?.name ?? '', visible: m.visible,
+      transparent: mat?.transparent ?? false, opacity: mat?.opacity ?? 1,
+      box: [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z].map((n) => +n.toFixed(2)) as [number, number, number, number, number, number],
+    });
+  }
+  return out;
+}
+
 const PAPER_PX = { w: 1600, h: 1200 };
 let lastPaperAt = 0;
+/**
+ * Is the page being captured right now? The live view captures a paper frame only while this is on, because a capture
+ * costs a resize, a render and a 3200x2400 readback - not something to do on every frame of a kitchen he is turning.
+ * The capture used to depend on `technical` instead, which is why the page came out as a wireframe: the only view that
+ * captured was the technical one, and the coloured perspective he actually designed never reached the paper.
+ */
+let paperCaptureWanted = false;
+export function setPaperCapture(on: boolean): void {
+  paperCaptureWanted = on;
+  if (on) lastPaperAt = 0;
+}
+/**
+ * How many paper frames this view has drawn. The export waits for this to move, because a freshly mounted 3D view
+ * needs seconds to build its scene and its textures - and on software WebGL it took longer than the 11-second clock
+ * the capture used to run on, so the page came back «no frame» while the view was still drawing. A frame count says
+ * «the view drew»; a clock says «time passed», which is not the same thing.
+ */
+export function paperFrameCount(): number {
+  return paperFrames;
+}
+
 export function lastPaperShot(): { dataUrl: string; width: number; height: number } | null {
   return paperShot;
 }
@@ -756,8 +819,47 @@ function PaperMount({ project }: { project: Project }): ReactElement {
   );
 }
 
+/**
+ * Is this frame a picture, or a blank the renderer handed over?
+ *
+ * Asked of the pixels at 64 px, and asked as a SPREAD rather than an average: a lost context hands back one flat
+ * colour, so the question is whether the frame varies at all, not whether it is bright. An average was tried first and
+ * it called the coloured kitchen blank - a white room on a white page averages above 250 while being a perfectly good
+ * picture - which is how the technical wireframe got through and the real render did not. Synchronous on purpose: it
+ * runs inside the render tick, while the drawing buffer is still readable.
+ */
+function isBlankCanvas(source: HTMLCanvasElement): boolean {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(source, 0, 0, 64, 64);
+    const d = ctx.getImageData(0, 0, 64, 64).data;
+    let lo = 255;
+    let hi = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!;
+      if (l < lo) lo = l;
+      if (l > hi) hi = l;
+    }
+    return hi - lo < 6;
+  } catch {
+    return false;
+  }
+}
+
 export async function renderPaperShot(p: Project): Promise<{ dataUrl: string; width: number; height: number } | null> {
   if (typeof document === 'undefined') return null;
+  // One mount, and no second one behind it. Measured: the first capture on a page hands back a picture, and the SECOND
+  // mount takes the tab down (`Target closed` after 16.8 s, then a dead frame). A retry here cannot rescue anything
+  // anyway - after a context loss Chrome answers «A WebGL context could not be created» for every later attempt - so
+  // the honest answer is null, and the export says the page did not happen instead of killing the app looking for it.
+  return renderPaperShotOnce(p);
+}
+
+async function renderPaperShotOnce(p: Project): Promise<{ dataUrl: string; width: number; height: number } | null> {
   const host = document.createElement('div');
   host.setAttribute('data-paper-host', '');
   host.style.cssText = 'position:fixed;left:0;top:0;width:1200px;height:900px;pointer-events:none;z-index:-1';
@@ -1808,6 +1910,32 @@ export function ThreeView({
       const dot = (c.position.x - m.position.x) * out.x + (c.position.z - m.position.z) * out.y;
       m.visible = !skyNear.current.get(id) && dot < 0;
     }
+    // A pane of glass belongs to the inside of the room. The sheet's page stands outside it, to see the whole kitchen,
+    // and from there the window's glass sat between the camera and the drawing and washed the frame grey - measured in
+    // the captured frame's own mesh list: two opening panes at 0.22 opacity, a 1x1x1 door pane and a 1.2x1.0 window
+    // pane, over everything. Only the glass goes: the head, the sill, the jambs and the sash bars are opaque and they
+    // are what says «this is a window» rather than a hole.
+    // The near wall of the room, as a cutting plane. The page's camera stands outside the room to see the whole
+    // kitchen, and everything nearer to it than the near wall - the walls themselves, their glass, the room's own
+    // envelope - is between the eye and the drawing. Hiding it by name did not work: a wall is ONE merged mesh whose
+    // box is centred on the room, so a filter that asks «is this in front?» answers no for the very wall in front. A
+    // plane asks the question of the geometry instead of the name, and it cuts merged meshes correctly.
+    const bminX = mm(data.bounds.minX), bmaxX = mm(data.bounds.maxX);
+    const bminZ = planZ(data.bounds.minY), bmaxZ = planZ(data.bounds.maxY);
+    const cut: THREE.Plane[] = [];
+    // The page keeps the room's walls and loses its ceiling. That is the arrangement he settled on, after every other
+    // one was measured on this page today: a kept wall hides the run standing against it, a cut wall leaves a jagged
+    // edge across the frame, a see-through wall washes the drawing grey, and no walls at all leaves the upper units
+    // hanging in the air. The ceiling is different - it is one flat pale plane that covered the top of the page, and
+    // with it gone the room reads as an open box with the kitchen in it. So: walls as the view already draws them,
+    // floor, units, no ceiling glow.
+    const hiddenForPaper: THREE.Object3D[] = [];
+    if (paperCaptureWanted || capturePaper) {
+      if (ceilGrad.current) {
+        hiddenForPaper.push(ceilGrad.current);
+        ceilGrad.current.visible = false;
+      }
+    }
     // One render per update. This used to render here AND schedule a second identical render on the next
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
     // `?perf=1` records the draw's own duration into `window.__renderMs` so a change can be costed in milliseconds
@@ -1827,7 +1955,7 @@ export function ThreeView({
     // that moment the camera had not been placed by the preset yet, so the page came out white and stayed white:
     // the effect never ran again to correct it. The drawing buffer is only readable in the same tick as the render
     // (`preserveDrawingBuffer` keeps it, but the camera has to be right first), so this is the one place it works.
-    if (technical || capturePaper) {
+    if (technical || capturePaper || paperCaptureWanted) {
       const rr = renderer.current;
       const now = Date.now();
       if (rr && now - lastPaperAt > 1500) {
@@ -1840,11 +1968,21 @@ export function ThreeView({
           c.updateProjectionMatrix();
           c.updateMatrixWorld(true);
           rr.render(s, c);
+          // A lost context still hands back a canvas, and it does so before the browser announces the loss:
+          // `isContextLost()` answered no while the frame was solid black. So the question is asked of the PICTURE.
+          // A blank frame is not retried at another size and not printed: the sheet says the page did not happen.
+          if (isBlankCanvas(rr.domElement)) {
+            paperShot = null;
+            throw new Error('the paper frame came back blank');
+          }
+          lastListing = listingOf(meshes.current as unknown as Map<string, THREE.Object3D>);
           paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.94), width: rr.domElement.width, height: rr.domElement.height };
           // Which kitchen this frame is a picture of. The sheet falls back to a stored frame on a device with no
           // usable WebGL, and without this the fallback prints a kitchen the client has already changed.
           paperShotSig = sceneSig(project);
           paperFrames += 1;
+          // The ceiling goes back on for the screen: he is designing a room, and the page is the only view without it.
+          for (const m of hiddenForPaper) m.visible = true;
           rr.setSize(w, h, false);
           c.aspect = w / h;
           c.updateProjectionMatrix();

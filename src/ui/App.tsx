@@ -24,7 +24,7 @@ import { sheetPdf, planPng, droppedPages, lastPageFrames } from '../export/sheet
 import { SheetCancelled } from '../export/progress';
 import { arCount } from './plural';
 import { paperFrameFor } from '../export/paperFrame';
-import { lastPaperShot, lastPaperShotSig, renderPaperShot } from './ThreeView';
+import { lastPaperShot, lastPaperShotSig, lastSceneListing, paperFrameCount, setPaperCapture } from './ThreeView';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { planSvg } from '../render2d/planSvg';
 import { PlanView } from './PlanView';
@@ -1328,10 +1328,9 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
     stopExport.current = false;
     setPage({ done: 0, label: '' });
     try {
-      // NOT YET: the page is still the frame the paper view last drew. The fresh-render path (paperFrameFor +
-      // onShot) is built and tested, but the 3200 px readback of the technical view comes back white on this build,
-      // so wiring it in would print a blank page instead of an old one. The frame must be re-checked with the view
-      // open before this goes back in. See PENDING_TASKS: «the sheet's 3D page».
+      // The frame comes from the view the app already has. The detached render this used to call mounted a SECOND
+      // WebGL view for every capture, and the second mount took the tab down (`Target closed` at 16.8 s) - which is
+      // «التطبيق وقع» the second time he exports. One context, the live one, is the only one this page gets.
       const { shot, stale } = await paperFrameFor(p, onShot, lastPaperShot, lastPaperShotSig);
       const bytes = await sheetPdf(p, shot, undefined, {
         onPage: (done, label) => setPage({ done, label }),
@@ -2354,19 +2353,35 @@ export function App({ store }: { store: Store }) {
     const prevTab = store.ui.tab;
     const prevView = view3d;
     store.setUi({ tab: '3d' });
-    setView3d((v) => ({ ...v, technical: true }));
+    // The page is of the ROOM, not of whatever the phone happened to be looking at: the `paper` preset stands back
+    // from the room's own box and fits it, which is the only way the whole kitchen lands inside a 4:3 page. The
+    // default view is framed for a tall phone screen, and captured at 4:3 it put the kitchen in the bottom corner
+    // with the floor cut off - measured, seen, and the reason this line exists.
+    //
+    // And it is the COLOURED perspective, not the technical line drawing: `technical: true` here printed a wireframe
+    // of white lines on white - no wood, no floor, no light - on the client's page. The engineering page is a picture
+    // of the kitchen he designed, which is what «الـ3D يبقى صورة مش سكتش» asks for in the first place.
+    setView3d((v) => ({ ...v, technical: false, preset: 'paper' }));
+    // The live view captures a paper frame only while this is on: the readback is a 3200x2400 image, not a thing to
+    // do on every frame of a kitchen he is turning.
+    setPaperCapture(true);
+    const framesAt = paperFrameCount();
     const shot = await new Promise<{ dataUrl: string; width: number; height: number } | null>((resolve) => {
       const t0 = Date.now();
       const tick = (): void => {
         const now = lastPaperShot();
-        // A freshly mounted view captures its first frame before the technical meshes exist, and that frame is a
-        // white sheet. Only a frame taken after the view has had time to draw is accepted.
-        if (Date.now() - t0 > 2600 && now && now !== before) { resolve(now); return; }
-        if (Date.now() - t0 > 11000) { resolve(null); return; }
+        // Two things are waited for, and neither is a stopwatch: the view has to have DRAWN since this capture began
+        // (a freshly mounted 3D view spends seconds building its scene, and its first frame is an empty room), and the
+        // frame has to be a different one from the one already held. The old 11-second cap was shorter than that
+        // scene build on software WebGL, so a good frame arrived after the answer had already been «no frame».
+        const drew = paperFrameCount() - framesAt >= 2;
+        if (drew && now && now !== before) { resolve(now); return; }
+        if (Date.now() - t0 > 60000) { resolve(null); return; }
         setTimeout(tick, 150);
       };
       setTimeout(tick, 400);
     });
+    setPaperCapture(false);
     setView3d(prevView);
     store.setUi({ tab: prevTab });
     return shot;
@@ -2380,7 +2395,18 @@ export function App({ store }: { store: Store }) {
   // Dev-only handle: a browser session renders the sheet's engineering frame from the project on screen, which is
   // how the export path is measured without ever opening the 3D tab.
   useEffect(() => {
-    if (import.meta.env?.DEV) (window as unknown as { __paperShotNow?: () => Promise<unknown> }).__paperShotNow = () => renderPaperShot(p);
+    // The hook measures the path the export actually takes: the live canvas. It used to call the detached mount,
+    // which is the path that took the tab down on the second capture - measuring a path nobody ships is how that
+    // went unnoticed.
+    if (import.meta.env?.DEV) (window as unknown as { __paperShotNow?: () => Promise<unknown> }).__paperShotNow = () => paperShotNow();
+    // Dev-only: the same decision the export makes, so «does the second export pay for a render again» is a
+    // measurement and not an opinion.
+    if (import.meta.env?.DEV) {
+      (window as unknown as { __exportFrame?: () => Promise<unknown> }).__exportFrame = () =>
+        paperFrameFor(p, () => paperShotNow(), lastPaperShot, lastPaperShotSig);
+      // Dev-only: the meshes that were in the picture, taken in the same render tick as the readback.
+      (window as unknown as { __sceneList?: () => unknown }).__sceneList = () => lastSceneListing();
+    }
     // Dev-only: what the header line costs. The same sheet is built twice, once with the line and once without, and
     // the page frames are compared. A scale that moves is a drawing the workshop would measure wrong.
     if (import.meta.env?.DEV) {
@@ -2456,7 +2482,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} big={elevBig} setBig={setElevBig} />}
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
-        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={() => renderPaperShot(p)} />}
+        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={() => paperShotNow()} />}
       </main>
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}
