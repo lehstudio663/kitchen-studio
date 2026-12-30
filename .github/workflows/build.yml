@@ -85,7 +85,7 @@ jobs:
           # inside the 66% safe zone, and the anydpi-v26 XML that points at them. The plain-PNG loop that shipped
           # through build 136 left the launcher showing the template's foreground.
           pip install pillow
-          python3 scripts/android_icons.py android/app/src/main/res
+          python3 ../scripts/android_icons.py android/app/src/main/res
       - name: Build release
         run: |
           cd cap/android
