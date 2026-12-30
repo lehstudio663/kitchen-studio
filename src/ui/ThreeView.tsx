@@ -1960,6 +1960,54 @@ export function ThreeView({
         light.lookAt(0, 0, 0);
       }
     }
+    {
+      // Main's AO: one 64x64 gradient copied into every junction. The first attempt measured a patch that was floor,
+      // not a junction, and read "no effect" on strips that were there all along. The diagnostic proved the quads
+      // reach the scene; this is the same placement with the gradient on it.
+      const old = s.getObjectByName('ao-skirt') as THREE.Group | undefined;
+      if (old) s.remove(old);
+      const grp = new THREE.Group();
+      grp.name = 'ao-skirt';
+      const cvs = document.createElement('canvas');
+      cvs.width = 8; cvs.height = 64;
+      const c2 = cvs.getContext('2d')!;
+      const gr = c2.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(0,0,0,0.55)');
+      gr.addColorStop(0.45, 'rgba(0,0,0,0.16)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c2.fillStyle = gr;
+      c2.fillRect(0, 0, 8, 64);
+      const gtex = new THREE.CanvasTexture(cvs);
+      gtex.colorSpace = THREE.SRGBColorSpace;
+      const gmat = new THREE.MeshBasicMaterial({
+        map: gtex, transparent: true, depthWrite: false, color: 0x000000,
+        polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
+      });
+      const pts = project.room ?? [];
+      let cx = 0, cy = 0;
+      for (const q of pts) { cx += q.x; cy += q.y; }
+      if (pts.length) { cx /= pts.length; cy /= pts.length; }
+      for (let i = 0; i < pts.length; i += 1) {
+        const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+        const ax = mm(a.x), az = planZ(a.y), bx = mm(b.x), bz = planZ(b.y);
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len < 0.05) continue;
+        let nx = -(bz - az) / len, nz = (bx - ax) / len;
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        if ((mm(cx) - mx) * nx + (planZ(cy) - mz) * nz < 0) { nx = -nx; nz = -nz; }
+        const d = 0.12; // 120 mm of falloff
+        const g2 = new THREE.BufferGeometry();
+        g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+          ax, 0.0025, az, bx, 0.0025, bz, bx + nx * d, 0.0025, bz + nz * d,
+          ax, 0.0025, az, bx + nx * d, 0.0025, bz + nz * d, ax + nx * d, 0.0025, az + nz * d,
+        ]), 3));
+        // v=1 at the wall, v=0 at the far edge: the dark end of the gradient sits on the junction.
+        g2.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0]), 2));
+        g2.computeVertexNormals();
+        grp.add(new THREE.Mesh(g2, gmat));
+      }
+      s.add(grp);
+    }
     // Contact shading: the floor darkens where it meets a wall or a run. A photograph has this everywhere and a
     // render without it reads as a diagram — it is the cheapest thing in the frame that says «this is a room».
     // One plane with a soft edge, not a shadow per unit: a light per run is the frame rate on his phone.
