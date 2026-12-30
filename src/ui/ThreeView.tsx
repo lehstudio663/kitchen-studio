@@ -3311,7 +3311,16 @@ export function ThreeView({
           seen.add(uid);
           if (m.visible) shown.add(uid);
         }
-        return { units: seen.size, visible: shown.size, theta: +orbit.current.theta.toFixed(4), phi: +orbit.current.phi.toFixed(4), radius: +orbit.current.radius.toFixed(3) };
+        // Why each unit is not drawn, so «مش ظاهر» can be answered instead of assumed: the dot against the unit's own
+        // outward plane, and whether the camera is inside the room at all.
+        const why: Array<{ id: string; dot: number }> = [];
+        for (const id of seen) {
+          if (shown.has(id)) continue;
+          const u = unitCull.current.get(id);
+          const cam = camera.current?.position;
+          why.push({ id, dot: u && cam ? +u.outward.dot(new THREE.Vector3().subVectors(cam, u.centre)).toFixed(2) : NaN });
+        }
+        return { units: seen.size, visible: shown.size, hidden: why, theta: +orbit.current.theta.toFixed(4), phi: +orbit.current.phi.toFixed(4), radius: +orbit.current.radius.toFixed(3) };
       },
       /** What one frame actually costs: draw calls, triangles, the pixel ratio the canvas is running at, and the
        * buffer it draws into. «The app is slow» is answered here or not at all. */
