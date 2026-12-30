@@ -184,3 +184,21 @@ test('the bar on the paper is the bar value over the printed scale, within 1%', 
     assert.ok(Math.abs(drawnMm - wantMm) <= wantMm * 0.01, `bar ${drawnMm.toFixed(2)} mm for ${barMm} mm at 1:${scale} (want ${wantMm.toFixed(2)})`);
   }
 });
+
+test('the drawing is laid out at the number the page prints, within 0.2%', async () => {
+  // The bar and the number can both be right while the drawing between them is wrong: p33 printed 1:6.5 over a
+  // drawing the gate measured at 1:6.42. The page's own transform is the geometry, so the invariant is checked there:
+  // paper tenths per real millimetre, from the transform and the drawing's declared units, must be 10 over the
+  // printed number.
+  for (const upm of [1, 0.78, 1.333]) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" data-unit-per-mm="${upm}"><rect x="0" y="0" width="1200" height="900" fill="#eee"/></svg>`;
+    const page = await fitPage(svg, 'صفحة');
+    const perMm = Number(/scale\(([\d.]+)\)/.exec(page)?.[1]);
+    const printed = Number(/1:([\d.]+)/.exec(page)?.[1]);
+    assert.ok(perMm > 0 && printed > 0, 'the page states its transform and its number');
+    const tenthsPerRealMm = perMm * upm;
+    const want = 10 / printed;
+    assert.ok(Math.abs(tenthsPerRealMm - want) <= want * 0.002,
+      `units ${upm}: drawing ${tenthsPerRealMm.toFixed(5)} vs printed ${want.toFixed(5)}`);
+  }
+});

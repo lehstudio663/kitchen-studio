@@ -439,10 +439,28 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     // The bands sit tight to the wall: at 620 the chain and the total sat 720 mm off the face on each side, and the
     // four bands plus the wall numbers took 1930 mm of the sheet's height on a 3000 mm room.
     const overallOffset = (sorted: number[]): number => t + (sorted.length > 2 ? 620 : 260);
-    // The wall number sits just outside the overall dimension line, not a metre past it. At 1080 it was the farthest
-    // thing on the sheet, so the frame measured a box 1.7 m beyond the room on every side and could only offer 1:50
-    // for a 3.6 m kitchen that fits at 1:20.
-    const badgeOffset = (sorted: number[]): number => t + (sorted.length > 2 ? 470 : 420);
+    /**
+     * How far inside the room its own wall's number sits.
+     *
+     * Outside the wall is where the chains are: a number out there landed on a chain line, between «1000» and «650»,
+     * and read as one more dimension on the drawing. One of them — the wall with no cabinets — was so far out it hung
+     * in the white under the plan with nothing to attach it to.
+     *
+     * Inside, the number stands beside its own wall on empty paper. The cabinets are against that wall, so the badge
+     * clears them first: «not on anything» wins over «the same distance on all four walls», because a reader does not
+     * measure the four gaps — he sees a circle sitting on a cabinet and calls the drawing wrong.
+     */
+    const badgeInset = (f: { index: number; length: number }, along: number): number => {
+      const r = 55 * fontScale;
+      let off = t + r + 70;
+      for (const u of p.units) {
+        if (u.shape !== 'straight' || u.wall !== f.index) continue;
+        // The run the badge could land on, with the circle's own width either side of it.
+        if (along < u.along - r - 60 || along > u.along + u.width + r + 60) continue;
+        off = Math.max(off, u.depth + r + 90);
+      }
+      return off;
+    };
     const take = (box: Box): void => { placedBoxes.push(box); };
     /**
      * The box a dimension label really covers.
@@ -490,11 +508,18 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     };
 
     // First pass: the fixed labels of every wall (the overall length and the wall badge) claim their space.
+    //
+    // The badge stands inside the room now, and both slots are claimed: the inside one, so no chain label lands on the
+    // circle, and the outside one it used to occupy, so the chains keep the rows they were placed and tested at. The
+    // second claim costs one label a row on the four walls that carry a badge; dropping it moved chain labels into each
+    // other on a U room, which is a worse drawing than a label one row further out.
     for (const f of frames) {
-      const sorted = cutsOf(f);
-      const at = frameToWorld(f, f.length * 0.25, 0);
-      const b = add(at, scale(f.n, -badgeOffset(sorted)));
-      take({ x0: b.x - 60 * fontScale, y0: b.y - 60 * fontScale, x1: b.x + 60 * fontScale, y1: b.y + 60 * fontScale });
+      const along = f.length * 0.25;
+      const at = frameToWorld(f, along, 0);
+      for (const off of [badgeInset(f, along), -(t + (cutsOf(f).length > 2 ? 470 : 420))]) {
+        const b = add(at, scale(f.n, off));
+        take({ x0: b.x - 60 * fontScale, y0: b.y - 60 * fontScale, x1: b.x + 60 * fontScale, y1: b.y + 60 * fontScale });
+      }
     }
 
     // Second pass: the chain itself, label by label, each one stepping out a row until it is clear.
@@ -531,9 +556,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         take(box);
         out.push(dimension(f.a, f.b, scale(f.n, -off), fmtMm(f.length), fontScale));
       }
-      // wall number badge: off the middle, where the overall dimension label sits, and further out
-      const at = frameToWorld(f, f.length * 0.25, 0);
-      const badge = add(at, scale(f.n, -badgeOffset(sorted)));
+      // wall number badge: inside the room, beside its own wall, clear of the cabinets and clear of every chain
+      const badgeAlong = f.length * 0.25;
+      const at = frameToWorld(f, badgeAlong, 0);
+      const badge = add(at, scale(f.n, badgeInset(f, badgeAlong)));
       out.push(
         // The number the elevations and the index print: counted from one. It printed the model index, so the wall the
         // elevation called «حيطة 1» was «0» on the plan — one wall with two numbers on one sheet.

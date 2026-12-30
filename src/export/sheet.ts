@@ -136,7 +136,9 @@ export function withHeading(svg: string, text: string): string {
  * holds the drawing is the scale, and the drawing is centred in the space that leaves. Only when the drawing will not
  * fit even at 1:50 does the page take the fit itself, and then the number is the honest odd one.
  */
-export const STANDARD_SCALES = [5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75] as const;
+// A workshop's detail is drawn at 1:2.5 and 1:5, not at 1:10: a 200 mm wide unit at 1:5 is 40 mm on the paper, half
+// the page empty. The ladder reaches down to 1:2 so a small unit fills its sheet, and the 15% rule decides.
+export const STANDARD_SCALES = [2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75] as const;
 
 /**
  * The scale a page prints at, from the scale the drawing needs.
