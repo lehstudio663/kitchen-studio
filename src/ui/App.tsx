@@ -22,6 +22,7 @@ import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng, droppedPages, lastPageFrames } from '../export/sheet';
 import { SheetCancelled } from '../export/progress';
+import { arCount } from './plural';
 import { paperFrameFor } from '../export/paperFrame';
 import { lastPaperShot, lastPaperShotSig, renderPaperShot } from './ThreeView';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -1454,7 +1455,8 @@ function PreflightPanel({ store, p }: { store: Store; p: Project }) {
   return (
     <div data-testid="preflight" style={{ marginBottom: 10 }}>
       <button className="btn pri" data-testid="preflight-btn" onClick={() => setOpen((v) => !v)}>
-        {open ? 'اقفل قايمة الفحص' : `افحص قبل التصدير (${fails.length} يمنع · ${warns.length} تحذير · ${needs.length} محتاج بيانات · ${byGroup.sheet.length} بيتعمل وقت التصدير)`}
+        {open ? 'اقفل قايمة الفحص'
+          : `افحص قبل التصدير (بيمنع: ${fails.length} · تحذير: ${warns.length} · محتاج بيانات: ${needs.length} · وقت التصدير: ${byGroup.sheet.length})`}
       </button>
       {open && (
         <div style={{ marginTop: 8 }}>
@@ -2444,7 +2446,7 @@ export function App({ store }: { store: Store }) {
           >{panelClosed ? '☰' : '⌄'}</button>
         )}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
-          {issues.length ? `⚠ ${issues.length} ${t.issues}` : `✓ ${t.issuesOk}`}
+          {issues.length ? `⚠ ${arCount(issues.length, { one: t.issueOne, two: t.issueTwo, few: t.issues })}` : `✓ ${t.issuesOk}`}
         </button>
       </section>
       <main className="panel">
