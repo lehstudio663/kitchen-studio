@@ -1224,6 +1224,15 @@ const dirWanted = (): boolean => {
   }
 };
 
+/** `?perf=1` records each draw's own duration, so a change is costed in milliseconds rather than argued about. */
+const perfWanted = (): boolean => {
+  try {
+    return new URLSearchParams(window.location.search).get('perf') === '1';
+  } catch {
+    return false;
+  }
+};
+
 /** Contact shading is on by default; `?ao=0` draws the frame exactly as it was before it existed. */
 const contactWanted = (): boolean => {
   try {
@@ -1765,7 +1774,17 @@ export function ThreeView({
     }
     // One render per update. This used to render here AND schedule a second identical render on the next
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
-    r.render(s, c);
+    // `?perf=1` records the draw's own duration into `window.__renderMs` so a change can be costed in milliseconds
+    // instead of argued about. Instrumentation only: it changes nothing that is drawn.
+    if (perfWanted()) {
+      const t0 = performance.now();
+      r.render(s, c);
+      const dt = performance.now() - t0;
+      const w = window as unknown as { __renderMs?: number[] };
+      (w.__renderMs ??= []).push(dt);
+    } else {
+      r.render(s, c);
+    }
     // The sheet's engineering frame is read back HERE, after the frame is drawn and before this tick ends.
     //
     // It used to be read inside the effect that builds the scene, which runs once when the geometry changes — at

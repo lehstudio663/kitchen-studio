@@ -2,9 +2,9 @@ import { finishesOf, nextFinish, type Finishes } from '../core/finish';
 import type { Vec } from '../core/geometry';
 import { normalizeRoom } from '../core/room';
 import type { Column, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
-import { checkProject } from '../core/checks';
+import { checkProject, runReports } from '../core/checks';
 import { normalizeFrontCounts } from '../core/fronts';
-import { layerOf } from '../core/units';
+import { layerOf, unitSpans } from '../core/units';
 import { takesPlinth } from '../core/baseDetails';
 import { setProjectWallLength, setRoomSize } from './project';
 
@@ -119,6 +119,55 @@ export const addSeparator =
       if (faults(trimmed) <= budget) return trimmed;
     }
     return p;
+  };
+
+/**
+ * «الحشوة»: the millimetres left at the end of a run become a filler panel.
+ *
+ * Main's rule: a filler is standard workshop practice, not a design decision, and it changes no unit's size. The
+ * check says RUN_REMAINDER with the number; this command turns that number into a `panel` unit at the end of the run,
+ * so the check goes green and the gap closes on screen as well as in the message.
+ */
+export const addRunFiller =
+  (wall: number, layer: 'floor' | 'wall', id: string) =>
+  (p: Project): Project => {
+    const report = runReports(p).find((r) => r.wall === wall && r.layer === layer);
+    if (!report || report.free <= 0) return p;
+    const members = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === wall && !u.panel && layerOf(u) === layer);
+    if (!members.length) return p;
+    // The gap is not always at the end of the run: this wall's 20 mm sits between two units, and a filler placed at
+    // the far end overlapped its neighbour by exactly the gap. Find the hole the report is talking about.
+    const spans: Array<[number, number]> = [];
+    for (const u of members) for (const sp of unitSpans(p.room, u)) if (sp.wall === wall) spans.push([sp.from, sp.to]);
+    spans.sort((a, b) => a[0] - b[0]);
+    const merged: Array<[number, number]> = [];
+    for (const [from, to] of spans) {
+      const last = merged[merged.length - 1];
+      if (last && from <= last[1] + 0.5) last[1] = Math.max(last[1], to);
+      else merged.push([from, to]);
+    }
+    let at = merged.length ? merged[0]![1] : 0;
+    for (let i = 1; i < merged.length; i += 1) {
+      const gap = merged[i]![0] - merged[i - 1]![1];
+      if (gap > 0.5) { at = merged[i - 1]![1]; break; }
+    }
+    const near = members.reduce((a, b) => (Math.abs(b.along - at) < Math.abs(a.along - at) ? b : a));
+    const panel: Unit = {
+      id,
+      name: 'حشوة',
+      category: near.category,
+      panel: true,
+      height: near.height,
+      elevation: near.elevation,
+      shape: 'straight',
+      wall,
+      along: at,
+      width: Math.round(report.free),
+      depth: near.depth,
+    };
+    const next: Project = { ...p, units: [...p.units, panel] };
+    // Never trade one fault for another: if the filler itself raises a new issue, leave the project alone.
+    return checkProject(next).length <= checkProject(p).length ? next : p;
   };
 
 export const setFinish =

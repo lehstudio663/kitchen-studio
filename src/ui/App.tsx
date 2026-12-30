@@ -9,7 +9,7 @@ import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
 import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
-import {
+import { addRunFiller,
   addColumn, addOpening, addSeparator, addUnit, removeColumn, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
   rotateUnit, setCeilingHeight, setPlinthEverywhere, removePlinthEverywhere, updateColumn, updateOpening, updateUnit,
 } from '../model/commands';
@@ -2181,6 +2181,19 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
         <div key={k} className={'card bad'} data-testid="issue" onClick={() => store.setUi({ selUnit: i.unitIds[0] ?? null, selOpening: null, tab: 'units', sheet: null })}>
           <span style={{ color: i.severity === 'error' ? '#b42318' : '#b54708' }}>{i.severity === 'error' ? '⛔' : '⚠'} </span>
           {formatIssue(i, store.ui.lang)}
+          {i.code === 'RUN_REMAINDER' && (
+            // A filler is workshop practice, not a design decision, and it changes no unit's width. The button takes
+            // the number the check already computed and closes the run with it.
+            <button
+              data-testid="add-filler"
+              style={{ marginInlineStart: 8 }}
+              onClick={(e) => {
+                e.stopPropagation();
+                const d = i.data as { wall: number; layer: 'floor' | 'wall'; free: number };
+                store.apply(addRunFiller(d.wall, d.layer, `filler-${d.wall}-${Math.round(d.free)}`));
+              }}
+            >حشوة {Math.round((i.data as { free: number }).free)} مم</button>
+          )}
         </div>
       ))}
     </Sheet>
