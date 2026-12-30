@@ -120,6 +120,16 @@ export function ruleGroup(rule: number, status: RuleResult['status']): RuleGroup
   return SHEET_RULES.includes(rule) ? 'sheet' : 'data';
 }
 
+/**
+ * The rules that stop a sheet: a FAIL, not a warning and not a field nobody filled.
+ *
+ * The export asks «تصدّر على أي حال؟» when this is not empty, and exports straight through when it is - so this
+ * function is the door, and a test can walk it without a browser: fix the failing rule and the list goes quiet.
+ */
+export function exportBlocks(p: Project): RuleResult[] {
+  return preflight(p).filter((r) => r.status === 'fail');
+}
+
 export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   const out: RuleResult[] = [];
   const refs = unitRefs(p);

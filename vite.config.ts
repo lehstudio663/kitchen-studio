@@ -28,7 +28,10 @@ function sourceHash(dir = 'src'): string {
  */
 // A release carries its version name and nothing else. The strip on the first screen is read by a client, and a
 // build that says `local · 293022` tells them they are holding a developer's copy of the app they were given.
-const stamp = process.env.GITHUB_RUN_NUMBER ? `1.0.${process.env.GITHUB_RUN_NUMBER}` : sourceHash();
+// The strip carries the version and the code it was built from. A version alone cannot be tied to a commit when two
+// builds share a number, and a hash alone is not a version a client can quote back.
+const hash = sourceHash();
+const stamp = process.env.GITHUB_RUN_NUMBER ? `1.0.${process.env.GITHUB_RUN_NUMBER} · ${hash}` : hash;
 
 export default defineConfig({
   base: './',

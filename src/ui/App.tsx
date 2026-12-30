@@ -1,6 +1,6 @@
 import { APP_NAME } from '../brand';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
-import { preflight, ruleGroup } from '../core/preflight';
+import { exportBlocks, preflight, ruleGroup } from '../core/preflight';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
 import { frontsOf, frontSpan } from '../core/fronts2';
@@ -1322,7 +1322,7 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
   const exportSheet = async (): Promise<void> => {
     // «الورقة الناقصة متطلعش من التطبيق أصلًا»: a rule that failed stops the PDF and names itself. «صدّر على أي حال»
     // is still his call to make — the gate asks, it does not lock the door.
-    const failed = preflight(p).filter((r) => r.status === 'fail');
+    const failed = exportBlocks(p);
     if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
     setBusy('pdf');
     stopExport.current = false;

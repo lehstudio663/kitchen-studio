@@ -735,7 +735,11 @@ export async function sheetPdf(
   // ladder and the same A3 box every elevation uses.
   const planBox = viewBoxOf(planSvg(p, { fontScale: 2, legend: true }));
   const planScale = pickScale(planBox.w, planBox.h);
-  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
+  // The page's own name comes first and the project second. A sheet whose plan page is titled only with the project
+  // name is a page that says whose kitchen it is and not what the page shows - and the index lists it as «المسقط العام»,
+  // so the reader had two names for one page and no way to tell which was the page's.
+  const planTitle = surfaces ? `المسقط العام · ${p.name} — ${surfaces}` : `المسقط العام · ${p.name}`;
+  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), planTitle);
   const plan = await raster(planPage, 2400, 'image/jpeg');
   await addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
   // The key to the plan, on a page of its own.
