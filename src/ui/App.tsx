@@ -1,6 +1,11 @@
 import { APP_NAME } from '../brand';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
 
+// The last export, as the phone itself measured it: how long it took, how many pages it drew, and how many it had
+// promised. The sheet is a minute and a half on his phone and nobody has ever seen that number on his hardware, so
+// this is the one place it is recorded - the diagnostics sheet prints it, and it stays until the next export.
+const lastExport = { ms: 0, pages: 0, total: 0, at: '' };
+
 // The diagnostics line. Every field is measured on the phone that runs it - the timings come from the view's own
 // stopwatch, the render numbers from the renderer's own counters, and the GL line from a context this function opens
 // and throws away. Nothing here is a number this build already knew; a phone with no WebGL reports no GL line rather
@@ -21,6 +26,7 @@ function diagReport(): string {
     ua: navigator.userAgent,
     timings: w.__three?.timings?.() ?? null,
     render: w.__three?.info?.() ?? null,
+    export: lastExport.ms ? { ...lastExport } : null,
   });
 }
 import { exportBlocks, preflight, ruleGroup } from '../core/preflight';
@@ -1366,6 +1372,8 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
     const failed = exportBlocks(p);
     if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
     setBusy('pdf');
+    const startedAt = performance.now();
+    let drawn = 0;
     stopExport.current = false;
     setPage({ done: 0, label: '', total: 0 });
     try {
@@ -1378,10 +1386,15 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       const total = sheetPageTotal(p, { shot: !!shot });
       setPage({ done: 0, label: '', total });
       const bytes = await sheetPdf(p, shot, undefined, {
-        onPage: (done, label) => setPage({ done, label, total }),
+        onPage: (done, label) => { drawn = done; setPage({ done, label, total }); },
         cancelled: () => stopExport.current,
       });
       downloadBytes(`${p.name}-sheet.pdf`, bytes, 'application/pdf');
+      // Recorded after the file is handed over, so the number covers the whole job and not just the drawing of it.
+      lastExport.ms = Math.round(performance.now() - startedAt);
+      lastExport.pages = drawn;
+      lastExport.total = total;
+      lastExport.at = new Date().toISOString();
       // A dropped page must be spoken, not swallowed: he sends a set believing it is complete and nobody tells him.
       // The PDF stays clean — a client does not read an apology on page 4 — and this line is for him alone. A STALE
       // frame is said differently from a missing one, because the fix is different: one is «open the 3D tab», the
