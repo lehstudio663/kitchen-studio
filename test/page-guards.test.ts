@@ -60,3 +60,14 @@ test('16: a page with no header fails the rule, by name; every page stamped pass
   assert.equal(r16.status, 'pass', 'a clean sheet stays clean');
   assert.match(r16.messageAr, /صفحة صورة معفية/, 'and the exemption is said out loud');
 });
+
+test('15: a wall with no elevation page fails by name; every wall covered passes', () => {
+  const p = sampleKitchen();
+  const walls = 4;
+  const pages = (n: number) => ({ pages: Array.from({ length: n }, (_, i) => ({ name: `واجهة حيطة ${i + 1}`, meanLuma: 240, ink: 0.2, pageScale: 30, labels: [], hasHeader: true })) });
+  assert.equal(preflight(p, pages(walls)).find((r) => r.rule === 15)!.status, 'pass');
+  const short = preflight(p, pages(walls - 1)).find((r) => r.rule === 15)!;
+  assert.equal(short.status, 'fail');
+  assert.match(short.messageAr, /حيطة 4/, 'the wall that lost its page is named');
+  assert.equal(preflight(p).find((r) => r.rule === 15)!.status, 'nodata');
+});
