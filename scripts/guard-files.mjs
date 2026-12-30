@@ -12,10 +12,14 @@ const TEXT = /\.(ts|tsx|js|mjs|cjs|json|css|scss|html|md|svg|ya?ml|txt|sh)$/i;
 
 const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean).filter((f) => TEXT.test(f));
 const bad = [];
+// Read the file GIT WILL SHIP, not the one on disk. Twice today the working copy was clean and the committed blob had
+// 131,072 NUL bytes at its head - the damage happened between the two, and a guard that reads the disk sees nothing.
+const staged = (f) => {
+  try { return execFileSync('git', ['show', `:${f}`], { maxBuffer: 64 * 1024 * 1024 }); } catch { return readFileSync(f); }
+};
 for (const f of files) {
-  if (!TEXT.test(f)) continue;
   let buf;
-  try { buf = readFileSync(f); } catch { continue; }
+  try { buf = staged(f); } catch { continue; }
   const at = buf.indexOf(0);
   if (at !== -1) {
     let n = 0;
