@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { frameStats, labelMismatch, pageVerdict, viewsMissingLabel } from '../src/export/pageGuards';
+import { engineerPageVerdict } from '../src/export/sheet';
 
 const canvas = (fill: number, w = 4, h = 4): Uint8ClampedArray => {
   const px = new Uint8ClampedArray(w * h * 4);
@@ -29,4 +30,12 @@ test('a label that disagrees with the drawing is caught', () => {
   assert.deepEqual(labelMismatch([{ name: 'قطاع الضلفة', ratio: 2, printed: 60 }]), ['قطاع الضلفة: printed 1:60, drawn 1:2']);
   assert.deepEqual(labelMismatch([{ name: 'مسقط', ratio: 40, printed: 40 }]), []);
   assert.deepEqual(labelMismatch([{ name: 'مسقط', ratio: 39.97, printed: 40 }]), [], 'a rounding is not a fault');
+});
+
+test('a sheet that lost its picture says so — and says why, in words he can act on', () => {
+  assert.deepEqual(engineerPageVerdict(null, null), { keep: false, why: 'الكاميرا مرجعتش صورة أصلًا' });
+  assert.deepEqual(engineerPageVerdict({ dataUrl: 'x' }, null), { keep: false, why: 'الصورة مفيهاش حبر' });
+  assert.equal(engineerPageVerdict({ dataUrl: 'x' }, { mean: 0, ink: 1 }).keep, false, 'black is not a page');
+  assert.equal(engineerPageVerdict({ dataUrl: 'x' }, { mean: 250, ink: 0 }).keep, false, 'blank is not a page');
+  assert.equal(engineerPageVerdict({ dataUrl: 'x' }, { mean: 240, ink: 0.2 }).keep, true);
 });
