@@ -2955,6 +2955,20 @@ export function ThreeView({
         };
       }
       const { solid, ghost, door } = techMats.current;
+      // «صفر ظلال»: the ambient band along the foot of every wall is a shadow baked as a gradient, and on the drawing
+      // it is a grey smear under a line that is meant to be read with a rule. It comes off with the colour.
+      const aoSkirt = s.getObjectByName('ao-skirt');
+      if (aoSkirt) aoSkirt.visible = !technical;
+      // Every soft grey wash in the drawing is a textured transparent plane: a contact shadow under a unit, the band
+      // at the foot of the wall, the pool of light on the floor. They are pictures of light, and this view has no
+      // light in it - on white paper they read as smudges beside lines that are meant to be measured.
+      s.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = m.material as (THREE.Material & { map?: unknown }) | undefined;
+        if (!mat || !mat.map) return;
+        if (technical) m.visible = false;
+      });
       const edge = new THREE.LineBasicMaterial({ color: 0x111111 });
       for (const [, m] of meshes.current) {
         const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;

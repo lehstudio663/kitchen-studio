@@ -80,7 +80,10 @@ export type TechnicalSurface = 'keep' | 'solid' | 'hide';
 export function technicalSurface(kind: SceneKind, isAppliance: boolean): TechnicalSurface {
   // Paper: an appliance is white with black lines like everything else. Only glass keeps its own material, because
   // a pane with nothing in it stops reading as a pane.
-  if (kind === 'opening') return 'keep';
+  // An opening is a drawing on the sheet like everything else: white face, black lines. It kept its own glass
+  // material, and on the black-and-white view that put the only grey panel in the picture where the window is - a
+  // colour in a drawing that has none. The frame's own lines carry the opening; the pane does not need a tint.
+  if (kind === 'opening') return 'solid';
   if (isAppliance) return 'solid';
   if (kind === 'ceiling') return 'hide';
   return 'solid';
