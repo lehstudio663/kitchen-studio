@@ -979,10 +979,14 @@ export function ThreeView({
     );
     c.lookAt(o.target);
     // Drop the walls the camera is standing outside of: from outside, a near wall hides the whole kitchen.
+    // «علب بتختفي وعلب بتظهر»: the rule that drops what the camera stands outside of belongs to the coloured room,
+    // where a wall between the eye and the kitchen hides it. The drawing has no wall to hide behind - the walls are
+    // already off - so the rule only took boxes out of the picture and put them back as the camera moved. With no cut
+    // plane named, the block below restores everything it hid last frame, and the drawing hides nothing.
     const cutPlanes: Array<{ centre: THREE.Vector3; outward: THREE.Vector3 }> = [];
     for (const [id, w] of wallCull.current) {
       const m = meshes.current.get(id);
-      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
+      const outside = w.outward.dot(CULL_VEC.subVectors(c.position, w.centre)) > 0.15;
       if (outside) cutPlanes.push(w);
       if (!m) continue;
       m.visible = !outside;
@@ -1017,7 +1021,7 @@ export function ThreeView({
         m.visible = true;
       }
     }
-    for (const [id, w] of boxCull.current) {
+    if (!technical) for (const [id, w] of boxCull.current) {
       const m = meshes.current.get(id);
       if (!m) continue;
       // The same 0.15 as the walls: at 0.05 a unit at a grazing angle outlived the wall it stands on and read
