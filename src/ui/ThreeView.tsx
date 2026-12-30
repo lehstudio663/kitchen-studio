@@ -942,6 +942,23 @@ export function drawsBox(
   return true;
 }
 
+/**
+ * Whether the ceiling is in the picture. It is a surface you stand under, and every ceiling spot is set into it: with
+ * the slab hidden, all of them are hidden with it and the room is lit by a ceiling nobody can see. It comes off only
+ * for a camera that stands at or above the ceiling plane, where the slab covers the room the view exists to show.
+ */
+export function ceilingVisible(o: {
+  showCeiling: boolean;
+  preset: ViewPreset;
+  cameraY?: number | null;
+  ceilingHeight?: number | null;
+}): boolean {
+  if (!o.showCeiling) return false;
+  if (o.preset === 'top') return false;
+  if (o.cameraY != null && o.ceilingHeight != null && o.cameraY >= o.ceilingHeight) return false;
+  return true;
+}
+
 
 /** The ceiling vignette is on by default; `?ceil=0` draws the ceiling exactly as it was before it. */
 const ceilWanted = (): boolean => {
@@ -1384,11 +1401,28 @@ export function ThreeView({
     );
     c.lookAt(o.target);
     // Drop the walls the camera is standing outside of: from outside, a near wall hides the whole kitchen.
+    const cutPlanes: Array<{ centre: THREE.Vector3; outward: THREE.Vector3 }> = [];
     for (const [id, w] of wallCull.current) {
       const m = meshes.current.get(id);
-      if (!m) continue;
       const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
+      if (outside) cutPlanes.push(w);
+      if (!m) continue;
       m.visible = !outside;
+    }
+    // Everything standing against a wall goes with it. The splashback and the run behind the cut wall were still
+    // drawn from behind and filled half the default frame: they carry their own ids, so the wall's own test never
+    // reached them. A mesh within a run's depth of a cut wall's plane, on the room side of it, is part of that wall.
+    if (cutPlanes.length) {
+      const centreOf = new THREE.Vector3();
+      for (const [id, m] of meshes.current) {
+        if (wallCull.current.has(id) || !m.visible) continue;
+        if (m.userData.kind === 'wall' || m.userData.kind === 'floor' || m.userData.kind === 'ceiling') continue;
+        new THREE.Box3().setFromObject(m).getCenter(centreOf);
+        for (const w of cutPlanes) {
+          const d = w.outward.dot(new THREE.Vector3().subVectors(centreOf, w.centre));
+          if (d > -0.75 && d < 0.15) { m.visible = false; break; }
+        }
+      }
     }
     for (const [id, w] of boxCull.current) {
       const m = meshes.current.get(id);
@@ -2474,11 +2508,21 @@ export function ThreeView({
         if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
         continue;
       }
-      // The same cut, for the fittings that are polygons on a wall rather than part of a unit.
+      // The same cut, for the fittings that are polygons on a wall rather than part of a unit. It is decided twice:
+      // once here, on the camera as it stands, and once in `wallCull` — the build runs before the camera moves to the
+      // preset, so a splashback cut for the previous view was rebuilt into the next one and filled half the corner
+      // frame from behind. The wall test at draw time is the one that matches the picture.
       if (wallBoundPoly(poly)) {
         const px = poly.points.reduce((a, q) => a + q.x, 0) / Math.max(1, poly.points.length);
         const py = poly.points.reduce((a, q) => a + q.y, 0) / Math.max(1, poly.points.length);
         const out = outwardPoint(px, py, roomMid.x, roomMid.y);
+        const ox = mm(out.x) - mm(px), oz = planZ(out.y) - planZ(py);
+        if (Math.hypot(ox, oz) > 1e-6) {
+          wallCull.current.set(poly.id, {
+            centre: new THREE.Vector3(mm(px), 0, planZ(py)),
+            outward: new THREE.Vector3(ox, 0, oz).normalize(),
+          });
+        }
         if (cutaway(out.x, out.y)) {
           if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
           continue;
@@ -3215,10 +3259,14 @@ export function ThreeView({
       o.theta = Math.atan2(uz, ux);
     }
     else if (preset === 'corner') {
-      // Above the wall tops, looking down into the room: from eye height outside the walls the near wall
-      // hides the whole kitchen, which is what made the corner view useless on a phone.
-      const wallTop = mm(project.ceilingHeight) * 0.75;
-      look(cx + ux * half * 2.2, Math.max(wallTop + 1.1, half * 2.2), cz + uz * half * 2.2, kc.x, 0.6, kc.z);
+      // Standing at eye height just outside the room's corner, looking in through the wall that `wallCull` takes
+      // away. It used to stand above the wall tops because from eye height the near wall hid the kitchen — but the
+      // cull removes that wall now, and a camera above the ceiling has the ceiling hidden under it: the room floated
+      // in the background, and more than half the default frame had no geometry in it at all.
+      const out = 0.45;
+      const px = Math.min(Math.max(cx + ux * (half + out), mm(b.minX) - out), mm(b.maxX) + out);
+      const pz = Math.min(Math.max(cz + uz * (half + out), planZ(b.minY) - out), planZ(b.maxY) + out);
+      look(px, 1.55, pz, kc.x, 1.2, kc.z);
     }
     else {
       // "in front of wall N": stand inside the room facing that wall.
@@ -3279,12 +3327,33 @@ export function ThreeView({
     }
     // Only the views that stand outside the room may be re-framed by distance: the eye preset stands inside it,
     // and pushing it back moved the camera through the wall and turned the interior into a dollhouse.
-    if (preset === 'top' || preset === 'corner') {
+    if (preset === 'top') {
       o.radius = fill(o.radius, o.target.y, mm(project.ceilingHeight));
+    }
+    // The ceiling is decided here, once the camera stands where this preset puts it. The boxes were built before the
+    // camera moved, so a preset that lifts the eye above the ceiling would otherwise keep the slab the rule hides.
+    const ceilOn = ceilingVisible({
+      showCeiling, preset, cameraY: camera.current?.position.y, ceilingHeight: mm(project.ceilingHeight),
+    });
+    for (const b of data.boxes) {
+      if (b.kind !== 'ceiling') continue;
+      const cm = meshes.current.get(b.id);
+      if (cm) cm.visible = ceilOn;
     }
     draw();
     (window as unknown as Record<string, unknown>).__three = {
       orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(),
+      /** The wall cull as it actually stands: every registered wall, its outward normal, the camera's signed distance
+       *  along it, and whether the mesh is visible. A wall left in the picture is read from this, not guessed at. */
+      walls: [...wallCull.current.entries()].map(([id, w]) => {
+        const d = camera.current ? new THREE.Vector3().subVectors(camera.current.position, w.centre).dot(w.outward) : null;
+        return {
+          id, centre: w.centre.toArray().map((n) => +n.toFixed(3)),
+          outward: w.outward.toArray().map((n) => +n.toFixed(2)),
+          dot: d == null ? null : +d.toFixed(3), outside: d != null && d > 0.15,
+          mesh: meshes.current.has(id), visible: meshes.current.get(id)?.visible ?? null,
+        };
+      }),
       /** What is actually under a point of the canvas: the mesh ids and colours, nearest first. A dark patch in a
        *  frame is guessed at from a colour and hunted for by elimination otherwise; this answers it in one call. */
       pick: (nx: number, ny: number) => {
@@ -3292,7 +3361,11 @@ export function ThreeView({
         if (!cam) return [];
         const rc = new THREE.Raycaster();
         rc.setFromCamera(new THREE.Vector2(nx, ny), cam);
-        return rc.intersectObjects([...meshes.current.values()], false).slice(0, 4).map((h) => {
+        // Only what is actually drawn: the cull hides a mesh with `visible = false`, and a raycast does not look at
+        // that flag. Without this the near wall was reported as 67% of the frame while it was hidden, and the
+        // picture was read through a wall that was never in it.
+        const shown = (o: THREE.Object3D | null): boolean => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+        return rc.intersectObjects([...meshes.current.values()], false).filter((h) => shown(h.object)).slice(0, 4).map((h) => {
           const m = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
           return { id: h.object.name, colour: m.color ? m.color.getHexString() : null, metal: m.metalness, dist: +h.distance.toFixed(2), transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite };
         });
@@ -3436,7 +3509,7 @@ export function ThreeView({
         cc.updateProjectionMatrix();
         // A dollhouse view is fitted to the phone's tall frame, so at 4:3 the same distance cut the floor off
         // the bottom. The fit is redone against the still's own lens, which is what `fill` reads.
-        if (preset === 'top' || preset === 'corner') {
+        if (preset === 'top') {
           o.radius = fill(o.radius, o.target.y, mm(project.ceilingHeight));
           draw();
         } else {

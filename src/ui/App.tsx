@@ -2239,7 +2239,9 @@ export function App({ store }: { store: Store }) {
   // is only unavailable in «من فوق», where the button says so.
   const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }>(// The tab opens on the view that shows the whole kitchen. It opened at eye level, and from inside a 3 m room a
   // 64 degree lens shows a third of the run: he opened the tab on a close crop and called the render bad.
-  { preset: 'corner', signal: 0, ceiling: false, walls: true, technical: false, swing: 'closed', transparent: false });
+  // The ceiling was off by default, so no ceiling spot was in any picture and the room was lit from a surface that
+  // was not drawn. On, and it comes off by itself for a camera at or above the ceiling (`ceilingVisible`).
+  { preset: 'corner', signal: 0, ceiling: true, walls: true, technical: false, swing: 'closed', transparent: false });
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();

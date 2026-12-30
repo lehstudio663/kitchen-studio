@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawsBox, outwardPoint, polygonColour, wallBoundPoly } from '../src/ui/ThreeView';
+import { ceilingVisible, drawsBox, outwardPoint, polygonColour, wallBoundPoly } from '../src/ui/ThreeView';
 import { colourHex, DEFAULT_FINISHES, reconcileFinishes } from '../src/core/finish';
 import type { ViewPreset } from '../src/ui/ThreeView';
 
@@ -103,4 +103,20 @@ test('a fitting is decided by its wall, not by the 22 mm it stands inside it', (
   // Dead centre of the room has no outward direction: the guard must not divide by zero.
   const c = outwardPoint(midX, midY, midX, midY);
   assert.deepEqual(c, { x: midX, y: midY });
+});
+
+test('the ceiling is in the picture under the eye, and out of it above the ceiling plane', () => {
+  // The ceiling used to be off by default, so every ceiling spot was hidden with it: the room was lit by a surface
+  // that was never drawn, and a measurement of "the ceiling" landed on whatever was behind it. Below the ceiling it
+  // is drawn; at or above it the slab would cover the room, so it comes off.
+  const base = { showCeiling: true, ceilingHeight: 2.7 };
+  assert.equal(ceilingVisible({ ...base, preset: 'front1', cameraY: 1.6 }), true);
+  assert.equal(ceilingVisible({ ...base, preset: 'eye', cameraY: 1.6 }), true);
+  assert.equal(ceilingVisible({ ...base, preset: 'corner', cameraY: 2.7 }), false);
+  assert.equal(ceilingVisible({ ...base, preset: 'corner', cameraY: 3.4 }), false);
+  assert.equal(ceilingVisible({ ...base, preset: 'front1', cameraY: 2.75 }), false);
+  assert.equal(ceilingVisible({ ...base, preset: 'top', cameraY: 0.5 }), false);
+  assert.equal(ceilingVisible({ ...base, preset: 'front1', cameraY: 1.6, showCeiling: false }), false);
+  // A camera whose height is not known yet is not above the ceiling: the first build must not drop the slab.
+  assert.equal(ceilingVisible({ showCeiling: true, preset: 'front1', cameraY: null, ceilingHeight: 2.7 }), true);
 });
