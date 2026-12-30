@@ -522,6 +522,8 @@ export function ThreeView({
   const unitCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   /** The meshes this frame's culling hid, so the next frame can put back exactly those and nothing else. */
   const culledMeshes = useRef(new Set<THREE.Object3D>());
+  /** What the cut-wall rule hid last frame, so it can be put back the same way. */
+  const cutWallMeshes = useRef(new Set<THREE.Object3D>());
   // The corner view may not swing round to the back of the kitchen: from there the units stand on the wall the
   // camera is behind, so the cutaway takes them with it and the room reads as an empty white box. The arc is
   // read from where the units actually are — the widest stretch of the plan with no unit in it is where the
@@ -956,16 +958,28 @@ export function ThreeView({
     // Everything standing against a wall goes with it. The splashback and the run behind the cut wall were still
     // drawn from behind and filled half the default frame: they carry their own ids, so the wall's own test never
     // reached them. A mesh within a run's depth of a cut wall's plane, on the room side of it, is part of that wall.
-    if (cutPlanes.length) {
+    // Two-way, for the same reason as the unit cull below: this hid the run behind a cut wall and never put it back, so
+    // a camera that came round to the other side found the kitchen missing its fittings. `cutWallMeshes` is exactly
+    // what this rule hid last frame; anything it no longer names is restored, and nothing else is touched.
+    {
       const centreOf = new THREE.Vector3();
-      for (const [id, m] of meshes.current) {
-        if (wallCull.current.has(id) || !m.visible) continue;
-        if (m.userData.kind === 'wall' || m.userData.kind === 'floor' || m.userData.kind === 'ceiling') continue;
-        new THREE.Box3().setFromObject(m).getCenter(centreOf);
-        for (const w of cutPlanes) {
-          const d = w.outward.dot(new THREE.Vector3().subVectors(centreOf, w.centre));
-          if (d > -0.75 && d < 0.15) { m.visible = false; break; }
+      const near = new Set<THREE.Object3D>();
+      if (cutPlanes.length) {
+        for (const [id, m] of meshes.current) {
+          if (wallCull.current.has(id)) continue;
+          if (m.userData.kind === 'wall' || m.userData.kind === 'floor' || m.userData.kind === 'ceiling') continue;
+          new THREE.Box3().setFromObject(m).getCenter(centreOf);
+          for (const w of cutPlanes) {
+            const d = w.outward.dot(new THREE.Vector3().subVectors(centreOf, w.centre));
+            if (d > -0.75 && d < 0.15) { near.add(m); break; }
+          }
         }
+      }
+      for (const m of near) { m.visible = false; cutWallMeshes.current.add(m); }
+      for (const m of [...cutWallMeshes.current]) {
+        if (near.has(m)) continue;
+        cutWallMeshes.current.delete(m);
+        m.visible = true;
       }
     }
     for (const [id, w] of boxCull.current) {
@@ -1150,6 +1164,8 @@ export function ThreeView({
     // Walls the camera is behind are cut away in the corner preset: see isNearWall.
     const cutaway = makeCutaway(data, preset, camera.current?.position, technical);
     /** Units standing on a wall the camera is behind: nothing of them is drawn. */
+    // Nothing is skipped at build time any more: a unit the camera is behind is BUILT and hidden, so it is still there
+    // the moment the camera comes back. Skipping it here is what lost eleven of twenty-nine units for good.
     const cutUnits = new Set<string>();
     // A doorway is an opening to the next room, not a window. Every opening used to get glass, a dark frame and
     // a sky card, so the door stood in the room as a pale blue slab lying across the floor and, from outside, as a
@@ -1467,7 +1483,7 @@ export function ThreeView({
       // read as broken geometry. Looking down, the ceiling comes off whatever the toggle says.
       if (!drawsBox(b, { preset, showCeiling, showWalls })) continue;
       if (b.kind === 'wall' && cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
-      if (b.unitId && cutUnits.has(b.unitId)) continue;
+      // (a unit is never skipped here — see the note where `cutUnits` is declared)
       wanted.set(b.id, b);
     }
     // Contact shading, baked into the geometry: a band of floor just outside each base unit's footprint,
@@ -2366,10 +2382,6 @@ export function ThreeView({
         disposeMaterial(mesh.material as THREE.Material | THREE.Material[]);
         meshes.current.delete(poly.id);
         mesh = undefined;
-      }
-      if (poly.unitId && cutUnits.has(poly.unitId)) {
-        if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
-        continue;
       }
       // The same cut, for the fittings that are polygons on a wall rather than part of a unit. It is decided twice:
       // once here, on the camera as it stands, and once in `wallCull` — the build runs before the camera moves to the
@@ -3299,7 +3311,7 @@ export function ThreeView({
           seen.add(uid);
           if (m.visible) shown.add(uid);
         }
-        return { units: seen.size, visible: shown.size };
+        return { units: seen.size, visible: shown.size, theta: +orbit.current.theta.toFixed(4), phi: +orbit.current.phi.toFixed(4), radius: +orbit.current.radius.toFixed(3) };
       },
       /** What one frame actually costs: draw calls, triangles, the pixel ratio the canvas is running at, and the
        * buffer it draws into. «The app is slow» is answered here or not at all. */
