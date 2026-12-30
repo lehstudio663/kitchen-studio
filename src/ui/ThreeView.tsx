@@ -799,7 +799,10 @@ export function splashBandShape(
     shape.lineTo(n.x0, n.y0);
     if (n.x0 > 0) shape.lineTo(n.x0, 1);
   }
-  shape.lineTo(0, 1);
+  // The leftmost notch may already sit on x = 0: going up to (0, 1) and back down to (0, 0) then walks the same
+  // edge twice, and the two runs cancel into a zero-width wall 400 mm long.
+  const leftmost = notches[notches.length - 1];
+  if (!leftmost || leftmost.x0 > 0) shape.lineTo(0, 1);
   shape.lineTo(0, 0);
   for (const h of inner) {
     const x0 = (h.a - along0) / W;
@@ -3176,7 +3179,11 @@ export function ThreeView({
         const needH = (midH) / Math.tan(fovV() / 2);
         // Never so far back that the camera leaves the room: from outside, the near wall is culled and the frame
         // fills with the back of the wall instead of the kitchen.
-        o.radius = Math.min(Math.max(needW, needH) * 1.06, roomBack);
+        // The cap is what keeps a photograph inside the room. An elevation stands outside it on purpose, and capping
+        // the technical view at the room's depth put a half-metre of a 2.1 m wall in the frame.
+        o.radius = technical
+          ? Math.max(needW, needH) * 1.06
+          : Math.min(Math.max(needW, needH) * 1.06, roomBack);
         // «اللقطة المايلة»: a straight-on wall shot puts a tall unit dead centre and reads as a sketch. With
         // ?wall34=1 the same wall is taken three-quarter, so its side and the run beside it are in the frame.
         try {

@@ -117,3 +117,12 @@ test('an opening at the very start of the wall does not step the outline twice',
   assert.ok(mid.some((v) => Math.abs(v.x - 1300 / 3600) < 1e-9));
   assert.ok(mid.some((v) => Math.abs(v.x - 2500 / 3600) < 1e-9));
 });
+
+test('a notch at the very start does not walk the left edge twice', () => {
+  const pts = splashBandShape(0, 3600, 930, 570, [{ a: 0, b: 850, from: 1100, to: 2200 }]).getPoints();
+  const onLeft = pts.filter((v) => Math.abs(v.x) < 1e-9);
+  // Bottom corner, the notch's own start, and nothing else: a third point means the outline went up and came back.
+  // The closing point repeats the first, so count the distinct heights: the bottom corner and the notch start.
+  const heights = new Set(onLeft.map((v) => v.y.toFixed(6)));
+  assert.equal(heights.size, 2, `heights on x = 0: ${[...heights].join(', ')}`);
+});
