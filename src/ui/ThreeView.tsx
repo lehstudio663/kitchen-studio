@@ -780,7 +780,11 @@ export function polygonColour(
   if (isLeaf) return colourHex(fin.door.colour);
   // «البطانة مربوطة بالوحدة، بلون جسمها»: the plinth is the cabinet's own foot, not a piece of the run's finish —
   // painted with the base colour it read as a separate grey skirt standing under a grey cabinet.
-  if ((poly.cue ?? '').includes('plinth')) return colourHex(fin.carcass.colour);
+  // The plinth is a dark recess, not a panel in the body colour. Measured on the KitchenDraw render he sent and said
+  // to copy exactly: the plinth reads 0-3 of 255 against a 90-100 door, four points across two runs. In the body
+  // colour it came out 180 against a 134 door — brighter than the door above it, which no kitchen does and which is
+  // what made the base runs read as floating. 0x1a1a1a rather than pure black: black dies in PBR.
+  if ((poly.cue ?? '').includes('plinth')) return 0x1a1a1a;
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
 
