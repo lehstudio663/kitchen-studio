@@ -2036,37 +2036,6 @@ export function ThreeView({
         card.rotation.set(0, thinX ? (ox > 0 ? -Math.PI / 2 : Math.PI / 2) : (oz > 0 ? Math.PI : 0), 0);
         card.visible = true;
       }
-      // A dark panel behind every run of fronts. The joints between leaves are real gaps - measured with
-      // ?bg=ff00ff they show the background magenta - and the background is a cream 0.95/0.90/0.80, so every joint
-      // drew as a bright line and every door read as a board floating on its own. The gap stays; what shows through
-      // it is a carcass, not the room's background.
-      for (const b of wanted.values()) {
-        if (b.kind !== 'unit') continue;
-        const key = `backing-${b.id ?? `${b.min.x}-${b.min.y}`}`;
-        const cx = mm((b.min.x + b.max.x) / 2), cz = planZ((b.min.y + b.max.y) / 2);
-        const cy = mm((b.min.z + b.max.z) / 2);
-        const wMm = Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
-        const hMm = Math.max(b.max.z - b.min.z, 20);
-        // The front of a unit faces the room, so the backing sits on the centre plane, which is always behind it.
-        const fx = mm(roomMid.x) - cx, fz = planZ(roomMid.y) - cz;
-        const fl = Math.hypot(fx, fz) || 1;
-        let panel = meshes.current.get(key);
-        if (!panel) {
-          panel = new THREE.Mesh(
-            new THREE.PlaneGeometry(1, 1),
-            new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
-          );
-          panel.name = key;
-          panel.castShadow = false;
-          panel.receiveShadow = false;
-          s.add(panel);
-          meshes.current.set(key, panel);
-        }
-        panel.scale.set(mm(wMm) + 0.006, mm(hMm) + 0.006, 1);
-        panel.position.set(cx, cy, cz);
-        panel.lookAt(cx + (fx / fl) * 0.5, cy, cz + (fz / fl) * 0.5);
-        panel.visible = true;
-      }
       const on = contactWanted();
       if (!on) {
         if (contact.current) { s.remove(contact.current); contact.current.geometry.dispose(); contact.current = null; }
@@ -3450,6 +3419,36 @@ export function ThreeView({
         s.add(tag);
         label.current = tag;
       }
+    }
+    // A dark panel behind every front. The joints are real gaps - under ?bg=ff00ff they show the background, which
+    // is a cream 0.95/0.90/0.80 - so every joint drew as a bright line and every door read as a board floating on
+    // its own. This runs at the end of the build on data.boxes, not on `wanted`: wanted holds the openings when it is
+    // first filled, so the same loop placed there built nothing and the dump showed zero backing panels.
+    for (const b of data.boxes) {
+      if (b.kind !== 'unit') continue;
+      const key = `backing-${b.id ?? `${b.min.x}-${b.min.y}-${b.min.z}`}`;
+      const cx = mm((b.min.x + b.max.x) / 2), cz = planZ((b.min.y + b.max.y) / 2);
+      const cy = mm((b.min.z + b.max.z) / 2);
+      const wMm = Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
+      const hMm = Math.max(b.max.z - b.min.z, 20);
+      const fx = mm(roomMid.x) - cx, fz = planZ(roomMid.y) - cz;
+      const fl = Math.hypot(fx, fz) || 1;
+      let panel = meshes.current.get(key);
+      if (!panel) {
+        panel = new THREE.Mesh(
+          new THREE.PlaneGeometry(1, 1),
+          new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
+        );
+        panel.name = key;
+        panel.castShadow = false;
+        panel.receiveShadow = false;
+        s.add(panel);
+        meshes.current.set(key, panel);
+      }
+      panel.scale.set(mm(wMm) + 0.006, mm(hMm) + 0.006, 1);
+      panel.position.set(cx, cy, cz);
+      panel.lookAt(cx + (fx / fl) * 0.5, cy, cz + (fz / fl) * 0.5);
+      panel.visible = true;
     }
     onSize?.(sizeText);
     // The shadow map is not updated every frame (autoUpdate is off), so it has to be asked for once the room is
