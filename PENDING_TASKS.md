@@ -87,3 +87,15 @@
   front when the box is pulled out (test: `the trolley pulled out shows its appliance at eye level`), but the picture
   that proves it at eye level has to be taken in a room with floor in front of the pulled box: in `splash.kcad.json`
   the trolley sits 290 mm from the opposite wall, so nothing can stand in front of it. Open item, not a code fault.
+
+## Check on the device, not in this box (30 Dec 2026)
+- **The 3D page on the sheet: a picture or a black page?** In the harness WebGL is ANGLE SwiftShader (software), the
+  off-screen paper view draws two frames and both are black, so the page is refused and the export carries 59 pages
+  instead of 60. The guard is right; whether the page draws on a real GPU is only answerable on the phone.
+- **Does the high-quality switch cost real time?** The floor Reflector is behind `settings.quality` (default
+  `normal`). Measured here at p50 8.2 ms -> 17.4 ms, on a CPU rasteriser, which is not a phone's number.
+
+## Guards still to wire into the in-app check list
+- `src/export/pageGuards.ts` holds them, tested: `pageVerdict` (blank / black / ok), `frameStats`,
+  `viewsMissingLabel`, `labelMismatch`. The frame guard already reads `pageVerdict`; the other three are not yet
+  attached to `checkProject`, so they do not appear as lines on the pre-flight page.
