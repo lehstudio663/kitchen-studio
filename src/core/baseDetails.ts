@@ -85,7 +85,10 @@ export function sinkTopHeight(u: Unit): number {
  */
 export function sinkFronts(u: Unit, left: number, span: number): Front[] {
   const fixed = sinkTopHeight(u);
-  const bottom = plinthHeight(u) + PANEL_GAP;
+  // The doors start at the bottom of the BODY. When the unit stands at an elevation the plinth is a separate part
+  // under the body, so the body's own bottom is the floor of the front; only a unit whose body reaches the floor has
+  // the plinth cut out of it, and only there do the doors start above the plinth.
+  const bottom = (u.elevation > 0 ? 0 : plinthHeight(u)) + PANEL_GAP;
   const top = u.height - PANEL_GAP;
   const doorH = top - fixed - (fixed > 0 ? PANEL_GAP : 0) - bottom;
   if (span <= PANEL_GAP || doorH <= 0) return [];
