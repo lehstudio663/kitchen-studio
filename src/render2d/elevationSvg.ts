@@ -823,6 +823,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // the labels, and the table below has to move down with it or the key lands on the table instead.
   const KEY_DROP = 300;
   const legend = (cls: string, x: number, label: string): void => {
+    const keyY = -1120 - setoutShift - KEY_DROP;
     out.push(rect(x, -1120 - setoutShift - KEY_DROP, 220, 180, cls, 'data-kind="legend"'));
     // The swatch carries the same diagonal the panels carry, so «زجاج» in the key is the mark on the drawing.
     if (cls === 'glass') out.push(`<line x1="${x.toFixed(1)}" y1="${y(-1120 - setoutShift - KEY_DROP).toFixed(1)}" x2="${(x + 220).toFixed(1)}" y2="${y(-940 - setoutShift - KEY_DROP).toFixed(1)}" stroke="#1565C0" stroke-width="7" opacity="0.6" data-kind="legend-glass"/>`);
