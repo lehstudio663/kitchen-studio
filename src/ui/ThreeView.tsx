@@ -1148,7 +1148,9 @@ export function ThreeView({
     // area stayed black, so it is not a metal starved of reflections — it is a gap in the geometry. Back to 0.3.
     // The environment lit every surface by the same amount, so no face was ever brighter than another and the room
     // read flat however strong the key was. It is a bounce, not a fill: the key does the lighting.
-    s.environmentIntensity = 0.05;
+    // The room's own light from its walls: at 0.05 the environment was on but doing nothing, so every surface met
+    // the next at one flat value and the metal had nothing to reflect. A real share of the light, still under the key.
+    s.environmentIntensity = 0.12;
     pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
     cam.fov = fovFor(cam.aspect);
