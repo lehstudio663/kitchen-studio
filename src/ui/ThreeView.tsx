@@ -2484,6 +2484,10 @@ export function ThreeView({
           continue;
         }
       }
+      // A mesh that was hidden once stayed hidden for good: the technical pass hides what it does not draw and
+      // nothing ever brought it back, which is how the hood's canopy, lip and chimney vanished and the hood came
+      // back as a plain box.
+      if (mesh) mesh.visible = true;
       if (!mesh) {
         // The shape is drawn in a y-down plane, so it is mirrored in y to land on z = +plan y; reversing the
         // point order restores the winding the mirror would otherwise turn inside out.

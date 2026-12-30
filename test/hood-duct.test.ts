@@ -38,9 +38,10 @@ test('the duct runs from the canopy to the top of the box above the hood', () =>
   assert.ok(duct, 'the 3D carries a chimney');
   assert.equal(duct!.z0, 1560, 'it starts at the canopy top, 60 mm over the unit floor');
   assert.equal(duct!.z1, 2700, 'and it reaches the top of the box');
-  // The hood's own width, not a narrow pipe: the duct's plan polygon spans the unit's 900 mm.
+  // A real chimney is 250-300 mm: at the hood's full 900 it was a grey slab standing over the hob in a 2.4 m room.
   const xs = duct!.points.map((q) => q.x);
-  assert.ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 900) < 1, `the duct is the hood's width (${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm)`);
+  const w = Math.max(...xs) - Math.min(...xs);
+  assert.ok(Math.abs(w - 300) < 1, `the duct is a chimney, not the hood's width (${w.toFixed(0)} mm)`);
 });
 
 test('with no box over the hood the duct goes to the ceiling', () => {

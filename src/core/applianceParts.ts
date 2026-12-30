@@ -166,7 +166,8 @@ export function applianceParts(p: Project, u: Unit): BasePart[] {
     } else {
       // The duct is the hood's own width and runs to the top of the box above it, or the ceiling: a chimney that
       // stopped at the hood's own top was a stub, and the kitchen he drew has the box above it closed to the ceiling.
-      const chimW = w;
+      // A real chimney is 250-300 mm, not the hood's whole width: at 600 it was a grey slab standing over the hob.
+      const chimW = Math.min(300, w);
       const chimD = Math.min(300, d * 0.5);
       add('chimney', box(0, (d - chimD) / 2, chimW, (d + chimD) / 2), z0 + 60, hoodDuctTop(p, u), '#aeb6bc', 0.4);
     }
