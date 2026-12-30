@@ -3508,10 +3508,19 @@ export function ThreeView({
         for (const m of hidden) m.visible = true;
         const buf = new Uint8Array(size * size * 4);
         const faces: Uint8ClampedArray[] = [];
+        const faceStats: Array<{ f: number; lit: number; mean: number }> = [];
         for (let f = 0; f < 6; f += 1) {
           r.readRenderTargetPixels(rt, 0, 0, size, size, buf, f);
+          let lit = 0, sum = 0;
+          for (let i = 0; i < buf.length; i += 4) {
+            const v = (buf[i]! + buf[i + 1]! + buf[i + 2]!) / 3;
+            sum += v;
+            if (v > 8) lit += 1;
+          }
+          faceStats.push({ f, lit, mean: Math.round(sum / (buf.length / 4)) });
           faces.push(new Uint8ClampedArray(buf));
         }
+        (window as unknown as { __eqFaces?: unknown }).__eqFaces = faceStats;
         rt.dispose();
         const outH = Math.round(outW / 2);
         const cv = document.createElement('canvas');
@@ -3536,14 +3545,19 @@ export function ThreeView({
             const fx = Math.min(size - 1, Math.max(0, Math.round((u * 0.5 + 0.5) * (size - 1))));
             const fy = Math.min(size - 1, Math.max(0, Math.round((v * 0.5 + 0.5) * (size - 1))));
             // The cube is read back bottom-up, so the row is taken from the other end.
-            const src = (face * size * size + (size - 1 - fy) * size + fx) * 4;
+            // The six faces were read into six separate buffers, so the row is an offset inside ONE face. Indexing it
+            // with the face number as well read past the end for faces 1-5 and every one of those pixels came back
+            // black - which is what turned the first 360s into a narrow strip of kitchen in a black field.
+            const src = ((size - 1 - fy) * size + fx) * 4;
             const f = faces[face]!;
             const o = (y * outW + x) * 4;
             d[o] = f[src]!; d[o + 1] = f[src + 1]!; d[o + 2] = f[src + 2]!; d[o + 3] = 255;
           }
         }
         ctx.putImageData(img, 0, 0);
-        return { dataUrl: cv.toDataURL('image/png'), width: outW, height: outH };
+        const png = cv.toDataURL('image/png');
+        (window as unknown as { __eqSize?: unknown }).__eqSize = { canvas: [cv.width, cv.height], asked: outW };
+        return { dataUrl: png, width: outW, height: outH };
       },
       visibleUnits: () => {
         const seen = new Set<string>();

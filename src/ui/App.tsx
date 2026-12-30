@@ -1360,7 +1360,7 @@ function hasFlap(p: Project): boolean {
   return p.units.some((u) => u.shape === 'straight' && frontsOf(u).some((f) => f.hinge === 'top'));
 }
 
-function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strings; onShot: () => Promise<{ dataUrl: string; width: number; height: number } | null> }) {
+function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Project; t: Strings; onShot: () => Promise<{ dataUrl: string; width: number; height: number } | null>; onEquirect: () => Promise<{ dataUrl: string; width: number; height: number } | null> }) {
   const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
   // The sheet is a hundred seconds of work on a phone, and a screen that shows nothing for a hundred seconds reads as
   // a crashed app. The page count is the honest measure of progress: the sheet knows how many pages it has finished.
@@ -1421,6 +1421,21 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       setBusy('');
     }
   };
+  const exportEquirect = async (): Promise<void> => {
+    setBusy('png');
+    try {
+      const shot = await onEquirect();
+      if (!shot) { store.setUi({ message: 'مقدرتش أصوّر الأوضة — جرّب تفتح تاب 3D الأول.' }); return; }
+      const bin = atob(shot.dataUrl.split(',')[1] ?? '');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      downloadBytes(`${p.name}-360.png`, bytes, 'image/png');
+    } catch (e) {
+      store.setUi({ message: describeFileError(e) });
+    } finally {
+      setBusy('');
+    }
+  };
   const exportPlanPng = async (): Promise<void> => {
     setBusy('png');
     try {
@@ -1448,6 +1463,7 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       <div className="grid2" style={{ marginTop: 8 }}>
         <button className="btn pri tall" data-testid="export-pdf" onClick={() => void exportSheet()}>{t.exportPdf}</button>
         <button className="btn tall" data-testid="export-png" onClick={() => void exportPlanPng()}>{t.exportPng}</button>
+        <button className="btn tall" data-testid="export-360" onClick={() => void exportEquirect()}>{t.export360}</button>
       </div>
       <div className="grid2" style={{ marginTop: 8 }}>
         <button className="btn pri tall" data-testid="export-scene-json" onClick={() => download(`${p.name}-scene.json`, sceneJson(p), 'application/json')}>{t.exportSceneJson}</button>
@@ -2421,6 +2437,30 @@ export function App({ store }: { store: Store }) {
    * lands on the room — so the export shows the 3D tab for a couple of seconds and takes the frame the view itself
    * captured. Two seconds slower, and the page carries the drawing the app can actually make.
    */
+  // The 360 picture is a picture for the client, so it is taken from the lit render and not from the drawing: the
+  // drawing is a working view, and a client who is sent a flat line drawing has been sent a sketch. The view is put
+  // into the coloured, lit, whole-room preset for the length of the shot and put back afterwards, exactly as the
+  // sheet's own page does - that page is the only other place this app renders for someone else.
+  const equirectNow = async (width = 2048): Promise<{ dataUrl: string; width: number; height: number } | null> => {
+    const prevTab = store.ui.tab;
+    const prevView = view3d;
+    store.setUi({ tab: '3d' });
+    setView3d((v) => ({ ...v, technical: false, flat: false, preset: 'paper' }));
+    // Two frames and a settle: the view rebuilds its materials when the mode changes, and a cube taken before that
+    // build is the drawing's white boxes in a lit frame.
+    await new Promise<void>((resolve) => {
+      let n = 0;
+      const tick = (): void => { n += 1; if (n >= 3) resolve(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    await new Promise((r) => setTimeout(r, 900));
+    const api = (window as unknown as { __three?: { equirect?: (w: number) => { dataUrl: string; width: number; height: number } | null } }).__three;
+    const out = api?.equirect?.(width) ?? null;
+    store.setUi({ tab: prevTab });
+    setView3d(prevView);
+    return out;
+  };
+
   const paperShotNow = async (): Promise<{ dataUrl: string; width: number; height: number } | null> => {
     const before = lastPaperShot();
     const prevTab = store.ui.tab;
@@ -2587,7 +2627,7 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'elev' && <ElevationsTab p={p} t={t} lang={lang} big={elevBig} setBig={setElevBig} />}
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
-        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={() => paperShotNow()} />}
+        {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={() => paperShotNow()} onEquirect={() => equirectNow()} />}
       </main>
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}
