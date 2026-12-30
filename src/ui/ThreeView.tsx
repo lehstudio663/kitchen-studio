@@ -2182,7 +2182,9 @@ export function ThreeView({
             shape.lineTo(Math.min(1, n.x1), 1);
             shape.lineTo(n.x1, n.y0);
             shape.lineTo(n.x0, n.y0);
-            shape.lineTo(n.x0, 1);
+            // An opening at the very start of the wall has x0 = 0, and stepping back up to (0, 1) there makes the
+            // outline visit the corner twice: a zero-width spike whose extruded side wall draws as a bright line.
+            if (n.x0 > 0) shape.lineTo(n.x0, 1);
           }
           shape.lineTo(0, 1);
           shape.lineTo(0, 0);
