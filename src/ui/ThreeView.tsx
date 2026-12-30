@@ -64,6 +64,8 @@ interface Props {
   technical?: boolean;
   /** Keep a print-size frame of this view, in colour, for the sheet's page. The paper mount sets it. */
   capturePaper?: boolean;
+  /** Flat colour: the same geometry in the finishes' own colours, with no light, no shadow and no sheen. */
+  flat?: boolean;
   /**
    * How the fronts stand: shut, every leaf open and every drawer out, or only the picked unit's. A workshop asks for
    * a particular shape of the same kitchen, so this is a control and not a default.
@@ -1420,7 +1422,7 @@ function unitLabel(name: string, size: string): THREE.Sprite {
 }
 
 export function ThreeView({
-  project, selected, onSelect, showCeiling, showWalls, technical = false, capturePaper = false, swing = 'closed', transparent = false,
+  project, selected, onSelect, showCeiling, showWalls, technical = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
   preset, presetSignal, measure, onSize,
 }: Props): ReactElement {
   const host = useRef<HTMLDivElement>(null);
@@ -1455,6 +1457,8 @@ export function ThreeView({
   const azClamp = useRef<{ min: number; max: number; mid: number } | null>(null);
   /** Which display mode the meshes in the scene were built in; a change rebuilds them. */
   const techMode = useRef<boolean | null>(null);
+  /** Which material mode the meshes are currently wearing: null until the first frame. */
+  const flatApplied = useRef<boolean | null>(null);
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
   const underLights = useRef<THREE.RectAreaLight[]>([]);
@@ -1947,6 +1951,9 @@ export function ThreeView({
         hiddenForPaper.push(ceilGrad.current);
         ceilGrad.current.visible = false;
       }
+    }
+    if (flat || flatApplied.current !== null) {
+      if (flatApplied.current !== flat) { applyFlat(meshes.current, flat); flatApplied.current = flat; }
     }
     // One render per update. This used to render here AND schedule a second identical render on the next
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
@@ -2776,6 +2783,8 @@ export function ThreeView({
       for (const [, m] of meshes.current) s.remove(m);
       meshes.current.clear();
       techMode.current = technical;
+      // The meshes are new, so they are wearing lit materials again: the flat pass has to run on them.
+      flatApplied.current = null;
     }
     reflect.current = [];
     // add or update
