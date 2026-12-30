@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOARD, MIN_UNIT_MM, blocking, preflight, ruleGroup, unavailable, warning, worstStatus } from '../src/core/preflight';
+import { BOARD, MIN_UNIT_MM, blocking, needsData, preflight, ruleGroup, unavailable, warning, worstStatus } from '../src/core/preflight';
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
 import type { CornerUnit, Project, ServicePoint, StraightUnit } from '../src/core/types';
@@ -62,15 +62,15 @@ test('2: a remainder under 200 mm warns, exactly 200 does not', () => {
   assert.equal(rule(withUnits([base('a', 0, 900), base('b', 900, 3000)]), 2).status, 'pass');
 });
 
-test('4: a corner that does not say which leg the door is on fails', () => {
+test('4: a corner that does not say which leg the door is on is «محتاج بيانات»', () => {
   // A folding corner hangs its leaves on both faces, so it has no «which leg» to answer; a Le Mans corner does.
   const corner = (doorSide?: 'A' | 'B'): CornerUnit => ({
     shape: 'corner', id: 'c', name: 'ركنة', category: 'base', vertex: 0, legA: 900, legB: 900,
     cornerKind: 'lFold', depthA: 600, depthB: 600, height: 850, elevation: 0, mech: 'lemans', ...(doorSide ? { doorSide } : {}),
   });
   const p = (doorSide?: 'A' | 'B'): Project => ({ ...createProject({ name: 't', width: 4100, length: 3600 }), units: [corner(doorSide)] });
-  assert.equal(rule(p(), 4).status, 'fail');
-  assert.match(rule(p(), 4).messageAr, /مش محدد/);
+  assert.equal(rule(p(), 4).status, 'need', 'a missing field is not a defect: nothing here needs fixing, it needs an answer');
+  assert.match(rule(p(), 4).messageAr, /الضلفة على أي رجل/);
   assert.equal(rule(p('A'), 4).status, 'pass');
 });
 
@@ -181,4 +181,26 @@ test('the list splits in three by WHEN a rule answers, and 21 is the note under 
   // And a sheet rule that answered is a «now» line with its result, not a promise.
   const clean = { pages: [{ name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels: [{ name: 'مطبخ', ratio: 40, printed: 40 }] }] };
   assert.equal(ruleGroup(22, preflight(sampleKitchen(), clean).find((r) => r.rule === 22)!.status), 'now');
+});
+
+test('4: a corner with no door side is «محتاج بيانات», not a defect — and it never blocks the sheet', () => {
+  const corner = (doorSide?: 'A' | 'B'): Project => ({
+    ...createProject({ name: 't', width: 4100, length: 3600 }),
+    units: [{
+      shape: 'corner', id: 'c1', name: 'ركنة ٢', category: 'base', vertex: 0, legA: 900, legB: 900,
+      cornerKind: 'lFold', depthA: 600, depthB: 600, height: 850, elevation: 0, mech: 'lemans',
+      ...(doorSide ? { doorSide } : {}),
+    }],
+  });
+  const missing = rule2(preflight(corner()), 4);
+  assert.equal(missing.status, 'need', 'a field that is not filled is not a defect');
+  assert.match(missing.messageAr, /ركنة ٢/, 'the line names the unit');
+  assert.match(missing.messageAr, /الضلفة على أي رجل/, 'and asks the question the field answers');
+  assert.deepEqual(missing.unitNames, ['ركنة ٢'], 'the button has a name to open');
+  // It does not stop the sheet, and it does not make the kitchen look wrong.
+  assert.equal(blocking(preflight(corner())).some((r) => r.rule === 4), false);
+  assert.notEqual(worstStatus(preflight(corner())), 'fail');
+  // Answer the field and the line goes green.
+  assert.equal(rule2(preflight(corner('A')), 4).status, 'pass');
+  assert.equal(needsData(preflight(corner())).length, 1, 'the header counts it');
 });
