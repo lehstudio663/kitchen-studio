@@ -606,7 +606,9 @@ export function buildScene(
     // behind the leaf plane makes every slot between leaves a solid shadow gap, in geometry.
     // Only between two leaves: a slot is what two fronts make between them. One leaf has no slot, so a plate behind it
     // is a part that draws nothing - and it made a free-standing unit count one part fewer than the same unit on a wall.
-    if (u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
+    // An appliance has no leaves, so it has no slot between leaves: the plate was stuck on the hood's face as a
+    // black panel over a unit that never had a front.
+    if (u.category !== 'appliance' && u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
       const frs = frontsOf(u);
       const fBack = unitFaceOf(p, u);
       if (fBack) {
@@ -780,7 +782,7 @@ export function buildScene(
         // between two leaves must read as shadow, not as the pale carcass. Without it a free-standing column came out
         // one part short of the same column on a wall, and its joint read as no joint.
         const frsFree = frontsOf(u);
-        if (frsFree.length > 1) {
+        if (u.category !== 'appliance' && frsFree.length > 1) {
           polygons.push({
             id: `${u.id}-front-shadow`, kind: 'unit', layer,
             points: [face(0, u.depth - 6), face(u.width, u.depth - 6), face(u.width, u.depth - 4), face(0, u.depth - 4)],
