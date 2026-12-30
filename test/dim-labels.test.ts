@@ -14,7 +14,9 @@ export function dimLabelBoxes(svg: string): Box[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(svg))) {
     const x = +m[1]!, y = +m[2]!, size = +m[3]!, attrs = m[4] ?? '', text = m[5]!;
-    if (attrs.includes('fill="#fff"')) continue; // the number inside a wall badge, not a dimension
+    // The number inside a wall badge is not a dimension. The badge used to be a dark disc with a white figure, so the
+    // fill was enough to tell them apart; it is a ring with a dark figure now, and the mark does the telling.
+    if (attrs.includes('data-kind="wall-number"')) continue;
     const rot = /rotate\(([-\d.]+)/.exec(attrs);
     const angle = rot ? Math.abs(+rot[1]!) : 0;
     if (!/^[\d.,]+$/.test(text)) continue; // dimension numbers only
@@ -62,7 +64,9 @@ test('no wall-number badge sits on a dimension label', () => {
   const badges: Array<{ x: number; y: number; r: number }> = [];
   // The badge carries `data-kind`/`data-wall` now, so the matcher allows attributes after the fill: a test that
   // matched the old exact string stopped seeing the badges at all, which is a test that passes by measuring nothing.
-  const re = /<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)" fill="#222"[^>]*\/>/g;
+  // Matched on the badge's own mark, not on its colour: the wall number is a ring now (a filled disc looked like a
+  // cabinet's number), and a test that keys on the fill stopped seeing the badges at all.
+  const re = /<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"[^>]*data-kind="wall-number"[^>]*\/>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(svg))) badges.push({ x: +m[1]!, y: +m[2]!, r: +m[3]! });
   assert.ok(badges.length >= 4, 'every wall has a badge');

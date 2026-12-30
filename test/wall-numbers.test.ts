@@ -29,7 +29,7 @@ const insideRoom = (room: Array<{ x: number; y: number }>, px: number, py: numbe
 test('every wall number stands inside the room, beside its own wall, and on nothing', () => {
   const p = reference();
   const svg = planSvg(p, { fontScale: 2, legend: true });
-  const badges = [...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="[\d.]+" fill="#222" data-kind="wall-number" data-wall="(\d+)"/g)]
+  const badges = [...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="[\d.]+" fill="#ffffff" stroke="#222" stroke-width="[\d.]+" data-kind="wall-number" data-wall="(\d+)"/g)]
     .map((m) => ({ x: Number(m[1]), y: Number(m[2]), wall: Number(m[3]) }));
   assert.equal(badges.length, p.room.length, 'one number per wall');
   const frames = wallFrames(p.room);

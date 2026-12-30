@@ -450,16 +450,24 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
      * clears them first: «not on anything» wins over «the same distance on all four walls», because a reader does not
      * measure the four gaps — he sees a circle sitting on a cabinet and calls the drawing wrong.
      */
-    const badgeInset = (f: { index: number; length: number }, along: number): number => {
+    const badgeSpot = (f: { index: number; length: number }): { along: number; off: number } => {
       const r = 55 * fontScale;
-      let off = t + r + 70;
-      for (const u of p.units) {
-        if (u.shape !== 'straight' || u.wall !== f.index) continue;
-        // The run the badge could land on, with the circle's own width either side of it.
-        if (along < u.along - r - 60 || along > u.along + u.width + r + 60) continue;
-        off = Math.max(off, u.depth + r + 90);
+      const off = t + r + 70;
+      const runs = p.units.filter((u) => u.shape === 'straight' && u.wall === f.index) as Array<{ along: number; width: number; depth: number }>;
+      const blocked = (a: number): boolean => runs.some((u) => a > u.along - r - 60 && a < u.along + u.width + r + 60);
+      const start = f.length * 0.25;
+      if (!blocked(start)) return { along: start, off };
+      // Slide along the wall, at the same distance from it, to the nearest gap between runs. Pushing the badge
+      // forward instead — out past the cabinets — left it 600 mm from its own wall with a washing machine between
+      // them, and it read as a label on the cabinet rather than a number on the wall.
+      for (let step = 60; step <= f.length; step += 60) {
+        for (const cand of [start + step, start - step]) {
+          if (cand < r + 40 || cand > f.length - r - 40) continue;
+          if (!blocked(cand)) return { along: cand, off };
+        }
       }
-      return off;
+      // No gap on this wall: the badge steps past the deepest run, which is the only place left with paper.
+      return { along: start, off: Math.max(off, ...runs.map((u) => u.depth + r + 90)) };
     };
     const take = (box: Box): void => { placedBoxes.push(box); };
     /**
@@ -514,9 +522,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     // second claim costs one label a row on the four walls that carry a badge; dropping it moved chain labels into each
     // other on a U room, which is a worse drawing than a label one row further out.
     for (const f of frames) {
-      const along = f.length * 0.25;
-      const at = frameToWorld(f, along, 0);
-      for (const off of [badgeInset(f, along), -(t + (cutsOf(f).length > 2 ? 470 : 420))]) {
+      const spot = badgeSpot(f);
+      const at = frameToWorld(f, spot.along, 0);
+      for (const off of [spot.off, -(t + (cutsOf(f).length > 2 ? 470 : 420))]) {
         const b = add(at, scale(f.n, off));
         take({ x0: b.x - 60 * fontScale, y0: b.y - 60 * fontScale, x1: b.x + 60 * fontScale, y1: b.y + 60 * fontScale });
       }
@@ -557,13 +565,17 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         out.push(dimension(f.a, f.b, scale(f.n, -off), fmtMm(f.length), fontScale));
       }
       // wall number badge: inside the room, beside its own wall, clear of the cabinets and clear of every chain
-      const badgeAlong = f.length * 0.25;
-      const at = frameToWorld(f, badgeAlong, 0);
-      const badge = add(at, scale(f.n, badgeInset(f, badgeAlong)));
+      const spot = badgeSpot(f);
+      const at = frameToWorld(f, spot.along, 0);
+      const badge = add(at, scale(f.n, spot.off));
       out.push(
         // The number the elevations and the index print: counted from one. It printed the model index, so the wall the
         // elevation called «حيطة 1» was «0» on the plan — one wall with two numbers on one sheet.
-        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
+        //
+        // A ring, not a filled disc: a cabinet's number is a dark disc with a white figure, and at 1:30 the two were 7 mm
+        // and 4 mm apart on the same sheet — «1» beside «42», «3» beside «15». A reader does not measure the sizes, he
+        // asks what the black disc is doing inside the room. Hollow and ringed reads as a different thing at a glance.
+        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#ffffff" stroke="#222" stroke-width="${9 * fontScale}" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#222" data-kind="wall-number">${f.index + 1}</text>`,
       );
       // Where this wall's numbers start: the corner `along` is measured from. It was a white circle with a «0» in it,
       // and four noughts round one plan read as a numbering fault, not as a datum. An arrow says the same thing
