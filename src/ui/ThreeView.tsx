@@ -3660,6 +3660,21 @@ export function ThreeView({
        */
       /** What a named mesh's material actually is, after the build and after a frame. A material written in the code
        *  and a material the GPU is given are two different things, and this is how the difference is seen. */
+      /** Everything added straight to the scene, which is where the room's own shell lives - not in `meshes.current`. */
+      sceneKids: (): Array<{ name: string; type: string; visible: boolean; y: number; kids: number }> =>
+        (scene.current?.children ?? []).map((o) => ({
+          name: o.name || '(unnamed)', type: o.type, visible: o.visible,
+          y: +(o.position.y.toFixed(2)), kids: o.children.length,
+        })),
+      /** Every mesh in the model with the room kind it carries and whether it is in the scene, for the 360's poles. */
+      kinds: (): Array<{ name: string; kind: string | null; tech: string | null; visible: boolean; inScene: boolean }> =>
+        [...meshes.current.entries()].map(([name, m]) => ({
+          name,
+          kind: (m.userData.kind as string | undefined) ?? null,
+          tech: (m.userData.tech as string | undefined) ?? null,
+          visible: m.visible,
+          inScene: m.parent !== null,
+        })).filter((r) => r.kind !== null || r.tech === 'keep'),
       meshInfo: (name: string): unknown => {
         const m = meshes.current.get(name) as THREE.Mesh | undefined;
         if (!m) return null;
