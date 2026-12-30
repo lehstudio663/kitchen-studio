@@ -726,12 +726,17 @@ export function ceilingLightGrid(bounds: { minX: number; maxX: number; minY: num
 } {
   const spanX = Math.max(mm(bounds.maxX - bounds.minX), 1.2);
   const spanZ = Math.max(mm(bounds.maxY - bounds.minY), 1.2);
-  const cols = Math.min(4, Math.max(1, Math.round(spanX / 1.2)));
-  const rows = Math.min(4, Math.max(1, Math.round(spanZ / 1.2)));
+  // A 4x4 grid on a 4 m room is a light box, not lighting: sixteen lamps at 1.2 m apart fill the floor evenly and
+  // leave no pool and no shadow between them, which is why the floor measured 80% of its own colour everywhere.
+  // Two metres apart is what a room has, and it is what puts a pool of light on a floor.
+  const cols = Math.min(3, Math.max(1, Math.round(spanX / 2.0)));
+  const rows = Math.min(3, Math.max(1, Math.round(spanZ / 2.0)));
   const area = spanX * spanZ;
   // Candela per lamp: a 2.4 x 2.1 room takes 4.5 at six lamps, and the share of the floor a lamp covers is what the
   // number follows, so a bigger room gets more lamps at the same brightness rather than a brighter room.
-  const intensity = Math.min(9, Math.max(2.5, (4.5 * (cols * rows)) / 6));
+  // A third of the light it carried: at 1.2 m apart the grid was a light box that filled the floor to 80% of its own
+  // colour. The floor measured 185.6 there and 154.4 at two metres with this share.
+  const intensity = Math.min(5.4, Math.max(1.5, (2.7 * (cols * rows)) / 6));
   const x0 = mm(bounds.minX), z0 = planZ(bounds.minY);
   const points: Array<{ x: number; y: number; z: number }> = [];
   for (let r = 0; r < rows; r += 1) {

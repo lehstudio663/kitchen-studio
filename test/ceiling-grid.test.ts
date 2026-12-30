@@ -35,6 +35,6 @@ test('the lamps stand inside the room they light, evenly spaced', () => {
 test('a longer room does not get a brighter one — it gets more lamps', () => {
   const small = ceilingLightGrid(room(2400, 2100));
   const big = ceilingLightGrid(room(4800, 4200));
-  assert.ok(big.intensity <= 9 && big.intensity >= 2.5);
+  assert.ok(big.intensity <= 5.4 && big.intensity >= 1.5);
   assert.ok(big.intensity >= small.intensity, 'a lamp carrying more floor is not dimmer');
 });
