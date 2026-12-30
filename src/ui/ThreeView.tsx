@@ -3097,7 +3097,15 @@ export function ThreeView({
         // at #9AA0A6, which is what he designs with — was drawn as a wood leaf, and a matt grey front came out with
         // wood grain on it. Absence is not evidence of wood: no product means a lacquered panel in the colour he
         // picked, no grain, and the gloss his own setting asks for.
-        const woodLeaf = leafCarriesGrain(fin.door.finishId);
+        const woodLeaf = leafCarriesGrain(fin.door.finishId) || (() => {
+          // «عايز الشغل ده يتطبق على أي مطبخ أعمله»: his own project carries no catalogue product, so every leaf was
+          // lacquer and the kitchen he designs had no material at all. A door colour that is a wood tone gets grain;
+          // a grey, a white or a blue does not - the earlier fault was a matt grey front drawn as wood.
+          const hex = (fin.door.colour ?? '').replace('#', '');
+          if (hex.length !== 6) return false;
+          const r = parseInt(hex.slice(0, 2), 16), g2 = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+          return r > 70 && r > g2 && g2 > b && r - b > 22;
+        })();
         // The veneer's photograph is not used as the leaf's colour: an extruded panel's UVs are in metres, so the map
         // samples one corner of the sheet and the door comes out near black. The grain he sees comes from the veneer's
         // relief and its gloss; the colour is the product he picked. A UV-mapped wood face is its own job.
@@ -3112,8 +3120,23 @@ export function ThreeView({
           // A wood leaf carries its grain; a lacquered film or an aluminium sheet does not. The map is the veneer's
           // grain compressed toward white, so his colour survives it and only the surface changes.
           if (woodLeaf) {
-            pm.map = leafGrain();
-            pm.map.repeat.set(1, 1);
+            // One grain for the whole kitchen is wallpaper: every leaf would show the same lines in the same place.
+            // The texture is cloned per leaf (the clone shares the image, so it costs nothing) and shifted by an
+            // offset derived from the leaf's own id. Never Math.random(): the same project has to draw the same
+            // kitchen every time it is opened, or no two frames can be compared.
+            const g = leafGrain().clone();
+            g.wrapS = THREE.RepeatWrapping;
+            g.wrapT = THREE.RepeatWrapping;
+            let h = 2166136261;
+            for (let i = 0; i < (poly.id ?? '').length; i += 1) h = Math.imul(h ^ (poly.id ?? '').charCodeAt(i), 16777619);
+            const k = Math.abs(h);
+            g.offset.set((k % 97) / 97, ((k >> 7) % 89) / 89);
+            g.needsUpdate = true;
+            pm.map = g;
+            // The leaf's UVs are in metres, so repeat 1 is one grain tile per metre: on a 500 mm door that is half a
+            // tile across the whole panel, and the low-frequency lines read as stripes on a board. A veneer's pitch is
+            // finer than that; 2.6 puts the lines at a leaf's own scale.
+            pm.map.repeat.set(2.6, 2.6);
           } else if (pm.map) {
             pm.map = null;
           }
@@ -3170,7 +3193,9 @@ export function ThreeView({
           // rather than the whole floor reading as matte paper — and it is a coat over the joint map, not a colour.
           mesh.material = new THREE.MeshPhysicalMaterial({
             clearcoat: 1,
-            clearcoatRoughness: fgl === 'gloss' ? 0.05 : fgl === 'satin' ? 0.16 : 0.24,
+            // Main: porcelain has no clear coat. At 0.24 the floor threw one sharp oval of the room's reflection and
+            // it read as a spill, not a floor. A matt tile's coat is broad and soft: 0.45.
+            clearcoatRoughness: fgl === 'gloss' ? 0.12 : fgl === 'satin' ? 0.28 : 0.45,
             envMapIntensity: fgl === 'gloss' ? 0.4 : 0.3,
             map: fin.floor.kind === 'tile'
               ? (() => {
