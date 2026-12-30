@@ -220,6 +220,68 @@ let pageHeaderLine = '';
 export let pageHeaderCount = 0;
 export function setPageHeader(line: string): void { pageHeaderLine = line; }
 
+/**
+ * The line a page prints in its heading band, from the sheet's own fields and the page's own title.
+ *
+ * Two faults put a hole in this line. The project's name was dropped when the page title already carried it, and the
+ * separator in front of it stayed: the plan printed «— · 2026-12-30», a header whose first field says the page belongs
+ * to nobody. And a missing client was written as «—» and kept as a field, which printed the same hole a second way.
+ * The line is built from the fields that exist, joined after the drops — never from a string with a piece cut out.
+ */
+export function headerFields(line: string, pageTitle: string): string {
+  const parts = line.split(' · ').map((x) => x.trim()).filter((x) => x.length > 0 && x !== '—' && x !== '-');
+  const head0 = parts[0] ?? '';
+  return head0 && plainText(pageTitle).includes(plainText(head0)) ? parts.slice(1).join(' · ') : parts.join(' · ');
+}
+
+/**
+ * Drop one `<g data-kind="…">…</g>` group, and everything inside it.
+ *
+ * A regex cannot do this: these groups hold groups of their own, and `[\s\S]*?<\/g>` stops at the first inner close,
+ * leaving the rest of the group's contents on the page. The scan counts open and close tags so the group that leaves
+ * is the group that was named.
+ */
+export function dropGroup(svg: string, kind: string): string {
+  const open = new RegExp(`<g[^>]*data-kind="${kind}"[^>]*>`).exec(svg);
+  if (!open) return svg;
+  const tag = /<\/?g[^>]*>/g;
+  tag.lastIndex = open.index + open[0].length;
+  let depth = 1;
+  for (let t = tag.exec(svg); t; t = tag.exec(svg)) {
+    depth += t[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) return svg.slice(0, open.index) + svg.slice(t.index + t[0].length);
+  }
+  return svg;
+}
+
+/**
+ * The wall page: the elevation, its levels column, its chains, its set-out marks and its total — and nothing else.
+ *
+ * This page used to be cropped with a box typed here, and the box was smaller than the drawing. The level captions
+ * («قمة علوي (2300) · السقف») reached past its left edge and the total past its bottom, so the ink was cut off before
+ * it was ever measured: the page printed a wall with no heights on it and a chain with no total, and the fit guard —
+ * which measures ink inside the box — reported a clean page. A crop typed beside a drawing is a second opinion about
+ * where the drawing ends, and it was wrong on three walls of four.
+ *
+ * So there is no crop: the elevation declares the sheet it was built on, the parts that belong to other pages are
+ * dropped, and the page fits what is left. The wall's page and the wall's drawing cannot disagree about the box
+ * because there is one box.
+ */
+export function wallPageSvg(svg: string): string {
+  let out = svg;
+  // The unit table is on the cut list, the hardware list has its own page, the 1:2 section is a detail of a profile,
+  // and the title block belongs to the plan, which carries the project, the client, the date and the finishes.
+  // The key lives in the page's heading band, drawn by the frame from the same classes, so the drawing's own key row
+  // would be a second copy of it in the middle of the page.
+  for (const kind of ['title-block', 'elevation-unit-schedule', 'hardware', 'alu-section', 'legend-row']) out = dropGroup(out, kind);
+  // Notes that belong to the sheet's own bottom edge: the facing note at the top, the design-only line at the far
+  // right, and the points line under the tables. The warning is on the plan and on the cut list, where it belongs.
+  for (const kind of ['elevation-facing', 'sheet-band', 'points-note']) {
+    out = out.replace(new RegExp(`<text[^>]*data-kind="${kind}"[^>]*>[^<]*<\\/text>`, 'g'), '');
+  }
+  return out;
+}
+
 export async function fitPage(
   svg: string,
   text: string,
@@ -254,6 +316,12 @@ export async function fitPage(
         img.onerror = () => rej(new Error('svg could not be rendered'));
         img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
       });
+      // The paper is white, so the measurement is taken on white. An elevation has no background rect of its own, and
+      // a canvas starts transparent: every pixel the drawing did not cover came back as (0,0,0,0), the scan read the
+      // rgb of it as black, and the ink box came out as the whole declared box on every wall page. That is how a wall
+      // printed at 1:88 in the middle of an empty sheet while the guard reported a clean page — the guard was not
+      // measuring ink, it was measuring the box.
+      if (ctx) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
       ctx?.drawImage(img, 0, 0, W, H);
       const px = ctx?.getImageData(0, 0, W, H).data;
       if (!px) continue;
@@ -330,11 +398,7 @@ export async function fitPage(
   // 27 of 41 can tell whose kitchen it is without finding page one.
   // The project's name is on the plan's own heading. Repeating it in the header line put «مطبخ تجربة» twice on one
   // page, six centimetres apart, and the second one carried a date the heading did not.
-  const parts = pageHeaderLine.split(' · ').map((x) => x.trim()).filter((x) => x.length > 0);
-  const head0 = parts[0] ?? '';
-  // Dropping the name left its separator behind: «— · 2026-12-30» on every plan page. A line is built from what is
-  // left, not from a string with a hole cut in it.
-  const headerText = head0 && plainText(text).includes(plainText(head0)) ? parts.slice(1).join(' · ') : pageHeaderLine;
+  const headerText = headerFields(pageHeaderLine, text);
   const headerLine = headerText
     ? `<g data-kind="page-header">`
       + `<text x="${(paperW - pad - 20).toFixed(1)}" y="${(pad + head - 16).toFixed(1)}" text-anchor="end" font-size="44" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi(headerText).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`
@@ -571,8 +635,12 @@ export async function sheetPdf(
   pageHeaderCount = 0;
   const today0 = new Date();
   const stamp0 = `${today0.getFullYear()}-${String(today0.getMonth() + 1).padStart(2, '0')}-${String(today0.getDate()).padStart(2, '0')}`;
+  // The line is built from the parts the project has. A missing client used to be written as «—» and kept its
+  // separator, so the plan — the one page whose heading already carries the project name — printed «— · 2026-12-30»
+  // on every copy: a header whose first field is a dash says the page belongs to nobody. A dash is a placeholder for
+  // a whole line that is missing, never one more field.
   setPageHeader(headerOverride === null ? ''
-    : (headerOverride ?? [p.name || '—', (p.client && p.client.trim()) || '—', stamp0].join(' · ')));
+    : (headerOverride ?? [p.name, p.client, stamp0].map((x) => (x ?? '').trim()).filter((x) => x.length > 0).join(' · ')));
   const pages: PdfImagePage[] = [];
   // The index is written from THIS list, not from a second hand-written one: the two drifted apart, and the sheet
   // told a reader that the positions table was page 8 when the thirty detail pages in front of it had already taken
@@ -637,21 +705,10 @@ export async function sheetPdf(
     }
   }
   for (const f of wallFrames(p.room)) {
-    // The wall gets its own page: the elevation, its levels column, its dimensions and the axis marks. The notes
-    // block, the key, the unit table and the 1:2 aluminium section used to share the sheet, and between them they held
-    // a 3.6 m wall to 48 mm on the paper. Everything outside this box is clipped off the page — the unit table is on
-    // the cut list, the key has its own page, and the section is a detail of a profile, not of a wall.
-    const box = `viewBox="-2620 -1150 ${(f.length + 3500).toFixed(1)} ${(p.ceilingHeight + 1500).toFixed(1)}"`;
+    // The wall gets its own page: the elevation, its levels column, its dimensions and the axis marks. Everything the
+    // drawing carries for another page is dropped, and the page keeps the drawing's own box.
     const keyOut: Array<[string, string]> = [];
-    const wallSvg = elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none', keyOut })
-      // The title block belongs to the plan, which carries the project, the client, the date and the finishes. On the
-      // wall page it sat to the right of the drawing and a clipped half of it printed along the edge.
-      .replace(/<g data-kind="title-block">[\s\S]*?<\/g>/, '')
-      // The design-only line is written at the sheet's far right, outside this page's box, and a clipped half of it
-      // printed along the edge. The warning is on the plan and on the cut list, where it belongs: the wall page is a
-      // view of a wall.
-      .replace(/<text[^>]*data-kind="sheet-band"[^>]*>[^<]*<\/text>/, '')
-.replace(/viewBox="[^"]*"/, box);
+    const wallSvg = wallPageSvg(elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none', keyOut }));
     const svg = await fitPage(wallSvg, wallLabel(p, f.index), 8, keyOut);
     const el = await raster(svg, 2400, 'image/jpeg');
     addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index);

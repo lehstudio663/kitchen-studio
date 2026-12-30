@@ -855,9 +855,15 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // the drawing on the wall where his kitchen has an appliance, glass and a corner void at once.
   const keyStep = keyItems.length >= 5 ? 1250 : 1550;
   opt.keyOut?.push(...keyItems);
-  if ((opt.keyBand ?? 'drawing') === 'drawing') keyItems.forEach(([cls, label], i) => legend(cls, i * keyStep, label));
+  // One group, so the page that prints the key in its own heading band can drop this row whole instead of leaving
+  // three labels floating over the set-out marks.
+  if ((opt.keyBand ?? 'drawing') === 'drawing') {
+    out.push('<g data-kind="legend-row">');
+    keyItems.forEach(([cls, label], i) => legend(cls, i * keyStep, label));
+    out.push('</g>');
+  }
   if (pointsOf(p).some((q) => q.wall === wall)) {
-    out.push(`<text x="0" y="${y(-1750 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
+    out.push(`<text x="0" y="${y(-1750 - setoutShift).toFixed(1)}" font-size="${60 * fontScale}" fill="#222" data-kind="points-note">م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها</text>`);
   }
 
   // Levels: one column of datums, so anything on the sheet can be set out vertically without adding anything up

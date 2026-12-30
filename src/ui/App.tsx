@@ -2367,7 +2367,9 @@ export function App({ store }: { store: Store }) {
         const { wallLabel } = await import('../core/wallLabel');
         const keyOut: Array<[string, string]> = [];
         const svg = elevationSvg(p, w, { fontScale: 2, keyBand: 'none', keyOut });
-        return { key: keyOut, page: await fitPage(svg, wallLabel(p, w), 8, keyOut) };
+        // `raw` is the elevation before the page crops it: the crop has to be read off the drawing's own geometry, and
+        // a measurement of the cropped page can never see what the crop removed.
+        return { key: keyOut, raw: svg, page: await fitPage(svg, wallLabel(p, w), 8, keyOut) };
       };
       (window as unknown as { __headerCost?: (h: string | null) => Promise<unknown> }).__headerCost = async (h) => {
         lastPageFrames.length = 0;
