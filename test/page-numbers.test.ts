@@ -109,20 +109,28 @@ test('the paper prints one numeral system: Western digits, on every page', () =>
   assert.equal(westernDigits('ركنة ١٣٥° · ٩٠٠×٨٢٠ مم'), 'ركنة 135° · 900×820 مم');
 });
 
-test('the printed scale is a standard one, and the drawing prints at it', async () => {
+test('the printed scale never loses more than 15% of the size the paper allows', async () => {
   const { pickPrintedScale, STANDARD_SCALES } = await import('../src/export/sheet');
-  // 1:5 first, then 1:10, 1:20, 1:25, 1:50: the first that still holds the drawing. A sheet that printed «1:7.5» asked
-  // a workshop to do arithmetic before it could measure anything.
-  assert.equal(pickPrintedScale(4.2), 5);
-  assert.equal(pickPrintedScale(7.5), 10);
+  // The rule, over the whole range a sheet can ask for: the chosen scale holds the drawing, and it is never more than
+  // 15% above the scale the drawing actually needs. The plan needed 1:32 and the ladder jumped 30 → 40, so it printed
+  // a fifth smaller than the paper allowed on every copy; the detail pages needed 1:7.5 and got 1:10 the same way.
+  for (let r = 1; r <= 120; r += 0.25) {
+    const s = pickPrintedScale(r);
+    assert.ok(s >= r - 1e-9, `1:${s} holds a drawing that needs 1:${r.toFixed(2)}`);
+    assert.ok(s <= r * 1.15 + 1e-9, `1:${s} is within 15% of 1:${r.toFixed(2)}`);
+  }
+  // A ladder step is used whenever one is close enough, so the sheet keeps printing numbers a workshop knows.
+  assert.equal(pickPrintedScale(4.2), 4.25);
+  assert.equal(pickPrintedScale(7.5), 7.5);
   assert.equal(pickPrintedScale(10), 10);
-  assert.equal(pickPrintedScale(10.1), 20);
   assert.equal(pickPrintedScale(24), 25);
-  assert.equal(pickPrintedScale(26), 30);
+  assert.equal(pickPrintedScale(26), 26);
+  assert.equal(pickPrintedScale(32), 35);
   assert.equal(pickPrintedScale(39.4), 40);
-  assert.equal(pickPrintedScale(51), 75);
   assert.equal(pickPrintedScale(50), 50);
-  // Nothing standard holds it: the page takes the fit and says so rather than lying about a standard scale.
+  // Nothing on the ladder is close enough: the page prints the scale it needs, not one it would have to lie about.
+  assert.equal(pickPrintedScale(10.1), 10.5);
+  assert.equal(pickPrintedScale(51), 51);
   assert.equal(pickPrintedScale(80.2), 81);
   for (const s of STANDARD_SCALES) assert.equal(pickPrintedScale(s), s);
 });

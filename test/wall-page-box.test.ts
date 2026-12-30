@@ -5,6 +5,7 @@ import { createProject } from '../src/model/project';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { dropGroup, fitPage, headerFields, wallPageSvg } from '../src/export/sheet';
 import { wallFrames } from '../src/core/room';
+import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import type { Project } from '../src/core/types';
 
 /**
@@ -113,4 +114,18 @@ test('the key prints in the middle of the footer, and a name never covers its ow
   const first = keys[0]!, last = keys[keys.length - 1]!;
   const left = Number(first[5]) - 40, right = Number(last[1]) + Number(last[3]);
   assert.ok(Math.abs((left + right) / 2 - paperW / 2) < 60, `key centred: ${((left + right) / 2).toFixed(0)} vs ${paperW / 2}`);
+});
+
+test('no drawing repeats the line the page frame prints', () => {
+  const p = reference();
+  // The detail page printed «2026-12-30 · Kitchen» a second time inside its drawing box, under the frame's own
+  // «تفصيل وحدة — ركنة L بضلفتين (1000×820)» and its «Kitchen · 2026-12-30». The elevation and the plan had their
+  // copies removed one at a time; the detail path was the third one.
+  const stampLine = new RegExp(`${p.name} · \\d{4}-\\d{2}-\\d{2}`);
+  for (const u of p.units) {
+    const svg = unitDetailSvg(p, u.id);
+    if (!svg) continue;
+    assert.ok(!stampLine.test(svg), `detail ${u.id}: the drawing does not print the sheet's own header line`);
+  }
+  assert.ok(!stampLine.test(elevationSvg(p, 0, { fontScale: 2 })), 'the elevation does not print it either');
 });

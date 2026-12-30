@@ -136,11 +136,28 @@ export function withHeading(svg: string, text: string): string {
  * holds the drawing is the scale, and the drawing is centred in the space that leaves. Only when the drawing will not
  * fit even at 1:50 does the page take the fit itself, and then the number is the honest odd one.
  */
-export const STANDARD_SCALES = [5, 10, 20, 25, 30, 40, 50, 75] as const;
+export const STANDARD_SCALES = [5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75] as const;
 
+/**
+ * The scale a page prints at, from the scale the drawing needs.
+ *
+ * A page may not lose more than 15% of its size to a number that is missing from the ladder. The plan needed 1:32 and
+ * the ladder jumped from 30 to 40, so it printed at 1:40 — a fifth smaller than the paper allowed, on every copy, for
+ * no reason a reader could see. The detail pages needed 1:7.5 and got 1:10 for the same reason.
+ *
+ * So the ladder supplies the number when one of its steps is close enough, and when none is, the page prints the
+ * scale it actually needs, rounded up to a half for anything under 1:20 and to a whole for the rest. A scale that is
+ * not on the ladder is not a fault: the sheet prints the number and carries a bar, and the bar is what a workshop
+ * measures with.
+ */
 export function pickPrintedScale(required: number): number {
-  const standard = STANDARD_SCALES.find((s) => s >= required);
-  return standard ?? Math.ceil(required);
+  const ceiling = required * 1.15;
+  const standard = STANDARD_SCALES.find((s) => s >= required && s <= ceiling);
+  if (standard) return standard;
+  // The rounding step is as fine as the scale itself: a 0.5 step on a 1:1.2 detail is a 20% jump, the very fault this
+  // rule exists to stop.
+  const step = required >= 20 ? 1 : required >= 5 ? 0.5 : 0.25;
+  return Math.ceil(required / step) * step;
 }
 
 /**
@@ -294,7 +311,14 @@ export async function fitPage(
   // one the workshop should read. The duplicate is dropped BEFORE the ink is measured, so the empty band it left does
   // not stay on the paper as white space.
   const want = plainText(text);
-  const src = want ? svg.replace(/<text[^>]*>([\s\S]*?)<\/text>/g, (tag, inner: string) => (plainText(inner) === want ? '' : tag)) : svg;
+  // Two lines belong to the frame and never to the drawing: the page's own title, and the sheet's header line (the
+  // project, the client and the date). The elevation and the plan had their copies removed one at a time, and the
+  // detail page still printed «2026-12-30 · Kitchen» a second time inside its drawing. A line the frame prints is
+  // dropped from the drawing wherever it turns up, so the next page type cannot reintroduce it.
+  const frameLines = new Set([want, plainText(pageHeaderLine)].filter((x) => x.length > 0));
+  const src = frameLines.size
+    ? svg.replace(/<text[^>]*>([\s\S]*?)<\/text>/g, (tag, inner: string) => (frameLines.has(plainText(inner)) ? '' : tag))
+    : svg;
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(src);
   if (!m) return svg;
   const vx = Number(m[1]), vy = Number(m[2]), vw = Number(m[3]), vh = Number(m[4]);

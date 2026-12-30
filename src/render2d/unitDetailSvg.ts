@@ -245,7 +245,9 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   // so the measured ink ran the full height of the canvas and the drawing printed in the top half of the paper.
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / sheetScale).toFixed(1)}mm" height="${(H / sheetScale).toFixed(1)}mm" data-scale="${sheetScale}" data-unit-per-mm="${scale.toFixed(6)}" data-kind="unit-detail" data-id="${esc(u.id)}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="52" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp}`))}</text>`
+    // No project-and-date line inside the drawing. The page frame prints it in its heading band, and this one printed
+    // a second time under it — the detail page read «تفصيل وحدة — ركنة L بضلفتين (1000×820)» on top and
+    // «2026-12-30 · Kitchen» again inside the drawing's box. The frame's line is the sheet's, so the drawing keeps none.
     + out.join('')
     + `</svg>`;
 }
