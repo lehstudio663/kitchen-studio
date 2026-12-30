@@ -17,15 +17,20 @@ test('the tab opens on the technical drawing, with no ceiling over it', () => {
   assert.equal(DEFAULT_VIEW_3D.signal, 0);
 });
 
-test('the ceiling follows the display mode: off in the drawing, on in the lit view', () => {
-  // Lit view: the slab is on, because a room lit from a surface nobody can see reads as an open box.
-  const lit = withTechnical(DEFAULT_VIEW_3D, false);
-  assert.equal(lit.technical, false);
-  assert.equal(lit.ceiling, true);
-  // And back into the drawing: the slab comes off again.
-  const back = withTechnical(lit, true);
+test('the tab has two modes and no third one: turning the drawing off is the colouring', () => {
+  // «التاب التفاعلي: technical و flat بس — مفيش حالة تالتة.» The lit render is not a state of this tab.
+  const colour = withTechnical(DEFAULT_VIEW_3D, false);
+  assert.equal(colour.technical, false);
+  assert.equal(colour.flat, true, 'the only thing beside the drawing is the flat colouring');
+  assert.equal(colour.ceiling, true, 'a coloured room keeps its ceiling: the slab is a surface, not a lid over a drawing');
+  const back = withTechnical(colour, true);
   assert.equal(back.technical, true);
+  assert.equal(back.flat, false);
   assert.equal(back.ceiling, false);
+  // And the same from the other side: the colouring off is the drawing, never a lit render.
+  const drawn = withFlat({ ...DEFAULT_VIEW_3D, flat: true, technical: false }, false);
+  assert.equal(drawn.technical, true);
+  assert.equal(drawn.flat, false);
 });
 
 test('a display mode never stacks on the other', () => {

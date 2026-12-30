@@ -2386,7 +2386,11 @@ export function App({ store }: { store: Store }) {
     // And it is the COLOURED perspective, not the technical line drawing: `technical: true` here printed a wireframe
     // of white lines on white - no wood, no floor, no light - on the client's page. The engineering page is a picture
     // of the kitchen he designed, which is what «الـ3D يبقى صورة مش سكتش» asks for in the first place.
-    setView3d((v) => ({ ...v, technical: false, preset: 'paper' }));
+    // The page is the COLOURED render, and it is the one place the lit path still runs: the tab itself has only the
+    // drawing and the flat colouring, so the export asks for this mode explicitly instead of inheriting whatever the
+    // tab happened to be in. `flat: false` is what makes the page the same picture whether he exported from the
+    // drawing or from the colouring.
+    setView3d((v) => ({ ...v, technical: false, flat: false, preset: 'paper' }));
     // The live view captures a paper frame only while this is on: the readback is a 3200x2400 image, not a thing to
     // do on every frame of a kitchen he is turning.
     setPaperCapture(true);

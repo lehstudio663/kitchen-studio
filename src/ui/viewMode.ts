@@ -30,7 +30,10 @@ export const DEFAULT_VIEW_3D: View3d = {
 };
 
 /**
- * The two display modes are exclusive: a drawing and a colouring of the same geometry, never both.
+ * The tab has exactly two display modes, and they are exclusive: the drawing and a colouring of the same geometry.
+ * There is no third state — the lit render is not a mode of this tab at all. It is built on demand for the sheet's
+ * perspective page and torn down after it, so the phone never pays for lights, a shadow map or a Standard material
+ * while he is turning a kitchen. «الرندر ده هيتعمل على تصدير» — the render is made at export, on a machine that can.
  *
  * The ceiling comes off with the technical view and comes back with the lit one. A lit room with the slab hidden is
  * an open box lit from a surface nobody can see, which is the defect the switch was turned on to fix; a technical
@@ -38,7 +41,7 @@ export const DEFAULT_VIEW_3D: View3d = {
  * so the drawing is the one that decides.
  */
 export function withTechnical(v: View3d, on: boolean): View3d {
-  return { ...v, technical: on, flat: on ? false : v.flat, ceiling: !on };
+  return { ...v, technical: on, flat: !on, ceiling: !on };
 }
 
 /**
@@ -46,7 +49,7 @@ export function withTechnical(v: View3d, on: boolean): View3d {
  * The ceiling is left exactly as it was: it is a surface like any other in this mode, and only the drawing rules it out.
  */
 export function withFlat(v: View3d, on: boolean): View3d {
-  return { ...v, flat: on, technical: on ? false : v.technical };
+  return { ...v, flat: on, technical: !on, ceiling: on ? v.ceiling : false };
 }
 
 /**
