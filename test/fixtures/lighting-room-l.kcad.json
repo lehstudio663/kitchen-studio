@@ -1,0 +1,45 @@
+{
+ "schemaVersion": 1,
+ "id": "lighting-room-l",
+ "name": "lighting-room-l",
+ "ceilingHeight": 2700,
+ "wallThickness": 100,
+ "room": [
+  {
+   "x": 0,
+   "y": 0
+  },
+  {
+   "x": 4200,
+   "y": 0
+  },
+  {
+   "x": 4200,
+   "y": 2400
+  },
+  {
+   "x": 2400,
+   "y": 2400
+  },
+  {
+   "x": 2400,
+   "y": 4200
+  },
+  {
+   "x": 0,
+   "y": 4200
+  }
+ ],
+ "openings": [],
+ "settings": {
+  "windowClearance": 0,
+  "minUnitWidth": 200
+ },
+ "units": [],
+ "worktop": {
+  "thickness": 30,
+  "frontOverhang": 20,
+  "sideOverhang": 0
+ },
+ "points": []
+}
