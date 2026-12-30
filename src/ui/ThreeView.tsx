@@ -720,8 +720,17 @@ if (typeof window !== 'undefined' && import.meta.env?.DEV) {
 function PaperMount({ project }: { project: Project }): ReactElement {
   const [signal, setSignal] = useState(0);
   useEffect(() => {
-    const t = setTimeout(() => setSignal(Date.now()), 500);
-    return () => clearTimeout(t);
+    // One nudge at 500 ms drew exactly two frames and stopped, and both were black: the view renders on demand, so a
+    // capture that only waits for a clock gets whatever the mount happened to draw before the scene existed. Ten
+    // nudges over three seconds keep it drawing until the kitchen is built, and the capture takes a frame from after
+    // that.
+    let n = 0;
+    const t = setInterval(() => {
+      n += 1;
+      setSignal(Date.now());
+      if (n >= 10) clearInterval(t);
+    }, 320);
+    return () => clearInterval(t);
   }, []);
   return (
     <ThreeView
