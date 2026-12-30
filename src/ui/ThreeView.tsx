@@ -1201,7 +1201,10 @@ export function ThreeView({
     }
     s.add(dir);
     shadowKey.current = dir;
-    const fill = new THREE.DirectionalLight(0xdce7ff, 0.24 * gainRef.current);
+    // «النور مش بيلمس الحيطة»: the key stands outside the window's own corner, so on walls 1 and 2 its N·L is
+    // negative and they were lit by the warm LED strip alone — a brown wall that read as a defect. The fill is the
+    // light from the far corner that touches what the key cannot. 0.24 was a hint; it is a light now.
+    const fill = new THREE.DirectionalLight(0xdce7ff, 0.8 * gainRef.current);
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);
