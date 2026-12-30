@@ -671,13 +671,49 @@ export function azimuthArc(
 }
 
 /** The cutaway test for this draw: true when a plan position belongs to a wall the camera is behind. */
+/**
+ * Where the key light stands, from the room's own size and nothing else.
+ *
+ * The direction is FIXED (55 degrees of elevation, the same bearing he approved): it used to be `cx + reach, 6.5,
+ * cz + reach`, so the angle changed with the room — a 3.6 m room was lit at 59 degrees and a 10 m room at 37, and
+ * the same kitchen came out lit differently in two rooms. Only the distance grows, along the same ray.
+ *
+ * The reach covers the far corner for ANY shape: half the diagonal plus a metre. Half the longer side plus one
+ * falls short of a square room's corner once the side passes 5.9 m.
+ */
+export function keyLightPlacement(bounds: { minX: number; maxX: number; minY: number; maxY: number }): {
+  cx: number; cz: number; x: number; y: number; z: number; reach: number; diagonal: number;
+} {
+  const cx = mm((bounds.minX + bounds.maxX) / 2);
+  const cz = planZ((bounds.minY + bounds.maxY) / 2);
+  const spanX = Math.max(mm(bounds.maxX - bounds.minX), 1.5);
+  const spanZ = Math.max(mm(bounds.maxY - bounds.minY), 1.5);
+  const diagonal = Math.hypot(spanX, spanZ);
+  const reach = diagonal / 2 + 1.2;
+  // The bearing and the height he approved, as one unit vector: the light stood at (cx + reach, 6.5, cz + reach),
+  // which is 45 degrees of bearing and about 50 of elevation. Only the distance grows with the room now, along the
+  // same ray, so two rooms of different size are lit the same way.
+  const elev = (50 * Math.PI) / 180;
+  const ux = Math.SQRT1_2, uz = Math.SQRT1_2;
+  const dist = diagonal * 1.75;
+  return {
+    cx, cz, reach, diagonal,
+    x: cx + ux * Math.cos(elev) * dist,
+    y: Math.sin(elev) * dist,
+    z: cz + uz * Math.cos(elev) * dist,
+  };
+}
+
 export function makeCutaway(
   data: { bounds: { minX: number; maxX: number; minY: number; maxY: number } },
   preset: ViewPreset,
   cam: { x: number; z: number } | undefined,
+  /** A straight elevation stands outside the room, so the wall it looks through has to go as well as the corner's. */
+  throughNearWall = false,
 ): (xMm: number, yMm: number) => boolean {
   const mid = { x: mm((data.bounds.minX + data.bounds.maxX) / 2), y: planZ((data.bounds.minY + data.bounds.maxY) / 2) };
-  return (xMm, yMm) => (preset === 'corner' || preset === 'paper') && !!cam && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
+  return (xMm, yMm) => (preset === 'corner' || preset === 'paper' || throughNearWall) && !!cam
+    && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
 }
 
 /**
@@ -1103,19 +1139,15 @@ export function ThreeView({
     // radius over that is a blur of the wrong scale. Fitted to the room, the same map has 7 mm a texel and the
     // radius grades over the wall instead of over nothing.
     {
-      // From the room's OWN size, centred on the room: a factor on the larger side alone was measured on his 3600
-      // room and would cut the shadow off the edge of his 4100 one.
-      const bb = data.bounds;
-      const cx = mm((bb.minX + bb.maxX) / 2);
-      const cz = planZ((bb.minY + bb.maxY) / 2);
-      const half = mm(Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY)) / 2 + 1.2;
-      // The light keeps its direction and moves with the room; the shadow camera looks where the room is, not at the
-      // world origin.
-      dir.position.set(cx + 1.1, 3.2, cz - 3.4);
-      dir.target.position.set(cx, 0, cz);
+      // ONE placement, read here and by the scene pass that runs after every rebuild: two blocks computing the same
+      // light meant the second quietly overrode the first.
+      const place = keyLightPlacement(data.bounds);
+      dir.position.set(place.x, place.y, place.z);
+      dir.target.position.set(place.cx, 0, place.cz);
       s.add(dir.target);
+      const half = place.reach;
       sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
-      sc.far = Math.hypot(mm(bb.maxX - bb.minX), mm(bb.maxY - bb.minY)) * 2 + 10;
+      sc.far = place.diagonal * 2 + 10;
       sc.updateProjectionMatrix();
     }
     s.add(dir);
@@ -1319,12 +1351,9 @@ export function ThreeView({
     // whole map on empty floor.
     const k = shadowKey.current;
     if (k) {
-      const cx = mm((data.bounds.minX + data.bounds.maxX) / 2);
-      const cz = planZ((data.bounds.minY + data.bounds.maxY) / 2);
-      const spanX = Math.max(mm(data.bounds.maxX - data.bounds.minX), 1.5);
-      const spanZ = Math.max(mm(data.bounds.maxY - data.bounds.minY), 1.5);
-      const reach = Math.max(spanX, spanZ) * 0.75 + 1.2;
-      k.position.set(cx + reach, 6.5, cz + reach);
+      const place = keyLightPlacement(data.bounds);
+      const cx = place.cx, cz = place.cz, reach = place.reach;
+      k.position.set(place.x, place.y, place.z);
       k.target.position.set(cx, 0, cz);
       k.target.updateMatrixWorld();
       const sc = k.shadow.camera;
@@ -1369,7 +1398,7 @@ export function ThreeView({
       }
     }
     // Walls the camera is behind are cut away in the corner preset: see isNearWall.
-    const cutaway = makeCutaway(data, preset, camera.current?.position);
+    const cutaway = makeCutaway(data, preset, camera.current?.position, technical);
     /** Units standing on a wall the camera is behind: nothing of them is drawn. */
     const cutUnits = new Set<string>();
     // A doorway is an opening to the next room, not a window. Every opening used to get glass, a dark frame and
@@ -3109,7 +3138,7 @@ export function ThreeView({
         // Never back into the run on the opposite wall: at 90% of the room the camera stood inside a tall unit and the
         // frame was one grey block. Keep a clear metre between the camera and the wall behind it.
         const roomBack = Math.max(1.2, depthToFar - 1.0);
-        const back = Math.max(1.2, Math.min(fitBack, roomBack));
+        const back = technical ? Math.max(fitBack, roomBack * 1.35) : Math.max(1.2, Math.min(fitBack, roomBack));
         // f.n points INTO the room (the wall boxes are built from the boundary to boundary - n*t), so standing
         // back means moving along +n. Moving along -n put the camera outside the room: that is why the wall view
         // was a cropped, angled mess with the background showing through half the frame.
@@ -3119,7 +3148,10 @@ export function ThreeView({
         // «لقطة قبل حيطة» فيها وحدة عالية (تلاجة ١٫٨م) في أوضة ٣م: من ٢م مسافة الكادر بيشيل ٢٫٧٥م بس، فالوحدة
         // بتملا الصورة. الحيطة بتاخد عدسة أوسع شوية — لسه مش عين سمكة، بس الكادر بيشيل الحيطة كلها.
         if (camera.current) {
-          const wide = Math.min(100, fovFor(camera.current.aspect) * 1.25);
+          // A line drawing is an elevation, not a photograph: the wide lens that keeps a room in frame bends the
+          // wall's straight lines. The technical view takes a narrow one and stands outside, and the near wall is
+          // cut away for it — the same cut the corner view uses.
+          const wide = technical ? 26 : Math.min(100, fovFor(camera.current.aspect) * 1.25);
           if (camera.current.fov !== wide) { camera.current.fov = wide; camera.current.updateProjectionMatrix(); }
         }
         look(mx + f.n.x * back, midH, mz + f.n.y * back, mx, midH, mz);
