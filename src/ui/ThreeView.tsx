@@ -106,6 +106,9 @@ function skyTexture(): THREE.Texture {
   // A real sky, not a pale wash: deep at the top, opening toward the horizon, and the ground beyond the roofs darker
   // than the sky. Measured against the references, a window is the brightest thing in the frame - and a sky with no
   // range in it reads as a pale panel however bright it is.
+  // A sunlit sky, not an evening one. The old stops topped out at 127 in the upper third, so the window measured
+  // 149 while the splashback beside it measured 183: the window was darker than the wall around it, which no real
+  // room does. Daylight through glass is the brightest thing in a kitchen photograph; the wall is the dark side.
   grad.addColorStop(0, '#3f7fb8');
   grad.addColorStop(0.38, '#7fb0d6');
   grad.addColorStop(0.6, '#c3dae8');
@@ -1147,6 +1150,24 @@ const ceilWanted = (): boolean => {
   }
 };
 
+/** The window's area light is on by default; `?win=0` leaves the room to the key alone, to measure the key's own falloff. */
+const winWanted = (): boolean => {
+  try {
+    return new URLSearchParams(window.location.search).get('win') !== '0';
+  } catch {
+    return true;
+  }
+};
+
+/** The sky fill is on by default; `?dir=0` drops the hemisphere and both directionals, to measure a local light alone. */
+const dirWanted = (): boolean => {
+  try {
+    return new URLSearchParams(window.location.search).get('dir') !== '0';
+  } catch {
+    return true;
+  }
+};
+
 /** Contact shading is on by default; `?ao=0` draws the frame exactly as it was before it existed. */
 const contactWanted = (): boolean => {
   try {
@@ -1406,10 +1427,10 @@ export function ThreeView({
     // The ground colour is what every surface facing DOWN is lit by. It was a light beige, so a worktop's underside
     // and the recessed plinth took the same light as the faces above them: a plinth came out brighter than the door
     // above it, and a worktop's belly was as bright as its top. Dark ground, and the faces that point down stay dark.
-    const sky = new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.03 * gainRef.current);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x1a1a1a, dirWanted() ? 0.03 * gainRef.current : 0);
     s.add(sky);
     skyLight.current = sky;
-    const dir = new THREE.DirectionalLight(0xfff0dc, 1.7 * gainRef.current);
+    const dir = new THREE.DirectionalLight(0xfff0dc, dirWanted() ? 0.5 * gainRef.current : 0);
     // «مصدر ضوء واحد»: from straight above, every vertical face was in shadow and only the sky lit it, so the room
     // read as one flat value. The key now stands outside the window and rakes across the fronts, which is where the
     // light in a kitchen photograph comes from.
@@ -1481,7 +1502,7 @@ export function ThreeView({
     // «النور مش بيلمس الحيطة»: the key stands outside the window's own corner, so on walls 1 and 2 its N·L is
     // negative and they were lit by the warm LED strip alone — a brown wall that read as a defect. The fill is the
     // light from the far corner that touches what the key cannot. 0.24 was a hint; it is a light now.
-    const fill = new THREE.DirectionalLight(0xdce7ff, 0.8 * gainRef.current);
+    const fill = new THREE.DirectionalLight(0xdce7ff, dirWanted() ? 0.25 * gainRef.current : 0);
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);
@@ -1511,7 +1532,7 @@ export function ThreeView({
     // where the references run 77-112. A window is a local source, and its falloff is what puts a gradient across a
     // door and a run of light down a floor. The area light is the one light here with real falloff, so it carries the
     // gradient and the key carries the shadows.
-    const win = new THREE.RectAreaLight(0xfff6e8, 20 * gainRef.current, 1.6, 1.2);
+    const win = new THREE.RectAreaLight(0xfff6e8, winWanted() ? 20 * gainRef.current : 0, 1.6, 1.2);
     win.lookAt(0, 1.2, 0);
     s.add(win);
     windowLight.current = win;
@@ -1813,7 +1834,7 @@ export function ThreeView({
         const skyTest = (() => { try { return new URLSearchParams(window.location.search).get('skytest') === '1'; } catch { return false; } })();
         const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
           map: skyTest ? null : skyTex.current, toneMapped: false,
-          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(1.0, 1.0, 1.0),
+          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(2.45, 2.45, 2.45),
           side: skyTest ? THREE.DoubleSide : THREE.FrontSide,
         }));
         // The map is taken from a ref that the setup fills later, so a card built before that line was born with
@@ -1822,6 +1843,9 @@ export function ThreeView({
         {
           const bm = mesh.material as THREE.MeshBasicMaterial;
           if (!skyTest && !bm.map && skyTex.current) { bm.map = skyTex.current; bm.needsUpdate = true; }
+          // Set here as well as at construction: a card that already exists keeps the material it was born with, so
+          // the multiplier lived only in the branch that builds it and an existing card never saw it.
+          if (!skyTest) bm.color.setRGB(2.45, 2.45, 2.45);
         }
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
@@ -2648,7 +2672,10 @@ export function ThreeView({
             // wall's own matt gloss the band read 132.8 where the references sit at 152-172.
             mat = new THREE.MeshStandardMaterial({
               map: e ? boardTexture(ts.w, ts.h, e.look, jointOf(bs.jointMm), e.id) : tileTexture(ts.w, ts.h, bs.colour, jointOf(bs.jointMm)),
-              roughness: Math.min(gloss, 0.24), metalness: 0.02, envMapIntensity: 1.8,
+              // 1.8 here was the flat filler: with every light off the band still read 165, because the environment
+              // lit it by itself and the spot added nothing visible. It is the same bounce as the wall (0.65), not
+              // a second key. At 0.4 the band goes to 57 with the lights off, so what lights it is the room.
+              roughness: Math.min(gloss, 0.24), metalness: 0.02, envMapIntensity: 0.28,
             });
           } else if (bs.kind === 'wall') {
             const map = pbr.current.wall?.[0]?.clone() ?? null;
@@ -2663,6 +2690,12 @@ export function ThreeView({
             old.map?.dispose();
             old.dispose();
           }
+        }
+        // Set outside the signature guard: the material is only rebuilt when the finish changes, so a number written
+        // inside that branch reaches the screen once and then never again. That is how 1.8 survived the edit to 0.4
+        // and the band stayed at 165. Same fault as the floor's gloss and the ceiling grid's intensity.
+        if (!technical && bs.kind === 'tile') {
+          (mesh.material as THREE.MeshStandardMaterial).envMapIntensity = 0.28;
         }
         // The joint sits on the tile module, so the band is counted in tiles rather than one stretched photo.
         if (!technical) {
