@@ -37,6 +37,7 @@ import { centroid } from '../core/geometry';
 import { exportGlb } from '../render3d/glb';
 import { sceneJson } from '../render3d/sceneExport';
 import { ThreeView, type ViewPreset } from './ThreeView';
+import { DEFAULT_VIEW_3D, withFlat, withFullShot, withTechnical, type View3d } from './viewMode';
 import { CATALOGUE, newOpening, newUnitOr, snapAlong } from './logic';
 import { openingEnds, openingHeight, withOpeningHeight } from '../core/openings';
 import { POINT_KINDS, pointEnds, pointsOf } from '../core/points';
@@ -1080,8 +1081,8 @@ function ApplianceGlyph({ kind }: { kind: string }): ReactElement | null {
 
 /* ---------------- 3D ---------------- */
 function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }: {
-  p: Project; t: Strings; view: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; flat: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean };
-  setView: (v: { preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; flat: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }) => void;
+  p: Project; t: Strings; view: View3d;
+  setView: (v: View3d) => void;
   selUnit: string | null; onSelect: (id: string | null) => void; tapeText: string;
   /** The picked unit's drawn size, w x d x h in mm, from the 3D view itself. */
   selSize: { w: number; d: number; h: number } | null;
@@ -1092,6 +1093,14 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
     <>
       <h3>{t.threeD}</h3>
       <div className="grid2" data-testid="three-presets">
+        {/* «لقطة كاملة»: the fit, from anywhere. He can orbit, pan and pinch the drawing away from the frame, and the
+            presets are the only way back — and none of them was the fit he opened on. This is that way back, and it
+            is first in the list because it is the one a thumb reaches for after a wrong drag. */}
+        <button
+          className={'btn' + (view.preset === 'paper' ? ' pri' : '')}
+          data-testid="view-full"
+          onClick={() => setView(withFullShot(view))}
+        >{t.fullShot}</button>
         <button className="btn" data-testid="view-corner" onClick={() => preset('corner')}>{t.viewCorner}</button>
         <button className="btn" data-testid="view-top" onClick={() => preset('top')}>{t.viewTop}</button>
         <button className="btn" data-testid="view-eye" onClick={() => preset('eye')}>{t.viewEye}</button>
@@ -1125,14 +1134,14 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
           data-testid="toggle-technical"
           // The two display modes are exclusive: a drawing and a colouring of the same geometry, not two switches
           // that can both be on.
-          onClick={() => setView({ ...view, technical: !view.technical, flat: false })}
+          onClick={() => setView(withTechnical(view, !view.technical))}
         >{t.technicalView}</button>
         {/* The second mode: the same geometry in flat colour, with no light at all. «عندي بس الرسم الهندسي، والرسم
             الهندسي بس ملوّن» - the lit render is not built on his phone; a real render is made from the export. */}
         <button
           className={'btn' + (view.flat ? ' pri' : '')}
           data-testid="toggle-flat"
-          onClick={() => setView({ ...view, flat: !view.flat, technical: view.flat ? view.technical : false })}
+          onClick={() => setView(withFlat(view, !view.flat))}
         >{t.flatView}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
@@ -2338,7 +2347,7 @@ export function App({ store }: { store: Store }) {
   // The ceiling starts off in «زاوية», which is the view the app opens in: switched on there it is a slab across
   // the top of the frame, and what he sees must not change without his word. The switch works in every preset; it
   // is only unavailable in «من فوق», where the button says so.
-  const [view3d, setView3d] = useState<{ preset: ViewPreset; signal: number; ceiling: boolean; walls: boolean; technical: boolean; flat: boolean; swing: 'closed' | 'all' | 'one'; transparent: boolean }>(// The tab opens on the view that shows the whole kitchen. It opened at eye level, and from inside a 3 m room a
+  const [view3d, setView3d] = useState<View3d>(// The tab opens on the view that shows the whole kitchen. It opened at eye level, and from inside a 3 m room a
   // 64 degree lens shows a third of the run: he opened the tab on a close crop and called the render bad.
   // The ceiling was off by default, so no ceiling spot was in any picture and the room was lit from a surface that
   // was not drawn. On, and it comes off by itself for a camera at or above the ceiling (`ceilingVisible`).
@@ -2346,7 +2355,10 @@ export function App({ store }: { store: Store }) {
   // phone is a close crop of two walls: measured here, the camera opened at (1.92, 1.95, 3.25) in a 4.1 x 3.6 x 2.7
   // room - inside the room - and the first thing he saw was a blank white corner. `paper` stands outside the room's
   // own box and fits it, which is the axonometric overview he pointed at as the right one.
-  { preset: 'paper', signal: 0, ceiling: true, walls: true, technical: true, flat: false, swing: 'closed', transparent: false });
+  // The ceiling: OFF by default in the technical view. «السقف مقفول افتراضي في العرض الهندسي» — the drawing is read
+  // from above, and a slab over it is a lid on the picture. It comes back on with the lit view, which is where the
+  // slab was turned on in the first place (a room lit from a surface nobody can see reads as an open box).
+  DEFAULT_VIEW_3D);
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
   const wide = useWide();
