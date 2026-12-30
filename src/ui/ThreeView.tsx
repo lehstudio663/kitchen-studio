@@ -902,6 +902,7 @@ async function renderPaperShotOnce(p: Project): Promise<{ dataUrl: string; width
   }
 }
 
+
 export type TechnicalSurface = 'keep' | 'solid' | 'hide';
 
 export function technicalSurface(kind: SceneKind, isAppliance: boolean): TechnicalSurface {
@@ -3992,8 +3993,12 @@ export function ThreeView({
     // depended on the viewport's shape: the same room was framed on a 390x844 phone and lost in white space on a
     // 360x800 one, which is what he saw on his own phone. The distance is now derived from the room's own size
     // and the lens actually in use, so the room fills the frame at any aspect ratio.
-    const fovH = (64 * Math.PI) / 180;
     const fovV = () => (((camera.current?.fov ?? 60) * Math.PI) / 180);
+    // The horizontal field is the VERTICAL one and the screen's own aspect, not a 64-degree constant typed beside it.
+    // On his phone (390x467, fov 60) the real horizontal field is 51.4 degrees; the presets framed the room for 64 and
+    // stood too close, which is a kitchen overflowing the frame and a corner filling the screen. A number used by both
+    // the check and the drawing has to be one number, and it has to come from the view.
+    const fovH = 2 * Math.atan(Math.tan(fovV() / 2) * Math.max(0.2, camera.current?.aspect ?? 1));
     const fill = (radius: number, targetY: number, topY: number): number => {
       // Distance at which a sphere holding the room sits inside both fields, with a small margin.
       const rx = mm(b.maxX - b.minX) / 2, rz = mm(b.maxY - b.minY) / 2;
@@ -4181,6 +4186,23 @@ export function ThreeView({
     draw();
     (window as unknown as Record<string, unknown>).__three = {
       orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(),
+      /** What one frame actually costs: draw calls, triangles, the pixel ratio the canvas is running at, and the
+       * buffer it draws into. «The app is slow» is answered here or not at all. */
+      info: () => {
+        const rr = renderer.current;
+        if (!rr) return null;
+        return {
+          calls: rr.info.render.calls,
+          triangles: rr.info.render.triangles,
+          geometries: rr.info.memory.geometries,
+          textures: rr.info.memory.textures,
+          programs: rr.info.programs?.length ?? null,
+          pixelRatio: rr.getPixelRatio(),
+          dpr: window.devicePixelRatio,
+          buffer: [rr.domElement.width, rr.domElement.height],
+          css: [rr.domElement.clientWidth, rr.domElement.clientHeight],
+        };
+      },
       /** The wall cull as it actually stands: every registered wall, its outward normal, the camera's signed distance
        *  along it, and whether the mesh is visible. A wall left in the picture is read from this, not guessed at. */
       walls: [...wallCull.current.entries()].map(([id, w]) => {
@@ -4463,7 +4485,16 @@ export function ThreeView({
       if (mode === 'pinch' && pts.size >= 2) {
         const [a, b] = [...pts.values()] as [{ x: number; y: number }, { x: number; y: number }];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        o.radius = Math.min(40, Math.max(1.2, (radiusStart * pinchStart) / Math.max(d, 1)));
+        // The floor is the fit distance, not 1.2 m: a pinch may not walk the eye into the room.
+        const cam = camera.current;
+        const zb = cam
+          ? zoomBounds(
+            { w: mm(data.bounds.maxX - data.bounds.minX), d: mm(data.bounds.maxY - data.bounds.minY), h: mm(project.ceilingHeight ?? 2400) },
+            cam.fov,
+            cam.aspect,
+          )
+          : { min: 1.2, max: 40 };
+        o.radius = Math.min(zb.max, Math.max(zb.min, (radiusStart * pinchStart) / Math.max(d, 1)));
         draw();
         return;
       }
