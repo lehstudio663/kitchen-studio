@@ -287,7 +287,9 @@ export function buildScene(
       if (towelPart) {
         polygons.push({
           id: `${u.id}-towel`, kind: 'unit', layer: layerOf(u), points: towelPart.points,
-          z0: towelPart.z0, z1: towelPart.z1, unitId: u.id, cue: 'towel-bar', colour: '#3A3D42', metal: 0.65,
+          // Steel, not charcoal. At 0x3A3D42 with metalness 0.65 the bar had almost nothing in the room to reflect and
+          // rendered at 16 — a black line across the unit under the worktop, which reads as a slot cut in the door.
+          z0: towelPart.z0, z1: towelPart.z1, unitId: u.id, cue: 'towel-bar', colour: '#C8CED4', metal: 0.3,
         });
       }
       // A dedicated sink base is drawn by its own parts, hollow for the basin. An older «حوض» keeps its
@@ -608,7 +610,12 @@ export function buildScene(
     // is a part that draws nothing - and it made a free-standing unit count one part fewer than the same unit on a wall.
     // An appliance has no leaves, so it has no slot between leaves: the plate was stuck on the hood's face as a
     // black panel over a unit that never had a front.
-    if (u.category !== 'appliance' && u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
+    // An appliance with no fronts of its own has no slot between leaves, so the plate was stuck on the hood's face as
+    // a black panel. Excluding every appliance took the sink base with it: it is categorised as an appliance but it
+    // draws a 200 mm fixed front over two doors, and with no plate behind that 6 mm slot the dark behind it showed as
+    // a black bar across the face. The test is whether the unit has fronts of its own, not what it is called.
+    const ownFronts = (u.leaves ?? 0) > 0 || (u.doors ?? 0) > 0 || (u.drawers ?? 0) > 0 || (u.drawerHeights?.length ?? 0) > 0;
+    if ((u.category !== 'appliance' || ownFronts) && u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
       const frs = frontsOf(u);
       const fBack = unitFaceOf(p, u);
       if (fBack) {
@@ -788,7 +795,7 @@ export function buildScene(
         // between two leaves must read as shadow, not as the pale carcass. Without it a free-standing column came out
         // one part short of the same column on a wall, and its joint read as no joint.
         const frsFree = frontsOf(u);
-        if (u.category !== 'appliance' && frsFree.length > 1) {
+        if ((u.category !== 'appliance' || ownFronts) && frsFree.length > 1) {
           const qx0 = Math.min(...frsFree.map((q) => q.x)) + 2, qx1 = Math.max(...frsFree.map((q) => q.x + q.width)) - 2;
           const qz0 = bottom + Math.min(...frsFree.map((q) => q.y)) + 2;
           const qz1 = bottom + Math.max(...frsFree.map((q) => q.y + q.height)) - 2;

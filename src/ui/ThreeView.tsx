@@ -758,7 +758,9 @@ export function polygonColour(
 ): number {
   // The plate behind the leaves, seen through the slots between them: it is a shadow, not a finish, so it carries
   // no colour of its own and never answers to a unit's colour.
-  if ((poly.cue ?? '').includes('shadow-plate')) return 0x161616;
+  // Charcoal, not black. The plate stands in for a slot in shadow, and a shadow is a dark grey: at 0x161616 it
+  // rendered at 16 against a 133 face, a hard black bar across the unit instead of a slot.
+  if ((poly.cue ?? '').includes('shadow-plate')) return 0x2b2b2b;
   if (poly.colour) return colourHex(poly.colour);
   if (poly.kind === 'floor') return COLOURS.floor!;
   // A leaf is a leaf on a base cabinet and on a wall cabinet alike: one door channel, not one per layer. Everything
