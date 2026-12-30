@@ -10,14 +10,19 @@ import { technicalSurface } from '../src/ui/ThreeView';
  * shading. Appliances used to keep their own materials (a steel fridge, a blue sink), which was right for the grey
  * version and wrong for paper: one coloured appliance on a white sheet reads as a rendering fault. Only glass keeps
  * a tint, because a pane with nothing in it stops reading as a pane.
+ *
+ * Changed on 31 Dec 2026: the owner asked for the drawing with zero colour, and a glass tint is colour. On the
+ * black-and-white view the window was the only grey panel in the picture - a colour on a page that has none. The
+ * opening is drawn white with its frame's own lines, which is how a window is drawn on paper.
  */
 
 test('an appliance is drawn on paper like everything else', () => {
   assert.equal(technicalSurface('unit', true), 'solid');
 });
 
-test('a window keeps its glass', () => {
-  assert.equal(technicalSurface('opening', false), 'keep');
+test('a window is drawn, not glazed', () => {
+  // Zero colour on the drawing: the pane's own material was the one grey panel on the sheet.
+  assert.equal(technicalSurface('opening', false), 'solid');
 });
 
 test('walls stay solid: the cutaway, not a transparency, is what lets you see inside', () => {
