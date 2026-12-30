@@ -1007,6 +1007,10 @@ export function ThreeView({
         for (const [id, m] of meshes.current) {
           if (wallCull.current.has(id)) continue;
           if (m.userData.kind === 'wall' || m.userData.kind === 'floor' || m.userData.kind === 'ceiling') continue;
+          // «العلب بتختفي»: a unit is never hidden by this rule, in any view. Measured: 27 of 48 units were drawn at the
+          // starting camera and 23 went at half a turn, because a unit standing within 750 mm of a cut wall went with
+          // the wall. The wall hides what is behind it by itself; a unit that is in the room stays in the picture.
+          if (m.userData.unitId !== undefined) continue;
           CULL_BOX.setFromObject(m).getCenter(centreOf);
           for (const w of cutPlanes) {
             const d = w.outward.dot(CULL_VEC.subVectors(centreOf, w.centre));
@@ -1021,14 +1025,9 @@ export function ThreeView({
         m.visible = true;
       }
     }
-    if (!technical) for (const [id, w] of boxCull.current) {
-      const m = meshes.current.get(id);
-      if (!m) continue;
-      // The same 0.15 as the walls: at 0.05 a unit at a grazing angle outlived the wall it stands on and read
-      // as a box floating in the air over the cut edge.
-      const outside = w.outward.dot(CULL_VEC.subVectors(c.position, w.centre)) > 0.15;
-      m.visible = !outside;
-    }
+    // And no second rule hides a unit either: this one hid any unit whose CENTRE sat more than 150 mm outside a cut
+    // wall's plane, and a centre is not a measure of a unit. Removed in every view - the depth buffer draws a wall in
+    // front of what stands behind it, and a wall that is cut is not there at all.
     // A unit goes as one piece. Every mesh that belongs to a unit is hidden with it: the body was culled and the
     // leaf stayed, which is the box floating over the cut edge he saw on the sheet's page.
     // Only from OUTSIDE the room. The test asks whether the eye stands beyond a unit's own plane, which is the right
