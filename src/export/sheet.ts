@@ -654,6 +654,18 @@ async function pageFrame(dataUrl: string): Promise<{ bytes: Uint8Array; width: n
   return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
 }
 
+/** A captured picture as a page the sheet can frame: the same chrome every drawing page gets, around a photo. */
+function imagePageSvg(frame: { bytes: Uint8Array; width: number; height: number }): string {
+  let bin = '';
+  for (let i = 0; i < frame.bytes.length; i += 8192) {
+    bin += String.fromCharCode(...frame.bytes.subarray(i, i + 8192));
+  }
+  const href = `data:image/jpeg;base64,${btoa(bin)}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" `
+    + `viewBox="0 0 ${frame.width} ${frame.height}" width="${frame.width}" height="${frame.height}">`
+    + `<image x="0" y="0" width="${frame.width}" height="${frame.height}" xlink:href="${href}" href="${href}" /></svg>`;
+}
+
 /** Plan PNG: the same drawing, one image. */
 export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   return raster(planSvg(p, { fontScale: 2, legend: true }), 2400, 'image/png');
@@ -773,7 +785,12 @@ export async function sheetPdf(
     const frame = await pageFrame(technicalShot.dataUrl);
     if (!frame) droppedPages.push({ name: 'المنظور', why: 'الصورة طلعت سودا أو فاضية' });
     if (frame) {
-      await addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
+      // The perspective was the one page in the set with no name on it: no title band, no header, no margin - a full
+      // bleed picture that could have come from anywhere, in a sheet where every other page says whose kitchen it is.
+      // It goes through the same page frame as the drawings now, so it carries the same title and the same header.
+      const shotPage = await fitPage(imagePageSvg(frame), 'المنظور');
+      const shot = await raster(shotPage, 2400, 'image/jpeg');
+      await addPage({ jpeg: shot.bytes, width: shot.width, height: shot.height, ...pageOf(shotPage) }, 'المنظور');
       lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0, xMm: 0, yMm: 0 });
     }
   }
