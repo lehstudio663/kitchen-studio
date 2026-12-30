@@ -2879,6 +2879,10 @@ export function ThreeView({
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = poly.id;
+        // Measuring switch: with the pane out of the way, the window rect says whether the glass is what caps the sky.
+        if (isGlass) {
+          try { if (new URLSearchParams(window.location.search).get('nopane') === '1') mesh.visible = false; } catch { /* no URL */ }
+        }
         // A 2 mm arris is a third of a pixel on his phone, so the chamfer alone can never be seen: what the eye
         // reads as a bevel is the thin line the arris draws against the light, the contour a drawn kitchen puts on
         // every door. One line per leaf, on the leaf only, so the run stops reading as one painted surface.
