@@ -372,10 +372,26 @@ function leafGrain(): THREE.Texture {
     const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     // Lines at a veneer's pitch, and deliberately uneven: equal, unbroken strokes are what made the first pass read as
     // zebra. Each line has its own length, its own drift and its own weight, and some of them stop.
-    for (let i = 0; i < 260; i += 1) {
+    // Main, on the frame: the grain read as lines, not fibres, and the upper cabinets read as bamboo while the base
+    // read as wood. Both faults are the same one - lines a third of a pixel wide at phone scale alias into stripes.
+    // Fewer, wider, softer lines, plus a broad low-frequency figure, is what a veneer has at this size.
+    for (let i = 0; i < 70; i += 1) {
       const x0 = rnd() * 256;
-      const w = 0.4 + rnd() * 1.9;
-      const a = 0.02 + rnd() * 0.07;
+      const w = 8 + rnd() * 26;
+      const a = 0.008 + rnd() * 0.018;
+      g.strokeStyle = `rgba(96,68,40,${a.toFixed(4)})`;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(x0, -20);
+      let yy = -20;
+      let xx0 = x0;
+      while (yy < 280) { yy += 30 + rnd() * 70; xx0 += (rnd() - 0.5) * 6; g.lineTo(xx0, yy); }
+      g.stroke();
+    }
+    for (let i = 0; i < 90; i += 1) {
+      const x0 = rnd() * 256;
+      const w = 1.2 + rnd() * 3.3;
+      const a = 0.015 + rnd() * 0.035;
       g.strokeStyle = `rgba(96,68,40,${a.toFixed(3)})`;
       g.lineWidth = w;
       let y = -10 - rnd() * 40;
@@ -461,7 +477,9 @@ function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3, 
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  // 4 was not enough for a splash band seen at this angle: the joints alias into a diagonal zigzag across the tile,
+  // which is what he saw over the worktop. 16 is what the hardware allows and what a tiled wall needs.
+  t.anisotropy = 16;
   return t;
 }
 
@@ -3136,7 +3154,7 @@ export function ThreeView({
             // The leaf's UVs are in metres, so repeat 1 is one grain tile per metre: on a 500 mm door that is half a
             // tile across the whole panel, and the low-frequency lines read as stripes on a board. A veneer's pitch is
             // finer than that; 2.6 puts the lines at a leaf's own scale.
-            pm.map.repeat.set(2.6, 2.6);
+            pm.map.repeat.set(1.4, 1.4);
           } else if (pm.map) {
             pm.map = null;
           }
