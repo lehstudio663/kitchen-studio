@@ -1987,24 +1987,67 @@ export function ThreeView({
       let cx = 0, cy = 0;
       for (const q of pts) { cx += q.x; cy += q.y; }
       if (pts.length) { cx /= pts.length; cy /= pts.length; }
-      for (let i = 0; i < pts.length; i += 1) {
-        const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
-        const ax = mm(a.x), az = planZ(a.y), bx = mm(b.x), bz = planZ(b.y);
-        const len = Math.hypot(bx - ax, bz - az);
-        if (len < 0.05) continue;
-        let nx = -(bz - az) / len, nz = (bx - ax) / len;
-        const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-        if ((mm(cx) - mx) * nx + (planZ(cy) - mz) * nz < 0) { nx = -nx; nz = -nz; }
-        const d = 0.12; // 120 mm of falloff
+      // v0,v1 are the dark edge; v3,v2 the faded one.
+      const strip = (v0: number[], v1: number[], v2: number[], v3: number[]): void => {
         const g2 = new THREE.BufferGeometry();
         g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
-          ax, 0.0025, az, bx, 0.0025, bz, bx + nx * d, 0.0025, bz + nz * d,
-          ax, 0.0025, az, bx + nx * d, 0.0025, bz + nz * d, ax + nx * d, 0.0025, az + nz * d,
+          ...v0, ...v1, ...v2, ...v0, ...v2, ...v3,
         ]), 3));
-        // v=1 at the wall, v=0 at the far edge: the dark end of the gradient sits on the junction.
         g2.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0]), 2));
         g2.computeVertexNormals();
         grp.add(new THREE.Mesh(g2, gmat));
+      };
+      const frames = wallFrames(pts);
+      // Inward normal per wall: the room's own centroid decides which side is inside.
+      const inward = frames.map((f) => {
+        const mid = { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 };
+        const sgn = (cx - mid.x) * f.n.x + (cy - mid.y) * f.n.y >= 0 ? 1 : -1;
+        return { x: f.n.x * sgn, y: f.n.y * sgn };
+      });
+      // 1) wall/floor, all round the room, 120 mm
+      for (let i = 0; i < frames.length; i += 1) {
+        const f = frames[i]!, n2 = inward[i]!;
+        const ax = mm(f.a.x), az = planZ(f.a.y), bx = mm(f.b.x), bz = planZ(f.b.y);
+        const nx = n2.x, nz = -n2.y;
+        const d = 0.12;
+        strip([ax, 0.0025, az], [bx, 0.0025, bz], [bx + nx * d, 0.0025, bz + nz * d], [ax + nx * d, 0.0025, az + nz * d]);
+      }
+      // 2) plinth -> floor, in front of every base run: 100 mm on the floor, dark at the plinth
+      // 3) worktop -> leaves, 25 mm down the front
+      // 4) under the wall units -> splash, 60 mm, and the vertical corners, 80 mm
+      for (const u of project.units) {
+        if (u.shape !== 'straight' || u.panel) continue;
+        const f = frames[u.wall];
+        const n2 = inward[u.wall];
+        if (!f || !n2) continue;
+        const at = (along: number, d: number) => ({
+          x: mm(f.a.x + f.u.x * along + n2.x * d),
+          z: planZ(f.a.y + f.u.y * along + n2.y * d),
+        });
+        const wallLayer = u.elevation >= 1000;
+        const a0 = u.along + 2, a1 = u.along + u.width - 2;
+        if (a1 - a0 < 60) continue;
+        if (!wallLayer) {
+          const p0 = at(a0, u.depth - 50), p1 = at(a1, u.depth - 50);
+          const p2 = at(a1, u.depth + 50), p3 = at(a0, u.depth + 50);
+          strip([p0.x, 0.0035, p0.z], [p1.x, 0.0035, p1.z], [p2.x, 0.0035, p2.z], [p3.x, 0.0035, p3.z]);
+          const top = mm(u.elevation + u.height);
+          const q0 = at(a0, u.depth + 0.002), q1 = at(a1, u.depth + 0.002);
+          strip([q0.x, top, q0.z], [q1.x, top, q1.z], [q1.x, top - 0.025, q1.z], [q0.x, top - 0.025, q0.z]);
+        } else {
+          const bot = mm(u.elevation);
+          const q0 = at(a0, 0.002), q1 = at(a1, 0.002);
+          strip([q0.x, bot, q0.z], [q1.x, bot, q1.z], [q1.x, bot - 0.06, q1.z], [q0.x, bot - 0.06, q0.z]);
+        }
+      }
+      // vertical corners, 80 mm up both walls
+      const ceil = mm(project.ceilingHeight ?? 2400);
+      for (let i = 0; i < frames.length; i += 1) {
+        const f = frames[i]!, n2 = inward[i]!;
+        const c = { x: mm(f.a.x), z: planZ(f.a.y) };
+        const ex = mm(f.a.x + f.u.x * 80), ez = planZ(f.a.y + f.u.y * 80);
+        strip([c.x + n2.x * 0.002, 0, c.z - n2.y * 0.002], [ex + n2.x * 0.002, 0, ez - n2.y * 0.002],
+          [ex + n2.x * 0.002, ceil, ez - n2.y * 0.002], [c.x + n2.x * 0.002, ceil, c.z - n2.y * 0.002]);
       }
       s.add(grp);
     }
