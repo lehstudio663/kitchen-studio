@@ -302,7 +302,22 @@ export async function fitPage(
   // and a number that was 1.33x wrong. The drawing declares its own units per millimetre, and the printed scale is
   // computed from it: one fit, one place, no second path.
   const unitPerMm = Number(/data-unit-per-mm="([\d.]+)"/.exec(src)?.[1] ?? '1') || 1;
-  const printedScale = pickPrintedScale(10 / (fit * unitPerMm));
+  // The scale is picked from the fit, and the fit is measured from ink — so a thin line the measurement missed, or a
+  // text halo it read as white, leaves the drawing larger than the box it was fitted to. It then prints off the paper:
+  // a dimension chain reached the top edge of page 9 and the levels column reached the left edge of page 6. The guard
+  // steps to the next standard scale until the drawing really fits, and it can only ever make the page safer.
+  let printedScale = pickPrintedScale(10 / (fit * unitPerMm));
+  {
+    let guard = 0;
+    const fits = (sc: number): boolean => {
+      const mm = 10 / (sc * unitPerMm);
+      return inkW * mm <= availW - 2 && inkH * mm <= availH - 2;
+    };
+    while (!fits(printedScale) && guard < STANDARD_SCALES.length) {
+      printedScale = STANDARD_SCALES.find((x) => x > printedScale) ?? printedScale + 5;
+      guard += 1;
+    }
+  }
   // The drawing prints at exactly the scale it names: the paper millimetres per drawing unit come from that scale, not
   // from the fit, so a page never says one number and measures another.
   const perMm = 10 / (printedScale * unitPerMm);
