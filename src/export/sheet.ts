@@ -307,9 +307,14 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   const heading = `<text x="${(paperW / 2).toFixed(1)}" y="${(pad + fs * 1.1).toFixed(1)}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${safe}</text>`;
   // Whose sheet this is, at the right of the heading band. Small, quiet, and on every page — the workshop holding page
   // 27 of 41 can tell whose kitchen it is without finding page one.
-  const headerLine = pageHeaderLine
+  // The project's name is on the plan's own heading. Repeating it in the header line put «مطبخ تجربة» twice on one
+  // page, six centimetres apart, and the second one carried a date the heading did not.
+  const parts = pageHeaderLine.split(' · ');
+  const head0 = parts[0] ?? '';
+  const headerText = head0 && plainText(text).includes(plainText(head0)) ? parts.slice(1).join(' · ') : pageHeaderLine;
+  const headerLine = headerText
     ? `<g data-kind="page-header">`
-      + `<text x="${(paperW - pad - 20).toFixed(1)}" y="${(pad + head - 16).toFixed(1)}" text-anchor="end" font-size="44" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi(pageHeaderLine).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`
+      + `<text x="${(paperW - pad - 20).toFixed(1)}" y="${(pad + head - 16).toFixed(1)}" text-anchor="end" font-size="44" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi(headerText).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`
       + `<line x1="${pad.toFixed(1)}" y1="${(pad + head - 6).toFixed(1)}" x2="${(paperW - pad).toFixed(1)}" y2="${(pad + head - 6).toFixed(1)}" stroke="#c9d2da" stroke-width="2"/>`
       + `</g>`
     : '';

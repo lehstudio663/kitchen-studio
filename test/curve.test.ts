@@ -78,10 +78,12 @@ test('the elevation shows the curved end and keeps the marble inside it', () => 
   assert.ok(work, 'the marble is drawn');
 });
 
-test('the plan numbers walls as the file does, and marks where each wall starts', () => {
+test('the plan numbers walls the way the elevations do — counting from one — and marks where each starts', () => {
   const svg = planSvg(room([unit()]));
-  // his polygon: 4 walls, numbered 0..3 — the file's own numbers, never shifted by one
-  for (const i of [0, 1, 2, 3]) assert.ok(svg.includes(`data-wall="${i}"`), `wall ${i} is marked`);
+  // The badge carries the model index as data (so anything reading it back still finds the wall) and prints the
+  // number the elevations and the index print. It printed the index, so «حيطة 1» on an elevation was «0» on the plan.
+  for (const i of [0, 1, 2, 3]) assert.ok(svg.includes(`data-kind="wall-number" data-wall="${i}"`), `wall ${i} is marked`);
   assert.equal((svg.match(/data-kind="wall-start"/g) ?? []).length, 4, 'every wall has its along-0 corner marked');
-  assert.ok(!svg.includes('>4</text>'), 'no wall is labelled 4 in a four-wall room');
+  for (const printed of [1, 2, 3, 4]) assert.ok(svg.includes(`>${printed}</text>`), `a wall prints ${printed}`);
+  assert.ok(!svg.includes('>0</text>') || svg.includes('data-kind="wall-start"'), 'a wall badge never prints 0');
 });

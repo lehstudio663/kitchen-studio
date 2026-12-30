@@ -535,7 +535,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const at = frameToWorld(f, f.length * 0.25, 0);
       const badge = add(at, scale(f.n, -badgeOffset(sorted)));
       out.push(
-        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index}</text>`,
+        // The number the elevations and the index print: counted from one. It printed the model index, so the wall the
+        // elevation called «حيطة 1» was «0» on the plan — one wall with two numbers on one sheet.
+        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#222" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#fff">${f.index + 1}</text>`,
       );
       // Where this wall's numbers start: the corner `along` is measured from, marked with a 0 so a printed sheet
       // cannot be read from the wrong end. The badge above is the file's own wall number, not a shifted one.

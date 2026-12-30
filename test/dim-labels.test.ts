@@ -60,7 +60,9 @@ test('the sample kitchen plan has no two dimension labels intersecting', () => {
 test('no wall-number badge sits on a dimension label', () => {
   const svg = planSvg(sampleKitchen());
   const badges: Array<{ x: number; y: number; r: number }> = [];
-  const re = /<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)" fill="#222"\/>/g;
+  // The badge carries `data-kind`/`data-wall` now, so the matcher allows attributes after the fill: a test that
+  // matched the old exact string stopped seeing the badges at all, which is a test that passes by measuring nothing.
+  const re = /<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)" fill="#222"[^>]*\/>/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(svg))) badges.push({ x: +m[1]!, y: +m[2]!, r: +m[3]! });
   assert.ok(badges.length >= 4, 'every wall has a badge');

@@ -24,30 +24,28 @@ interface Row {
   cell: string;
 }
 
-const MINI_W = 380;
+const MINI_W = 340;
 const MINI_H = 300;
 
 /** One unit, drawn by the plan, framed to its own footprint. */
-function unitCell(build: (p: Project) => void, frame?: { x0: number; y0: number; x1: number; y1: number }): string {
+function unitCell(build: (p: Project) => void, frame?: { x0: number; y0: number; x1: number; y1: number }, box = { w: MINI_W, h: MINI_H }): string {
   const p = createProject({ name: 'رمز', width: 2400, length: 2000 });
   build(p);
   const svg = planSvg(p, { showDimensions: false, showLabels: false, fontScale: 1 });
   const inner = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
   // Framed on the unit itself, not on the room: a symbol a tenth of the cell is a symbol nobody can read.
   const pts = p.units.flatMap((u) => unitFootprint(p.room, u));
-  const pad = 220;
+  const pad = 120;
   // An opening has no unit to frame: its own span on the wall is the frame, or the cell shows a piece of empty room.
   const b = frame ?? (pts.length ? {
     x0: Math.min(...pts.map((q) => q.x)), y0: Math.min(...pts.map((q) => q.y)),
     x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)),
   } : { x0: 0, y0: 0, x1: 2400, y1: 2000 });
   const vb = `${b.x0 - pad} ${b.y0 - pad} ${b.x1 - b.x0 + pad * 2} ${b.y1 - b.y0 + pad * 2}`;
-  return `<svg x="0" y="0" width="${MINI_W}" height="${MINI_H}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
+  return `<svg x="0" y="0" width="${box.w}" height="${box.h}" viewBox="${vb}" preserveAspectRatio="xMidYMid meet">${inner}</svg>`;
 }
 
 export function legendSvg(p: Project): string {
-  const W = 1600;
-  const fs = 46;
   const rows: Row[] = [];
   // A base unit, an upper unit, a tall unit: the three tones the plan uses, drawn as the plan draws them.
   rows.push({
@@ -97,23 +95,39 @@ export function legendSvg(p: Project): string {
     cell: unitCell((mini) => { mini.openings = [{ id: 'o2', kind: 'door', wall: 0, along: 400, width: 900, sill: 0, head: 2100, hinge: 'left', swing: 'in' } as never]; }, { x0: 400, y0: -1200, x1: 1300, y1: 200 }),
   });
 
-  const rowH = 330;
-  const top = 150;
-  const H = top + rows.length * rowH + 260;
+  // A4 landscape in tenths of a millimetre, so the page prints at its own size and the rows fill it: ten rows on a
+  // page that is three-quarters white is a key nobody opens.
+  const W = 2970;
+  const H = 2100;
+  const margin = 110;
+  const cellW = 420;
+  const cellH = 0; // set below from the row height: a cell taller than its row overlaps the next one
+  const fs = 74;
+  const footH = 260;
+  const rowH = (H - margin * 2 - footH) / rows.length;
+  const cellBox = { w: cellW, h: Math.round(rowH) - 14 };
   const out: string[] = [];
   rows.forEach((r, i) => {
-    const y = top + i * rowH;
-    out.push(`<g data-kind="legend-row" transform="translate(80 ${y})">`);
-    out.push(r.cell);
-    out.push(`<text x="${MINI_W + 80}" y="120" font-size="${fs}" fill="#24303a">${bidi(r.label)}</text>`);
-    if (r.note) out.push(`<text x="${MINI_W + 80}" y="190" font-size="${fs * 0.82}" fill="#3b4652">${bidi(r.note)}</text>`);
+    const y = margin + i * rowH;
+    const cellX = W - margin - cellW;
+    // Read right to left: the symbol first, at the right edge, and its name immediately to its left. A row that put
+    // the words first made the eye cross the page to find what they were about.
+    out.push(`<g data-kind="legend-row">`);
+    out.push(`<rect x="${cellX}" y="${y + 6}" width="${cellW}" height="${cellBox.h}" fill="none" stroke="#d5dbe1" stroke-width="3"/>`);
+    // The cell is drawn at the row's own height: a cell taller than its row overlaps the row under it.
+    const sized = r.cell.replace(/width="\d+" height="\d+"/, `width="${cellBox.w}" height="${cellBox.h}"`);
+    out.push(`<g transform="translate(${cellX} ${y + 6})">${sized}</g>`);
+    out.push(`<text x="${cellX - 50}" y="${y + cellBox.h / 2 + 10}" text-anchor="start" direction="rtl" font-size="${fs}" fill="#24303a">${bidi(r.label)}</text>`);
+    if (r.note) out.push(`<text x="${cellX - 50}" y="${y + cellBox.h / 2 + 80}" text-anchor="start" direction="rtl" font-size="${fs * 0.62}" fill="#3b4652">${bidi(r.note)}</text>`);
     out.push('</g>');
   });
+  const footY = H - margin - footH + 90;
   const extra: string[] = [];
   if (pointsOf(p).length) {
-    extra.push(`<text x="80" y="${top + rows.length * rowH + 60}" font-size="${fs * 0.9}" fill="#24303a">${bidi('م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها')}</text>`);
+    extra.push(`<text x="${W - margin}" y="${footY}" text-anchor="start" direction="rtl" font-size="${fs * 0.8}" fill="#24303a">${bidi('م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها')}</text>`);
   }
-  extra.push(`<text x="80" y="${top + rows.length * rowH + 140}" font-size="${fs * 0.9}" fill="#3b4652">${bidi('الرقم جنب أي رمز = رقم الوحدة في جدول الوحدات · الأبعاد بالملّيمتر · القيس بالمسطرة')}</text>`);
+  // The line that says how to read the key. It was the smallest text on the page; it is the one a fitter needs.
+  extra.push(`<text x="${W - margin}" y="${footY + 110}" text-anchor="start" direction="rtl" font-size="${fs * 0.9}" fill="#1f2933">${bidi('الرقم جنب أي رمز = رقم الوحدة في جدول الوحدات · الأبعاد بالملّيمتر · القيس بالمسطرة')}</text>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W / 10}mm" height="${H / 10}mm" data-no-scale="1" data-kind="legend" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + out.join('')
