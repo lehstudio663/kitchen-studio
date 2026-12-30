@@ -739,7 +739,11 @@ export function makeCutaway(
   throughNearWall = false,
 ): (xMm: number, yMm: number) => boolean {
   const mid = { x: mm((data.bounds.minX + data.bounds.maxX) / 2), y: planZ((data.bounds.minY + data.bounds.maxY) / 2) };
-  return (xMm, yMm) => (preset === 'corner' || preset === 'paper' || throughNearWall) && !!cam
+  // The corner preset is no longer in this list. It used to cut every wall behind the camera by plan position, and
+  // standing 0.35 m off the corner it cut the two walls beside the lens: the room lost its own enclosure and the
+  // background showed through a third of the default frame. A wall is cut by `wallCull`, which asks whether the
+  // camera is actually outside it — inside the room, none of them is.
+  return (xMm, yMm) => (preset === 'paper' || throughNearWall) && !!cam
     && isNearWall({ x: mm(xMm), y: planZ(yMm) }, mid, cam);
 }
 
@@ -940,6 +944,35 @@ export function drawsBox(
     if (b.kind === 'ceiling' && (!o.showCeiling || o.preset === 'top')) return false;
   if (b.kind === 'wall' && !o.showWalls) return false;
   return true;
+}
+
+/**
+ * Where a person can stand in this room: the floor point farthest from every unit, at least 250 mm off the walls.
+ * The corner camera stood outside the room, and every wall is one-sided and drawn for the inside — from outside you
+ * see the back of all of them, they are not drawn at all, and the cream background shows through the frame where the
+ * walls should be. It stood outside because from inside the near wall hides the kitchen; the answer is to stand in
+ * the one place in the room that no unit occupies, not to leave the room.
+ */
+export function standingPoint(
+  boxes: Array<{ kind: string; min: { x: number; y: number }; max: { x: number; y: number } }>,
+  b: { minX: number; maxX: number; minY: number; maxY: number },
+): { x: number; y: number } {
+  const step = 50, margin = 250;
+  const solid = boxes.filter((q) => q.kind === 'unit' || q.kind === 'corner');
+  let best = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  let bestD = -1;
+  for (let x = b.minX + margin; x <= b.maxX - margin; x += step) {
+    for (let y = b.minY + margin; y <= b.maxY - margin; y += step) {
+      let d = Infinity;
+      for (const u of solid) {
+        const dx = Math.max(u.min.x - x, 0, x - u.max.x);
+        const dy = Math.max(u.min.y - y, 0, y - u.max.y);
+        d = Math.min(d, Math.hypot(dx, dy));
+      }
+      if (d > bestD) { bestD = d; best = { x, y }; }
+    }
+  }
+  return best;
 }
 
 /**
@@ -1159,7 +1192,7 @@ export function ThreeView({
     // shadows crushed to black, which is what made the view read as a flat sketch.
     RectAreaLightUniformsLib.init();
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.0;
+    r.toneMappingExposure = 0.72;
     r.outputColorSpace = THREE.SRGBColorSpace;
     // The composer clears to the renderer's clear colour, so it has to match the scene background or the
     // post-processed view sits on a grey card instead of the room's own tone.
@@ -2211,6 +2244,15 @@ export function ThreeView({
       // Selection is an outline, never a colour: a unit that turned blue when picked read as a broken material.
       // A basic material has no emissive: the paper view would throw here on every mesh.
       if ('emissive' in mat) (mat as THREE.MeshStandardMaterial).emissive.setHex(0x000000);
+      // A ceiling takes back the light the whole room throws at it, and there is no global illumination here: the
+      // environment is at 0.12 and every spot points down, so its underside received almost nothing and measured
+      // 60,56,50 against a 183,182,180 wall — three times darker than the walls it caps. A little of its own colour
+      // stands in for the bounce.
+      if (b.kind === 'ceiling' && 'emissive' in mat) {
+        const cm = mat as THREE.MeshStandardMaterial;
+        cm.emissive.copy(cm.color);
+        cm.emissiveIntensity = 0.2;
+      }
       const roomCentre = new THREE.Vector3(
         mm((data.bounds.minX + data.bounds.maxX) / 2),
         0,
@@ -2935,7 +2977,7 @@ export function ThreeView({
       const rr = renderer.current;
       if (rr) {
         rr.toneMapping = technical ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-        rr.toneMappingExposure = technical ? 1 : 0.9;
+        rr.toneMappingExposure = technical ? 1 : 0.72;
       }
       const ss = scene.current;
       // The room's cream, held below 1: at 1.55 every opening looked out on pure white and the frame read as a
@@ -3259,14 +3301,18 @@ export function ThreeView({
       o.theta = Math.atan2(uz, ux);
     }
     else if (preset === 'corner') {
-      // Standing at eye height just outside the room's corner, looking in through the wall that `wallCull` takes
-      // away. It used to stand above the wall tops because from eye height the near wall hid the kitchen — but the
-      // cull removes that wall now, and a camera above the ceiling has the ceiling hidden under it: the room floated
-      // in the background, and more than half the default frame had no geometry in it at all.
-      const out = 0.45;
-      const px = Math.min(Math.max(cx + ux * (half + out), mm(b.minX) - out), mm(b.maxX) + out);
-      const pz = Math.min(Math.max(cz + uz * (half + out), planZ(b.minY) - out), planZ(b.maxY) + out);
-      look(px, 1.55, pz, kc.x, 1.2, kc.z);
+      // Standing in the room, at eye height, on the floor point no unit occupies. It used to stand above the wall
+      // tops — 2.92 m in a 2.7 m room — because from inside the near wall hid the kitchen; the ceiling came off with
+      // it and the room floated in a cream void, 42% of the default frame with no geometry under it. Every wall is
+      // one-sided and drawn for the inside, so from outside the room none of them is drawn at all.
+      // Inside the room's far corner, 0.35 m off each wall, at 1.95 m - below a 2.7 m ceiling - looking at the middle
+      // of the work wall at 1.0 m. A "corner" view is an overview of the kitchen from a corner of the room, not a
+      // view from the doorway: at eye height outside it the room had no walls drawn at all.
+      const inset = 0.35;
+      const px = Math.min(Math.max(cx + ux * half * 2.2, mm(b.minX) + inset), mm(b.maxX) - inset);
+      const pz = Math.min(Math.max(cz + uz * half * 2.2, planZ(b.minY) + inset), planZ(b.maxY) - inset);
+      const eyeY = Math.min(1.95, mm(project.ceilingHeight) - 0.35);
+      look(px, eyeY, pz, kc.x, 1.0, kc.z);
     }
     else {
       // "in front of wall N": stand inside the room facing that wall.
