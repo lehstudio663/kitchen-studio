@@ -292,7 +292,7 @@ export function buildScene(
           id: `${u.id}-towel`, kind: 'unit', layer: layerOf(u), points: towelPart.points,
           // Steel, not charcoal. At 0x3A3D42 with metalness 0.65 the bar had almost nothing in the room to reflect and
           // rendered at 16 — a black line across the unit under the worktop, which reads as a slot cut in the door.
-          z0: towelPart.z0, z1: towelPart.z1, unitId: u.id, cue: 'towel-bar', colour: '#C8CED4', metal: 0.3,
+          z0: towelPart.z0, z1: towelPart.z1, unitId: u.id, cue: 'towel-bar', colour: '#8E9498', metal: 0.85,
         });
       }
       // A dedicated sink base is drawn by its own parts, hollow for the basin. An older «حوض» keeps its
