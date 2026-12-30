@@ -3697,6 +3697,33 @@ export function ThreeView({
           name: o.name || '(unnamed)', type: o.type, visible: o.visible,
           y: +(o.position.y.toFixed(2)), kids: o.children.length,
         })),
+      /** What is in a direction from the middle of the room - a name, not a guess. */
+      ray: (x: number, y: number, z: number): Array<{ name: string; type: string; colour: string | null; dist: number }> => {
+        const sc = scene.current;
+        if (!sc) return [];
+        const t = orbit.current.target;
+        const rc = new THREE.Raycaster(new THREE.Vector3(t.x, t.y, t.z), new THREE.Vector3(x, y, z).normalize(), 0.01, 30);
+        return rc.intersectObjects(sc.children, true)
+          .filter((h) => (h.object as THREE.Mesh).isMesh)
+          .slice(0, 4)
+          .map((h) => {
+            const mesh = h.object as THREE.Mesh;
+            const mm2 = mesh.material as THREE.MeshBasicMaterial | undefined;
+            const bb = new THREE.Box3().setFromObject(mesh);
+            const sz = bb.getSize(new THREE.Vector3());
+            const chain: string[] = [];
+            let o: THREE.Object3D | null = mesh;
+            while (o) { chain.push(`${o.name || '(unnamed)'}:${o.type}`); o = o.parent; }
+            return {
+              name: mesh.name || '(unnamed)', type: mesh.type,
+              kind: (mesh.userData.kind as string | undefined) ?? null,
+              colour: mm2 && 'color' in mm2 ? mm2.color.getHexString() : null,
+              dist: +h.distance.toFixed(2),
+              size: [+sz.x.toFixed(2), +sz.y.toFixed(2), +sz.z.toFixed(2)],
+              chain: chain.join(' < '),
+            };
+          });
+      },
       /** Every mesh in the model with the room kind it carries and whether it is in the scene, for the 360's poles. */
       kinds: (): Array<{ name: string; kind: string | null; tech: string | null; visible: boolean; inScene: boolean }> =>
         [...meshes.current.entries()].map(([name, m]) => ({
