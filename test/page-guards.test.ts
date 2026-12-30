@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { frameStats, labelMismatch, pageVerdict, viewsMissingLabel } from '../src/export/pageGuards';
 import { engineerPageVerdict } from '../src/export/sheet';
+import { preflight } from '../src/core/preflight';
+import { sampleKitchen } from '../src/model/sample';
+
+const rule16 = (p: ReturnType<typeof sampleKitchen>, sheet?: Parameters<typeof preflight>[1]) => preflight(p, sheet).find((r) => r.rule === 16)!;
 
 const canvas = (fill: number, w = 4, h = 4): Uint8ClampedArray => {
   const px = new Uint8ClampedArray(w * h * 4);
@@ -38,4 +42,13 @@ test('a sheet that lost its picture says so — and says why, in words he can ac
   assert.equal(engineerPageVerdict({ dataUrl: 'x' }, { mean: 0, ink: 1 }).keep, false, 'black is not a page');
   assert.equal(engineerPageVerdict({ dataUrl: 'x' }, { mean: 250, ink: 0 }).keep, false, 'blank is not a page');
   assert.equal(engineerPageVerdict({ dataUrl: 'x' }, { mean: 240, ink: 0.2 }).keep, true);
+});
+
+test('16: a page with no header fails the rule, by name; every page stamped passes', () => {
+  const pages = (hasHeader: boolean[]) => ({ pages: hasHeader.map((h, i) => ({ name: `ص${i + 1}`, meanLuma: 240, ink: 0.2, pageScale: 40, labels: [], hasHeader: h })) });
+  const missing = rule16(sampleKitchen(), pages([true, true, false]));
+  assert.equal(missing.status, 'fail');
+  assert.match(missing.messageAr, /ص3/, 'the page with no header is named');
+  assert.equal(rule16(sampleKitchen(), pages([true, true, true])).status, 'pass');
+  assert.equal(rule16(sampleKitchen()).status, 'nodata', 'with no sheet it says when, not «تمام»');
 });
