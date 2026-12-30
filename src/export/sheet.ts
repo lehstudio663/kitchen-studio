@@ -168,6 +168,8 @@ export function pickPrintedScale(required: number): number {
  * itself is not evidence that the paper agrees.
  */
 export interface PageFrame { scale: number; inkWmm: number; inkHmm: number; barMm: number; xMm: number; yMm: number }
+import { SheetRun, type SheetProgress } from './progress';
+
 export const lastPageFrames: PageFrame[] = [];
 
 const plainText = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim();
@@ -687,6 +689,8 @@ export async function sheetPdf(
   technicalShot?: { dataUrl: string; width: number; height: number } | null,
   /** The header line, for measuring what it costs. `null` draws none; omitted draws the project's own line. */
   headerOverride?: string | null,
+  /** Where the export has got to, and whether he has asked it to stop. */
+  progress?: SheetProgress,
 ): Promise<Uint8Array> {
   // The index is built last and printed first, so its scale moves to the front with it.
   lastPageFrames.length = 0;
@@ -705,10 +709,17 @@ export async function sheetPdf(
   // it to page 40. A label goes on with every page, so the number on the index is the page's own number.
   const labels: string[] = [];
   const wallOfPage: Array<number | undefined> = [];
-  const addPage = (page: PdfImagePage, label: string, wall?: number): void => {
+  const run = new SheetRun(progress);
+  const addPage = async (page: PdfImagePage, label: string, wall?: number): Promise<void> => {
     pages.push(page);
     labels.push(label);
     wallOfPage.push(wall);
+    // One page landed: the screen gets a number, and a cancel lands here rather than after the whole set is drawn.
+    run.page(label);
+    // Hand the thread back for a moment. Without this the whole sheet is one uninterrupted block of work: the count
+    // never reaches the screen and the cancel button cannot be clicked, because the page never gets a chance to paint
+    // or to deliver the tap. A yield per page is what makes the progress real instead of a frozen zero.
+    await new Promise((resolve) => setTimeout(resolve, 0));
   };
   // Page one: the check list, printed whenever the kitchen has anything but a clean pass. «صدّر على أي حال» puts the
   // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.
@@ -716,7 +727,7 @@ export async function sheetPdf(
   if (pf.some((r) => r.status !== 'pass')) {
     const reportSvg = await fitPage(preflightSvg(p, pf), 'تقرير الفحص');
     const rep = await raster(reportSvg, 1600, 'image/jpeg');
-    addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
+    await addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
   }
   const surfaces = surfacesLine(p);
   // The plan is a drawing, not a picture: it declares a standard scale, prints it, and the PDF page is sized to it,
@@ -726,18 +737,18 @@ export async function sheetPdf(
   const planScale = pickScale(planBox.w, planBox.h);
   const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), surfaces ? `${p.name} — ${surfaces}` : p.name);
   const plan = await raster(planPage, 2400, 'image/jpeg');
-  addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
+  await addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
   // The key to the plan, on a page of its own.
   const legendPage = await fitPage(legendSvg(p), 'دليل الرموز');
   const leg = await raster(legendPage, 1600, 'image/jpeg');
-  addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز');
+  await addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز');
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freeRaw = freeUnitsSvg(p);
   if (freeRaw) {
     const freePage = await fitPage(freeRaw, 'الوحدات الحرة');
     const free = await raster(freePage, 2400, 'image/jpeg');
-    addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
+    await addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
   }
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
@@ -758,36 +769,38 @@ export async function sheetPdf(
     const frame = await pageFrame(technicalShot.dataUrl);
     if (!frame) droppedPages.push({ name: 'المنظور', why: 'الصورة طلعت سودا أو فاضية' });
     if (frame) {
-      addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
+      await addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
       lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0, xMm: 0, yMm: 0 });
     }
   }
   for (const f of wallFrames(p.room)) {
+    run.check();
     // The wall gets its own page: the elevation, its levels column, its dimensions and the axis marks. Everything the
     // drawing carries for another page is dropped, and the page keeps the drawing's own box.
     const keyOut: Array<[string, string]> = [];
     const wallSvg = wallPageSvg(elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none', keyOut }));
     const svg = await fitPage(wallSvg, wallLabel(p, f.index), 8, keyOut);
     const el = await raster(svg, 2400, 'image/jpeg');
-    addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index);
+    await addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index);
   }
   // One page per cabinet: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
   // A separator has no page of its own — it is a 20 mm board, and the separators have one page together below.
   for (const u of p.units) {
+    run.check();
     const raw = unitDetailSvg(p, u.id);
     if (!raw) continue;
     // Every page takes the margin, not only the plan and the elevations: the detail sheets were added straight from
     // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
     const svg = await fitPage(raw, detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
     const det = await raster(svg, 2400, 'image/jpeg');
-    addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
+    await addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
   const doorsRaw = doorScheduleSvg(p);
   if (doorsRaw) {
     const doors = await fitPage(doorsRaw, 'جدول الضلف');
     const d = await raster(doors, 2400, 'image/jpeg');
-    addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف (${doorRows(p).length} ضلفة)`);
+    await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف (${doorRows(p).length} ضلفة)`);
   }
   // Where every unit stands: the wall, the offset from each end, the width and the height off the floor, one page.
   // A reader who has to find one cabinet otherwise walks three pages to do it.
@@ -795,21 +808,21 @@ export async function sheetPdf(
   if (positionsRaw) {
     const positions = await fitPage(positionsRaw, 'موقع كل وحدة');
     const pos = await raster(positions, 2400, 'image/jpeg');
-    addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة (${unitPositionRows(p).length} صف)`);
+    await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة (${unitPositionRows(p).length} صف)`);
   }
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
   const sepsRaw = separatorsSvg(p);
   if (sepsRaw) {
     const seps = await fitPage(sepsRaw, 'الفواصل');
     const sp = await raster(seps, 2400, 'image/jpeg');
-    addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
+    await addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const pointsRaw = pointsScheduleSvg(p);
   if (pointsRaw) {
     const points = await fitPage(pointsRaw, 'جدول النقاط');
     const pt = await raster(points, 2400, 'image/jpeg');
-    addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
+    await addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
   }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
@@ -818,7 +831,7 @@ export async function sheetPdf(
     for (const raw of cutListPages(p)) {
       const svg = await fitPage(raw, 'قايمة القص');
       const cut = await raster(svg, 2400, 'image/jpeg');
-      addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص');
+      await addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص');
     }
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.

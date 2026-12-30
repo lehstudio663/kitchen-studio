@@ -21,6 +21,7 @@ import { backupFileName, isPrev, type VersionRow } from './store';
 import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
 import { sampleKitchen } from '../model/sample';
 import { sheetPdf, planPng, droppedPages, lastPageFrames } from '../export/sheet';
+import { SheetCancelled } from '../export/progress';
 import { paperFrameFor } from '../export/paperFrame';
 import { lastPaperShot, lastPaperShotSig, renderPaperShot } from './ThreeView';
 import { elevationSvg } from '../render2d/elevationSvg';
@@ -1313,19 +1314,29 @@ function hasFlap(p: Project): boolean {
 
 function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strings; onShot: () => Promise<{ dataUrl: string; width: number; height: number } | null> }) {
   const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
+  // The sheet is a hundred seconds of work on a phone, and a screen that shows nothing for a hundred seconds reads as
+  // a crashed app. The page count is the honest measure of progress: the sheet knows how many pages it has finished.
+  const [page, setPage] = useState<{ done: number; label: string } | null>(null);
+  const stopExport = useRef(false);
   const exportSheet = async (): Promise<void> => {
     // «الورقة الناقصة متطلعش من التطبيق أصلًا»: a rule that failed stops the PDF and names itself. «صدّر على أي حال»
     // is still his call to make — the gate asks, it does not lock the door.
     const failed = preflight(p).filter((r) => r.status === 'fail');
     if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
     setBusy('pdf');
+    stopExport.current = false;
+    setPage({ done: 0, label: '' });
     try {
       // NOT YET: the page is still the frame the paper view last drew. The fresh-render path (paperFrameFor +
       // onShot) is built and tested, but the 3200 px readback of the technical view comes back white on this build,
       // so wiring it in would print a blank page instead of an old one. The frame must be re-checked with the view
       // open before this goes back in. See PENDING_TASKS: «the sheet's 3D page».
       const { shot, stale } = await paperFrameFor(p, onShot, lastPaperShot, lastPaperShotSig);
-      downloadBytes(`${p.name}-sheet.pdf`, await sheetPdf(p, shot), 'application/pdf');
+      const bytes = await sheetPdf(p, shot, undefined, {
+        onPage: (done, label) => setPage({ done, label }),
+        cancelled: () => stopExport.current,
+      });
+      downloadBytes(`${p.name}-sheet.pdf`, bytes, 'application/pdf');
       // A dropped page must be spoken, not swallowed: he sends a set believing it is complete and nobody tells him.
       // The PDF stays clean — a client does not read an apology on page 4 — and this line is for him alone. A STALE
       // frame is said differently from a missing one, because the fix is different: one is «open the 3D tab», the
@@ -1334,9 +1345,11 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       if (stale) store.setUi({ message: 'صورة المنظور قديمة — المطبخ اتغيّر بعد آخر رسم، فالصفحة ما اتحطتش. افتح تاب 3D واستنى الرسم يخلص وبعدها صدّر.' });
       else if (gone) store.setUi({ message: `صفحة «المنظور» مش اتولدت على الجهاز ده (${gone.why}) — الشيت طلع من غيرها، والترقيم مشي على كده.` });
     } catch (e) {
-      store.setUi({ message: describeFileError(e) });
+      // A cancel is his own hand, not a fault: saying «اتلغى» and «مفيش ملف» is the whole point of offering it.
+      store.setUi({ message: e instanceof SheetCancelled ? t.exportCancelled : describeFileError(e) });
     } finally {
       setBusy('');
+      setPage(null);
     }
   };
   const exportSceneGlb = async (): Promise<void> => {
@@ -1382,6 +1395,15 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
         <button className="btn pri tall" data-testid="export-scene-json" onClick={() => download(`${p.name}-scene.json`, sceneJson(p), 'application/json')}>{t.exportSceneJson}</button>
         <button className="btn tall" data-testid="export-glb" onClick={() => void exportSceneGlb()}>{t.exportGlb}</button>
       </div>
+      {page && (
+        <div data-testid="export-progress" style={{ marginTop: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ flex: 1 }}>{t.exportPages.replace('{n}', String(page.done))}</span>
+            <button className="btn sm" data-testid="export-cancel" onClick={() => { stopExport.current = true; }}>{t.exportCancel}</button>
+          </div>
+          <div className="muted" style={{ fontSize: 12 }}>{page.label}</div>
+        </div>
+      )}
       <div className="muted" style={{ marginTop: 10 }}>{busy ? t.exportWorking : t.exportNote}</div>
       <VersionsList store={store} t={t} />
       <div className="muted" style={{ marginTop: 4 }}>{t.exportSceneNote}</div>
