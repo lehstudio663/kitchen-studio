@@ -2445,7 +2445,9 @@ export function App({ store }: { store: Store }) {
     const prevTab = store.ui.tab;
     const prevView = view3d;
     store.setUi({ tab: '3d' });
-    setView3d((v) => ({ ...v, technical: false, flat: false, preset: 'paper' }));
+    // `paper` is the preset that cuts the near wall away - a working view, so the plan can be read from outside. A 360
+    // is taken from inside a closed room, so the shot asks for a preset that cuts nothing and the coloured render.
+    setView3d((v) => ({ ...v, technical: false, flat: false, preset: 'corner' }));
     // Two frames and a settle: the view rebuilds its materials when the mode changes, and a cube taken before that
     // build is the drawing's white boxes in a lit frame.
     await new Promise<void>((resolve) => {
