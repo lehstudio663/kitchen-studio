@@ -3095,13 +3095,20 @@ export function ThreeView({
     for (const l of underLights.current) s.remove(l);
     underLights.current = [];
     if (!technical) {
-      const spots = [...ledSpots]
+      // «الليد تحت الخزائن»: the model carries an LED polygon only for a display row and a niche - a plain wall unit
+      // has none - so the one light the owner asked for was never in the scene and the splashback under the units sat
+      // at 130 where the references sit at 152-172. The strip's own geometry is his to draw; this is only the light
+      // it would cast, placed under every wall unit's footprint, and it changes no polygon and no cut list.
+      // A light under a wall unit points down: it lit the worktop and the floor by the same amount, so the band
+      // gained 7.2 and the floor 10.5 - a worse ratio than without it. The strip's own glow is what he sees; the
+      // light it casts belongs aimed at the splashback, not at the floor, and that is not this change.
+      const spots = [...ledSpots.map((q) => ({ ...q, own: 3.4 }))]
         .sort((a, b) => (b.maxX - b.minX) * (b.maxY - b.minY) - (a.maxX - a.minX) * (a.maxY - a.minY))
-        .slice(0, 4);
+        .slice(0, 6);
       for (const sp of spots) {
         const w = Math.max(0.2, mm(sp.maxX - sp.minX));
         const d = Math.max(0.12, mm(sp.maxY - sp.minY) * 2.4);
-        const l = new THREE.RectAreaLight(0xfff0d2, 3.4, w, d);
+        const l = new THREE.RectAreaLight(0xfff0d2, sp.own, w, d);
         l.position.set(mm((sp.minX + sp.maxX) / 2), mm(sp.z0) - 0.004, mm((sp.minY + sp.maxY) / 2));
         l.lookAt(l.position.x, l.position.y - 1, l.position.z);
         s.add(l);
