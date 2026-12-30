@@ -1795,9 +1795,16 @@ export function ThreeView({
         const skyTest = (() => { try { return new URLSearchParams(window.location.search).get('skytest') === '1'; } catch { return false; } })();
         const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
           map: skyTest ? null : skyTex.current, toneMapped: false,
-          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(2.6, 2.6, 2.6),
+          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(1.0, 1.0, 1.0),
           side: skyTest ? THREE.DoubleSide : THREE.FrontSide,
         }));
+        // The map is taken from a ref that the setup fills later, so a card built before that line was born with
+        // `map: null` and drew a white material for the rest of the session - cream at 187, which is exactly what the
+        // window measured. The texture is painted; the card simply never received it.
+        {
+          const bm = mesh.material as THREE.MeshBasicMaterial;
+          if (!skyTest && !bm.map && skyTex.current) { bm.map = skyTex.current; bm.needsUpdate = true; }
+        }
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
         // only colour on the page.
