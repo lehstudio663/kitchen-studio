@@ -785,7 +785,11 @@ export function ceilingLightGrid(bounds: { minX: number; maxX: number; minY: num
   // number follows, so a bigger room gets more lamps at the same brightness rather than a brighter room.
   // A third of the light it carried: at 1.2 m apart the grid was a light box that filled the floor to 80% of its own
   // colour. The floor measured 185.6 there and 154.4 at two metres with this share.
-  const intensity = Math.min(5.4, Math.max(1.5, (2.7 * (cols * rows)) / 6));
+  // Main's rule: the ceiling lamps put small pools on the floor and the wall, they do not distribute the light. The
+  // room's light comes through the window. At 2.7 the grid was what drew the gradient, and it drew it away from the
+  // window: the splashback measured 133 under the opening and 154 at the far end. 22% of that, and the floor clamp
+  // came down with it - it held the number at 1.5 whatever the share said, so the edit never reached a lamp.
+  const intensity = Math.min(5.4, Math.max(0.35, (0.6 * (cols * rows)) / 6));
   const x0 = mm(bounds.minX), z0 = planZ(bounds.minY);
   const points: Array<{ x: number; y: number; z: number }> = [];
   for (let r = 0; r < rows; r += 1) {
@@ -1517,7 +1521,7 @@ export function ThreeView({
       const g = new THREE.Group();
       g.name = 'ceiling-lights';
       for (let i = 0; i < 16; i += 1) {
-        const spot = new THREE.SpotLight(0xfff3e0, 4.5, 5.5, 0.7, 0.6, 1.5);
+        const spot = new THREE.SpotLight(0xfff3e0, 1.0, 5.5, 0.7, 0.6, 1.5);
         spot.castShadow = false;
         const disc = new THREE.Mesh(
           new THREE.CircleGeometry(0.06, 20),
