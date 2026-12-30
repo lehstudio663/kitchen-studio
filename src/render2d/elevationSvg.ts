@@ -3,6 +3,7 @@ import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTow
 import { applianceKindOf } from '../core/applianceNames';
 import { hoodDuctTop } from '../core/applianceParts';
 import { bidi, fmtMm } from '../core/format';
+import { wallLabel } from '../core/wallLabel';
 import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
 import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware';
 import { cornerGrip, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
@@ -997,7 +998,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     rows.push(
       ['العميل', p.client && p.client.trim() ? p.client.trim() : '—'],
       ['التاريخ', stamp],
-      ['الحيطة', `${wall} · طول ${fmtMm(L)} مم · ارتفاع ${fmtMm(H)} مم`],
+      ['الحيطة', `${wallLabel(p, wall)} · طول ${fmtMm(L)} مم · ارتفاع ${fmtMm(H)} مم`],
     );
     // A revision nobody wrote prints nothing: the old default «أ» read as a bare bar after the colon.
     if (rev) rows.push(['مراجعة', rev]);
@@ -1023,9 +1024,9 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     titleLines.push('</g>');
   }
   const facing: [string, string] = [
-    // The wall number is the 0-based index everywhere on the sheet: «حيطة 0» is the window wall, the way he names
-    // it. The facing line used to say `wall + 1` while the info block said `wall`, so one sheet named two numbers.
-    `لوحة ${wall + 1} · حيطة ${wall} · بتبص عليها من جوّه الأوضة · أول الحيطة (0) على يمينك وآخرها على شمالك`,
+    // One number for one wall, and it counts from one: the sheet printed the model index, so a client's paper said
+    // «حيطة 0». The number is the sheet's own and the identity beside it is what a person actually points at.
+    `${wallLabel(p, wall)} · بتبص عليها من جوّه الأوضة · أول الحيطة على يمينك وآخرها على شمالك`,
     'اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها',
   ];
   let vbBottom = H + pad;

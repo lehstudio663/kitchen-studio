@@ -7,6 +7,7 @@ import { frameStats, pageVerdict } from './pageGuards';
 import { wallFrames } from '../core/room';
 import { bidi, westernDigits } from '../core/format';
 import { preflightSvg } from './preflightSheet';
+import { wallLabel } from '../core/wallLabel';
 import { preflight } from '../core/preflight';
 import { planSvg } from '../render2d/planSvg';
 import { legendSvg } from '../render2d/legendSvg';
@@ -525,9 +526,11 @@ export async function sheetPdf(
   // told a reader that the positions table was page 8 when the thirty detail pages in front of it had already taken
   // it to page 40. A label goes on with every page, so the number on the index is the page's own number.
   const labels: string[] = [];
-  const addPage = (page: PdfImagePage, label: string): void => {
+  const wallOfPage: Array<number | undefined> = [];
+  const addPage = (page: PdfImagePage, label: string, wall?: number): void => {
     pages.push(page);
     labels.push(label);
+    wallOfPage.push(wall);
   };
   // Page one: the check list, printed whenever the kitchen has anything but a clean pass. «صدّر على أي حال» puts the
   // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.
@@ -561,10 +564,11 @@ export async function sheetPdf(
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
   droppedPages.length = 0;
-  lastSheetEvidence.pages = labels.map((name) => ({
+  lastSheetEvidence.pages = labels.map((name, i) => ({
     name,
     hasHeader: pageHeaderCount > 0 && name !== 'المنظور',
     image: name === 'المنظور',
+    ...(i < labels.length && wallOfPage[i] !== undefined ? { wall: wallOfPage[i]! } : {}),
     meanLuma: 240, ink: 0.2, pageScale: 1, labels: [],
   }));
   if (technicalShot === null || technicalShot === undefined) {
@@ -595,9 +599,9 @@ export async function sheetPdf(
       // view of a wall.
       .replace(/<text[^>]*data-kind="sheet-band"[^>]*>[^<]*<\/text>/, '')
 .replace(/viewBox="[^"]*"/, box);
-    const svg = await fitPage(wallSvg, `حيطة ${f.index}`);
+    const svg = await fitPage(wallSvg, wallLabel(p, f.index));
     const el = await raster(svg, 2400, 'image/jpeg');
-    addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة حيطة ${f.index}`);
+    addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index);
   }
   // One page per cabinet: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
   // A separator has no page of its own — it is a 20 mm board, and the separators have one page together below.

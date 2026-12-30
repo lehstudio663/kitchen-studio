@@ -162,7 +162,8 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
         r.number === null ? '—' : String(r.number),
         r.name,
         r.ref,
-        r.wall === null ? '—' : String(r.wall),
+        // The sheet counts walls from one; the row keeps the model's index for anything that reads it back.
+        r.wall === null ? '—' : String(r.wall + 1),
         r.layer,
         dash(r.fromStartMm),
         dash(r.fromEndMm),

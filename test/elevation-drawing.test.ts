@@ -146,16 +146,18 @@ test('an appliance is not drawn as a cupboard, and a drawer front is a front (D1
   assert.match(fill, /^#[0-9A-Fa-f]{6}$/, 'it takes the unit colour');
 });
 
-test('one wall number on the sheet, and it is the 0-based index he names walls by (D22)', () => {
+test('one wall number on the sheet, and it counts from one (D22)', () => {
   const p = his();
   const n = p.room.length;
   for (let wall = 0; wall < n; wall++) {
     // Every Latin run is wrapped in an isolate on the sheet, so a test that reads the text strips them first: the
     // isolates are invisible and what has to hold is the words and the numbers a person reads.
     const svg = plain(elevationSvg(p, wall));
-    assert.ok(svg.includes(`حيطة ${wall} · بتبص عليها`), `wall ${wall}: the facing line says حيطة ${wall}`);
-    assert.ok(svg.includes(`الحيطة: ${wall} · طول`), `wall ${wall}: the info block agrees`);
-    assert.ok(!svg.includes(`حيطة ${wall + 1} · بتبص عليها`), `wall ${wall}: and no second number for the same wall`);
+    // A client's paper said «حيطة 0»: the sheet printed the model's own index. It counts from one now, and the wall
+    // is named beside the number — a bare number is what two people counting from different corners disagree about.
+    assert.ok(svg.includes(`حيطة ${wall + 1}`), `wall ${wall}: the facing line says حيطة ${wall + 1}`);
+    assert.ok(svg.includes(`الحيطة: حيطة ${wall + 1}`), `wall ${wall}: the info block agrees`);
+    assert.ok(!svg.includes(`حيطة ${wall + 1} من`), 'and no second, different number for the same wall');
     assert.ok(svg.includes(`لوحة: ${wall + 1} من ${n}`), 'the sheet count stays 1-based');
   }
 });

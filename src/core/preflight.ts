@@ -95,6 +95,8 @@ export interface SheetEvidence {
     labels: Array<{ name: string; ratio: number; printed: number }>;
     /** Whether the page carries the line that says whose sheet it is. */
     hasHeader?: boolean;
+    /** For a wall page: the model index of the wall it prints. */
+    wall?: number;
     /** A page that is a picture, not a drawing: the header line is drawn by `fitPage`, which a photograph never goes
      *  through. It is exempt from rule 16 by name, and the rule says so instead of failing a clean sheet forever. */
     image?: boolean;
@@ -372,14 +374,15 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   if (!sheet) out.push(nodata(15, 'بيتعمل وقت التصدير — بيتأكد إن كل حيطة ليها صفحة واجهة'));
   else {
     const walls = wallFrames(p.room).length;
-    const have = new Set(sheet.pages.map((pg) => pg.name));
+    // The page carries the wall's own index, so the rule does not read a label that a wording change would break.
+    const have = new Set(sheet.pages.map((pg) => pg.wall).filter((w): w is number => typeof w === 'number'));
     // The sheet numbers its wall pages from the model's own index, which starts at 0 — «واجهة حيطة 0» on the paper. The
     // rule reads the sheet's numbering, not a tidier one of its own: a rule that expects «حيطة 1..4» failed a sheet
     // that was complete, which is the false red this list must never print.
     const bare: number[] = [];
-    for (let w = 0; w < walls; w += 1) if (!have.has(`واجهة حيطة ${w}`)) bare.push(w);
+    for (let w = 0; w < walls; w += 1) if (!have.has(w)) bare.push(w);
     out.push(bare.length
-      ? { rule: 15, titleAr: TITLES[15]!, status: 'fail', messageAr: `${bare.length} حيطة من غير صفحة واجهة: ${bare.map((w) => `حيطة ${w}`).join(' · ')}`, walls: bare, unitIds: [] }
+      ? { rule: 15, titleAr: TITLES[15]!, status: 'fail', messageAr: `${bare.length} حيطة من غير صفحة واجهة: ${bare.map((w) => `حيطة ${w + 1}`).join(' · ')}`, walls: bare, unitIds: [] }
       : { rule: 15, titleAr: TITLES[15]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
   // 16 — every page says whose sheet it is. Thirty-odd wall pages had the title block stripped off them, so a set

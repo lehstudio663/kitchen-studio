@@ -47,3 +47,17 @@ test('the sheet prints the ref beside the name, and every row has one', () => {
   const twinRows = rows.filter((r) => r.name === 'ركنة L بضلفتين · رجل A');
   if (twinRows.length >= 2) assert.equal(new Set(twinRows.map((r) => r.ref)).size, twinRows.length, 'two rows, two refs');
 });
+
+test('no page of the sheet says «حيطة 0»: the walls count from one, with the wall named', async () => {
+  const { wallLabel } = await import('../src/core/wallLabel');
+  const p = fixture();
+  for (let w = 0; w < 4; w += 1) {
+    const label = wallLabel(p, w);
+    assert.ok(!/حيطة 0/.test(label), `wall ${w} prints as ${label}`);
+    assert.ok(label.startsWith(`حيطة ${w + 1}`), `wall ${w} counts from one: ${label}`);
+  }
+  // The window wall is named, not just numbered: a number alone is what two people counting from different corners
+  // disagree about.
+  const windowWall = p.openings.find((o) => o.kind === 'window');
+  if (windowWall) assert.match(wallLabel(p, windowWall.wall), /الشباك/, 'the wall with the window says so');
+});

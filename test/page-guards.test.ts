@@ -65,10 +65,10 @@ test('15: a wall with no elevation page fails by name; every wall covered passes
   const p = sampleKitchen();
   const walls = 4;
   // The sheet numbers its wall pages from the model index, which starts at 0: «واجهة حيطة 0» is page one of the walls.
-  const pages = (n: number) => ({ pages: Array.from({ length: n }, (_, i) => ({ name: `واجهة حيطة ${i}`, meanLuma: 240, ink: 0.2, pageScale: 30, labels: [], hasHeader: true })) });
+  const pages = (n: number) => ({ pages: Array.from({ length: n }, (_, i) => ({ name: `واجهة حيطة ${i + 1}`, meanLuma: 240, ink: 0.2, pageScale: 30, labels: [], hasHeader: true, wall: i })) });
   assert.equal(preflight(p, pages(walls)).find((r) => r.rule === 15)!.status, 'pass');
   const short = preflight(p, pages(walls - 1)).find((r) => r.rule === 15)!;
   assert.equal(short.status, 'fail');
-  assert.match(short.messageAr, /حيطة 3/, 'the wall that lost its page is named, in the sheet\'s own numbering');
+  assert.match(short.messageAr, /حيطة 4/, 'the wall that lost its page is named, counting from one like the sheet');
   assert.equal(preflight(p).find((r) => r.rule === 15)!.status, 'nodata');
 });
