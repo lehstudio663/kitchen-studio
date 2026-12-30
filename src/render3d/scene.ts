@@ -270,7 +270,7 @@ export function buildScene(
     // A dark recess, not a panel in the body colour. Measured on the KitchenDraw render he sent and said to copy
     // exactly: the plinth reads 0-3 of 255 against a 90-100 door, at four points across two runs. In the body colour
     // it came out brighter than the door above it, which no kitchen does and which is what made the runs float.
-    if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u), colour: u.plinth?.colour ? plinth.colour : '#1A1A1A' });
+    if (plinth) polygons.push({ ...plinth, kind:'unit', layer:layerOf(u), colour: u.plinth?.colour ? plinth.colour : '#332E29' });
     const appliances = applianceParts(p,u);
     if (appliances.length) for (const part of appliances) polygons.push({ ...part, kind:'unit', layer:layerOf(u) });
     const glazed = [...glassFrontParts(p, u, frameColourOf(p)), ...shelfParts(p,u), ...underUnitLedParts(p,u)];

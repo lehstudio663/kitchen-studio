@@ -868,7 +868,9 @@ export function polygonColour(
   // no colour of its own and never answers to a unit's colour.
   // Charcoal, not black. The plate stands in for a slot in shadow, and a shadow is a dark grey: at 0x161616 it
   // rendered at 16 against a 133 face, a hard black bar across the unit instead of a slot.
-  if ((poly.cue ?? '').includes('shadow-plate')) return 0x2b2b2b;
+  // Main, on the frame: the band under the base run was a black void. The plate behind the fronts is what shows in
+  // that band, and 0x2b2b2b is a printed black, not a shadow: a recess still catches the floor's bounce.
+  if ((poly.cue ?? '').includes('shadow-plate')) return 0x3a352f;
   if (poly.colour) return colourHex(poly.colour);
   if (poly.kind === 'floor') return COLOURS.floor!;
   // A leaf is a leaf on a base cabinet and on a wall cabinet alike: one door channel, not one per layer. Everything
@@ -893,7 +895,10 @@ export function polygonColour(
   // to copy exactly: the plinth reads 0-3 of 255 against a 90-100 door, four points across two runs. In the body
   // colour it came out 180 against a 134 door — brighter than the door above it, which no kitchen does and which is
   // what made the base runs read as floating. 0x1a1a1a rather than pure black: black dies in PBR.
-  if ((poly.cue ?? '').includes('plinth')) return 0x1a1a1a;
+  // Main, on the frame: the band under the base run was a black void, the worst thing in the picture. A recess is
+  // darker than a door, not an absence of light: it still catches the floor's bounce. 0x1a1a1a read 8 of 255 at its
+  // darkest. 0x332e29 is warm and dark, and reads about 30 - a shadow with a floor in it.
+  if ((poly.cue ?? '').includes('plinth')) return 0x332e29;
   return colourHex((poly.layer === 'wall' ? fin.wall : fin.base).colour);
 }
 
@@ -3234,7 +3239,10 @@ export function ThreeView({
       if (technical) {
         ledGeo.dispose();
       } else {
-        const ledMat = new THREE.MeshStandardMaterial({ color: 0xfff2b0, emissive: 0xfff2b0, emissiveIntensity: 0.85, roughness: 0.9, metalness: 0 });
+                // A strip is a line of light, not a lamp: at 0.85 it clipped to white and stopped dead against the tile, a
+        // cut edge where a real strip fades down the wall. The fade is the under-cabinet area light below; the strip
+        // itself only has to be bright enough to read as the source.
+        const ledMat = new THREE.MeshStandardMaterial({ color: 0xcbb079, emissive: 0xffe6b0, emissiveIntensity: 0.55, roughness: 0.9, metalness: 0 });
         const ledMesh = new THREE.Mesh(ledGeo, ledMat);
         ledMesh.name = 'led-strips';
         ledMesh.castShadow = false;
@@ -3262,7 +3270,7 @@ export function ThreeView({
         .slice(0, 6);
       for (const sp of spots) {
         const w = Math.max(0.2, mm(sp.maxX - sp.minX));
-        const d = Math.max(0.12, mm(sp.maxY - sp.minY) * 2.4);
+        const d = Math.max(0.12, mm(sp.maxY - sp.minY) * 3.6);
         const l = new THREE.RectAreaLight(0xfff0d2, sp.own, w, d);
         l.position.set(mm((sp.minX + sp.maxX) / 2), mm(sp.z0) - 0.004, mm((sp.minY + sp.maxY) / 2));
         l.lookAt(l.position.x, l.position.y - 1, l.position.z);
