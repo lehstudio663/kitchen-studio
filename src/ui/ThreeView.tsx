@@ -9,7 +9,6 @@ function disposeMaterial(m: THREE.Material | THREE.Material[] | undefined): void
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import type { Opening, Project } from '../core/types';
@@ -995,6 +994,35 @@ export function ceilingVisible(o: {
 }
 
 
+/**
+ * The room a kitchen is photographed in, built small and pre-filtered. `RoomEnvironment` is a bright white box: every
+ * surface reflected the same flat white, so a gold front came back beige, a steel face came back grey, and the metal
+ * had no band of light to show it is metal. Here the ceiling is the bright surface, two strips of light run along it,
+ * and the walls and floor are dark — so a lacquered front takes a highlight along its top edge and a steel face takes
+ * a horizon. It is the reflection that tells the materials apart, and it costs one PMREM, built once.
+ */
+function kitchenEnvironment(): THREE.Scene {
+  const sc = new THREE.Scene();
+  const lit = (hex: number, k: number): THREE.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), side: THREE.DoubleSide });
+  const W = 6, D = 6, H = 2.8;
+  const plane = (w: number, h: number, hex: number, k: number, pos: [number, number, number], rot: [number, number, number]): void => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit(hex, k));
+    m.position.set(pos[0], pos[1], pos[2]);
+    m.rotation.set(rot[0], rot[1], rot[2]);
+    sc.add(m);
+  };
+  plane(W, D, 0xffffff, 3.0, [0, H, 0], [Math.PI / 2, 0, 0]);
+  plane(W * 0.8, 0.25, 0xffffff, 6.0, [0, H - 0.02, -0.9], [Math.PI / 2, 0, 0]);
+  plane(W * 0.8, 0.25, 0xffffff, 6.0, [0, H - 0.02, 0.9], [Math.PI / 2, 0, 0]);
+  plane(W, H, 0x8a8a8a, 1.0, [0, H / 2, -D / 2], [0, 0, 0]);
+  plane(W, H, 0x8a8a8a, 1.0, [0, H / 2, D / 2], [0, Math.PI, 0]);
+  plane(D, H, 0x7a7a7a, 1.0, [-W / 2, H / 2, 0], [0, Math.PI / 2, 0]);
+  plane(D, H, 0x7a7a7a, 1.0, [W / 2, H / 2, 0], [0, -Math.PI / 2, 0]);
+  plane(W, D, 0x4a4a4a, 1.0, [0, 0, 0], [-Math.PI / 2, 0, 0]);
+  return sc;
+}
+
 /** The ceiling vignette is on by default; `?ceil=0` draws the ceiling exactly as it was before it. */
 const ceilWanted = (): boolean => {
   try {
@@ -1225,7 +1253,7 @@ export function ThreeView({
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
     const pmrem = new THREE.PMREMGenerator(r);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const envTex = pmrem.fromScene(kitchenEnvironment(), 0.04).texture;
     s.environment = envTex;
     envTexRef.current = envTex;
     // Tried at 0.75 for the dark blocks: it lifted the whole frame into a pale wash (mean 169 -> 193) and the black
@@ -1809,8 +1837,7 @@ export function ThreeView({
         const band = 0.22;
         const wallBand = 0.12;
         const y = 0.002;
-        const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number): void => {
-          const d = band;
+        const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number, d: number = band): void => {
           const p1 = [ax, y, az], p2 = [bx, y, bz];
           const p3 = [bx + ox * d, y, bz + oz * d], p4 = [ax + ox * d, y, az + oz * d];
           pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
@@ -1918,6 +1945,25 @@ export function ThreeView({
               pos.push(x0, top, yf, x1, top, yf, x1, top - band, yf, x0, top, yf, x1, top - band, yf, x0, top - band, yf);
               uv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
             }
+          }
+        }
+        // The plinth stands 50 mm inside the unit's own front, so the band round the footprint never reached the line
+        // where the plinth meets the floor: a base run met the floor at one flat value and read as floating. A short
+        // band at the plinth's own outline, on the floor, fading out from its face.
+        for (const poly of data.polygons) {
+          if ((poly.cue ?? '') !== 'plinth') continue;
+          const xs = poly.points.map((q) => q.x), ys = poly.points.map((q) => q.y);
+          const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+          const ox = cx - roomMid.x, oy = cy - roomMid.y;
+          const len = Math.hypot(ox, oy) || 1;
+          const nx = ox / len, ny = oy / len;
+          const halfX = (Math.max(...xs) - Math.min(...xs)) / 2, halfY = (Math.max(...ys) - Math.min(...ys)) / 2;
+          if (Math.abs(nx) >= Math.abs(ny)) {
+            const fx = mm(cx + Math.sign(nx) * halfX);
+            push(fx, mm(Math.min(...ys)), fx, mm(Math.max(...ys)), Math.sign(nx), 0, 0.06);
+          } else {
+            const fz = mm(cy + Math.sign(ny) * halfY);
+            push(mm(Math.min(...xs)), fz, mm(Math.max(...xs)), fz, 0, Math.sign(ny), 0.06);
           }
         }
         if (!contact.current) {
