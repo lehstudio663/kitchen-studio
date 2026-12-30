@@ -175,7 +175,7 @@ export const DEFAULT_FINISHES: Finishes = {
   worktop: { colour: '#EFEAE1', kind: 'veined', veinColour: '#B9AFA0', veinDensity: 0.35 },
   floor: { colour: '#E8E4DC', kind: 'tile', tileMm: 600, jointMm: 3 },
   backsplash: { colour: '#EDEAE4', kind: 'tile', tile: '600x300', jointMm: 3, trimMm: 12, trimColour: 'aluminium' },
-  carcass: { colour: '#D9D4CB' },
+  carcass: { colour: '#8A8175' },
   // The leaf and the sides open on today's drawing, exactly: every project written before the channels existed
   // keeps the colour it was drawn in.
   door: { name: 'بنّي', colour: '#8C7A55', face: 'panel' },
