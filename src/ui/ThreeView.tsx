@@ -2612,7 +2612,11 @@ export function ThreeView({
         // 400 mm of tile hung in the air in front of the glass. It is the wall's own band, so it is cut like the wall:
         // one shape with a hole for every opening that reaches above the worktop.
         const holes = splashHoles(project.openings, f.index, along0, along1, top);
-        const splashGeoSig = `${along0}:${along1}:${height}:${holes.map((h) => `${h.a}-${h.b}@${h.from}-${h.to}`).join(',')}`;
+        // worktopTop belongs in this signature: it feeds yOf(), which places the hole for the window, so changing the
+        // worktop's thickness moved the hole in the arithmetic while the stored geometry stayed, because nothing in
+        // the signature had changed. The same fault as the floor's gloss and the ceiling grid's intensity - a value
+        // written and never reached the thing it was supposed to change.
+        const splashGeoSig = `${along0}:${along1}:${height}:${worktopTop}:${holes.map((h) => `${h.a}-${h.b}@${h.from}-${h.to}`).join(',')}`;
         let mesh = meshes.current.get(key);
         if (!mesh) {
           mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff }));
@@ -2933,7 +2937,7 @@ export function ThreeView({
               ...ring.map((q) => new THREE.Vector3(q.x, q.y, zf)),
               new THREE.Vector3(ring[0]!.x, ring[0]!.y, zf),
             ]);
-            const edge = new THREE.Line(g, lineMat(0x111111, 0.22));
+            const edge = new THREE.Line(g, lineMat(0x111111, 0.55));
             edge.name = `${poly.id}-edge`;
             mesh.add(edge);
           } else if (mode === 'arris') {
