@@ -1789,8 +1789,14 @@ export function ThreeView({
         // it was 145.9 where the splashback beside it was 130, a 16-level difference where a photograph shows 70-120.
         // toneMapped off so the exposure cannot pull the sky back down to the wall, and a multiplier because the
         // gradient is authored as paint, not as light.
+        // ?skytest=1 paints the card magenta and makes it double-sided: if the window turns magenta the card draws and
+        // the fault is in the texture; if it stays cream the card is not drawn at all - culled, misplaced or clipped.
+        // One render decides which of the two it is.
+        const skyTest = (() => { try { return new URLSearchParams(window.location.search).get('skytest') === '1'; } catch { return false; } })();
         const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-          map: skyTex.current, toneMapped: false, color: new THREE.Color(2.6, 2.6, 2.6),
+          map: skyTest ? null : skyTex.current, toneMapped: false,
+          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(2.6, 2.6, 2.6),
+          side: skyTest ? THREE.DoubleSide : THREE.FrontSide,
         }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
