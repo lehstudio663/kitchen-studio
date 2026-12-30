@@ -707,7 +707,11 @@ export function ceilingLightGrid(bounds: { minX: number; maxX: number; minY: num
   return { cols, rows, points, intensity, angle: area > 12 ? 0.72 : 0.7 };
 }
 
-export function keyLightPlacement(bounds: { minX: number; maxX: number; minY: number; maxY: number }): {
+export function keyLightPlacement(
+  bounds: { minX: number; maxX: number; minY: number; maxY: number },
+  /** The window the light comes through, in plan mm. Without one the light keeps the bearing he approved. */
+  opening?: { minX: number; maxX: number; minY: number; maxY: number; head?: number },
+): {
   cx: number; cz: number; x: number; y: number; z: number; reach: number; diagonal: number;
 } {
   const cx = mm((bounds.minX + bounds.maxX) / 2);
@@ -720,8 +724,20 @@ export function keyLightPlacement(bounds: { minX: number; maxX: number; minY: nu
   // which is 45 degrees of bearing and about 50 of elevation. Only the distance grows with the room now, along the
   // same ray, so two rooms of different size are lit the same way.
   const elev = (50 * Math.PI) / 180;
-  const ux = Math.SQRT1_2, uz = Math.SQRT1_2;
-  const dist = diagonal * 1.75;
+  let ux = Math.SQRT1_2, uz = Math.SQRT1_2;
+  let dist = diagonal * 1.75;
+  // A room with a window is lit THROUGH it: the key stands outside that opening, on the line from the room's centre
+  // out through the opening's own centre, so the light enters where the room actually lets light in. The bearing is
+  // the room's, computed from the model; a room with no opening keeps the bearing he approved and invents nothing.
+  if (opening) {
+    const ox = mm((opening.minX + opening.maxX) / 2) - cx;
+    const oz = planZ((opening.minY + opening.maxY) / 2) - cz;
+    const len = Math.hypot(ox, oz);
+    if (len > 1e-3) {
+      ux = ox / len; uz = oz / len;
+      dist = len + diagonal * 0.9;
+    }
+  }
   return {
     cx, cz, reach, diagonal,
     x: cx + ux * Math.cos(elev) * dist,
@@ -1225,8 +1241,12 @@ export function ThreeView({
     // Film-like tone mapping with a fixed exposure: without it the bright cream walls blew out and the
     // shadows crushed to black, which is what made the view read as a flat sketch.
     RectAreaLightUniformsLib.init();
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.72;
+    // ACES lifts the mid-greys and the IBL-lit areas toward the bright half, which is what put the darkest five per
+    // cent of the frame at 103-109 against 21-78 in every reference: the picture was not over-lit, its tone curve was
+    // pulling everything up. AgX keeps the shadows and the mid-tones apart, and the exposure comes down with it.
+    r.toneMapping = THREE.AgXToneMapping;
+    const expParam = (() => { try { return new URLSearchParams(window.location.search).get('exp'); } catch { return null; } })();
+    r.toneMappingExposure = expParam != null && expParam !== '' ? Number(expParam) : 0.5;
     r.outputColorSpace = THREE.SRGBColorSpace;
     // The composer clears to the renderer's clear colour, so it has to match the scene background or the
     // post-processed view sits on a grey card instead of the room's own tone.
@@ -1268,7 +1288,7 @@ export function ThreeView({
     // the next at one flat value and the metal had nothing to reflect. A real share of the light, still under the key.
     // `?env=0.35` overrides it, so one build can be measured at several strengths instead of one build per number.
     const envParam = (() => { try { return new URLSearchParams(window.location.search).get('env'); } catch { return null; } })();
-    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 0.05;
+    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 0.025;
     // `?nosh=1` renders with the shadow map off, so a band's variance can be read with and without shadows: that
     // separates "this band is shadowed" from "this band is several faces with different normals".
     const nosh = (() => { try { return new URLSearchParams(window.location.search).get('nosh') === '1'; } catch { return false; } })();
@@ -1289,7 +1309,7 @@ export function ThreeView({
     // The ground colour is what every surface facing DOWN is lit by. It was a light beige, so a worktop's underside
     // and the recessed plinth took the same light as the faces above them: a plinth came out brighter than the door
     // above it, and a worktop's belly was as bright as its top. Dark ground, and the faces that point down stay dark.
-    const sky = new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.06 * gainRef.current);
+    const sky = new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.03 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
     const dir = new THREE.DirectionalLight(0xfff0dc, 2.6 * gainRef.current);
@@ -1300,8 +1320,11 @@ export function ThreeView({
     dir.castShadow = true;
     // 2048 cost four times the fill of 1024 and, on a phone, was the single most expensive thing per frame.
     dir.shadow.mapSize.set(1024, 1024);
-    dir.shadow.bias = -0.0006;
-    dir.shadow.normalBias = 0.02;
+    // 20 mm of normal bias pushed every shadow 20 mm off its own surface: the contact shadow under a unit was buried
+    // in the bias, which is exactly what made the base runs read as floating. The bias wants to be about one texel of
+    // the shadow map - 1024 over a ~4 m room is 4 mm - not 20.
+    dir.shadow.bias = -0.0004;
+    dir.shadow.normalBias = 0.004;
     // «ظل ناعم متدرّج»: the radius is what grades the edge, and it only works on PCF.
     dir.shadow.radius = 6;
     const sc = dir.shadow.camera;
@@ -1314,13 +1337,18 @@ export function ThreeView({
     {
       // ONE placement, read here and by the scene pass that runs after every rebuild: two blocks computing the same
       // light meant the second quietly overrode the first.
-      const place = keyLightPlacement(data.bounds);
+      const win0 = data.boxes
+        .filter((b) => b.kind === 'opening' && !(b.min.z <= 5 && b.max.z >= 1900))
+        .sort((a, b) => (b.max.x - b.min.x) * (b.max.y - b.min.y) - (a.max.x - a.min.x) * (a.max.y - a.min.y))[0];
+      const place = keyLightPlacement(data.bounds, win0 ? { minX: win0.min.x, maxX: win0.max.x, minY: win0.min.y, maxY: win0.max.y, head: win0.max.z } : undefined);
       dir.position.set(place.x, place.y, place.z);
       dir.target.position.set(place.cx, 0, place.cz);
       s.add(dir.target);
       const half = place.reach;
       sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
-      sc.far = place.diagonal * 2 + 10;
+      // The far plane has to reach from the light, past the room and back: the light stands outside the window, so a
+      // fixed 40 m spent the map's depth precision on empty air. Computed from where the light actually is.
+      sc.far = Math.hypot(place.x - place.cx, place.y, place.z - place.cz) + place.diagonal;
       sc.updateProjectionMatrix();
     }
     s.add(dir);
@@ -3062,8 +3090,8 @@ export function ThreeView({
     {
       const rr = renderer.current;
       if (rr) {
-        rr.toneMapping = technical ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-        rr.toneMappingExposure = technical ? 1 : 0.72;
+        rr.toneMapping = technical ? THREE.NoToneMapping : THREE.AgXToneMapping;
+        rr.toneMappingExposure = technical ? 1 : 0.5;
       }
       const ss = scene.current;
       // The room's cream, held below 1: at 1.55 every opening looked out on pure white and the frame read as a
