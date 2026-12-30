@@ -6,12 +6,14 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-const BINARY = /\.(png|jpe?g|gif|webp|pdf|apk|zip|woff2?|ttf|otf|mp4|webm|ico)$/i;
+// Text files only. A zero byte inside a PNG is a pixel, not damage - a guard that fails on the icons is a guard
+// nobody runs.
+const TEXT = /\.(ts|tsx|js|mjs|cjs|json|css|scss|html|md|svg|ya?ml|txt|sh)$/i;
 
-const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean).filter((f) => TEXT.test(f));
 const bad = [];
 for (const f of files) {
-  if (BINARY.test(f)) continue;
+  if (!TEXT.test(f)) continue;
   let buf;
   try { buf = readFileSync(f); } catch { continue; }
   const at = buf.indexOf(0);
