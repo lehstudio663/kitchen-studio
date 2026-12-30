@@ -35,6 +35,8 @@ test('the lamps stand inside the room they light, evenly spaced', () => {
 test('a longer room does not get a brighter one — it gets more lamps', () => {
   const small = ceilingLightGrid(room(2400, 2100));
   const big = ceilingLightGrid(room(4800, 4200));
-  assert.ok(big.intensity <= 5.4 && big.intensity >= 1.5);
+  // The floor moved with the share: at 22% of the old grid a lamp carries 0.4 cd, and the old 1.5 clamp held the
+  // number above it whatever the share said - a value written and never reaching a lamp.
+  assert.ok(big.intensity <= 5.4 && big.intensity >= 0.35);
   assert.ok(big.intensity >= small.intensity, 'a lamp carrying more floor is not dimmer');
 });
