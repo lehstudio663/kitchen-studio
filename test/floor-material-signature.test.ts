@@ -31,7 +31,7 @@ test('a glossier floor is a lower roughness and a stronger reflection, not just 
   const block = floorBranch();
   assert.match(block, /roughness: fgl === 'gloss' \? 0\.12 : fgl === 'satin' \? 0\.3 : 0\.6/);
   assert.match(block, /clearcoat: 1/);
-  assert.match(block, /envMapIntensity: fgl === 'gloss' \? 0\.72 : 0\.65/);
+  assert.match(block, /envMapIntensity: fgl === 'gloss' \? 0\.4 : 0\.3/);
 });
 
 test('the floor joint is dark and wide enough to survive the mip', () => {

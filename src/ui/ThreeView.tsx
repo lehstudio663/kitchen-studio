@@ -273,6 +273,40 @@ function boardTexture(wMm: number, hMm: number, look: { base: string; vein: stri
  * what the light breaks on. The photo is CC0 (Poly Haven), and it is the grain that is borrowed, not the wood.
  */
 let grainTex: THREE.Texture | null = null;
+let bowTex: THREE.Texture | null = null;
+/**
+ * A door face is not flat, and a flat face cannot show a reflection that changes across it: every pixel answers the
+ * room the same way, so the door comes out one value (std 2.4 of 255 measured) however the light or the environment
+ * is set. A real leaf is bowed by a millimetre or two across its width, and that bow is what makes the highlight
+ * travel across the door. This bakes the bow as a normal gradient - about 3 degrees of tilt at each edge - which is
+ * the cheapest possible fix: one texture, no geometry, no extra draw.
+ */
+function doorBow(): THREE.Texture {
+  if (bowTex) return bowTex;
+  const w = 256, h = 4;
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  if (g) {
+    const img = g.createImageData(w, h);
+    for (let x = 0; x < w; x += 1) {
+      // -1 at the left edge, +1 at the right: the normal leans out at one stile and in at the other.
+      const t = (x / (w - 1)) * 2 - 1;
+      const nx = Math.round(128 + t * 7); // 7/127 of a unit vector is about 3 degrees
+      for (let y = 0; y < h; y += 1) {
+        const i = (y * w + x) * 4;
+        img.data[i] = nx; img.data[i + 1] = 128; img.data[i + 2] = 255; img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  bowTex = t;
+  return t;
+}
+
 function leafGrain(): THREE.Texture {
   if (grainTex) return grainTex;
   const cv = document.createElement('canvas');
@@ -1372,7 +1406,7 @@ export function ThreeView({
     const keySpot = (() => { try { return new URLSearchParams(window.location.search).get('key') !== 'dir'; } catch { return false; } })();
     if (keySpot) {
       dir.intensity = 0.5 * gainRef.current;
-      const sp = new THREE.SpotLight(0xfff0dc, 26 * gainRef.current, 0, 1.0, 0.65, 1.0);
+      const sp = new THREE.SpotLight(0xfff0dc, 150 * gainRef.current, 0, 1.0, 0.65, 2.0);
       sp.position.copy(dir.position);
       sp.target.position.copy(dir.target.position);
       sp.castShadow = true;
@@ -2916,10 +2950,11 @@ export function ThreeView({
           } else if (pm.map) {
             pm.map = null;
           }
-          pm.normalMap = leafSet[2] ?? null;
-          // 0.18 of the veneer's relief was invisible at phone size: the front read as a flat fill. The colour stays
-          // his; what the surface gains is enough relief to answer the light.
-          pm.normalScale = new THREE.Vector2(0.45, 0.45);
+          // The bow goes on top of the leaf's own relief: the grain is the veneer's, the bow is the door's, and a
+          // door with grain but no bow still reads as a flat fill under the window.
+          pm.normalMap = doorBow();
+          pm.normalScale = new THREE.Vector2(1, 1);
+          // (the relief scale is set with the bow above; a second write here would undo it)
           // No roughness map on the leaf: the veneer's map is dark, and multiplied into the base it turned a matt
           // front into a mirror that reflected the white room and read as grey. The relief is the veneer's; the
           // gloss is the setting he picked.
@@ -2934,6 +2969,11 @@ export function ThreeView({
           pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.42 : 0.75;
           pm.needsUpdate = true;
         }
+        // The bow is the door's, not the veneer's, so it does not wait for a PBR set to load: with the leaf block
+        // guarded on `leafSet` this line never ran in a scene with no product loaded, and the door stayed flat.
+        pm.normalMap = doorBow();
+        pm.normalScale = new THREE.Vector2(1, 1);
+        pm.needsUpdate = true;
       }
       // A glazed leaf is glass, not lacquer: this branch wrote the leaf's roughness and its reflection over the
       // pane's own material, so a glass door answered the light like a painted panel.
@@ -2964,7 +3004,7 @@ export function ThreeView({
           mesh.material = new THREE.MeshPhysicalMaterial({
             clearcoat: 1,
             clearcoatRoughness: fgl === 'gloss' ? 0.05 : fgl === 'satin' ? 0.16 : 0.24,
-            envMapIntensity: fgl === 'gloss' ? 0.72 : 0.65,
+            envMapIntensity: fgl === 'gloss' ? 0.4 : 0.3,
             map: fin.floor.kind === 'tile'
               ? (() => {
                 const e = entryById(fin.floor.catalogueId);
@@ -3320,7 +3360,7 @@ export function ThreeView({
             const pm2 = one as THREE.MeshPhysicalMaterial;
             if (!('envMap' in pm2)) continue;
             pm2.envMap = rt.texture;
-            pm2.envMapIntensity = r.kind === 'front' ? 0.7 : r.kind === 'floor' ? 0.65 : 0.35;
+            pm2.envMapIntensity = r.kind === 'front' ? 0.7 : r.kind === 'floor' ? 0.3 : 0.35;
             pm2.needsUpdate = true;
           }
         }
