@@ -3473,6 +3473,69 @@ export function ThreeView({
         drawn: g.obj.visible,
         inScene: g.members.filter((m) => m.parent !== null).length,
       })),
+      /**
+       * A 360 picture of the room: one cube rendered from the middle of the kitchen and unrolled into the 2:1
+       * equirectangular image every viewer reads. The app already renders a cube for the window's reflection, but
+       * that one is 256 px and hidden behind the panes; this is a picture of the room for the client, so it is
+       * rendered at 1024 a face and rolled out at 2048 x 1024.
+       */
+      equirect: (outW = 2048): { dataUrl: string; width: number; height: number } | null => {
+        const r = renderer.current, sc = scene.current;
+        if (!r || !sc) return null;
+        const size = 1024;
+        const rt = new THREE.WebGLCubeRenderTarget(size, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+        const cam = new THREE.CubeCamera(0.05, 200, rt);
+        const t = orbit.current.target;
+        cam.position.set(t.x, t.y, t.z);
+        // The panes and the mirror coats are taken out for the one render: a camera in the middle of the room sees
+        // its own reflection in them, which is a grey wash and not a kitchen.
+        const hidden: THREE.Object3D[] = [];
+        for (const [, m] of meshes.current) {
+          if (m.userData.tech === 'keep' && m.visible) { m.visible = false; hidden.push(m); }
+        }
+        const wasBg = sc.background;
+        cam.update(r, sc);
+        sc.background = wasBg;
+        for (const m of hidden) m.visible = true;
+        const buf = new Uint8Array(size * size * 4);
+        const faces: Uint8ClampedArray[] = [];
+        for (let f = 0; f < 6; f += 1) {
+          r.readRenderTargetPixels(rt, 0, 0, size, size, buf, f);
+          faces.push(new Uint8ClampedArray(buf));
+        }
+        rt.dispose();
+        const outH = Math.round(outW / 2);
+        const cv = document.createElement('canvas');
+        cv.width = outW; cv.height = outH;
+        const ctx = cv.getContext('2d');
+        if (!ctx) return null;
+        const img = ctx.createImageData(outW, outH);
+        const d = img.data;
+        for (let y = 0; y < outH; y += 1) {
+          const lat = (0.5 - (y + 0.5) / outH) * Math.PI;
+          const cl = Math.cos(lat), sl = Math.sin(lat);
+          for (let x = 0; x < outW; x += 1) {
+            const lon = ((x + 0.5) / outW * 2 - 1) * Math.PI;
+            const dx = cl * Math.cos(lon), dy = sl, dz = cl * Math.sin(lon);
+            const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
+            let face: number, u: number, v: number;
+            if (ax >= ay && ax >= az) {
+              if (dx > 0) { face = 0; u = -dz / ax; v = -dy / ax; } else { face = 1; u = dz / ax; v = -dy / ax; }
+            } else if (ay >= az) {
+              if (dy > 0) { face = 2; u = dx / ay; v = dz / ay; } else { face = 3; u = dx / ay; v = -dz / ay; }
+            } else if (dz > 0) { face = 4; u = dx / az; v = -dy / az; } else { face = 5; u = -dx / az; v = -dy / az; }
+            const fx = Math.min(size - 1, Math.max(0, Math.round((u * 0.5 + 0.5) * (size - 1))));
+            const fy = Math.min(size - 1, Math.max(0, Math.round((v * 0.5 + 0.5) * (size - 1))));
+            // The cube is read back bottom-up, so the row is taken from the other end.
+            const src = (face * size * size + (size - 1 - fy) * size + fx) * 4;
+            const f = faces[face]!;
+            const o = (y * outW + x) * 4;
+            d[o] = f[src]!; d[o + 1] = f[src + 1]!; d[o + 2] = f[src + 2]!; d[o + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return { dataUrl: cv.toDataURL('image/png'), width: outW, height: outH };
+      },
       visibleUnits: () => {
         const seen = new Set<string>();
         const shown = new Set<string>();
