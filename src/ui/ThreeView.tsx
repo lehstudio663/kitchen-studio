@@ -1896,12 +1896,23 @@ export function ThreeView({
     }
     // A unit goes as one piece. Every mesh that belongs to a unit is hidden with it: the body was culled and the
     // leaf stayed, which is the box floating over the cut edge he saw on the sheet's page.
-    for (const [, m] of meshes.current) {
-      const uid = m.userData.unitId as string | undefined;
-      if (!uid) continue;
-      const u = unitCull.current.get(uid);
-      if (!u) continue;
-      if (u.outward.dot(new THREE.Vector3().subVectors(c.position, u.centre)) > 0.15) m.visible = false;
+    // Only from OUTSIDE the room. The test asks whether the eye stands beyond a unit's own plane, which is the right
+    // question for a camera looking into a cut-away room and the wrong one for a camera standing in the kitchen: from
+    // inside, every unit across the room is beyond its own plane and was hidden. That is the screenshot he sent -
+    // «الرخامة باينه والوحدات مختفية»: the worktop of the run in front of him drawn, the carcasses of the run opposite
+    // gone, because the worktop carries no unit id and the carcasses do.
+    const roomMinX = mm(data.bounds.minX), roomMaxX = mm(data.bounds.maxX);
+    const roomMinZ = planZ(data.bounds.minY), roomMaxZ = planZ(data.bounds.maxY);
+    const insideRoom = c.position.x > roomMinX && c.position.x < roomMaxX
+      && c.position.z > roomMinZ && c.position.z < roomMaxZ;
+    if (!insideRoom) {
+      for (const [, m] of meshes.current) {
+        const uid = m.userData.unitId as string | undefined;
+        if (!uid) continue;
+        const u = unitCull.current.get(uid);
+        if (!u) continue;
+        if (u.outward.dot(new THREE.Vector3().subVectors(c.position, u.centre)) > 0.15) m.visible = false;
+      }
     }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
     // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
