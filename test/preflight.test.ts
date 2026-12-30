@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOARD, MIN_UNIT_MM, blocking, preflight, unavailable, warning, worstStatus } from '../src/core/preflight';
+import { BOARD, MIN_UNIT_MM, blocking, preflight, ruleGroup, unavailable, warning, worstStatus } from '../src/core/preflight';
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
 import type { CornerUnit, Project, ServicePoint, StraightUnit } from '../src/core/types';
@@ -162,8 +162,23 @@ test('the three page guards stay «مش متاح» with no sheet, and pass with 
   for (const n of [22, 23, 24]) {
     const r = rule2(preflight(sampleKitchen()), n);
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without the sheet`);
-    assert.match(r.messageAr, /الورقة المصدّرة/, `rule ${n} says what it is waiting for`);
+    assert.match(r.messageAr, /وقت التصدير/, `rule ${n} says when, not «مش متاح»`);
   }
   const clean = { pages: [{ name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels: [{ name: 'مطبخ', ratio: 40, printed: 40 }] }] };
   for (const n of [22, 23, 24]) assert.equal(rule2(preflight(sampleKitchen(), clean), n).status, 'pass', `rule ${n} with a clean sheet`);
+});
+
+test('the list splits in three by WHEN a rule answers, and 21 is the note under them', () => {
+  const rs = preflight(sampleKitchen());
+  const g = (n: number) => ruleGroup(n, rs.find((r) => r.rule === n)!.status);
+  // 22-24 and the four sheet questions answer at export; they must not read as «مش قادر».
+  for (const n of [14, 15, 16, 17, 22, 23, 24]) assert.equal(g(n), 'sheet', `rule ${n} answers at export`);
+  // The rest need a field, and exporting will not fill it — saying «بيتعمل وقت التصدير» here would be a lie.
+  for (const n of [7, 8, 12, 18]) assert.equal(g(n), 'data', `rule ${n} needs a field, not a sheet`);
+  assert.equal(g(21), 'note', '21 is the line about coverage, not a rule');
+  // Anything that answers now, answers now — a pass, a warning and a block alike.
+  for (const n of [1, 2, 6]) assert.equal(g(n), 'now', `rule ${n} answers today`);
+  // And a sheet rule that answered is a «now» line with its result, not a promise.
+  const clean = { pages: [{ name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels: [{ name: 'مطبخ', ratio: 40, printed: 40 }] }] };
+  assert.equal(ruleGroup(22, preflight(sampleKitchen(), clean).find((r) => r.rule === 22)!.status), 'now');
 });
