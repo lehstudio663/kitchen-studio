@@ -603,6 +603,8 @@ export function ThreeView({
   const outline = useRef<THREE.LineSegments | null>(null);
   /** The four wall numbers, so a unit can be followed from the plan to the 3D by its wall alone. */
   const wallLabels = useRef(new Map<number, THREE.Sprite>());
+  // One outline per part, kept across rebuilds: see where it is used.
+  const edgeCache = useRef(new Map<string, THREE.EdgesGeometry>());
   const [, force] = useState(0);
 
   // The inside of a carcass only exists when the view can show it: an open door or a see-through unit.
@@ -3062,9 +3064,21 @@ export function ThreeView({
         m.castShadow = false;
         m.receiveShadow = false;
         if (!m.getObjectByName(`${m.name}-edges`)) {
-          const lines = new THREE.LineSegments(
-            new THREE.EdgesGeometry(m.geometry as THREE.BufferGeometry, 25), edge,
-          );
+          const geo = m.geometry as THREE.BufferGeometry;
+          // The outline of a mesh is the same outline every time the scene is rebuilt, and an EdgesGeometry is not
+          // cheap: a room of two hundred parts recomputes every one of them on every rebuild, and a rebuild is what
+          // every door toggle used to cost. Keyed by the part's name and its own size, so a part that really changed
+          // gets a fresh outline and one that did not is not measured twice.
+          const pos = geo.attributes.position as THREE.BufferAttribute | undefined;
+          geo.computeBoundingSphere();
+          const r = geo.boundingSphere ? geo.boundingSphere.radius.toFixed(3) : '0';
+          const key = `${m.name}|${pos ? pos.count : 0}|${r}`;
+          let eg = edgeCache.current.get(key);
+          if (!eg) {
+            eg = new THREE.EdgesGeometry(geo, 25);
+            edgeCache.current.set(key, eg);
+          }
+          const lines = new THREE.LineSegments(eg, edge);
           lines.name = `${m.name}-edges`;
           m.add(lines);
         }
