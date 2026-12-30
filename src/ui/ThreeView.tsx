@@ -2015,8 +2015,27 @@ export function ThreeView({
       // 2) plinth -> floor, in front of every base run: 100 mm on the floor, dark at the plinth
       // 3) worktop -> leaves, 25 mm down the front
       // 4) under the wall units -> splash, 60 mm, and the vertical corners, 80 mm
+      // One strip per run, not one per unit: a strip per unit left a 4 mm light gap at every joint, which reads as a
+      // row of separate shadows instead of one floor meeting one run.
+      const runs: Array<{ wall: number; wallLayer: boolean; a0: number; a1: number; depth: number; top: number; elev: number }> = [];
       for (const u of project.units) {
         if (u.shape !== 'straight' || u.panel) continue;
+        const wallLayer = u.elevation >= 1000;
+        // One run per wall and layer, not one per contiguous group: the run is one line on the floor whatever the
+        // unit widths are, and a per-unit strip left a light wedge at every joint.
+        const r = runs.find((q) => q.wall === u.wall && q.wallLayer === wallLayer);
+        if (r) {
+          r.a0 = Math.min(r.a0, u.along);
+          r.a1 = Math.max(r.a1, u.along + u.width);
+          r.depth = Math.max(r.depth, u.depth);
+          r.top = Math.max(r.top, u.elevation + u.height);
+          r.elev = Math.min(r.elev, u.elevation);
+        } else {
+          runs.push({ wall: u.wall, wallLayer, a0: u.along, a1: u.along + u.width, depth: u.depth, top: u.elevation + u.height, elev: u.elevation });
+        }
+      }
+      for (const run of runs) {
+        const u = { wall: run.wall, along: run.a0, width: run.a1 - run.a0, depth: run.depth, elevation: run.elev, height: run.top - run.elev };
         const f = frames[u.wall];
         const n2 = inward[u.wall];
         if (!f || !n2) continue;
@@ -2024,7 +2043,7 @@ export function ThreeView({
           x: mm(f.a.x + f.u.x * along + n2.x * d),
           z: planZ(f.a.y + f.u.y * along + n2.y * d),
         });
-        const wallLayer = u.elevation >= 1000;
+        const wallLayer = run.wallLayer;
         const a0 = u.along + 2, a1 = u.along + u.width - 2;
         if (a1 - a0 < 60) continue;
         if (!wallLayer) {
@@ -2033,7 +2052,7 @@ export function ThreeView({
           strip([p0.x, 0.0035, p0.z], [p1.x, 0.0035, p1.z], [p2.x, 0.0035, p2.z], [p3.x, 0.0035, p3.z]);
           const top = mm(u.elevation + u.height);
           const q0 = at(a0, u.depth + 0.002), q1 = at(a1, u.depth + 0.002);
-          strip([q0.x, top, q0.z], [q1.x, top, q1.z], [q1.x, top - 0.025, q1.z], [q0.x, top - 0.025, q0.z]);
+          strip([q0.x, top, q0.z], [q1.x, top, q1.z], [q1.x, top - 0.04, q1.z], [q0.x, top - 0.04, q0.z]);
         } else {
           const bot = mm(u.elevation);
           const q0 = at(a0, 0.002), q1 = at(a1, 0.002);
