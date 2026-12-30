@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SPLASH_GEO_X_SHIFT, SPLASH_GEO_Y_SHIFT, splashAlongFromShape, splashHoles, trimSegments } from '../src/ui/ThreeView';
+import { SPLASH_GEO_X_SHIFT, SPLASH_GEO_Y_SHIFT, splashAlongFromShape, splashBandShape, splashHoles, trimSegments } from '../src/ui/ThreeView';
 
 /**
  * «السيراميك بيعدّي قدام فتحة الشباك» — the gate's first finding.
@@ -100,4 +100,20 @@ test('the trim stops at the window instead of running across it', () => {
   // A wall with no opening is still one bar, and a sliver beside a jamb is not a piece of trim.
   assert.deepEqual(trimSegments(0, 3600, []), [{ from: 0, to: 3600 }]);
   assert.deepEqual(trimSegments(0, 3600, [{ a: 10, b: 2500 }]), [{ from: 2500, to: 3600 }]);
+});
+
+test('an opening at the very start of the wall does not step the outline twice', () => {
+  // The gate's second finding: with the window at along 0 the outline came back to (0, 1) twice, and the extruded
+  // side wall of that zero-width spike drew a bright line — the same defect, moved to the band's corner.
+  const pts = splashBandShape(0, 3600, 930, 570, [{ a: 0, b: 1200, from: 1100, to: 2100 }]).getPoints();
+  for (let i = 1; i < pts.length; i += 1) {
+    const p = pts[i], q = pts[i - 1];
+    assert.ok(p && q);
+    assert.ok(Math.abs(p.x - q.x) > 1e-9 || Math.abs(p.y - q.y) > 1e-9,
+      `point ${i} repeats the one before it at (${p.x}, ${p.y})`);
+  }
+  // And a window in the middle still leaves the band whole at both ends.
+  const mid = splashBandShape(0, 3600, 930, 570, [{ a: 1300, b: 2500, from: 1100, to: 2100 }]).getPoints();
+  assert.ok(mid.some((v) => Math.abs(v.x - 1300 / 3600) < 1e-9));
+  assert.ok(mid.some((v) => Math.abs(v.x - 2500 / 3600) < 1e-9));
 });
