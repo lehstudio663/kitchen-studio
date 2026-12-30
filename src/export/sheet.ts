@@ -734,6 +734,30 @@ function surfacesLine(p: Project): string {
   return names.join('  ·  ');
 }
 
+/**
+ * How many pages the sheet will have, without drawing any of them. The export is a hundred seconds on a phone and the
+ * screen has to say «page 37 of 59», not «page 37»: a count with no end tells him nothing about whether to wait.
+ *
+ * It is the same list `sheetPdf` builds, in the same order, and the only inputs are the model and whether a captured
+ * frame arrived - both known before the first page is drawn. `test/sheet-page-total.test.ts` runs the real sheet on
+ * the sample kitchen and fails if this number and the pages actually produced ever disagree, so the two cannot drift
+ * apart quietly the way the index did.
+ */
+export function sheetPageTotal(p: Project, opts?: { shot?: boolean }): number {
+  let n = 3; // the plan, the symbol key, and the index
+  if (preflight(p).some((r) => r.status !== 'pass')) n += 1;
+  if (freeUnitsSvg(p)) n += 1;
+  if (opts?.shot) n += 1;
+  n += wallFrames(p.room).length;
+  n += p.units.filter((u) => !u.panel).length;
+  if (doorScheduleSvg(p)) n += 1;
+  if (unitPositionsSvg(p)) n += 1;
+  if (separatorsSvg(p)) n += 1;
+  if (pointsScheduleSvg(p)) n += 1;
+  if (cutListRows(p).length) n += cutListPages(p).length;
+  return n;
+}
+
 export async function sheetPdf(
   p: Project,
   technicalShot?: { dataUrl: string; width: number; height: number } | null,

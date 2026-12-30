@@ -43,7 +43,7 @@ import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
 import { sampleKitchen } from '../model/sample';
-import { sheetPdf, planPng, droppedPages, lastPageFrames } from '../export/sheet';
+import { sheetPdf, sheetPageTotal, planPng, droppedPages, lastPageFrames } from '../export/sheet';
 import { SheetCancelled } from '../export/progress';
 import { arCount } from './plural';
 import { paperFrameFor } from '../export/paperFrame';
@@ -1358,7 +1358,7 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
   const [busy, setBusy] = useState<'' | 'pdf' | 'png' | 'glb'>(() => '');
   // The sheet is a hundred seconds of work on a phone, and a screen that shows nothing for a hundred seconds reads as
   // a crashed app. The page count is the honest measure of progress: the sheet knows how many pages it has finished.
-  const [page, setPage] = useState<{ done: number; label: string } | null>(null);
+  const [page, setPage] = useState<{ done: number; label: string; total: number } | null>(null);
   const stopExport = useRef(false);
   const exportSheet = async (): Promise<void> => {
     // «الورقة الناقصة متطلعش من التطبيق أصلًا»: a rule that failed stops the PDF and names itself. «صدّر على أي حال»
@@ -1367,14 +1367,18 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
     if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
     setBusy('pdf');
     stopExport.current = false;
-    setPage({ done: 0, label: '' });
+    setPage({ done: 0, label: '', total: 0 });
     try {
       // The frame comes from the view the app already has. The detached render this used to call mounted a SECOND
       // WebGL view for every capture, and the second mount took the tab down (`Target closed` at 16.8 s) - which is
       // «التطبيق وقع» the second time he exports. One context, the live one, is the only one this page gets.
       const { shot, stale } = await paperFrameFor(p, onShot, lastPaperShot, lastPaperShotSig);
+      // The end of the bar, worked out from the model before the first page is drawn: a count with no total is a
+      // spinner with a number in it.
+      const total = sheetPageTotal(p, { shot: !!shot });
+      setPage({ done: 0, label: '', total });
       const bytes = await sheetPdf(p, shot, undefined, {
-        onPage: (done, label) => setPage({ done, label }),
+        onPage: (done, label) => setPage({ done, label, total }),
         cancelled: () => stopExport.current,
       });
       downloadBytes(`${p.name}-sheet.pdf`, bytes, 'application/pdf');
@@ -1439,7 +1443,10 @@ function ExportTab({ store, p, t, onShot }: { store: Store; p: Project; t: Strin
       {page && (
         <div data-testid="export-progress" style={{ marginTop: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ flex: 1 }}>{t.exportPages.replace('{n}', String(page.done))}</span>
+            <span style={{ flex: 1 }} data-testid="export-count">{t.exportPages.replace('{n}', String(page.done)).replace('{m}', String(page.total))}</span>
+            {page.total > 0 && (
+              <span className="muted" style={{ minWidth: 44, textAlign: 'center' }} data-testid="export-pct">{Math.min(100, Math.round((page.done / page.total) * 100))}%</span>
+            )}
             <button className="btn sm" data-testid="export-cancel" onClick={() => { stopExport.current = true; }}>{t.exportCancel}</button>
           </div>
           <div className="muted" style={{ fontSize: 12 }}>{page.label}</div>
