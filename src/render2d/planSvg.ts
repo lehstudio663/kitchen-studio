@@ -452,7 +452,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
      */
     const badgeSpot = (f: { index: number; length: number }): { along: number; off: number } => {
       const r = 55 * fontScale;
-      const off = t + r + 70;
+      // The gap is wide enough for a leader to be seen: a ring in a corner belongs to one of two walls, and the line
+      // from the ring to the wall's inner face is what says which one.
+      const off = t + r + 200;
       const runs = p.units.filter((u) => u.shape === 'straight' && u.wall === f.index) as Array<{ along: number; width: number; depth: number }>;
       const blocked = (a: number): boolean => runs.some((u) => a > u.along - r - 60 && a < u.along + u.width + r + 60);
       const start = f.length * 0.25;
@@ -575,7 +577,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // A ring, not a filled disc: a cabinet's number is a dark disc with a white figure, and at 1:30 the two were 7 mm
         // and 4 mm apart on the same sheet — «1» beside «42», «3» beside «15». A reader does not measure the sizes, he
         // asks what the black disc is doing inside the room. Hollow and ringed reads as a different thing at a glance.
-        `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#ffffff" stroke="#222" stroke-width="${9 * fontScale}" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#222" data-kind="wall-number">${f.index + 1}</text>`,
+        // The leader: from the wall's inner face to the ring's edge, on the badge's own normal. A ring that stands in a
+        // corner sits between two walls, and this short line is what says which wall it numbers.
+        `<line x1="${(badge.x - f.n.x * (spot.off - t - 10)).toFixed(1)}" y1="${(badge.y - f.n.y * (spot.off - t - 10)).toFixed(1)}" x2="${(badge.x - f.n.x * (55 * fontScale + 14)).toFixed(1)}" y2="${(badge.y - f.n.y * (55 * fontScale + 14)).toFixed(1)}" stroke="#222" stroke-width="${5 * fontScale}" data-kind="wall-number-leader"/>`
+        + `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#ffffff" stroke="#222" stroke-width="${9 * fontScale}" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#222" data-kind="wall-number">${f.index + 1}</text>`,
       );
       // Where this wall's numbers start: the corner `along` is measured from. It was a white circle with a «0» in it,
       // and four noughts round one plan read as a numbering fault, not as a datum. An arrow says the same thing

@@ -45,7 +45,7 @@ test('every wall number stands inside the room, beside its own wall, and on noth
     const deepest = Math.max(0, ...p.units
       .filter((u) => u.shape === 'straight' && u.wall === b.wall)
       .map((u) => (u as { depth: number }).depth));
-    assert.ok(dist <= deepest + p.wallThickness + 200, `wall ${b.wall + 1}: ${dist.toFixed(0)} mm from its wall (deepest run ${deepest})`);
+    assert.ok(dist <= deepest + p.wallThickness + 450, `wall ${b.wall + 1}: ${dist.toFixed(0)} mm from its wall (deepest run ${deepest})`);
   }
   // Two numbers never land on each other.
   for (let i = 0; i < badges.length; i++) for (let j = i + 1; j < badges.length; j++) {
