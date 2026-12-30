@@ -67,7 +67,6 @@ export function doorScheduleSvg(p: Project, opt: { date?: Date } = {}): string |
   const rows = doorRows(p);
   if (!rows.length) return null;
   const today = opt.date ?? new Date();
-  const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const W = 2900, rowH = 110, head = 420;
   const H = head + rows.length * rowH + 200;
   // Wide enough apart that «شمال» and «بروفايل مدمج» do not read as one line: the last two columns were 240 apart
@@ -83,7 +82,7 @@ export function doorScheduleSvg(p: Project, opt: { date?: Date } = {}): string |
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="door-schedule" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
-    + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} ضلفة`))}</text>`
+    + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${rows.length} ضلفة`))}</text>`
     + headRow + cells
     + `</svg>`;
 }

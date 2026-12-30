@@ -52,7 +52,6 @@ export function separatorsSvg(p: Project, opt: { date?: Date } = {}): string | n
   const rows = separatorRows(p);
   if (!rows.length) return null;
   const today = opt.date ?? new Date();
-  const stamp = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const W = 2600;
   const rowH = 110;
   const head = 420;
@@ -88,7 +87,7 @@ export function separatorsSvg(p: Project, opt: { date?: Date } = {}): string | n
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="separators" data-rows="${rows.length}">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 160}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">الفواصل</text>`
-    + `<text x="${W - 160}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${p.name} · ${stamp} · ${rows.length} فاصل`))}</text>`
+    + `<text x="${W - 160}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${rows.length} فاصل`))}</text>`
     + `<text x="${W - 160}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">الفاصل لوح ٢٠ مم واقف جنب الجهاز، مش خزانة: مالوش أبواب ولا أدراج.</text>`
     + headRow
     + body

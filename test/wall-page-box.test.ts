@@ -3,9 +3,16 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createProject } from '../src/model/project';
 import { elevationSvg } from '../src/render2d/elevationSvg';
-import { dropGroup, fitPage, headerFields, wallPageSvg } from '../src/export/sheet';
+import { dropGroup, fitPage, headerFields, setPageHeader, wallPageSvg } from '../src/export/sheet';
 import { wallFrames } from '../src/core/room';
 import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
+import { planSvg } from '../src/render2d/planSvg';
+import { cutListSvg } from '../src/render2d/cutListSvg';
+import { doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
+import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
+import { pointsScheduleSvg } from '../src/render2d/pointsScheduleSvg';
+import { separatorsSvg } from '../src/render2d/separatorsSvg';
+import { unitPositionsSvg } from '../src/render2d/unitPositionsSvg';
 import type { Project } from '../src/core/types';
 
 /**
@@ -116,6 +123,29 @@ test('the key prints in the middle of the footer, and a name never covers its ow
   assert.ok(Math.abs((left + right) / 2 - paperW / 2) < 60, `key centred: ${((left + right) / 2).toFixed(0)} vs ${paperW / 2}`);
 });
 
+test('every page type draws the drawing only — the sheet line is the frame’s, once per page', () => {
+  const p = reference();
+  const stamp = `${p.name} · ${new Date().toISOString().slice(0, 10)}`;
+  const pages: Array<[string, string]> = [
+    ['plan', planSvg(p, { fontScale: 2, legend: true })],
+    ['wall', elevationSvg(p, 0, { fontScale: 2 })],
+    ['detail', unitDetailSvg(p, p.units[0]!.id) ?? ''],
+    ['free units', freeUnitsSvg(p) ?? ''],
+    ['cut list', cutListSvg(p)],
+    ['doors', doorScheduleSvg(p) ?? ''],
+    ['points', pointsScheduleSvg(p) ?? ''],
+    ['separators', separatorsSvg(p) ?? ''],
+    ['unit positions', unitPositionsSvg(p) ?? ''],
+  ];
+  for (const [name, svg] of pages) {
+    // A page the project has nothing for prints nothing: the reference kitchen has no free-standing units.
+    if (!svg) continue;
+    // The stamp is the project's name and today's date, with or without a count after it. Six renderers wrote it
+    // inside their own drawing under the frame's heading: the same line twice on one page, a few millimetres apart.
+    assert.ok(!svg.includes(stamp), `${name}: the drawing does not repeat «${stamp}»`);
+  }
+});
+
 test('no drawing repeats the line the page frame prints', () => {
   const p = reference();
   // The detail page printed «2026-12-30 · Kitchen» a second time inside its drawing box, under the frame's own
@@ -128,4 +158,29 @@ test('no drawing repeats the line the page frame prints', () => {
     assert.ok(!stampLine.test(svg), `detail ${u.id}: the drawing does not print the sheet's own header line`);
   }
   assert.ok(!stampLine.test(elevationSvg(p, 0, { fontScale: 2 })), 'the elevation does not print it either');
+});
+
+test('the bar on the paper is the bar value over the printed scale, within 1%', async () => {
+  // The bar is what anyone measures with, so a page that prints the wrong bar length makes every measurement on it
+  // wrong — and the number beside it is the one thing a reader trusts without checking.
+  const svgs = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000"><rect x="0" y="0" width="4000" height="3000" fill="#eee"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect x="0" y="0" width="800" height="600" fill="#eee"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20000 4000"><rect x="0" y="0" width="20000" height="4000" fill="#eee"/></svg>',
+  ];
+  for (const svg of svgs) {
+    const page = await fitPage(svg, 'صفحة');
+    const bar = /<g stroke="#111" stroke-width="4" fill="none"><line x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"/.exec(page);
+    assert.ok(bar, 'the page draws a bar');
+    const scale = Number(/1:([\d.]+)/.exec(page)?.[1]);
+    assert.ok(scale > 0, 'the page prints its scale');
+    const labels = [...page.matchAll(/font-size="30"[^>]*>([^<]*)</g)]
+      .map((m) => Number(m[1]!.replace(/[^\d]/g, '')))
+      .filter((n) => n > 0);
+    assert.ok(labels.length >= 2, 'the bar carries its numbers');
+    const barMm = Math.max(...labels);
+    const drawnMm = (Number(bar![2]) - Number(bar![1])) / 10;
+    const wantMm = barMm / scale;
+    assert.ok(Math.abs(drawnMm - wantMm) <= wantMm * 0.01, `bar ${drawnMm.toFixed(2)} mm for ${barMm} mm at 1:${scale} (want ${wantMm.toFixed(2)})`);
+  }
 });

@@ -221,7 +221,11 @@ export function pageScaleFor(src: string, perMm: number): number | null {
 export function scaleNoteFor(src: string, perMm: number, printedScale: number): string {
   if (/data-no-scale="1"/.test(src)) return 'بلا مقياس';
   const own = viewScaleLabels(src, perMm);
-  return own.every((l) => Math.abs(l.ratio - printedScale) < 0.51) ? `مقياس الصفحة: 1:${Math.round(printedScale)}` : '';
+  // The number is printed as it is. Rounding it said «1:4» over a page drawn at 1:3.75 — a 6.7% lie under the one
+  // thing on the sheet a reader trusts without measuring. A page at a scale the ladder does not hold prints that
+  // scale, and the bar beside it is drawn at the same number.
+  const exact = String(Number(printedScale.toFixed(2)));
+  return own.every((l) => Math.abs(l.ratio - printedScale) < 0.51) ? `مقياس الصفحة: 1:${exact}` : '';
 }
 
 /**
@@ -315,9 +319,19 @@ export async function fitPage(
   // project, the client and the date). The elevation and the plan had their copies removed one at a time, and the
   // detail page still printed «2026-12-30 · Kitchen» a second time inside its drawing. A line the frame prints is
   // dropped from the drawing wherever it turns up, so the next page type cannot reintroduce it.
-  const frameLines = new Set([want, plainText(pageHeaderLine)].filter((x) => x.length > 0));
-  const src = frameLines.size
-    ? svg.replace(/<text[^>]*>([\s\S]*?)<\/text>/g, (tag, inner: string) => (frameLines.has(plainText(inner)) ? '' : tag))
+  // Matched by PREFIX, not by equality. Six renderers wrote the stamp with a count after it («· 7 ضلفة»), so an
+  // exact match let every one of them through and the sheet printed the same line twice on nine kinds of page. A line
+  // the frame prints is a line the drawing does not print, whatever is written after it.
+  const fields = pageHeaderLine.split(' · ').map((x) => x.trim()).filter((x) => x.length > 0);
+  const name0 = fields[0] ?? '';
+  const date0 = fields.length > 1 ? fields[fields.length - 1]! : '';
+  const frameLines = [...new Set([want, plainText(pageHeaderLine), name0 && date0 ? plainText(`${name0} · ${date0}`) : '']
+    .filter((x) => x.length > 0))];
+  const src = frameLines.length
+    ? svg.replace(/<text[^>]*>([\s\S]*?)<\/text>/g, (tag, inner: string) => {
+      const t = plainText(inner);
+      return frameLines.some((f) => t === f || t.startsWith(f)) ? '' : tag;
+    })
     : svg;
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(src);
   if (!m) return svg;

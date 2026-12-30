@@ -182,13 +182,19 @@ test('each sheet names the drawing its scale belongs to', () => {
  * the title reads as gibberish. Each Latin/digit run is wrapped in a Unicode isolate, which is invisible in print and
  * pins the run where it was written.
  */
-test('a mixed Arabic and Latin title is isolated so it cannot reorder', () => {
+test('a mixed Arabic and Latin title is isolated so it cannot reorder', async () => {
   const p = migrateProject({
     version: 1, id: 'p8', name: 'مطبخ تجربة AA0A6', room: [{ x: 0, y: 0 }, { x: 4000, y: 0 }, { x: 4000, y: 3000 }, { x: 0, y: 3000 }],
     ceilingHeight: 2800, wallThickness: 100, openings: [], columns: [], points: [], units: [],
     settings: { windowClearance: 0, minUnitWidth: 200 },
   });
-  const page = cutListPages(p, { date: new Date('2026-12-29') })[0] ?? '';
+  // The project's name is printed by the page frame, once per page. The drawing no longer repeats it: the cut list
+  // printed «مطبخ تجربة AA0A6 · 2026-12-29» inside its own box under the frame's own line. The isolation has to hold
+  // where the name is now printed, so the page is built through the frame.
+  const { fitPage, setPageHeader } = await import('../src/export/sheet');
+  setPageHeader('مطبخ تجربة AA0A6 · 2026-12-29');
+  const page = await fitPage(cutListPages(p, { date: new Date('2026-12-29') })[0] ?? '', 'قايمة قطع البارات');
+  setPageHeader('');
   assert.ok(page.includes('\u2066AA0A6\u2069'), 'the id is isolated');
   assert.ok(page.includes('مطبخ تجربة'), 'and the Arabic name is still there');
 });
