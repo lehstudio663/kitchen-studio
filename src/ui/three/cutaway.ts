@@ -1,5 +1,6 @@
 /* Which walls and units the camera is behind: the cutaway that lets a view see into the room instead of at the
  * back of the wall it stands behind, and the plan tests it is built from. Moved out of `ThreeView.tsx` unchanged. */
+import * as THREE from 'three';
 import { mm } from '../../render3d/units';
 import { ViewPreset, planZ } from './presets';
 /**
@@ -59,4 +60,20 @@ export function wallBoundPoly(poly: { kind: string; layer?: 'floor' | 'wall'; un
   // its lip and the chimney all vanished and the hood came back as a plain box.
   if (poly.kind === 'unit' || poly.kind === 'floor') return false;
   return poly.kind === 'wall' || poly.kind === 'frame' || poly.kind === 'sill' || poly.kind === 'opening';
+}
+
+/**
+ * Whether this unit's meshes are hidden for this camera.
+ *
+ * It has to be answerable both ways: a unit hidden because the camera stood behind it must come back the moment the
+ * camera moves, and inside the room nothing is culled. It used to be a one-way `visible = false` with no way back,
+ * so a camera he turned left units erased for the rest of the session — «في وحدات ممسوحة».
+ */
+export function unitCulled(
+  unit: { centre: THREE.Vector3; outward: THREE.Vector3 },
+  camera: THREE.Vector3,
+  insideRoom: boolean,
+): boolean {
+  if (insideRoom) return false;
+  return unit.outward.dot(new THREE.Vector3().subVectors(camera, unit.centre)) > 0.15;
 }

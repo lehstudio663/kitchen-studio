@@ -26,10 +26,10 @@ import { brushedTexture, skyTexture, worktopStone, stoneTexture, boardTexture, d
 import { disposeMaterial, APPLIANCE, COLOURS, applyFlat, technicalSurface, polygonColour, disposeTextureSets, type TechnicalSurface } from './three/materials';
 import { fovFor, planZ, azimuthArc, ceilingLightGrid, keyLightPlacement, drawsBox, ceilingVisible } from './three/presets';
 import type { ViewPreset } from './three/presets';
-import { isNearWall, makeCutaway, outwardPoint, wallBoundPoly } from './three/cutaway';
+import { isNearWall, makeCutaway, outwardPoint, unitCulled, wallBoundPoly } from './three/cutaway';
 import { insetPolygon, ledGeometry, mergeGeometries, lightGain, SPLASH_GEO_Y_SHIFT, SPLASH_GEO_X_SHIFT, splashBandShape, trimSegments, splashHoles } from './three/splash';
 export { insetPolygon, ledGeometry, mergeGeometries, lightGain, SPLASH_GEO_Y_SHIFT, SPLASH_GEO_X_SHIFT, splashBandShape, splashAlongFromShape, trimSegments, splashHoles } from './three/splash';
-export { isNearWall, makeCutaway, outwardPoint, wallBoundPoly } from './three/cutaway';
+export { isNearWall, makeCutaway, outwardPoint, unitCulled, wallBoundPoly } from './three/cutaway';
 // The same names, still reachable from here: the split moved the code, not the public surface.
 export { fovFor, planZ, azimuthArc, ceilingLightGrid, keyLightPlacement, drawsBox, ceilingVisible } from './three/presets';
 export type { ViewPreset } from './three/presets';
@@ -520,6 +520,8 @@ export function ThreeView({
    * The whole unit goes with the wall it is on, so the test is per unit, not per mesh.
    */
   const unitCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
+  /** The meshes this frame's culling hid, so the next frame can put back exactly those and nothing else. */
+  const culledMeshes = useRef(new Set<THREE.Object3D>());
   // The corner view may not swing round to the back of the kitchen: from there the units stand on the wall the
   // camera is behind, so the cutaway takes them with it and the room reads as an empty white box. The arc is
   // read from where the units actually are — the widest stretch of the plan with no unit in it is where the
@@ -980,14 +982,18 @@ export function ThreeView({
     const roomMinZ = planZ(data.bounds.minY), roomMaxZ = planZ(data.bounds.maxY);
     const insideRoom = c.position.x > roomMinX && c.position.x < roomMaxX
       && c.position.z > roomMinZ && c.position.z < roomMaxZ;
-    if (!insideRoom) {
-      for (const [, m] of meshes.current) {
-        const uid = m.userData.unitId as string | undefined;
-        if (!uid) continue;
-        const u = unitCull.current.get(uid);
-        if (!u) continue;
-        if (u.outward.dot(new THREE.Vector3().subVectors(c.position, u.centre)) > 0.15) m.visible = false;
-      }
+    // Two-way, and that is the whole point. This hid a unit and nothing ever brought it back: the camera moved, the
+    // dot changed side, and the mesh stayed invisible for the rest of the session — «في وحدات ممسوحة». He is right,
+    // and it was one-way culling that did it. A mesh hidden here is remembered, and put back the moment the rule stops
+    // naming it; inside the room nothing is culled at all, which is what `insideRoom` was added for.
+    for (const [, m] of meshes.current) {
+      const uid = m.userData.unitId as string | undefined;
+      if (!uid) continue;
+      const u = unitCull.current.get(uid);
+      if (!u) continue;
+      const culled = unitCulled(u, c.position, insideRoom);
+      if (culled) { m.visible = false; culledMeshes.current.add(m); }
+      else if (culledMeshes.current.delete(m)) m.visible = true;
     }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
     // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
