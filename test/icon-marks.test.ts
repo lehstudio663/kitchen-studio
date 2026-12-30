@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
 import { test } from 'node:test';
+import { inflateSync } from 'node:zlib';
 
 /**
- * The launcher icon is the one picture every client sees first, and the name is chosen against the picture. The
- * mark is drawn by `scripts/icon.py`, so the mark that ships in the APK is whatever that script draws for the mark
- * the build asks for. These tests hold the picture to what a launcher does to it: it is masked into a circle or a
- * squircle, an adaptive icon only guarantees its middle two thirds, and a mark that runs off that edge is cut.
+ * The launcher icon is the one picture every client sees first, and the name was chosen against it. `scripts/icon.py`
+ * draws it, and these tests read the pictures it wrote - the bytes in `public/`, the files the site and the APK ship.
  *
- * They read the pixels instead of trusting the script's own word, and they do not care how a mark is painted: a mark
- * redrawn tomorrow with other shapes still has to land inside the safe zone, still has to be one readable picture,
- * and still must not be another mark's picture.
+ * They hold the picture to what a launcher does to it: it masks the icon into a circle or a squircle, an adaptive or
+ * maskable icon only guarantees its middle two thirds, and a mark that runs off that edge is cut. They do not care how
+ * the mark is painted, so a redraw tomorrow still has to land inside the safe zone.
+ *
+ * They read the committed files and never run the script, because the build runs `npm test` before it installs Pillow:
+ * a test that needs the drawing library would fail the whole build for a reason that has nothing to do with the app.
  */
 
 type Png = { width: number; height: number; at: (x: number, y: number) => [number, number, number, number] };
@@ -74,83 +73,87 @@ function readPng(path: string): Png {
   };
 }
 
-const MARKS = ['forma', 'kadro', 'misatra'] as const;
+const here = new URL('..', import.meta.url).pathname;
+const icon = (name: string): Png => readPng(join(here, 'public', name));
 
-const built = new Map<string, { dir: string; icon: Png; fg: Png }>();
-for (const mark of MARKS) {
-  const dir = mkdtempSync(join(tmpdir(), `icon-${mark}-`));
-  execFileSync('python3', ['scripts/icon.py', dir], {
-    cwd: new URL('..', import.meta.url).pathname,
-    env: { ...process.env, ICON_MARK: mark },
-    stdio: 'pipe',
-  });
-  built.set(mark, {
-    dir,
-    icon: readPng(join(dir, 'icon-512.png')),
-    fg: readPng(join(dir, 'icon-foreground-512.png')),
-  });
+/** Ink is anything painted over the shell: the mark, whatever colour it is drawn in. */
+function inkShare(png: Png): number {
+  const shell = png.at(2, Math.floor(png.height / 2));
+  let ink = 0;
+  for (let y = 0; y < png.height; y += 1) {
+    for (let x = 0; x < png.width; x += 1) {
+      const px = png.at(x, y);
+      if (px[3] > 128 && Math.abs(px[0] - shell[0]) + Math.abs(px[1] - shell[1]) + Math.abs(px[2] - shell[2]) > 60) ink += 1;
+    }
+  }
+  return ink / (png.width * png.height);
 }
 
-test('every mark the pipeline can draw produces the whole set of icons', () => {
-  for (const [mark, { dir }] of built) {
-    for (const name of ['icon-512.png', 'icon-192.png', 'icon-round-512.png', 'icon-foreground-512.png']) {
-      assert.ok(existsSync(join(dir, name)), `${mark} writes ${name}`);
-    }
+test('every size the manifest offers exists at that size', () => {
+  const manifest = JSON.parse(readFileSync(join(here, 'public/manifest.webmanifest'), 'utf8'));
+  for (const entry of manifest.icons as Array<{ src: string; sizes: string }>) {
+    const [w, h] = entry.sizes.split('x').map(Number);
+    const png = icon(entry.src);
+    assert.equal(png.width, w, `${entry.src} is ${entry.sizes}`);
+    assert.equal(png.height, h, `${entry.src} is ${entry.sizes}`);
+    assert.ok(statSync(join(here, 'public', entry.src)).size > 0, `${entry.src} has bytes`);
+  }
+  for (const size of [48, 72, 96, 144, 192, 512]) {
+    assert.ok(statSync(join(here, 'public', `icon-${size}.png`)).size > 0, `icon-${size}.png ships`);
   }
 });
 
-test('the adaptive foreground keeps every mark inside the safe zone Android guarantees', () => {
-  // Only the middle 66% of an adaptive icon is certain to survive the launcher's mask.
-  for (const [mark, { fg }] of built) {
-    const lo = Math.floor(fg.width * 0.17);
-    const hi = Math.ceil(fg.width * 0.83);
-    let ink = 0;
-    for (let y = 0; y < fg.height; y += 1) {
-      for (let x = 0; x < fg.width; x += 1) {
-        const alpha = fg.at(x, y)[3];
-        if (alpha < 16) continue;
-        ink += 1;
-        assert.ok(x >= lo && x < hi && y >= lo && y < hi, `${mark} has ink at ${x},${y}, outside the safe zone`);
+test('the maskable icon is full bleed and its mark sits inside the safe zone', () => {
+  // A maskable icon is cut to a circle, a squircle or a teardrop depending on the phone. Only the middle 66% of the
+  // canvas is guaranteed to survive, and the shell has to reach the edges so nothing shows through the mask.
+  for (const name of ['icon-maskable-512.png', 'icon-maskable-192.png']) {
+    const png = icon(name);
+    assert.equal(png.at(0, 0)[3], 255, `${name} has no rounded corner to lose`);
+    assert.equal(png.at(png.width - 1, png.height - 1)[3], 255, `${name} reaches its far corner`);
+    const lo = Math.floor(png.width * 0.17);
+    const hi = Math.ceil(png.width * 0.83);
+    const shell = png.at(2, Math.floor(png.height / 2));
+    for (let y = 0; y < png.height; y += 1) {
+      for (let x = 0; x < png.width; x += 1) {
+        const px = png.at(x, y);
+        const isInk = Math.abs(px[0] - shell[0]) + Math.abs(px[1] - shell[1]) + Math.abs(px[2] - shell[2]) > 60;
+        if (!isInk) continue;
+        assert.ok(x >= lo && x < hi && y >= lo && y < hi, `${name} has ink at ${x},${y}, outside the safe zone`);
       }
     }
-    assert.ok(ink > fg.width * fg.height * 0.02, `${mark} has a mark at all, not an empty layer`);
   }
 });
 
-test('no two marks ship the same picture', () => {
-  const seen = new Map<string, string>();
-  for (const [mark, { icon }] of built) {
-    const signature = `${icon.width}x${icon.height}:` + [...Array(64)].map((_, i) => {
-      const x = Math.floor((i % 8) * (icon.width / 8) + icon.width / 16);
-      const y = Math.floor(Math.floor(i / 8) * (icon.height / 8) + icon.height / 16);
-      return icon.at(x, y).join(',');
-    }).join('|');
-    const other = seen.get(signature);
-    assert.equal(other, undefined, `${mark} is ${other} again`);
-    seen.set(signature, mark);
-  }
-});
-
-test('each mark is one picture with air around it, not a full block and not a speck', () => {
-  for (const [mark, { icon }] of built) {
-    const shell = icon.at(2, Math.floor(icon.height / 2));
-    let ink = 0;
-    for (let y = 0; y < icon.height; y += 1) {
-      for (let x = 0; x < icon.width; x += 1) {
-        const px = icon.at(x, y);
-        if (px[3] > 128 && (Math.abs(px[0] - shell[0]) + Math.abs(px[1] - shell[1]) + Math.abs(px[2] - shell[2]) > 60)) ink += 1;
-      }
+test('the adaptive foreground is transparent around the mark, so the launcher never crops it', () => {
+  const fg = icon('icon-foreground-512.png');
+  assert.equal(fg.at(0, 0)[3], 0, 'the foreground layer is transparent at its edge');
+  const lo = Math.floor(fg.width * 0.17);
+  const hi = Math.ceil(fg.width * 0.83);
+  let ink = 0;
+  for (let y = 0; y < fg.height; y += 1) {
+    for (let x = 0; x < fg.width; x += 1) {
+      if (fg.at(x, y)[3] < 16) continue;
+      ink += 1;
+      assert.ok(x >= lo && x < hi && y >= lo && y < hi, `the foreground has ink at ${x},${y}, outside the safe zone`);
     }
-    const share = ink / (icon.width * icon.height);
-    assert.ok(share > 0.03, `${mark} covers ${(share * 100).toFixed(1)}% - too little to read at 48 px`);
-    assert.ok(share < 0.45, `${mark} covers ${(share * 100).toFixed(1)}% - the shell is gone`);
+  }
+  assert.ok(ink > fg.width * fg.height * 0.02, 'the foreground carries a mark at all');
+});
+
+test('the plain icons are one readable picture with air around it', () => {
+  for (const size of [48, 72, 96, 144, 192, 512]) {
+    const png = icon(`icon-${size}.png`);
+    assert.equal(png.at(0, 0)[3], 0, `icon-${size} has a rounded corner, not a square block`);
+    const share = inkShare(png);
+    assert.ok(share > 0.03, `icon-${size} covers ${(share * 100).toFixed(1)}% - too little to read`);
+    assert.ok(share < 0.45, `icon-${size} covers ${(share * 100).toFixed(1)}% - the shell is gone`);
   }
 });
 
-test('the launcher mask still finds a shell at the corner and at the rim', () => {
-  for (const [mark, { icon }] of built) {
-    assert.equal(icon.at(0, 0)[3], 0, `${mark} has a rounded corner, not a square block`);
-    const mid = Math.floor(icon.height / 2);
-    assert.ok(icon.at(2, mid)[3] > 200, `${mark} has its shell at the rim`);
-  }
+test('the logo tile is the mark cropped tight, for the brand strip at 20 px', () => {
+  const logo = icon('logo-64.png');
+  assert.equal(logo.width, 64);
+  const share = inkShare(logo);
+  assert.ok(share > 0.15, `the tile gives the mark the frame (${(share * 100).toFixed(1)}%)`);
+  assert.ok(share < 0.6, `the tile still has a shell around the mark (${(share * 100).toFixed(1)}%)`);
 });
