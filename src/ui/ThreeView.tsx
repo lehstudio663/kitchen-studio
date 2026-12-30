@@ -2536,9 +2536,11 @@ export function ThreeView({
           let mat: THREE.MeshStandardMaterial;
           if (bs.kind === 'tile') {
             const e = entryById(bs.catalogueId);
+            // A glazed splashback is the one surface in the band that catches the ceiling strips and the window. At the
+            // wall's own matt gloss the band read 132.8 where the references sit at 152-172.
             mat = new THREE.MeshStandardMaterial({
               map: e ? boardTexture(ts.w, ts.h, e.look, jointOf(bs.jointMm), e.id) : tileTexture(ts.w, ts.h, bs.colour, jointOf(bs.jointMm)),
-              roughness: gloss, metalness: 0.02,
+              roughness: Math.min(gloss, 0.24), metalness: 0.02, envMapIntensity: 1.8,
             });
           } else if (bs.kind === 'wall') {
             const map = pbr.current.wall?.[0]?.clone() ?? null;
@@ -3365,7 +3367,10 @@ export function ThreeView({
             const pm2 = one as THREE.MeshPhysicalMaterial;
             if (!('envMap' in pm2)) continue;
             pm2.envMap = rt.texture;
-            pm2.envMapIntensity = r.kind === 'front' ? 0.7 : r.kind === 'floor' ? 0.3 : 0.35;
+            // This pass runs after the build and writes over whatever the worktop branch set: a worktop asked for
+            // 0.7 and the finished material read 0.35, which is why raising it changed no pixel. Each kind has its
+            // own number here, because this is the last word.
+            pm2.envMapIntensity = r.kind === 'front' ? 0.7 : r.kind === 'floor' ? 0.3 : r.kind === 'top' ? 1.5 : 0.35;
             pm2.needsUpdate = true;
           }
         }
@@ -3610,6 +3615,25 @@ export function ThreeView({
           outward: w.outward.toArray().map((n) => +n.toFixed(2)),
           dot: d == null ? null : +d.toFixed(3), outside: d != null && d > 0.15,
           mesh: meshes.current.has(id), visible: meshes.current.get(id)?.visible ?? null,
+        };
+      }),
+      /**
+       * Every mesh's material as it actually stands after the scene is built, not as the code intended it.
+       *
+       * Three separate edits in one session changed a number and produced byte-identical frames: the floor's
+       * roughness, the ceiling grid's intensity, and the splashback's reflection. Each was a different cause and the
+       * same shape - a value written by the code and overwritten by something later, or a mesh on screen that is not
+       * the one in `meshes`. Reading the finished material is what tells those two apart in one call.
+       */
+      mats: () => [...meshes.current.entries()].map(([id, m]) => {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        return {
+          id, visible: m.visible,
+          mat: mat?.name ?? null, type: mat?.type ?? null,
+          colour: mat?.color ? mat.color.getHexString() : null,
+          roughness: mat?.roughness ?? null, metalness: mat?.metalness ?? null,
+          env: mat?.envMapIntensity ?? null,
+          hasMap: !!mat?.map, hasNormal: !!mat?.normalMap,
         };
       }),
       /** What is actually under a point of the canvas: the mesh ids and colours, nearest first. A dark patch in a
