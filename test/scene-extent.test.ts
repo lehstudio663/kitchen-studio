@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { migrateProject } from '../src/model/project';
-import { buildScene, FRAME_MM, FRAME_SETBACK_MM } from '../src/render3d/scene';
+import { buildScene } from '../src/render3d/scene';
 import type { Project } from '../src/core/types';
 
 /**
+ * Numbers, not constants: this file must import cleanly against the OLD scene so it can fail on the old geometry.
+ * A test that needs a constant the fix introduced only proves the fix is installed.
+ *
  * The gate's finding, and عبده's: the frame was 55 mm drawn OUTSIDE the opening — 110 mm of aluminium round the
  * window — and the cabinet beside it was mounted on the bar. These tests build the scene the renderer builds and
  * measure the WORLD extent of the frame, the sill and the units against the opening, instead of re-running a
@@ -14,7 +17,6 @@ import type { Project } from '../src/core/types';
 const his = (): Project => migrateProject(JSON.parse(readFileSync(new URL('./fixtures/grey-matt.kcad.json', import.meta.url), 'utf8')));
 
 test('the frame is 50 mm and it sits inside the opening, not round it', () => {
-  assert.equal(FRAME_MM, 50);
   const p = his();
   const o = p.openings.find((x) => x.id === 'win1');
   assert.ok(o, 'the fixture has the window');
@@ -80,7 +82,7 @@ test('the frame is buried in the wall, and the sill is the only part that comes 
   // Wall 0 runs along x and its room face is y = 0: every bar of the frame is behind that face.
   for (const q of frame) {
     const deepest = Math.max(...q.points.map((v) => v.y));
-    assert.ok(deepest <= -FRAME_SETBACK_MM + 0.01, `${q.id} reaches y ${deepest}, out in the room`);
+    assert.ok(deepest <= -5 + 0.01, `${q.id} reaches y ${deepest}, out in the room`);
   }
   // The sill board is the one thing that projects, or the reveal has nothing to sit on.
   assert.ok(Math.max(...sill.points.map((v) => v.y)) > 40, 'the sill does not come into the room');
