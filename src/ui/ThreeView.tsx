@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { cityRows } from '../render3d/city';
+import { sceneSig } from '../export/sceneSig';
 
 /** The bevel cut into every cabinet box, in the mesh's own units. See the note where it is used. */
 export const FRONT_BEVEL = 0.0012;
@@ -693,6 +694,7 @@ export function isNearWall(centre: { x: number; y: number }, roomMid: { x: numbe
  * is what makes reading the canvas back possible at all.
  */
 let paperShot: { dataUrl: string; width: number; height: number } | null = null;
+let paperShotSig: string | null = null;
 /**
  * How many frames the paper view has actually drawn. The capture waits for this to move, not for a clock: a timer says
  * "time has passed", a frame count says "the view drew" - and the frame that shipped as a black A4 was captured by the
@@ -704,6 +706,11 @@ const PAPER_PX = { w: 1600, h: 1200 };
 let lastPaperAt = 0;
 export function lastPaperShot(): { dataUrl: string; width: number; height: number } | null {
   return paperShot;
+}
+
+/** The signature of the model the stored frame was drawn from: what makes a fallback frame stale, not just old. */
+export function lastPaperShotSig(): string | null {
+  return paperShotSig;
 }
 
 /**
@@ -1834,6 +1841,9 @@ export function ThreeView({
           c.updateMatrixWorld(true);
           rr.render(s, c);
           paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.94), width: rr.domElement.width, height: rr.domElement.height };
+          // Which kitchen this frame is a picture of. The sheet falls back to a stored frame on a device with no
+          // usable WebGL, and without this the fallback prints a kitchen the client has already changed.
+          paperShotSig = sceneSig(project);
           paperFrames += 1;
           rr.setSize(w, h, false);
           c.aspect = w / h;
