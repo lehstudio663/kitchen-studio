@@ -522,6 +522,9 @@ export function ThreeView({
   const unitCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   /** The meshes this frame's culling hid, so the next frame can put back exactly those and nothing else. */
   const culledMeshes = useRef(new Set<THREE.Object3D>());
+  /** Where the first frame's milliseconds go: renderer, environment, scene build, first draw. «It feels slow» is
+   * answered here or not at all, and a change to any of them can be costed against this. */
+  const timings = useRef<{ t0: number; renderer: number; env: number; scene: number; firstDraw: number }>({ t0: 0, renderer: 0, env: 0, scene: 0, firstDraw: 0 });
   /** What the cut-wall rule hid last frame, so it can be put back the same way. */
   const cutWallMeshes = useRef(new Set<THREE.Object3D>());
   // The corner view may not swing round to the back of the kitchen: from there the units stand on the wall the
@@ -613,6 +616,7 @@ export function ThreeView({
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const el = host.current!;
+    timings.current = { t0: performance.now(), renderer: 0, env: 0, scene: 0, firstDraw: 0 };
     let r: THREE.WebGLRenderer;
     // Antialiasing is off on a 2x screen. MSAA on 780x1688 of fragments costs more than the edges it smooths, and at
     // DPR 2 the display already resolves them; the phone keeps the sharpness and loses the per-frame fill.
@@ -663,6 +667,7 @@ export function ThreeView({
     // at 58 levels in a single pixel on the wall under the wall units. PCF takes the radius and the edge grades.
     r.shadowMap.type = THREE.PCFShadowMap;
     el.appendChild(r.domElement);
+    timings.current.renderer = performance.now() - timings.current.t0;
     const s = new THREE.Scene();
     // The composer tone-maps everything, the clear colour included, so a plain 0xf3efe8 came out grey. The
     // background is set above 1.0 in linear space so ACES lands it on the room's own cream.
@@ -684,6 +689,7 @@ export function ThreeView({
     const envTex = pmrem.fromScene(kitchenEnvironment(), 0.04).texture;
     s.environment = envTex;
     envTexRef.current = envTex;
+    timings.current.env = performance.now() - timings.current.t0;
     // Tried at 0.75 for the dark blocks: it lifted the whole frame into a pale wash (mean 169 -> 193) and the black
     // area stayed black, so it is not a metal starved of reflections — it is a gap in the geometry. Back to 0.3.
     // The environment lit every surface by the same amount, so no face was ever brighter than another and the room
@@ -936,6 +942,7 @@ export function ThreeView({
   }, []);
 
   const draw = (): void => {
+    if (!timings.current.firstDraw) timings.current.firstDraw = performance.now() - timings.current.t0;
     const r = renderer.current, s = scene.current, c = camera.current;
     if (!r || !s || !c) return;
     const o = orbit.current;
@@ -3089,6 +3096,7 @@ export function ThreeView({
 
   // camera presets and the first framing
   useEffect(() => {
+    timings.current.scene = performance.now() - timings.current.t0;
     const o = orbit.current;
     const b = data.bounds;
     const cx = mm((b.minX + b.maxX) / 2);
@@ -3302,6 +3310,7 @@ export function ThreeView({
       orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(),
       /** How many units the view is drawing right now, and how many it knows about. The cull hides meshes; this is the
        * count that says whether it ever puts them back, which is the whole of «في وحدات ممسحة». */
+      timings: () => ({ ...timings.current }),
       visibleUnits: () => {
         const seen = new Set<string>();
         const shown = new Set<string>();
