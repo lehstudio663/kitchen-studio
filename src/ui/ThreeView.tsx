@@ -3502,9 +3502,17 @@ export function ThreeView({
         for (const [, m] of meshes.current) {
           if (m.userData.tech === 'keep' && m.visible) { m.visible = false; hidden.push(m); }
         }
+        // The room is closed and dressed for the shot: the drawing hides the ceiling, the sky behind the openings and
+        // whatever else it does not need to read the plan, and a 360 that keeps them hidden shows a blank white
+        // rectangle where the window is. Everything that is a surface comes back for the one render.
+        const shown: THREE.Object3D[] = [];
+        sc.traverse((o) => {
+          if (o.visible === false && (o as THREE.Mesh).isMesh) { o.visible = true; shown.push(o); }
+        });
         const wasBg = sc.background;
         cam.update(r, sc);
         sc.background = wasBg;
+        for (const o of shown) o.visible = false;
         for (const m of hidden) m.visible = true;
         const buf = new Uint8Array(size * size * 4);
         const faces: Uint8ClampedArray[] = [];
