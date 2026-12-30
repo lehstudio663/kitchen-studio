@@ -2959,6 +2959,70 @@ export function ThreeView({
       // it is a grey smear under a line that is meant to be read with a rule. It comes off with the colour.
       const aoSkirt = s.getObjectByName('ao-skirt');
       if (aoSkirt) aoSkirt.visible = !technical;
+      // «المقاسات موجودة»: a workshop drawing carries the room's own overall sizes, so the drawing does. Two chains on
+      // the floor - the width in front of the room, the depth beside it - with the model's own millimetres on them, and
+      // ticks at the ends the way a draughtsman ends a dimension line. Rebuilt with the view and thrown away with it.
+      {
+        const oldDims = s.getObjectByName('tech-dims');
+        if (oldDims) {
+          s.remove(oldDims);
+          oldDims.traverse((o) => {
+            if ((o as THREE.Sprite).isSprite) {
+              const sp = o as THREE.Sprite;
+              sp.material.map?.dispose();
+              sp.material.dispose();
+            } else if ((o as THREE.Line).isLine) {
+              const ln = o as THREE.Line;
+              ln.geometry.dispose();
+              (ln.material as THREE.Material).dispose();
+            }
+          });
+        }
+        if (technical) {
+          const grp = new THREE.Group();
+          grp.name = 'tech-dims';
+          const bx0 = mm(data.bounds.minX), bx1 = mm(data.bounds.maxX);
+          const bz0 = planZ(data.bounds.minY), bz1 = planZ(data.bounds.maxY);
+          const zOff = bz1 + 0.5, xOff = bx0 - 0.5;
+          const lineMat = new THREE.LineBasicMaterial({ color: 0x111111 });
+          const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
+            const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz)]);
+            grp.add(new THREE.Line(g, lineMat));
+          };
+          seg(bx0, 0.02, zOff, bx1, 0.02, zOff);
+          seg(bx0, 0.02, zOff - 0.14, bx0, 0.02, zOff + 0.14);
+          seg(bx1, 0.02, zOff - 0.14, bx1, 0.02, zOff + 0.14);
+          seg(xOff, 0.02, bz0, xOff, 0.02, bz1);
+          seg(xOff - 0.14, 0.02, bz0, xOff + 0.14, 0.02, bz0);
+          seg(xOff - 0.14, 0.02, bz1, xOff + 0.14, 0.02, bz1);
+          // The number is drawn on a card of its own, always facing the eye: a dimension that turns away from the camera
+          // is a number he has to rotate the room to read.
+          const num = (text: string, x: number, z: number): void => {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 64;
+            const g2 = c.getContext('2d');
+            if (!g2) return;
+            g2.clearRect(0, 0, 256, 64);
+            g2.font = 'bold 44px sans-serif';
+            g2.textAlign = 'center';
+            g2.textBaseline = 'middle';
+            g2.lineWidth = 8;
+            g2.strokeStyle = '#ffffff';
+            g2.strokeText(text, 128, 34);
+            g2.fillStyle = '#111111';
+            g2.fillText(text, 128, 34);
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+            sp.position.set(x, 0.22, z);
+            sp.scale.set(0.9, 0.225, 1);
+            grp.add(sp);
+          };
+          num(`${Math.round(data.bounds.maxX - data.bounds.minX)}`, (bx0 + bx1) / 2, zOff + 0.18);
+          num(`${Math.round(data.bounds.maxY - data.bounds.minY)}`, xOff - 0.2, (bz0 + bz1) / 2);
+          s.add(grp);
+        }
+      }
       // Every soft grey wash in the drawing is a textured transparent plane: a contact shadow under a unit, the band
       // at the foot of the wall, the pool of light on the floor. They are pictures of light, and this view has no
       // light in it - on white paper they read as smudges beside lines that are meant to be measured.
