@@ -10,12 +10,20 @@ import { readFileSync } from 'node:fs';
 // nobody runs.
 const TEXT = /\.(ts|tsx|js|mjs|cjs|json|css|scss|html|md|svg|ya?ml|txt|sh)$/i;
 
-const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean).filter((f) => TEXT.test(f));
+// Two places to look, and they are not the same place. `--staged` (the default) is what the next commit would carry.
+// `--head` is what is actually in the commit — the one a push would send — and it is the one that matters after the
+// fact: on 30 Dec a commit went out with 131,072 NUL bytes at the head of `ThreeView.tsx` while the guard, reading
+// the index a moment earlier, saw a clean file. The damage landed in the object store between the two, so the check
+// has to be able to ask the commit itself.
+const HEAD_MODE = process.argv.includes('--head');
+const files = (HEAD_MODE
+  ? execFileSync('git', ['ls-tree', '-r', '--name-only', '-z', 'HEAD'], { encoding: 'utf8' })
+  : execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })).split('\0').filter(Boolean).filter((f) => TEXT.test(f));
 const bad = [];
 // Read the file GIT WILL SHIP, not the one on disk. Twice today the working copy was clean and the committed blob had
 // 131,072 NUL bytes at its head - the damage happened between the two, and a guard that reads the disk sees nothing.
 const staged = (f) => {
-  try { return execFileSync('git', ['show', `:${f}`], { maxBuffer: 64 * 1024 * 1024 }); } catch { return readFileSync(f); }
+  try { return execFileSync('git', ['show', HEAD_MODE ? `HEAD:${f}` : `:${f}`], { maxBuffer: 64 * 1024 * 1024 }); } catch { return readFileSync(f); }
 };
 for (const f of files) {
   let buf;
@@ -32,4 +40,4 @@ if (bad.length) {
   for (const b of bad) console.error('  ' + b);
   process.exit(1);
 }
-console.log(`guard-files: ${files.length} tracked files, no NUL bytes`);
+console.log(`guard-files: ${files.length} ${HEAD_MODE ? 'committed' : 'staged'} files, no NUL bytes`);
