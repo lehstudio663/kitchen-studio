@@ -618,12 +618,6 @@ export function ThreeView({
     const el = host.current!;
     timings.current = { t0: performance.now(), renderer: 0, env: 0, scene: 0, firstDraw: 0 };
     let r: THREE.WebGLRenderer;
-    // Antialiasing is off on a 2x screen. MSAA on 780x1688 of fragments costs more than the edges it smooths, and at
-    // DPR 2 the display already resolves them; the phone keeps the sharpness and loses the per-frame fill.
-    // A phone draws every pixel of the 3D four times over: DPR 2 is four times the pixels of DPR 1, and MSAA on top of
-    // that is four samples each. Measured on his screen (720x1604, DPR 2): a 720x872 buffer at 4 samples. On a narrow
-    // screen the ratio is 1 — the picture is a line drawing on a phone, and a drawing does not need 4x the samples to
-    // read. Wide screens keep 2: a tablet or a desktop has the fill to spare.
     const narrow = (window.innerWidth || 0) <= 768;
     const dpr = Math.min(window.devicePixelRatio || 1, narrow ? 1 : 2);
     try {
@@ -2365,6 +2359,10 @@ export function ThreeView({
     const ledGeos: THREE.BufferGeometry[] = [];
     // Where each strip is, so a light can be put under it: the strip alone glows and lights nothing.
     const ledSpots: Array<{ minX: number; maxX: number; minY: number; maxY: number; z0: number }> = [];
+    // Measuring switch: the polygon loop is the whole of the scene build, so it is timed in its three parts -
+    // the outline, the extrusion, and the material - and the rest of the loop is what is left over. Nothing on the
+    // sheet reads these; `timings()` hands them to the harness.
+    const _pt = { start: performance.now(), shape: 0, geo: 0, mat: 0 };
     for (const poly of data.polygons) {
       // Every LED strip — under a wall unit, inside a glazed bay, at the top of a glass door — is drawn, but not
       // as its own mesh: they are collected here and merged into one emissive mesh after the loop. A strip is a
@@ -2418,6 +2416,7 @@ export function ThreeView({
         // The shape is drawn in a y-down plane, so it is mirrored in y to land on z = +plan y; reversing the
         // point order restores the winding the mirror would otherwise turn inside out.
         const isLeafPlate = (poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front');
+        const _a = performance.now();
         const outline = poly.points.map((p) => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse();
         // A chamfer on every door edge, 2 mm, and the outline pulled in by exactly that much so the leaf still
         // covers the gap the model cut for it. Without it a front is a flat plate of colour: no highlight runs down
@@ -2431,6 +2430,7 @@ export function ThreeView({
         const geo = new THREE.ExtrudeGeometry(shape, isLeafPlate || chamferBar
           ? { depth: mm(poly.z1 - poly.z0), bevelEnabled: true, bevelThickness: CHAMFER, bevelSize: CHAMFER, bevelSegments: 1 }
           : { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
+        const _b = performance.now(); _pt.geo += _b - _a;
         // Physical, not Standard: a lacquered door answers the room with a coat of its own, and that sheen along
         // the edge is most of what makes a door read as a door in a photograph.
         const isGlass = (poly.cue ?? '').includes('glass');
@@ -2454,6 +2454,7 @@ export function ThreeView({
               envMapIntensity: smoke ? 0.2 : frosted ? 0.5 : 2.4, side: THREE.DoubleSide,
             })
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
+        _pt.mat += performance.now() - _b;
         mesh = new THREE.Mesh(geo, mat);
         mesh.name = poly.id;
         // Measuring switch: with the pane out of the way, the window rect says whether the glass is what caps the sky.
@@ -2747,6 +2748,9 @@ export function ThreeView({
       mesh.receiveShadow = poly.kind === 'floor' ? true : mesh.receiveShadow;
       if (poly.layer === 'floor' && poly.kind !== 'floor') mesh.receiveShadow = true;
     }
+    (timings.current as any).polyLoop = performance.now() - _pt.start;
+    (timings.current as any).polyGeo = _pt.geo;
+    (timings.current as any).polyMat = _pt.mat;
     // The strips, as one mesh. The technical view has no lighting in it by design, so the glow is left out there.
     const ledOld = meshes.current.get('led-strips');
     if (ledOld) {
@@ -3018,6 +3022,8 @@ export function ThreeView({
     // flat pale rectangle with no kitchen in it — the one detail that says "render" before anything else does. A cube
     // camera standing at the window renders the room once, when the room changes, into a small cube map, and that
     // becomes the glass's environment. The panes are hidden for that one render: a mirror in front of the mirror.
+    const _cubeStart = performance.now();
+    (timings.current as any).preCube = _cubeStart - timings.current.t0;
     const rr0 = renderer.current;
     if (rr0 && !technical) {
       const win = data.boxes
@@ -3073,6 +3079,7 @@ export function ThreeView({
         }
       }
     }
+    (timings.current as any).cube = performance.now() - _cubeStart;
     const rr = renderer.current;
     if (rr) rr.shadowMap.needsUpdate = true;
     draw();
