@@ -278,9 +278,15 @@ export interface ProjectSettings {
   windowClearance: number;
   /** A leftover narrower than this is never a unit; it is a filler panel with its own width, mm. */
   minUnitWidth: number;
+  /**
+   * `high` adds the floor reflector - one more full scene pass at 256x256. It is the biggest thing left in the frame
+   * and it is also the only thing here that costs a second render, so it is a choice the device makes, not a default:
+   * on a phone the app runs `normal`.
+   */
+  quality?: 'normal' | 'high';
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200 };
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal' };
 
 /**
  * A pillar standing in the room, mm in the room's own coordinates.

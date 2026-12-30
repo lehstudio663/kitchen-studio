@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Opening, Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
@@ -1978,6 +1979,20 @@ export function ThreeView({
         light.position.set(0, 2.2, 0);
         light.lookAt(0, 0, 0);
       }
+    }
+    if ((project.settings?.quality ?? 'normal') === 'high') {
+      // High quality only. Measured at p50 7.6 ms -> 26.9 ms on a CPU rasteriser, which is not a phone's number but is
+      // a second full scene pass either way: the device decides, so `normal` is the default and this is the switch.
+      const old = s.getObjectByName('floor-reflector');
+      if (old) s.remove(old);
+      const xs = project.room.map((q) => q.x), ys = project.room.map((q) => q.y);
+      const rw = mm(Math.max(...xs) - Math.min(...xs)), rd = mm(Math.max(...ys) - Math.min(...ys));
+      const cxr = mm((Math.max(...xs) + Math.min(...xs)) / 2), czr = planZ((Math.max(...ys) + Math.min(...ys)) / 2);
+      const refl = new Reflector(new THREE.PlaneGeometry(rw, rd), { textureWidth: 256, textureHeight: 256, color: 0x8a8a8a });
+      refl.rotation.x = -Math.PI / 2;
+      refl.position.set(cxr, 0.002, czr);
+      refl.name = 'floor-reflector';
+      s.add(refl);
     }
     {
       // Main's AO: one 64x64 gradient copied into every junction. The first attempt measured a patch that was floor,
