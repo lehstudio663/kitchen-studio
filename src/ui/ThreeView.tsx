@@ -1262,7 +1262,13 @@ export function ThreeView({
     // read flat however strong the key was. It is a bounce, not a fill: the key does the lighting.
     // The room's own light from its walls: at 0.05 the environment was on but doing nothing, so every surface met
     // the next at one flat value and the metal had nothing to reflect. A real share of the light, still under the key.
-    s.environmentIntensity = 0.12;
+    // `?env=0.35` overrides it, so one build can be measured at several strengths instead of one build per number.
+    const envParam = (() => { try { return new URLSearchParams(window.location.search).get('env'); } catch { return null; } })();
+    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 0.05;
+    // `?nosh=1` renders with the shadow map off, so a band's variance can be read with and without shadows: that
+    // separates "this band is shadowed" from "this band is several faces with different normals".
+    const nosh = (() => { try { return new URLSearchParams(window.location.search).get('nosh') === '1'; } catch { return false; } })();
+    if (nosh) r.shadowMap.enabled = false;
     pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
     cam.fov = fovFor(cam.aspect);
@@ -1276,7 +1282,10 @@ export function ThreeView({
     // cabinet's side, an appliance face, the plinth — went to pure black instead of a shaded grey.
     // «المشهد اتسطح»: a hemisphere light lifts every surface by the same amount, so the deepest pixel came up from 67
     // to 89 and the picture lost its gradient. It is a floor for the shadows now, not a source: the key does the light.
-    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.06 * gainRef.current);
+    // The ground colour is what every surface facing DOWN is lit by. It was a light beige, so a worktop's underside
+    // and the recessed plinth took the same light as the faces above them: a plinth came out brighter than the door
+    // above it, and a worktop's belly was as bright as its top. Dark ground, and the faces that point down stay dark.
+    const sky = new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.06 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
     const dir = new THREE.DirectionalLight(0xfff0dc, 2.6 * gainRef.current);
@@ -3486,7 +3495,9 @@ export function ThreeView({
         const shown = (o: THREE.Object3D | null): boolean => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
         return rc.intersectObjects([...meshes.current.values()], false).filter((h) => shown(h.object)).slice(0, 4).map((h) => {
           const m = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
-          return { id: h.object.name, colour: m.color ? m.color.getHexString() : null, metal: m.metalness, dist: +h.distance.toFixed(2), transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite };
+          // The face normal, so a question about a surface facing down is answered by the face and not by a guess.
+          const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
+          return { id: h.object.name, colour: m.color ? m.color.getHexString() : null, metal: m.metalness, dist: +h.distance.toFixed(2), transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, n: n ? [+n.x.toFixed(2), +n.y.toFixed(2), +n.z.toFixed(2)] : null };
         });
       }, size: [host.current?.clientWidth, host.current?.clientHeight],
 
