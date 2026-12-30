@@ -28,3 +28,20 @@ test('every building behind the window has windows and shade under its roof', ()
   // Deterministic: the same frame twice is the same picture.
   assert.deepEqual(cityRows(), cityRows());
 });
+
+test('the legend draws the plan\'s own symbols, not lookalikes, and covers what the plan draws', async () => {
+  const { legendSvg } = await import('../src/render2d/legendSvg');
+  const { createProject } = await import('../src/model/project');
+  const p = createProject({ name: 'مطبخ', width: 4100, length: 3600 });
+  const svg = legendSvg(p);
+  // Ten rows, each one a miniature plan of one unit or opening: the shape in the key is the shape on the drawing.
+  const rows = (svg.match(/data-kind="legend-row"/g) ?? []).length;
+  assert.ok(rows >= 10, `ten rows, got ${rows}`);
+  for (const label of ['وحدة سفلية', 'وحدة علوية', 'وحدة طويلة', 'بوتاجاز', 'شفاط', 'حوض', 'ركنة', 'فاصل', 'شباك', 'باب']) {
+    assert.ok(svg.includes(label), `the key has a row for ${label}`);
+  }
+  // Every row is a nested plan, not a hand-drawn rectangle: the plan's own symbol groups are inside the page.
+  assert.ok(/data-kind="appliance-symbol"|data-kind="dedicated-sink"/.test(svg), 'the symbols come from planSvg');
+  // And the number rule is said out loud, once.
+  assert.match(svg, /رقم الوحدة في جدول الوحدات/);
+});
