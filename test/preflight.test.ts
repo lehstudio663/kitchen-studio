@@ -21,17 +21,19 @@ const withUnits = (units: StraightUnit[]): Project => ({
 
 const rule = (p: Project, n: number) => preflight(p).find((r) => r.rule === n)!;
 
-test('twenty rules, numbered 1..20 in his order', () => {
+test('twenty-one lines, numbered 1..21: his twenty rules and what the list does not cover', () => {
   const rs = preflight(sampleKitchen());
-  assert.equal(rs.length, 20);
-  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 20 }, (_, i) => i + 1));
+  // 21 is not a rule: it is the line that says which questions this list cannot answer, so a green list is never a
+  // promise it did not make.
+  assert.equal(rs.length, 21);
+  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 21 }, (_, i) => i + 1));
   for (const r of rs) assert.ok(r.titleAr.length > 0, `rule ${r.rule} has a title`);
 });
 
 test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
-  for (const n of [8, 12, 14, 15, 16, 17, 18, 20]) {
+  for (const n of [8, 12, 14, 15, 16, 17, 18]) {
     const r = rs.find((x) => x.rule === n)!;
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);

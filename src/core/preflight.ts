@@ -4,6 +4,8 @@ import { finishesOf } from './finish';
 import { layerOf, unitSpans } from './units';
 import { frontsAreDrawn, frontsOf } from './fronts2';
 import { wallFrames } from './room';
+import { planSvg } from '../render2d/planSvg';
+import { elevationSvg } from '../render2d/elevationSvg';
 import { cornerMechInfo, cornerMechOf } from './corner';
 import { applianceKindOf } from './applianceNames';
 import { unitNumbers } from './numbering';
@@ -56,7 +58,8 @@ const TITLES: Record<number, string> = {
   17: 'مفتاح الرسمة وأسماء الوحدات',
   18: 'مقاس اللوح واتجاه الحبيبة',
   19: 'مفيش مقاس وحدة مستحيل',
-  20: 'كل صفحات الـPDF بمقياس واحد',
+  20: 'مقياس كل رسمة محسوب من الرسم ومكتوب عليها',
+  21: 'حاجات الفحص مش بيغطيها',
 };
 
 /** A board the workshop buys: 2800 × 2070 is the biggest sheet a kitchen panel is cut from here. */
@@ -341,8 +344,26 @@ export function preflight(p: Project): RuleResult[] {
       ? { rule: 19, titleAr: TITLES[19]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
       : { rule: 19, titleAr: TITLES[19]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
-  // 20 — every PDF page at one scale and nothing cut off: a property of the exported file, not of the project.
-  out.push(nodata(20, 'المقياس بيتحسب وقت التصدير — مفيش ملف مفحوص'));
+  // 20 — every drawing on the sheet states a scale, and a view drawn at a scale of its own says so.
+  //
+  // The scale itself is computed when the page is fitted, so what the model can check is the part that lives in the
+  // drawings: a view that carries its own scale must carry its own name, or its label comes out nameless on the sheet
+  // and a workshop reads the page's number instead of its own.
+  {
+    const nameless: string[] = [];
+    const scan = (svg: string, where: string): void => {
+      for (const tag of svg.match(/<g[^>]*data-view-scale="[\d.]+"[^>]*>/g) ?? []) {
+        if (!/data-view-name="[^"]+"/.test(tag)) nameless.push(where);
+      }
+    };
+    scan(planSvg(p, { fontScale: 1 }), 'المسقط');
+    for (const f of wallFrames(p.room)) scan(elevationSvg(p, f.index, { fontScale: 1 }), `واجهة ${f.index}`);
+    out.push(nameless.length
+      ? { rule: 20, titleAr: TITLES[20]!, status: 'fail', messageAr: `رسمة بمقياس خاص من غير اسم: ${nameless.join(' · ')}`, walls: [], unitIds: [] }
+      : { rule: 20, titleAr: TITLES[20]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
+  // 21 — what this list does not cover. «✓ تمام» that does not say what it checked is a promise nobody can keep.
+  out.push(nodata(21, 'صفحة صورة الـ3D (صورة ولا سودا) وسويتش الجودة العالية — دول بيتأكدوا على الجهاز مش من هنا'));
 
   // A rule the model cannot answer keeps its own status: «مش متاح». It is not a defect and it does not block the
   // export — a gate that is red on every kitchen is a gate he learns to click through, and then the real red means
