@@ -202,3 +202,47 @@ test('the drawing is laid out at the number the page prints, within 0.2%', async
       `units ${upm}: drawing ${tenthsPerRealMm.toFixed(5)} vs printed ${want.toFixed(5)}`);
   }
 });
+
+test('every scale label on a page equals the scale the thing it labels is drawn at, within 0.2%', async () => {
+  // A label is a promise about the geometry beside it. The page note says the page's own scale; a view drawn at a scale
+  // of its own prints its own beside itself. Both are checked against the page's transform, which is the geometry.
+  const strip = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000" data-unit-per-mm="0.5">'
+    + '<rect x="0" y="0" width="4000" height="3000" fill="#eee"/>'
+    // A section drawn at twice the drawing's own units: 0.25 mm of world per unit against the sheet's 0.5.
+    + '<g data-view-mm="0.25" data-view-name="القطاع" data-view-at="100,100"><rect x="100" y="100" width="900" height="700" fill="#ddd"/></g>'
+    + '</svg>';
+  const page = strip(await fitPage(svg, 'صفحة'));
+  const perMm = Number(/scale\(([\d.]+)\)/.exec(page)?.[1]);
+  assert.ok(perMm > 0, 'the page states its transform');
+  const pageNote = Number(/مقياس الصفحة: 1:([\d.]+)/.exec(page)?.[1]);
+  assert.ok(pageNote > 0, 'the page prints its own scale');
+  const drawnPage = 10 / (perMm * 0.5); // 0.5 units per mm: the page's own world millimetres per unit is 1/0.5
+  assert.ok(Math.abs(pageNote - drawnPage) <= drawnPage * 0.002, `page note 1:${pageNote} vs drawn 1:${drawnPage.toFixed(3)}`);
+  const viewLabel = Number(/القطاع — 1:([\d.]+)/.exec(page)?.[1]);
+  assert.ok(viewLabel > 0, 'the section prints its own scale');
+  const drawnView = (10 * 0.25) / perMm; // the view declares 0.25 mm of world per unit
+  assert.ok(Math.abs(viewLabel - drawnView) <= drawnView * 0.002, `section label 1:${viewLabel} vs drawn 1:${drawnView.toFixed(3)}`);
+  // A view at the page's own scale is not labelled a second time.
+  const plain = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000"><rect x="0" y="0" width="4000" height="3000" fill="#eee"/>'
+    // The page draws at 1 mm per unit (no data-unit-per-mm), so a view that declares 1 mm per unit shares its scale.
+    + '<g data-view-mm="1" data-view-name="الواجهة" data-view-at="100,100"><rect x="100" y="100" width="900" height="700" fill="#ddd"/></g></svg>';
+  const p2 = strip(await fitPage(plain, 'صفحة'));
+  assert.ok(!/الواجهة — 1:/.test(p2), 'a view at the page scale is not labelled again');
+});
+
+test('no scale number on a page carries more than two decimals', async () => {
+  // A client's sheet with «1:8.404» on it reads as a number nobody finished computing. Every scale is printed with at
+  // most two decimals, and the drawing is laid out at the number that is printed.
+  const strip = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '');
+  for (const upm of [1, 0.78, 1.333, 0.5]) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3000 2200" data-unit-per-mm="${upm}">`
+      + '<rect x="0" y="0" width="3000" height="2200" fill="#eee"/>'
+      + '<g data-view-mm="0.2" data-view-name="تفصيل" data-view-at="80,80"><rect x="80" y="80" width="600" height="400" fill="#ddd"/></g></svg>';
+    const page = strip(await fitPage(svg, 'صفحة'));
+    for (const m of page.matchAll(/1:([\d.]+)/g)) {
+      const decimals = (m[1]!.split('.')[1] ?? '').length;
+      assert.ok(decimals <= 2, `«1:${m[1]}» has ${decimals} decimals`);
+    }
+  }
+});
