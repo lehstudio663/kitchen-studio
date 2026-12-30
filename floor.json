@@ -1,0 +1,60 @@
+{
+ "rows": [
+  {
+   "file": "corner.png",
+   "h": 1010,
+   "w": 780,
+   "floor_start_pct": 64.3,
+   "floor_share_pct": 23.7,
+   "how": "plinth",
+   "floor_mean": 182.1,
+   "span_raw": 96.3,
+   "span_robust": 44.1,
+   "span_rel": 0.242
+  }
+ ],
+ "summary": {
+  "floor_start_pct": {
+   "min": 64.3,
+   "p25": 64.3,
+   "med": 64.3,
+   "p75": 64.3,
+   "max": 64.3
+  },
+  "floor_share_pct": {
+   "min": 23.7,
+   "p25": 23.7,
+   "med": 23.7,
+   "p75": 23.7,
+   "max": 23.7
+  },
+  "floor_mean": {
+   "min": 182.1,
+   "p25": 182.1,
+   "med": 182.1,
+   "p75": 182.1,
+   "max": 182.1
+  },
+  "span_raw": {
+   "min": 96.3,
+   "p25": 96.3,
+   "med": 96.3,
+   "p75": 96.3,
+   "max": 96.3
+  },
+  "span_robust": {
+   "min": 44.1,
+   "p25": 44.1,
+   "med": 44.1,
+   "p75": 44.1,
+   "max": 44.1
+  },
+  "span_rel": {
+   "min": 0.24,
+   "p25": 0.24,
+   "med": 0.24,
+   "p75": 0.24,
+   "max": 0.24
+  }
+ }
+}

@@ -336,7 +336,7 @@ function leafGrain(): THREE.Texture {
   return tex;
 }
 
-function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3): THREE.Texture {
+function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3, jointColour = '#B4AFA5', jointMinPx = 1.5): THREE.Texture {
   const cellPx = 192;
   const c = document.createElement('canvas');
   // Four tiles across, not two: a 2x2 canvas repeats its four values over the whole wall and the eye finds the
@@ -344,9 +344,9 @@ function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3):
   c.width = cellPx * 4;
   c.height = Math.max(16, Math.round((cellPx * 4 * hMm) / wMm));
   const g = c.getContext('2d')!;
-  const joint = Math.max(1.5, (jointWanted * cellPx) / wMm); // the joint he picked, at this canvas's scale
+  const joint = Math.max(jointMinPx, (jointWanted * cellPx) / wMm); // the joint he picked, at this canvas's scale
   const cw = c.width / 4, ch = c.height / 4;
-  g.fillStyle = '#B4AFA5';
+  g.fillStyle = jointColour;
   g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 4; i += 1) {
     for (let j = 0; j < 4; j += 1) {
@@ -2924,7 +2924,10 @@ export function ThreeView({
                 const e = entryById(fin.floor.catalogueId);
                 return e
                   ? boardTexture(fin.floor.tileMm, fin.floor.tileMm, e.look, jointOf(fin.floor.jointMm), e.id)
-                  : tileTexture(fin.floor.tileMm, fin.floor.tileMm, fin.floor.colour, jointOf(fin.floor.jointMm));
+                  // A floor's joint is a dark line a few millimetres wide, and at 1.5 px on the texture it was gone by
+                  // the time it reached the screen: the floor read as one flat value (span 41 of 255 across the whole
+                  // frame) where every reference shows 120-200. Wider on the canvas and darker, so the grid survives.
+                  : tileTexture(fin.floor.tileMm, fin.floor.tileMm, fin.floor.colour, jointOf(fin.floor.jointMm), '#585349', 5.0);
               })()
               : null,
             color: colourHex(fin.floor.colour),
