@@ -1411,7 +1411,7 @@ export function ThreeView({
     const keySpot = (() => { try { return new URLSearchParams(window.location.search).get('key') !== 'dir'; } catch { return false; } })();
     if (keySpot) {
       dir.intensity = 0.5 * gainRef.current;
-      const sp = new THREE.SpotLight(0xfff0dc, 150 * gainRef.current, 0, 1.0, 0.65, 2.0);
+      const sp = new THREE.SpotLight(0xfff0dc, 175 * gainRef.current, 0, 1.0, 0.65, 2.0);
       sp.position.copy(dir.position);
       sp.target.position.copy(dir.target.position);
       sp.castShadow = true;
