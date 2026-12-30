@@ -654,6 +654,56 @@ async function pageFrame(dataUrl: string): Promise<{ bytes: Uint8Array; width: n
   return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
 }
 
+/**
+ * A captured picture on a page with the sheet's own chrome: the page's name, and the header line the drawings carry.
+ *
+ * Composed on a canvas, never in an SVG. The first attempt wrapped the JPEG in an `<image>` inside the page SVG, and
+ * `fitPage` loads that SVG through `'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(...)`: the base64 alone
+ * tripled to millions of characters, the browser refused the URL, and the export died - a whole sheet lost to the way
+ * a picture was carried. `drawImage` has no such limit.
+ */
+async function framePage(
+  frame: { bytes: Uint8Array; width: number; height: number },
+  title: string,
+): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+  let bin = '';
+  for (let i = 0; i < frame.bytes.length; i += 8192) bin += String.fromCharCode(...frame.bytes.subarray(i, i + 8192));
+  const img = new Image();
+  await new Promise<void>((res, rej) => {
+    img.onload = () => res();
+    img.onerror = () => rej(new Error('the perspective frame could not be read'));
+    img.src = `data:image/jpeg;base64,${btoa(bin)}`;
+  });
+  const W = frame.width;
+  // The band is a share of the page, not a fixed number of pixels: the frame arrives at whatever size the device could
+  // render, and a band typed in pixels would swallow a small frame and vanish on a large one.
+  const band = Math.round(W * 0.075);
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = frame.height + band;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('the perspective page could not be composed');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#1b1b1b';
+  ctx.font = `700 ${Math.round(band * 0.5)}px "Segoe UI", "Noto Naskh Arabic", system-ui, sans-serif`;
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillText(title, W - band * 0.3, band * 0.5);
+  const header = pageHeaderLine.trim();
+  if (header) {
+    ctx.font = `400 ${Math.round(band * 0.28)}px "Segoe UI", "Noto Naskh Arabic", system-ui, sans-serif`;
+    ctx.fillStyle = '#555555';
+    ctx.textAlign = 'left';
+    ctx.direction = 'ltr';
+    ctx.fillText(header, band * 0.3, band * 0.5);
+  }
+  ctx.drawImage(img, 0, band);
+  const url = canvas.toDataURL('image/jpeg', 0.95);
+  return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
+}
+
 /** Plan PNG: the same drawing, one image. */
 export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   return raster(planSvg(p, { fontScale: 2, legend: true }), 2400, 'image/png');
@@ -773,7 +823,13 @@ export async function sheetPdf(
     const frame = await pageFrame(technicalShot.dataUrl);
     if (!frame) droppedPages.push({ name: 'المنظور', why: 'الصورة طلعت سودا أو فاضية' });
     if (frame) {
-      await addPage({ jpeg: frame.bytes, width: frame.width, height: frame.height }, 'المنظور');
+      // The perspective was the one page in the set with no name on it: a full-bleed picture that could have come from
+      // anywhere, in a sheet where every other page says whose kitchen it is and what it shows. The title band and the
+      // header line are drawn on a canvas above the picture - NOT in an SVG, which is how the first attempt lost a
+      // whole sheet: `fitPage` hands its SVG to the browser as a data URI, and a photo inside it turned the URL into
+      // millions of characters that Chrome refused to load («svg could not be rendered», export = zero bytes).
+      const shot = await framePage(frame, 'المنظور');
+      await addPage({ jpeg: shot.bytes, width: shot.width, height: shot.height }, 'المنظور');
       lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0, xMm: 0, yMm: 0 });
     }
   }
