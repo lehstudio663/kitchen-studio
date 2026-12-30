@@ -926,23 +926,36 @@ export function zoomBounds(
  * cheap for the right reason: there is nothing to light, nothing to shadow and nothing to tone-map. The lit materials
  * are kept on each mesh and put back, so switching modes costs one pass over the meshes and no rebuild.
  */
-function applyFlat(map: Map<string, THREE.Object3D>, flat: boolean): void {
+export function applyFlat(map: Map<string, THREE.Object3D>, flat: boolean): void {
+  // One material per finish, not one per mesh. A new material is a shader compile and a garbage-collect the first
+  // time it is drawn, and the first pass over a kitchen made one per mesh — hundreds of them in one tap, which is the
+  // jank he feels on the switch rather than in the picture. The cache belongs to the scene it was built for: a rebuild
+  // hands in a new map, and the old cache goes with the old meshes instead of growing for the life of the app.
+  let cache = flatCache.get(map);
+  if (!cache) { cache = new Map(); flatCache.set(map, cache); }
   for (const [, m] of map) {
     const mesh = m as THREE.Mesh;
     if (!mesh.isMesh || Array.isArray(mesh.material)) continue;
     const cur = mesh.material as THREE.MeshStandardMaterial;
     const isFlat = (cur.userData as { flat?: boolean })?.flat === true;
     if (flat && !isFlat) {
-      // No map either: «ألوان مسطحة» is flat colour, and a wood grain is a texture with its own upload, its own
-      // program and its own cost on a weak phone. The colour of the finish is the information the mode carries.
-      const f = new THREE.MeshBasicMaterial({
-        color: cur.color?.clone() ?? new THREE.Color(0xcccccc),
-        transparent: cur.transparent,
-        opacity: cur.opacity,
-        side: cur.side,
-        depthWrite: cur.depthWrite,
-      });
-      f.userData = { flat: true };
+      // The map stays. `MeshBasicMaterial` takes a `map` and still lights nothing: the grain and the marble's veins are
+      // the finish he picked, and dropping them turned «ألوان مسطحة» into a bag of flat swatches. It costs no light,
+      // no shadow and no tone mapping — one texture that was already uploaded for the lit material.
+      const key = [cur.color?.getHexString() ?? 'cccccc', cur.map?.uuid ?? 'none', cur.transparent ? 1 : 0, cur.opacity, cur.side, cur.depthWrite ? 1 : 0].join('|');
+      let f = cache.get(key);
+      if (!f) {
+        f = new THREE.MeshBasicMaterial({
+          color: cur.color?.clone() ?? new THREE.Color(0xcccccc),
+          map: cur.map ?? null,
+          transparent: cur.transparent,
+          opacity: cur.opacity,
+          side: cur.side,
+          depthWrite: cur.depthWrite,
+        });
+        f.userData = { flat: true };
+        cache.set(key, f);
+      }
       mesh.userData.litMaterial = cur;
       mesh.material = f;
     } else if (!flat && isFlat) {
@@ -951,6 +964,9 @@ function applyFlat(map: Map<string, THREE.Object3D>, flat: boolean): void {
     }
   }
 }
+
+/** The flat materials of one scene, keyed by the finish they stand for. */
+const flatCache = new WeakMap<Map<string, THREE.Object3D>, Map<string, THREE.MeshBasicMaterial>>();
 
 export type TechnicalSurface = 'keep' | 'solid' | 'hide';
 
