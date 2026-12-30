@@ -1457,7 +1457,16 @@ export function ThreeView({
     const keySpot = (() => { try { return new URLSearchParams(window.location.search).get('key') !== 'dir'; } catch { return false; } })();
     if (keySpot) {
       dir.intensity = 0.5 * gainRef.current;
-      const sp = new THREE.SpotLight(0xfff0dc, 175 * gainRef.current, 0, 1.0, 0.65, 2.0);
+      // Main's rig: the key stands half a metre outside the glass, at the opening's centre, and aims at a point on the
+      // floor two metres inside. The angle is the opening's own width, so the cone is the window rather than a lamp:
+      // angle = atan((halfWidth * 1.6) / 2.5). decay 2 is what makes the light fall off with distance at all.
+      const winBox = data.boxes
+        .filter((b) => b.kind === 'opening' && !(b.min.z <= 5 && b.max.z >= 1900))
+        .sort((a, b) => (b.max.x - b.min.x) * (b.max.y - b.min.y) - (a.max.x - a.min.x) * (a.max.y - a.min.y))[0];
+      const winW = winBox ? mm(Math.max(winBox.max.x - winBox.min.x, winBox.max.y - winBox.min.y)) : 1.2;
+      const halfW = Math.max(0.4, winW / 2);
+      const spAngle = Math.atan((halfW * 1.6) / 2.5);
+      const sp = new THREE.SpotLight(0xfff0dc, 60 * gainRef.current, 8, spAngle, 0.7, 2.0);
       sp.position.copy(dir.position);
       sp.target.position.copy(dir.target.position);
       sp.castShadow = true;
