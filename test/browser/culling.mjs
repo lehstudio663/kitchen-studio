@@ -34,41 +34,45 @@ await page.waitForFunction(() => !!window.__three?.visibleUnits, { timeout: 3000
 await new Promise((r) => setTimeout(r, 3000));
 
 const count = () => page.evaluate(() => window.__three.visibleUnits());
-const box = await page.evaluate(() => {
-  const c = document.querySelector('.stage canvas');
-  const r = c.getBoundingClientRect();
-  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+// The camera is SET, not dragged. Twenty drags used to end at -124 degrees instead of the 0 they started from, and the
+// count was then compared between two different cameras: the test said units were being lost, and what was lost was
+// the camera. Each angle is read back and checked, and a camera that is not where it was put fails the run loudly
+// instead of producing a number.
+const base = await page.evaluate(() => {
+  const o = window.__three.orbit;
+  return { phi: o.phi, radius: o.radius, tx: o.target.x, ty: o.target.y, tz: o.target.z };
 });
-// One full turn is 2*PI / 0.008 = 786 px of drag.
-const drag = async (dx) => {
-  await page.mouse.move(box.x, box.y);
-  await page.mouse.down();
-  const steps = 24;
-  for (let i = 1; i <= steps; i += 1) await page.mouse.move(box.x + (dx * i) / steps, box.y);
-  await page.mouse.up();
-  await new Promise((r) => setTimeout(r, 120));
+const at = async (deg) => {
+  const theta = (deg * Math.PI) / 180;
+  await page.evaluate((t) => { window.__three.setOrbit(t); }, { theta, phi: base.phi, radius: base.radius, tx: base.tx, ty: base.ty, tz: base.tz });
+  await new Promise((r) => setTimeout(r, 350));
+  const st = await count();
+  if (Math.abs(st.theta - theta) > 0.01) {
+    console.error(`CULL FAIL: asked for theta ${theta.toFixed(4)} and the camera is at ${st.theta}`);
+    process.exit(1);
+  }
+  return st;
 };
-
-const start = await count();
-let worstHidden = 0;
+// Three full turns, in eight steps each, and every turn has to come back to the number it left with.
+const start = await at(0);
 let sawHidden = 0;
-for (let turn = 0; turn < 20; turn += 1) {
-  // Half a turn, look at what is hidden, then the other half back to the start.
-  await drag(393);
-  const mid = await count();
-  sawHidden = Math.max(sawHidden, mid.units - mid.visible);
-  await drag(393);
-  const back = await count();
-  if (turn < 4 || turn > 17) console.log('turn', turn, JSON.stringify({ mid, back }));
-  if (back.visible < start.visible) worstHidden = Math.min(worstHidden, back.visible - start.visible);
+let worstDrop = 0;
+for (let turn = 0; turn < 3; turn += 1) {
+  for (const deg of [45, 90, 135, 180, 225, 270, 315, 360]) {
+    const st = await at(deg);
+    sawHidden = Math.max(sawHidden, st.units - (st.drawn ?? st.visible));
+  }
+  const back = await at(0);
+  worstDrop = Math.min(worstDrop, (back.drawn ?? back.visible) - (start.drawn ?? start.visible));
 }
-const end = await count();
+const end = await at(360);
 await b.close();
 
-const out = { start, end, unitsHiddenAtHalfTurn: sawHidden, worstDropAfterFullTurn: worstHidden };
+const out = { start, end, unitsHiddenAtHalfTurn: sawHidden, worstDropAfterFullTurn: worstDrop };
 console.log(JSON.stringify(out));
 const fail = (m) => { console.error('CULL FAIL: ' + m); process.exit(1); };
-if (end.visible !== start.visible) fail(`the camera went round twenty times and the view draws ${end.visible} units where it started drawing ${start.visible}`);
+const shown = (s) => s.drawn ?? s.visible;
+if (shown(end) !== shown(start)) fail(`a full turn comes back to ${shown(end)} units where it left with ${shown(start)}`);
 if (end.units !== start.units) fail(`the view knows ${start.units} units and later knew ${end.units}`);
 if (sawHidden === 0) fail('nothing is ever culled: the count never dropped, so this test cannot see the bug it is for');
-console.log('CULL OK: ' + start.visible + ' of ' + start.units + ' units before and after twenty turns, ' + sawHidden + ' culled at half turn');
+console.log('CULL OK: ' + shown(start) + ' of ' + start.units + ' units before and after three full turns, ' + sawHidden + ' culled at half turn');

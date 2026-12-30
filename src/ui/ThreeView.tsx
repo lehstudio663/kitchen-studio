@@ -3476,6 +3476,9 @@ export function ThreeView({
       visibleUnits: () => {
         const seen = new Set<string>();
         const shown = new Set<string>();
+        // What is actually on the screen, which is not the same question once the drawing is merged: a merged group
+        // stands for its parts and they are out of the scene, so `visible` alone would call a drawn unit missing.
+        const drawn = new Set<string>();
         for (const [, m] of meshes.current) {
           const uid = m.userData.unitId as string | undefined;
           if (!uid) continue;
@@ -3491,7 +3494,19 @@ export function ThreeView({
           const cam = camera.current?.position;
           why.push({ id, dot: u && cam ? +u.outward.dot(new THREE.Vector3().subVectors(cam, u.centre)).toFixed(2) : NaN });
         }
-        return { units: seen.size, visible: shown.size, hidden: why, theta: +orbit.current.theta.toFixed(4), phi: +orbit.current.phi.toFixed(4), radius: +orbit.current.radius.toFixed(3) };
+        for (const [, m] of meshes.current) {
+          const uid = m.userData.unitId as string | undefined;
+          if (!uid) continue;
+          if (m.visible && m.parent) drawn.add(uid);
+        }
+        for (const grp of mergeGroups.current) {
+          if (!grp.obj.visible) continue;
+          for (const m of grp.members) {
+            const uid = m.userData.unitId as string | undefined;
+            if (uid) drawn.add(uid);
+          }
+        }
+        return { units: seen.size, visible: shown.size, drawn: drawn.size, hidden: why, theta: +orbit.current.theta.toFixed(4), phi: +orbit.current.phi.toFixed(4), radius: +orbit.current.radius.toFixed(3) };
       },
       /** What one frame actually costs: draw calls, triangles, the pixel ratio the canvas is running at, and the
        * buffer it draws into. «The app is slow» is answered here or not at all. */
