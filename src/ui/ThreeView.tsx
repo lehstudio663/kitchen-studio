@@ -2411,7 +2411,10 @@ export function ThreeView({
         const CHAMFER = 0.002;
         const shape = new THREE.Shape(isLeafPlate ? insetPolygon(outline, CHAMFER) : outline);
         for (const h of poly.holes ?? []) shape.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(mm(p.x), -mm(p.y))).reverse()));
-        const geo = new THREE.ExtrudeGeometry(shape, isLeafPlate
+        // A window's aluminium is not a flat plate either: 2 mm off every edge, so a highlight runs along the bar
+        // instead of ending at a knife edge — the difference between "real aluminium" and "a board".
+        const chamferBar = poly.kind === 'frame';
+        const geo = new THREE.ExtrudeGeometry(shape, isLeafPlate || chamferBar
           ? { depth: mm(poly.z1 - poly.z0), bevelEnabled: true, bevelThickness: CHAMFER, bevelSize: CHAMFER, bevelSegments: 1 }
           : { depth: mm(poly.z1 - poly.z0), bevelEnabled: false });
         // Physical, not Standard: a lacquered door answers the room with a coat of its own, and that sheen along
