@@ -3,7 +3,7 @@ name: build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, build/220]
     paths-ignore: ['kitchen-cad.zip', 'scenes/**', 'render/**', 'assets/**', 'renders/**']
 permissions:
   contents: write
