@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
  * This pins the signature to the finish it is built from, and pins the two numbers the gloss level drives.
  */
 const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+// The procedural maps moved to their own module on 30 Dec (the split); the tile defaults live there now.
+const texSrc = readFileSync(new URL('../src/ui/three/textures.ts', import.meta.url), 'utf8');
 
 /** The floor's material branch, from its guard to the line that stores the signature it was built from. */
 function floorBranch(): string {
@@ -38,6 +40,6 @@ test('the floor joint is dark and wide enough to survive the mip', () => {
   const block = floorBranch();
   // A light grout (#B4AFA5) at 1.5 px reached the screen as one flat value: span_robust 18.6 of 255.
   assert.match(block, /'#585349', 2\.0, 384\)/, 'the floor asks for a dark 3 mm joint at 384 px per tile');
-  assert.match(src, /function tileTexture\(wMm: number, hMm: number, colour: string, jointWanted = 3, jointColour = '#B4AFA5', jointMinPx = 1\.5, cellPx = 192\)/,
+  assert.match(texSrc, /function tileTexture\(wMm: number, hMm: number, colour: string, jointWanted = 3, jointColour = '#B4AFA5', jointMinPx = 1\.5, cellPx = 192\)/,
     'the wall and splashback keep the light grout as the default');
 });
