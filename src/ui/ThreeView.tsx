@@ -498,6 +498,17 @@ const CULL_BOX = new THREE.Box3();
 const CULL_VEC = new THREE.Vector3();
 const CULL_CENTRE = new THREE.Vector3();
 
+/**
+ * Which way the doors are built: his, always.
+ *
+ * The technical view used to force every door open - «إغلاق الدرف» was a button that did nothing in the view the app
+ * opens on, and he pressed it and the cabinets stayed open. The drawing needs the inside to exist, not the doors to
+ * be open; `internals` already builds the inside, so the swing stays his.
+ */
+export function swingModeFor<T extends string>(swing: T, _technical: boolean): T {
+  return swing;
+}
+
 export function ThreeView({
   project, selected, onSelect, showCeiling, showWalls, technical = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
   preset, presetSignal, measure, onSize,
@@ -601,7 +612,7 @@ export function ThreeView({
   const data = useMemo(
     () => buildScene(project, {
       internals: showsInside,
-      swing: { mode: technical && swing === 'closed' ? 'all' : swing, unitId: selected },
+      swing: { mode: swingModeFor(swing, technical), unitId: selected },
     }),
     [project, showsInside, swing, selected, technical],
   );
