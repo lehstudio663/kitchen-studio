@@ -51,4 +51,12 @@ test('16: a page with no header fails the rule, by name; every page stamped pass
   assert.match(missing.messageAr, /ص3/, 'the page with no header is named');
   assert.equal(rule16(sampleKitchen(), pages([true, true, true])).status, 'pass');
   assert.equal(rule16(sampleKitchen()).status, 'nodata', 'with no sheet it says when, not «تمام»');
+  // A photograph never goes through the header: it is exempt by name, and the exemption is printed, not silent.
+  const withPicture = { pages: [
+    { name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels: [], hasHeader: true },
+    { name: 'المنظور', meanLuma: 240, ink: 0.2, pageScale: 0, labels: [], hasHeader: false, image: true },
+  ] };
+  const r16 = rule16(sampleKitchen(), withPicture);
+  assert.equal(r16.status, 'pass', 'a clean sheet stays clean');
+  assert.match(r16.messageAr, /صفحة صورة معفية/, 'and the exemption is said out loud');
 });
