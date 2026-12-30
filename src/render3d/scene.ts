@@ -514,7 +514,10 @@ export function buildScene(
               // eye reads a row of thin boards stacked like a ladder instead of a drawer with something inside it.
               const box = drawerBox(f, u, fr, pull, bottom);
               polygons.push(...box.map((q) => ({ ...q, kind: 'unit' as const, layer, unitId: u.id })));
-            } else if (fr.hinge !== 'top') {
+            } else if (fr.kind !== 'panel' && fr.hinge !== 'top') {
+              // A PANEL is fixed. «اللي تحت الحوض على طول ثابت... انت ما فتحت، اتفتح ليه؟» - the 200 mm strip round the
+              // pipe has no hinge, so it was swung open with the doors beside it and printed as a door that opens.
+              // A fixed panel is drawn where it is, in every mode.
               // A door is a leaf hanging on an edge: it turns about that edge, so the plate's own plan points are
               // rotated about the hinge rather than the plate being moved. Done here, in the geometry, so the view
               // draws an open door with the code it already has for a closed one — same materials, same edges.
@@ -754,7 +757,7 @@ export function buildScene(
           if (openThis && fr.kind === 'drawer') {
             const pull = Math.min(420, u.depth * 0.7) * (1 - 0.22 * Math.min(i, 3));
             pts = pts.map((q) => ({ x: q.x + nrm.x * pull, y: q.y + nrm.y * pull }));
-          } else if (openThis && fr.hinge !== 'top') {
+          } else if (openThis && fr.kind !== 'panel' && fr.hinge !== 'top') {
             // A leaf turns about its hinge edge, exactly as a wall unit's does: the plate's own plan points rotate
             // about the hinge in world terms, and the widest angle that fits without hitting anything wins.
             const hingeRight = fr.hinge ? fr.hinge === 'right' : i % 2 === 1;
