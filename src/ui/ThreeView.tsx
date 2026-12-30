@@ -2437,7 +2437,7 @@ export function ThreeView({
           ? new THREE.MeshPhysicalMaterial({
               // Smoked glass, not a mirror: a smooth low-roughness pane reflects the white room and comes back pale
               // whatever its colour is, which is exactly what the black frame and the dark pane kept doing.
-              color: smoke ? 0x151b1f : frosted ? 0xdbe6ea : 0xb9c9d2,
+              color: smoke ? 0x151b1f : frosted ? 0xf0f8ff : 0xb9c9d2,
               roughness: smoke ? 0.42 : frosted ? 0.72 : 0.04, metalness: smoke ? 0.0 : frosted ? 0.0 : 0.15,
               transparent: !frosted, opacity: smoke ? 0.9 : frosted ? 1 : 0.62,
               envMapIntensity: smoke ? 0.2 : frosted ? 0.5 : 2.4, side: THREE.DoubleSide,
