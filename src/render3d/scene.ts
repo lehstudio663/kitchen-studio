@@ -612,10 +612,16 @@ export function buildScene(
       const frs = frontsOf(u);
       const fBack = unitFaceOf(p, u);
       if (fBack) {
-        polygons.push({
+        // The plate is cut to the leaves' own extent, 2 mm inside it. Drawn across the unit's full width it stood
+        // 4 mm proud of the fronts on each side and 2 mm proud at the top and bottom, so every unit carried a black
+        // outline along its edges — the dark line he kept seeing on a door face.
+        const px0 = Math.min(...frs.map((q) => q.x)) + 2, px1 = Math.max(...frs.map((q) => q.x + q.width)) - 2;
+        const pz0 = bottom + Math.min(...frs.map((q) => q.y)) + 2;
+        const pz1 = bottom + Math.max(...frs.map((q) => q.y + q.height)) - 2;
+        if (px1 - px0 > 1 && pz1 - pz0 > 1) polygons.push({
           id: `${u.id}-front-shadow`, kind: 'unit', layer,
-          points: [fBack(0, u.depth - 6), fBack(u.width, u.depth - 6), fBack(u.width, u.depth - 4), fBack(0, u.depth - 4)],
-          z0: bottom + Math.min(...frs.map((q) => q.y)), z1: bottom + Math.max(...frs.map((q) => q.y + q.height)),
+          points: [fBack(px0, u.depth - 6), fBack(px1, u.depth - 6), fBack(px1, u.depth - 4), fBack(px0, u.depth - 4)],
+          z0: pz0, z1: pz1,
           unitId: u.id, cue: 'shadow-plate',
         });
       }
@@ -783,11 +789,13 @@ export function buildScene(
         // one part short of the same column on a wall, and its joint read as no joint.
         const frsFree = frontsOf(u);
         if (u.category !== 'appliance' && frsFree.length > 1) {
-          polygons.push({
+          const qx0 = Math.min(...frsFree.map((q) => q.x)) + 2, qx1 = Math.max(...frsFree.map((q) => q.x + q.width)) - 2;
+          const qz0 = bottom + Math.min(...frsFree.map((q) => q.y)) + 2;
+          const qz1 = bottom + Math.max(...frsFree.map((q) => q.y + q.height)) - 2;
+          if (qx1 - qx0 > 1 && qz1 - qz0 > 1) polygons.push({
             id: `${u.id}-front-shadow`, kind: 'unit', layer,
-            points: [face(0, u.depth - 6), face(u.width, u.depth - 6), face(u.width, u.depth - 4), face(0, u.depth - 4)],
-            z0: bottom + Math.min(...frsFree.map((q) => q.y)),
-            z1: bottom + Math.max(...frsFree.map((q) => q.y + q.height)),
+            points: [face(qx0, u.depth - 6), face(qx1, u.depth - 6), face(qx1, u.depth - 4), face(qx0, u.depth - 4)],
+            z0: qz0, z1: qz1,
             unitId: u.id, cue: 'shadow-plate',
           });
         }
