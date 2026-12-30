@@ -2359,6 +2359,16 @@ export function App({ store }: { store: Store }) {
     // Dev-only: what the header line costs. The same sheet is built twice, once with the line and once without, and
     // the page frames are compared. A scale that moves is a drawing the workshop would measure wrong.
     if (import.meta.env?.DEV) {
+      // Dev-only: the wall page as the sheet builds it, so a layout question can be read in the SVG instead of guessed
+      // at from a picture.
+      (window as unknown as { __wallPage?: (w: number) => Promise<unknown> }).__wallPage = async (w) => {
+        const { elevationSvg } = await import('../render2d/elevationSvg');
+        const { fitPage } = await import('../export/sheet');
+        const { wallLabel } = await import('../core/wallLabel');
+        const keyOut: Array<[string, string]> = [];
+        const svg = elevationSvg(p, w, { fontScale: 2, keyBand: 'none', keyOut });
+        return { key: keyOut, page: await fitPage(svg, wallLabel(p, w), 8, keyOut) };
+      };
       (window as unknown as { __headerCost?: (h: string | null) => Promise<unknown> }).__headerCost = async (h) => {
         lastPageFrames.length = 0;
         const bytes = await sheetPdf(p, null, h);

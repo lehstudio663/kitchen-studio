@@ -315,8 +315,10 @@ export async function fitPage(
   // 27 of 41 can tell whose kitchen it is without finding page one.
   // The project's name is on the plan's own heading. Repeating it in the header line put «مطبخ تجربة» twice on one
   // page, six centimetres apart, and the second one carried a date the heading did not.
-  const parts = pageHeaderLine.split(' · ');
+  const parts = pageHeaderLine.split(' · ').map((x) => x.trim()).filter((x) => x.length > 0);
   const head0 = parts[0] ?? '';
+  // Dropping the name left its separator behind: «— · 2026-12-30» on every plan page. A line is built from what is
+  // left, not from a string with a hole cut in it.
   const headerText = head0 && plainText(text).includes(plainText(head0)) ? parts.slice(1).join(' · ') : pageHeaderLine;
   const headerLine = headerText
     ? `<g data-kind="page-header">`
