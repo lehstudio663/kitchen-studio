@@ -684,6 +684,12 @@ export function isNearWall(centre: { x: number; y: number }, roomMid: { x: numbe
  * is what makes reading the canvas back possible at all.
  */
 let paperShot: { dataUrl: string; width: number; height: number } | null = null;
+/**
+ * How many frames the paper view has actually drawn. The capture waits for this to move, not for a clock: a timer says
+ * "time has passed", a frame count says "the view drew" - and the frame that shipped as a black A4 was captured by the
+ * clock while the canvas had drawn nothing.
+ */
+let paperFrames = 0;
 /** Print size for the sheet's engineering page: 1600 CSS px at DPR 2 is a 3200 px wide image. */
 const PAPER_PX = { w: 1600, h: 1200 };
 let lastPaperAt = 0;
@@ -735,6 +741,7 @@ export async function renderPaperShot(p: Project): Promise<{ dataUrl: string; wi
   const before = paperShot;
   paperShot = null;
   lastPaperAt = 0;
+  const framesAtMount = paperFrames;
   try {
     root.render(<PaperMount project={p} />);
     // The first frame of a freshly mounted view is not the drawing: the scene is built inside the effect, the
@@ -747,7 +754,10 @@ export async function renderPaperShot(p: Project): Promise<{ dataUrl: string; wi
     const shot = await new Promise<{ dataUrl: string; width: number; height: number } | null>((resolve) => {
       const t0 = Date.now();
       const tick = (): void => {
-        const settled = Date.now() - t0 >= SETTLE_MS;
+        // Two conditions, and both are about the view rather than the clock: it has had time for its textures, and it
+        // has drawn at least two frames since it mounted. A view that has not drawn cannot hand over a picture.
+        (window as unknown as { __paperFrames?: number }).__paperFrames = paperFrames - framesAtMount;
+        const settled = Date.now() - t0 >= SETTLE_MS && paperFrames - framesAtMount >= 2;
         if (settled && paperShot && paperShot !== before) { resolve(paperShot); return; }
         if (Date.now() - t0 > 12000) { resolve(null); return; }
         setTimeout(tick, 120);
@@ -1806,6 +1816,7 @@ export function ThreeView({
           c.updateMatrixWorld(true);
           rr.render(s, c);
           paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.94), width: rr.domElement.width, height: rr.domElement.height };
+          paperFrames += 1;
           rr.setSize(w, h, false);
           c.aspect = w / h;
           c.updateProjectionMatrix();
