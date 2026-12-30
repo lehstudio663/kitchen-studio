@@ -172,6 +172,15 @@ import { SheetRun, type SheetProgress } from './progress';
 
 export const lastPageFrames: PageFrame[] = [];
 
+/**
+ * The last export, page by page: which page, what it was called, how long it took, and why it failed if it did.
+ *
+ * «التصدير وقع» with no page number is a guess, and a guess on his phone is what makes him stop exporting. This is the
+ * record the diagnostics screen prints, so a crash names the page it died on instead of leaving a dead screen.
+ */
+export interface ExportPageLog { n: number; label: string; ms: number; why?: string }
+export const exportLog: ExportPageLog[] = [];
+
 const plainText = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim();
 
 /**
@@ -583,11 +592,34 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
   });
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2d context');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const url = canvas.toDataURL(type, 0.92);
-  return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
+  const w0 = canvas.width, h0 = canvas.height;
+  const paint = (): string => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w0, h0);
+    ctx.drawImage(img, 0, 0, w0, h0);
+    return canvas.toDataURL(type, 0.92);
+  };
+  // «التصدير بيسقط»: a canvas per page that is never released holds its pixels until the browser collects it, and a
+  // 2400 px sheet page is about 16 MB of them - sixty pages is a gigabyte the tab does not get back. The canvas is
+  // emptied the moment its bytes are read, so the peak is one page and not sixty. A paint that fails is tried once
+  // more after the canvas is emptied: the failure is usually the allocation, and the second try is on a clean one.
+  let url: string;
+  try {
+    url = paint();
+  } catch (e) {
+    canvas.width = 0; canvas.height = 0;
+    canvas.width = w0; canvas.height = h0;
+    const ctx2 = canvas.getContext('2d');
+    if (!ctx2) throw e;
+    ctx2.fillStyle = '#ffffff';
+    ctx2.fillRect(0, 0, w0, h0);
+    ctx2.drawImage(img, 0, 0, w0, h0);
+    url = canvas.toDataURL(type, 0.92);
+  }
+  const out = { bytes: b64(url.slice(url.indexOf(',') + 1)), width: w0, height: h0 };
+  canvas.width = 0;
+  canvas.height = 0;
+  return out;
 }
 
 /**
@@ -768,6 +800,7 @@ export async function sheetPdf(
 ): Promise<Uint8Array> {
   // The index is built last and printed first, so its scale moves to the front with it.
   lastPageFrames.length = 0;
+  exportLog.length = 0;
   pageHeaderCount = 0;
   const today0 = new Date();
   const stamp0 = `${today0.getFullYear()}-${String(today0.getMonth() + 1).padStart(2, '0')}-${String(today0.getDate()).padStart(2, '0')}`;
@@ -784,7 +817,11 @@ export async function sheetPdf(
   const labels: string[] = [];
   const wallOfPage: Array<number | undefined> = [];
   const run = new SheetRun(progress);
+  let tPage = performance.now();
   const addPage = async (page: PdfImagePage, label: string, wall?: number): Promise<void> => {
+    const now = performance.now();
+    exportLog.push({ n: pages.length + 1, label, ms: Math.round(now - tPage) });
+    tPage = now;
     pages.push(page);
     labels.push(label);
     wallOfPage.push(wall);
@@ -794,6 +831,10 @@ export async function sheetPdf(
     // never reaches the screen and the cancel button cannot be clicked, because the page never gets a chance to paint
     // or to deliver the tap. A yield per page is what makes the progress real instead of a frozen zero.
     await new Promise((resolve) => setTimeout(resolve, 0));
+    // In batches of ten, a longer breath: a zero-delay timeout hands the thread back but does not give the browser the
+    // idle moment it collects in, so the freed canvases are still on the heap when the next ten start. Ten pages is
+    // about a sixth of the sheet, so a crash still lands on a page and the count still moves steadily.
+    if (pages.length % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 40));
   };
   // Page one: the check list, printed whenever the kitchen has anything but a clean pass. «صدّر على أي حال» puts the
   // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.

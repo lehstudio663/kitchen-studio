@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement ,
 // The last export, as the phone itself measured it: how long it took, how many pages it drew, and how many it had
 // promised. The sheet is a minute and a half on his phone and nobody has ever seen that number on his hardware, so
 // this is the one place it is recorded - the diagnostics sheet prints it, and it stays until the next export.
-const lastExport = { ms: 0, pages: 0, total: 0, at: '' };
+const lastExport = { ms: 0, pages: 0, total: 0, at: '', failedAtPage: 0, why: '' };
 
 // The diagnostics line. Every field is measured on the phone that runs it - the timings come from the view's own
 // stopwatch, the render numbers from the renderer's own counters, and the GL line from a context this function opens
@@ -27,6 +27,10 @@ function diagReport(): string {
     timings: w.__three?.timings?.() ?? null,
     render: w.__three?.info?.() ?? null,
     export: lastExport.ms ? { ...lastExport } : null,
+    // The export page by page: the last one written is the page the next one died on, and that is the number he reads
+    // to us when the screen goes dead. Without it «التصدير وقع» is a guess.
+    exportPages: exportLog.slice(-14),
+    exportLastPage: exportLog.length ? exportLog[exportLog.length - 1]!.n : 0,
   });
 }
 import { exportBlocks, preflight, ruleGroup } from '../core/preflight';
@@ -49,7 +53,7 @@ import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
 import { sampleKitchen } from '../model/sample';
-import { sheetPdf, sheetPageTotal, planPng, droppedPages, lastPageFrames } from '../export/sheet';
+import { sheetPdf, sheetPageTotal, planPng, droppedPages, lastPageFrames, exportLog } from '../export/sheet';
 import { SheetCancelled } from '../export/progress';
 import { arCount } from './plural';
 import { paperFrameFor } from '../export/paperFrame';
@@ -1395,6 +1399,8 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
       lastExport.pages = drawn;
       lastExport.total = total;
       lastExport.at = new Date().toISOString();
+      lastExport.failedAtPage = 0;
+      lastExport.why = '';
       // A dropped page must be spoken, not swallowed: he sends a set believing it is complete and nobody tells him.
       // The PDF stays clean — a client does not read an apology on page 4 — and this line is for him alone. A STALE
       // frame is said differently from a missing one, because the fix is different: one is «open the 3D tab», the
@@ -1404,6 +1410,13 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
       else if (gone) store.setUi({ message: `صفحة «المنظور» مش اتولدت على الجهاز ده (${gone.why}) — الشيت طلع من غيرها، والترقيم مشي على كده.` });
     } catch (e) {
       // A cancel is his own hand, not a fault: saying «اتلغى» and «مفيش ملف» is the whole point of offering it.
+      // A real failure is recorded with the page it died on, so the diagnostics screen names it instead of guessing.
+      if (!(e instanceof SheetCancelled)) {
+        lastExport.failedAtPage = exportLog.length + 1;
+        lastExport.why = String((e as Error)?.message ?? e).slice(0, 160);
+        lastExport.at = new Date().toISOString();
+        lastExport.ms = Math.round(performance.now() - startedAt);
+      }
       store.setUi({ message: e instanceof SheetCancelled ? t.exportCancelled : describeFileError(e) });
     } finally {
       setBusy('');
