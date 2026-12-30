@@ -614,7 +614,12 @@ export function ThreeView({
     let r: THREE.WebGLRenderer;
     // Antialiasing is off on a 2x screen. MSAA on 780x1688 of fragments costs more than the edges it smooths, and at
     // DPR 2 the display already resolves them; the phone keeps the sharpness and loses the per-frame fill.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // A phone draws every pixel of the 3D four times over: DPR 2 is four times the pixels of DPR 1, and MSAA on top of
+    // that is four samples each. Measured on his screen (720x1604, DPR 2): a 720x872 buffer at 4 samples. On a narrow
+    // screen the ratio is 1 — the picture is a line drawing on a phone, and a drawing does not need 4x the samples to
+    // read. Wide screens keep 2: a tablet or a desktop has the fill to spare.
+    const narrow = (window.innerWidth || 0) <= 768;
+    const dpr = Math.min(window.devicePixelRatio || 1, narrow ? 1 : 2);
     try {
       // A sub-pixel edge with MSAA off breaks into a dashed line — a stone upstand's top edge was 17 dashes, and a
       // chamfer made it 33, because the fault is the sampling and not the shape. The capture path (?aa=1, used by the
@@ -3298,6 +3303,13 @@ export function ThreeView({
           dpr: window.devicePixelRatio,
           buffer: [rr.domElement.width, rr.domElement.height],
           css: [rr.domElement.clientWidth, rr.domElement.clientHeight],
+          /** Multisampling the driver actually gave us: a phone that answers 4 is drawing every pixel four times. */
+          samples: (() => {
+            try {
+              const gl = rr.getContext() as WebGL2RenderingContext;
+              return gl.getParameter(gl.SAMPLES) as number;
+            } catch { return null; }
+          })(),
         };
       },
       /** The wall cull as it actually stands: every registered wall, its outward normal, the camera's signed distance
