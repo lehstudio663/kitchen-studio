@@ -5,6 +5,7 @@
  *
  * It runs against the built `dist/` on a local static server: the same files the site and the APK ship.
  */
+import { readFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.SMOKE_URL ?? 'http://localhost:8099/';
@@ -29,8 +30,12 @@ try {
   const ok = await page.$('[data-testid="notice-ok"]');
   if (ok) await ok.click();
 
+  // The title has to be the app's own name, and the name lives in the manifest the page ships with. Asking the
+  // manifest instead of typing the name here means a rename cannot pass this check while the page still says the old
+  // one - which is exactly what happened when the name went to FORMA and this line still looked for «رسام».
+  const manifest = JSON.parse(readFileSync(new URL('../../public/manifest.webmanifest', import.meta.url), 'utf8'));
   const title = await page.title();
-  if (!title.includes('رسام')) fail(`the app did not boot: title is "${title}"`);
+  if (title.trim() !== manifest.short_name) fail(`the app did not boot: title is "${title}", the manifest says "${manifest.short_name}"`);
 
   await page.locator('[data-testid="projects-btn"]').click();
   const input = await page.waitForSelector('[data-testid="import-file"]', { timeout: 10000 });
