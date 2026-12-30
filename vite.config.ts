@@ -26,7 +26,9 @@ function sourceHash(dir = 'src'): string {
  * and therefore different bundle filenames: the site and the APK could never be shown to be the same code. The
  * run number is fixed for the whole run, so both jobs now produce byte-identical bundles.
  */
-const stamp = process.env.GITHUB_RUN_NUMBER ? `1.0.${process.env.GITHUB_RUN_NUMBER}` : 'local';
+// A release carries its version name and nothing else. The strip on the first screen is read by a client, and a
+// build that says `local · 293022` tells them they are holding a developer's copy of the app they were given.
+const stamp = process.env.GITHUB_RUN_NUMBER ? `1.0.${process.env.GITHUB_RUN_NUMBER}` : sourceHash();
 
 export default defineConfig({
   base: './',
@@ -34,6 +36,6 @@ export default defineConfig({
   // One number, the one the user can see. The stamp used to read `#510 · a1b2c3` in the app while Android called the
   // same build 1.0.510 — two names for one build is how a report and an install end up disagreeing. The stamp is now
   // the version name itself, built from the same run number the workflow writes into the APK.
-  define: { __BUILD__: JSON.stringify(stamp === 'local' ? `local · ${sourceHash()}` : stamp) },
+  define: { __BUILD__: JSON.stringify(stamp) },
   build: { target: 'es2020', sourcemap: false },
 });
