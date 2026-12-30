@@ -3516,35 +3516,100 @@ export function ThreeView({
         // room's own wall height from a wall that is already standing, so it is the same wall, not a look-alike.
         const shotWall = ((): THREE.Group | null => {
           let wallMesh: THREE.Mesh | null = null;
+          let plinthMat: THREE.Material | null = null;
           for (const [n, m] of meshes.current) {
-            if (wallCull.current.has(n) && (m.geometry as THREE.BufferGeometry | undefined)?.attributes?.position) { wallMesh = m; break; }
+            if (!(m.geometry as THREE.BufferGeometry | undefined)?.attributes?.position) continue;
+            if (!wallMesh && wallCull.current.has(n)) wallMesh = m;
+            if (!plinthMat && /plinth/i.test(n) && m.material) plinthMat = m.material as THREE.Material;
           }
           if (!wallMesh) return null;
           const mat = wallMesh.material as THREE.Material;
           const b = data.bounds;
           const x0 = mm(b.minX), x1 = mm(b.maxX), z = planZ(b.maxY);
-          const H = Math.max(2.4, new THREE.Box3().setFromObject(wallMesh).max.y);
-          const doorW = 1.05, doorH = 2.15, thick = 0.12, reveal = 0.42;
+          const wallBox = new THREE.Box3().setFromObject(wallMesh);
+          const wSize = wallBox.getSize(new THREE.Vector3());
+          const H = Math.max(2.4, wallBox.max.y);
+          // The wall this one stands in for carries its tiles in its own UVs, so the new wall copies the tile size off
+          // it rather than guessing: the same texture stretched over a wider panel is why the first attempt read as a
+          // smooth grey slab next to walls that have a grid on them.
+          const uvA = (wallMesh.geometry as THREE.BufferGeometry).attributes.uv as THREE.BufferAttribute | undefined;
+          let uPerM = 1 / Math.max(0.5, wSize.z || wSize.x), vPerM = 1 / Math.max(0.5, wSize.y);
+          if (uvA) {
+            let maxU = 0, maxV = 0;
+            for (let i = 0; i < uvA.count; i += 1) { maxU = Math.max(maxU, uvA.getX(i)); maxV = Math.max(maxV, uvA.getY(i)); }
+            if (maxU > 0) uPerM = maxU / Math.max(0.5, wSize.z || wSize.x);
+            if (maxV > 0) vPerM = maxV / Math.max(0.5, wSize.y);
+          }
+          const doorW = 1.05, doorH = 2.15, reveal = 0.42;
           const cx = x0 + (x1 - x0) * 0.62;
           const dx0 = cx - doorW / 2, dx1 = cx + doorW / 2;
           const g = new THREE.Group();
-          const slab = (w: number, h: number, d: number, px: number, py: number, pz: number): void => {
-            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+          // A face of the wall, in the room's own tile size.
+          const face = (w: number, h: number, px: number, py: number): void => {
+            const geo = new THREE.PlaneGeometry(w, h);
+            const uv = geo.attributes.uv as THREE.BufferAttribute;
+            for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * w * uPerM, uv.getY(i) * h * vPerM);
+            const m = new THREE.Mesh(geo, mat);
+            m.position.set(px, py, z);
+            g.add(m);
+          };
+          face(dx0 - x0, H, (x0 + dx0) / 2, H / 2);
+          face(x1 - dx1, H, (dx1 + x1) / 2, H / 2);
+          face(doorW, H - doorH, cx, (doorH + H) / 2);
+          // The joints between the tiles: the room's walls carry them as thin lines, and a wall without them reads as a
+          // painted panel. Drawn only where the wall is solid - a joint across the opening would draw the doorway shut.
+          {
+            const pts: number[] = [];
+            const tw = 0.6, th = 0.3;
+            for (let gx = x0 + tw; gx < x1; gx += tw) {
+              if (gx > dx0 && gx < dx1) {
+                pts.push(gx, doorH, z - 0.002, gx, H, z - 0.002);
+              } else {
+                pts.push(gx, 0, z - 0.002, gx, H, z - 0.002);
+              }
+            }
+            for (let gy = th; gy < H; gy += th) {
+              if (gy < doorH) {
+                pts.push(x0, gy, z - 0.002, dx0, gy, z - 0.002, dx1, gy, z - 0.002, x1, gy, z - 0.002);
+              } else {
+                pts.push(x0, gy, z - 0.002, x1, gy, z - 0.002);
+              }
+            }
+            const lg = new THREE.BufferGeometry();
+            lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+            g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xb6ad9e, transparent: true, opacity: 0.55 })));
+          }
+          // The opening: jambs and a head running back out of the room, and a back at the end of the reveal. The
+          // reveal takes a darker cut of the wall's own colour, which is what a recess looks like - the passage behind
+          // it is darker again, so the opening reads as depth instead of a rectangle drawn on a flat panel.
+          const dark = (k: number): THREE.Material => {
+            const c = (mat as THREE.MeshStandardMaterial).clone();
+            if (c.color) c.color.multiplyScalar(k);
+            return c;
+          };
+          const jambMat = dark(0.72), backMat = dark(0.42);
+          const slab = (w: number, h: number, d: number, px: number, py: number, pz: number, mm2: THREE.Material): void => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm2);
             m.position.set(px, py, pz);
             g.add(m);
           };
-          slab(dx0 - x0, H, thick, (x0 + dx0) / 2, H / 2, z);
-          slab(x1 - dx1, H, thick, (dx1 + x1) / 2, H / 2, z);
-          slab(doorW, H - doorH, thick, cx, (doorH + H) / 2, z);
-          slab(thick, doorH, reveal, dx0 + thick / 2, doorH / 2, z + reveal / 2);
-          slab(thick, doorH, reveal, dx1 - thick / 2, doorH / 2, z + reveal / 2);
-          slab(doorW, thick, reveal, cx, doorH - thick / 2, z + reveal / 2);
-          slab(doorW, doorH, thick, cx, doorH / 2, z + reveal + thick / 2);
-          // The wall stands past the room's own lamps and read as a flat grey slab: same material, no light on it. One
-          // warm fill in front of it, for this render only, so it takes the room's light like the wall it stands in for.
+          slab(0.06, doorH, reveal, dx0 + 0.03, doorH / 2, z + reveal / 2, jambMat);
+          slab(0.06, doorH, reveal, dx1 - 0.03, doorH / 2, z + reveal / 2, jambMat);
+          slab(doorW, 0.06, reveal, cx, doorH - 0.03, z + reveal / 2, jambMat);
+          slab(doorW, doorH, 0.06, cx, doorH / 2, z + reveal + 0.03, backMat);
+          // The plinth the room's own walls stand on, taken from a plinth that is already in the scene.
+          if (plinthMat) {
+            const sk = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.1, 0.02), plinthMat);
+            sk.position.set((x0 + x1) / 2, 0.05, z - 0.011);
+            g.add(sk);
+          }
+          // One warm fill so the wall takes the room's light, and a dimmer one inside the passage so the two read apart.
           const fillShot = new THREE.PointLight(0xffe9cc, 3.2, 14, 2);
           fillShot.position.set(cx, Math.min(2.45, H * 0.82), z - 2.0);
           g.add(fillShot);
+          const fillIn = new THREE.PointLight(0xffd9a8, 1.6, 3.2, 2);
+          fillIn.position.set(cx, 1.6, z + reveal * 0.6);
+          g.add(fillIn);
           g.name = '__shotWall';
           sc.add(g);
           return g;
@@ -3563,7 +3628,7 @@ export function ThreeView({
         {
           const t2 = orbit.current.target;
           const probe: Record<string, unknown> = {};
-          for (const [k, v] of [['+x', [1, 0, 0]], ['-x', [-1, 0, 0]], ['+z', [0, 0, 1]], ['-z', [0, 0, -1]]] as const) {
+          for (const [k, v] of [['+x', [1, 0, 0]], ['-x', [-1, 0, 0]], ['+z', [0, 0, 1]], ['-z', [0, 0, -1]], ['+y', [0, 1, 0]]] as const) {
             const rc = new THREE.Raycaster(new THREE.Vector3(t2.x, t2.y, t2.z), new THREE.Vector3(v[0]!, v[1]!, v[2]!), 0.01, 30);
             probe[k] = rc.intersectObjects(sc.children, true).filter((h) => (h.object as THREE.Mesh).isMesh).slice(0, 3)
               .map((h) => {
