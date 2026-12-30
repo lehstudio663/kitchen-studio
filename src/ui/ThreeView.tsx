@@ -3420,42 +3420,10 @@ export function ThreeView({
         label.current = tag;
       }
     }
-    // A dark panel behind every front. The joints are real gaps - under ?bg=ff00ff they show the background, which
-    // is a cream 0.95/0.90/0.80 - so every joint drew as a bright line and every door read as a board floating on
-    // its own. This runs at the end of the build on data.boxes, not on `wanted`: wanted holds the openings when it is
-    // first filled, so the same loop placed there built nothing and the dump showed zero backing panels.
-    for (const b of data.boxes) {
-      if (b.kind !== 'unit') continue;
-      const key = `backing-${b.id ?? `${b.min.x}-${b.min.y}-${b.min.z}`}`;
-      const cx = mm((b.min.x + b.max.x) / 2), cz = planZ((b.min.y + b.max.y) / 2);
-      const cy = mm((b.min.z + b.max.z) / 2);
-      const wMm = Math.max(b.max.x - b.min.x, b.max.y - b.min.y);
-      const hMm = Math.max(b.max.z - b.min.z, 20);
-      const fx = mm(roomMid.x) - cx, fz = planZ(roomMid.y) - cz;
-      const fl = Math.hypot(fx, fz) || 1;
-      const ux = fx / fl, uz = fz / fl;
-      // 10 mm behind the FRONT plane, not on the centre plane: a gap at the front looks straight past a panel that
-      // sits half a unit deep. The depth is the unit's extent along the front axis.
-      const depth = Math.abs(ux) >= Math.abs(uz) ? (b.max.x - b.min.x) : (b.max.y - b.min.y);
-      const back = mm(depth) / 2 - 0.01;
-      let panel = meshes.current.get(key);
-      if (!panel) {
-        panel = new THREE.Mesh(
-          new THREE.PlaneGeometry(1, 1),
-          new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
-        );
-        panel.name = key;
-        panel.castShadow = false;
-        panel.receiveShadow = false;
-        s.add(panel);
-        meshes.current.set(key, panel);
-      }
-      // 20 mm wider than the unit on each side, so the gap between two units and the gap at the wall are covered too.
-      panel.scale.set(mm(wMm) + 0.04, mm(hMm) + 0.02, 1);
-      panel.position.set(cx + ux * back, cy, cz + uz * back);
-      panel.lookAt(cx + ux * (back + 0.5), cy, cz + uz * (back + 0.5));
-      panel.visible = true;
-    }
+    // The dark backing behind the fronts is NOT built here. Two attempts are reverted rather than kept: per-unit
+    // panels showed as wide dark stripes between units, and grouping by the units' back plane merged the wall run
+    // into one panel the size of the wall. A run is a property of the model, not something to infer from a back
+    // plane - until the model gives it, the joints keep the background and the item stays open.
     onSize?.(sizeText);
     // The shadow map is not updated every frame (autoUpdate is off), so it has to be asked for once the room is
     // built. Without this the live view kept a map from before the meshes existed: everything sat in shadow and the
