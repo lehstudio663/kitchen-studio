@@ -1096,7 +1096,9 @@ export function ThreeView({
     // «ظل ناعم متدرّج»: the radius is what grades the edge, and it only works on PCF.
     dir.shadow.radius = 6;
     const sc = dir.shadow.camera;
-    sc.near = 0.5; sc.far = 40;
+    // The depth range follows the room too: a fixed 40 m is fine for a kitchen and clips the shadow of anything
+    // bigger, and the light stands outside the room, so the far plane has to reach past it and back.
+    sc.near = 0.5;
     // The camera was left at its default ±5 m, so 1024 pixels were spread over 10 m of room: 10 mm a texel, and a
     // radius over that is a blur of the wrong scale. Fitted to the room, the same map has 7 mm a texel and the
     // radius grades over the wall instead of over nothing.
@@ -1113,6 +1115,7 @@ export function ThreeView({
       dir.target.position.set(cx, 0, cz);
       s.add(dir.target);
       sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
+      sc.far = Math.hypot(mm(bb.maxX - bb.minX), mm(bb.maxY - bb.minY)) * 2 + 10;
       sc.updateProjectionMatrix();
     }
     s.add(dir);
