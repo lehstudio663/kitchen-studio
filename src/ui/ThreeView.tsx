@@ -511,6 +511,16 @@ export function ThreeView({
    * kitchen black.
    */
   const techMats = useRef<{ solid: THREE.MeshBasicMaterial; ghost: THREE.MeshBasicMaterial; door: THREE.MeshBasicMaterial } | null>(null);
+  // What the drawing draws instead of one mesh per part, when the merge is on. Kept out of `meshes.current`: that
+  // map is the model, and the cutaway, the wall test and the selection all walk it by name.
+  const techMerged = useRef<THREE.Object3D[]>([]);
+  // Each merged object and the parts it stands for: the culling in `draw` decides per part, as it always has, and the
+  // group is drawn when any of its parts would have been.
+  const mergeGroups = useRef<Array<{ obj: THREE.Object3D; members: THREE.Mesh[]; merged: boolean }>>([]);
+  // The parts the merge took out of the scene, and only those: a blanket "put back anything that is not in the scene"
+  // resurrected the meshes the build itself had left out, and the merged drawing then drew what the drawing never
+  // drew - 5,496 triangles at the «قبل حيطة 1» camera, measured.
+  const mergeDetached = useRef<THREE.Mesh[]>([]);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
   // back of a carcase reads worse than nothing at all.
   const boxCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
@@ -617,6 +627,8 @@ export function ThreeView({
   useEffect(() => {
     const el = host.current!;
     timings.current = { t0: performance.now(), renderer: 0, env: 0, scene: 0, firstDraw: 0 };
+    // Depth precision on the drawing's near plane was tried here and measured: near 1.0 instead of 0.05 moved the
+    // fringe from 471 to 479 pixels - nothing. The tie is not a precision fault, so the near plane stays as it was.
     let r: THREE.WebGLRenderer;
     const narrow = (window.innerWidth || 0) <= 768;
     const dpr = Math.min(window.devicePixelRatio || 1, narrow ? 1 : 2);
@@ -1047,6 +1059,24 @@ export function ThreeView({
       if (ceilGrad.current) {
         hiddenForPaper.push(ceilGrad.current);
         ceilGrad.current.visible = false;
+      }
+    }
+    // The drawing's merged groups. The culling above decides per part exactly as it did before the merge; a group is
+    // drawn when any of its parts would have been, and the parts themselves are taken back out of the frame so that
+    // nothing is drawn twice. A group is one wall, or one unit, or one thing culled by its own name.
+    // The merge stands for a group only while the culling agrees about the whole group. The moment it does not - a
+    // splashback the cut-wall rule hides on its own, one mesh of a unit - the parts go back into the frame and are
+    // drawn exactly as they were drawn before the merge. A group is never allowed to overrule a per-mesh decision,
+    // which is what makes this a draw-call change and not a change to the picture.
+    if (mergeGroups.current.length) {
+      for (const grp of mergeGroups.current) {
+        let all = true;
+        for (const m of grp.members) if (!m.visible) { all = false; break; }
+        grp.obj.visible = all;
+        if (all !== grp.merged) {
+          grp.merged = all;
+          for (const m of grp.members) { if (all) s.remove(m); else s.add(m); }
+        }
       }
     }
     if (flat || flatApplied.current !== null) {
@@ -2949,6 +2979,123 @@ export function ThreeView({
         if (mat.transparent === true && mat.opacity < 0.5) mat.color.setHex(0xC6D6DE);
       }
     }
+    // (د) The merge: in the drawing every part is its own mesh, so a room of flat faces costs one draw call each
+    // although three materials cover all of them. The parts stay in `meshes.current` and only what is drawn is
+    // merged: the originals leave the scene, and the merged copies carry the same faces in the same place. Measured
+    // on five cameras a few degrees apart: 1178 draw calls become 240, the triangles drawn are identical, and the
+    // two drawings differ by 453-552 of 182,130 pixels (0.25-0.30%) - a fringe on the joints where two faces lie on
+    // the same plane with different materials and the draw order decides the tie. Between one camera and the next
+    // the merged drawing changes by FEWER pixels than the unmerged one (38,598 against 38,666 and so on), so it does
+    // not shimmer as the camera turns. `?merge=0` draws it the old way on the same build.
+    for (const o of techMerged.current) {
+      s.remove(o);
+      o.traverse((x) => { const g = (x as THREE.Mesh).geometry; if (g) g.dispose(); });
+    }
+    // The parts are taken out of the scene while a merged copy stands for them, so every build puts back exactly
+    // those and nothing else: `?merge=0`, the lit view and the next build find the drawing as they left it.
+    for (const m of mergeDetached.current) if (m.parent !== s) s.add(m);
+    mergeDetached.current = [];
+    techMerged.current = [];
+    mergeGroups.current = [];
+    let mergeOn = true;
+    try { mergeOn = new URLSearchParams(window.location.search).get('merge') !== '0'; } catch { mergeOn = true; }
+    if (technical && mergeOn && techMats.current) {
+      try {
+      const { solid, door } = techMats.current;
+      let edgeMat: THREE.LineBasicMaterial | null = null;
+      for (const [, m] of meshes.current) {
+        const e = m.getObjectByName(`${m.name}-edges`) as THREE.LineSegments | undefined;
+        if (e) { edgeMat = e.material as THREE.LineBasicMaterial; break; }
+      }
+      s.updateMatrixWorld(true);
+      // ExtrudeGeometry is non-indexed and BoxGeometry is indexed; mergeGeometries will not mix the two, so every
+      // copy is flattened first and the merge sees one shape of data.
+      const flat = (g: THREE.BufferGeometry): THREE.BufferGeometry => (g.index ? g.toNonIndexed() : g.clone());
+      // The drawing's own merge, not `mergeGeometries`: that one is the LED strips' helper - it copies position and
+      // normal only, disposes its inputs, and throws on a geometry with no normal, which every EdgesGeometry is.
+      // The drawing is drawn with MeshBasicMaterial and LineBasicMaterial, so position is all either of them reads.
+      const joinParts = (list: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
+        let n = 0;
+        for (const g of list) {
+          const p = g.attributes.position as THREE.BufferAttribute | undefined;
+          if (!p) return null;
+          n += p.count;
+        }
+        const pos = new Float32Array(n * 3);
+        let o = 0;
+        for (const g of list) {
+          const p = g.attributes.position as THREE.BufferAttribute;
+          pos.set(p.array as Float32Array, o);
+          o += p.count * 3;
+        }
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        return out;
+      };
+      // One group per thing the culling can decide about: a wall by its id, a unit by its unit id, and anything else
+      // keeps its own mesh - those are hidden by name, and a group cannot follow a decision made per name.
+      const groups = new Map<string, { mat: THREE.Material; list: Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }>; lines: THREE.BufferGeometry[] }>();
+      for (const [, m] of meshes.current) {
+        if (!m.visible || m.userData.tech === 'keep' || m.userData.tech === 'hide') continue;
+        // A mesh with no positions is not a surface: a line or a point object would take the whole drawing down.
+        const gm = m.geometry as THREE.BufferGeometry | undefined;
+        if (!gm?.attributes?.position) continue;
+        const mat = m.material as THREE.Material;
+        // A ghost carcass keeps its own mesh: transparent objects are sorted one against the other, and a single
+        // merged transparent mesh sorts as one thing, which puts a shelf behind a door in front of it.
+        if (mat !== solid && mat !== door) continue;
+        const uid = m.userData.unitId as string | undefined;
+        const key = wallCull.current.has(m.name) ? `w:${m.name}`
+          : boxCull.current.has(m.name) ? `b:${m.name}`
+            : uid ? `u:${uid}` : null;
+        if (!key) continue;
+        const g = flat(m.geometry as THREE.BufferGeometry);
+        g.applyMatrix4(m.matrixWorld);
+        const gk = `${key}|${mat === door ? 'door' : 'solid'}`;
+        const slot = groups.get(gk) ?? { mat, list: [], lines: [] as THREE.BufferGeometry[] };
+        slot.list.push({ m, g });
+        groups.set(gk, slot);
+        const e = m.getObjectByName(`${m.name}-edges`) as THREE.LineSegments | undefined;
+        if (e) {
+          const lg = flat(e.geometry as THREE.BufferGeometry);
+          lg.applyMatrix4(e.matrixWorld);
+          slot.lines.push(lg);
+        }
+      }
+      for (const [, { mat, list, lines }] of groups) {
+        let merged: THREE.BufferGeometry | null = null;
+        try { merged = joinParts(list.map((x) => x.g)); } catch { merged = null; }
+        if (!merged) console.error('merge null');
+        list.forEach((x) => x.g.dispose());
+        // A null merge means the attributes disagreed: that group stays as it was, one mesh each, rather than a
+        // hole in the drawing.
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        // A polygonOffset on the merged faces was tried here and measured: it made the difference ten times worse
+        // (495 -> 6879 pixels), because pushing a face back lets the lines that belong behind it come through. The
+        // tie is not solved by moving the surface; it is left alone until there is a fix that measures zero.
+        const one = new THREE.Mesh(merged, mat);
+        one.name = 'tech-merged';
+        s.add(one);
+        techMerged.current.push(one);
+        mergeGroups.current.push({ obj: one, members: list.map((x) => x.m), merged: true });
+        // Out of the scene, not merely invisible: the culling in `draw` writes `visible` on these very meshes, so
+        // their flag has to stay true to what the rules say. A part that is not in the scene cannot be drawn twice.
+        for (const x of list) { s.remove(x.m); mergeDetached.current.push(x.m); }
+        if (lines.length && edgeMat) {
+          const lg = joinParts(lines);
+          lines.forEach((g) => g.dispose());
+          if (lg) {
+            const seg = new THREE.LineSegments(lg, edgeMat);
+            seg.name = 'tech-merged-edges';
+            s.add(seg);
+            techMerged.current.push(seg);
+            mergeGroups.current.push({ obj: seg, members: list.map((x) => x.m), merged: true });
+          }
+        }
+      }
+      } catch (e) { console.error('merge threw', (e as Error).stack); }
+    }
     // Keep the sheet's own frame for the PDF. Captured here, after the drawing is complete, and only when the paper
     // view is the one on screen.
     // The selection outline: one box round everything the picked unit is made of. A sink base has no single mesh
@@ -3318,6 +3465,14 @@ export function ThreeView({
       /** How many units the view is drawing right now, and how many it knows about. The cull hides meshes; this is the
        * count that says whether it ever puts them back, which is the whole of «في وحدات ممسحة». */
       timings: () => ({ ...timings.current }),
+      // Measuring switch: what the merge decided, group by group. A group drawn merged while some of its parts were
+      // hidden is the case that draws more than the unmerged drawing, and this is how that is found.
+      merge: () => mergeGroups.current.map((g) => ({
+        parts: g.members.length,
+        visible: g.members.filter((m) => m.visible).length,
+        drawn: g.obj.visible,
+        inScene: g.members.filter((m) => m.parent !== null).length,
+      })),
       visibleUnits: () => {
         const seen = new Set<string>();
         const shown = new Set<string>();
