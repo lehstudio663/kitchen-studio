@@ -260,7 +260,9 @@ function boardTexture(wMm: number, hMm: number, look: { base: string; vein: stri
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  // Anisotropy is what keeps a thin line alive at a shallow angle: the mip chain averages the joint away long
+  // before the floor is at grazing angle, which is most of a floor in a corner shot.
+  t.anisotropy = 8;
   return t;
 }
 
@@ -336,8 +338,7 @@ function leafGrain(): THREE.Texture {
   return tex;
 }
 
-function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3, jointColour = '#B4AFA5', jointMinPx = 1.5): THREE.Texture {
-  const cellPx = 192;
+function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3, jointColour = '#B4AFA5', jointMinPx = 1.5, cellPx = 192): THREE.Texture {
   const c = document.createElement('canvas');
   // Four tiles across, not two: a 2x2 canvas repeats its four values over the whole wall and the eye finds the
   // repeat in one glance. Sixteen tiles with a hash of their own reads as a wall.
@@ -2909,7 +2910,10 @@ export function ThreeView({
       // tile size in the materials tab changed a number and nothing on the floor. The extrusion's UVs are the plan
       // in metres, so the repeat is 1 / (2 x the tile in metres) rather than a count per slab.
       if (poly.kind === 'floor' && !technical) {
-        const fsig = `${fin.floor.kind}|${fin.floor.colour}|${fin.floor.tileMm}|${fin.floor.jointMm}|${fin.floor.catalogueId ?? ''}`;
+        // The gloss level belongs in the signature: without it a change of the floor's finish matched the old
+        // signature, the material was never rebuilt, and the roughness edit reached nothing on screen. That is the
+        // bug that made `roughness 0.9 -> 0.3` produce byte-identical pixels.
+        const fsig = `${fin.floor.kind}|${fin.floor.colour}|${fin.floor.tileMm}|${fin.floor.jointMm}|${fin.floor.catalogueId ?? ''}|${fin.gloss.floor}`;
         if (mesh.userData.fsig !== fsig) {
           const old = mesh.material as THREE.MeshStandardMaterial;
           const tile = Math.max(0.05, (fin.floor.tileMm || 600) / 1000);
@@ -2927,7 +2931,11 @@ export function ThreeView({
                   // A floor's joint is a dark line a few millimetres wide, and at 1.5 px on the texture it was gone by
                   // the time it reached the screen: the floor read as one flat value (span 41 of 255 across the whole
                   // frame) where every reference shows 120-200. Wider on the canvas and darker, so the grid survives.
-                  : tileTexture(fin.floor.tileMm, fin.floor.tileMm, fin.floor.colour, jointOf(fin.floor.jointMm), '#585349', 5.0);
+                  // The joint is 3 mm, as it is on site: 2 px on a canvas drawn at 384 px per tile puts it at
+                  // 3.1 mm on a 600 mm tile. A design tool that shows a 15 mm joint is telling him about a floor he
+                  // is not building, so the width stays honest and the visibility comes from the dark colour and
+                  // the anisotropy above.
+                  : tileTexture(fin.floor.tileMm, fin.floor.tileMm, fin.floor.colour, jointOf(fin.floor.jointMm), '#585349', 2.0, 384);
               })()
               : null,
             color: colourHex(fin.floor.colour),
