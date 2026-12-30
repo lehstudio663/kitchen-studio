@@ -105,10 +105,10 @@ function skyTexture(): THREE.Texture {
   const grad = g.createLinearGradient(0, 0, 0, 256);
   // A sky with weight in it. The pale version was a card of near-white and every window in the room read as a
   // blank panel: the eye needs the blue at the top and the warm ground line at the bottom to read "outside".
-  grad.addColorStop(0, '#5c9bcc');
-  grad.addColorStop(0.42, '#a7c8dd');
-  grad.addColorStop(0.74, '#dfe2d6');
-  grad.addColorStop(1, '#a8a294');
+  grad.addColorStop(0, '#a9cdec');
+  grad.addColorStop(0.42, '#d3e4f0');
+  grad.addColorStop(0.74, '#f0f3ec');
+  grad.addColorStop(1, '#d2ccbe');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 256);
   // Distant roofs, pale and low, sitting on the horizon at three quarters down the pane. Washed out on purpose:
@@ -1785,7 +1785,13 @@ export function ThreeView({
         // the camera behind a cut-away wall saw a sheet of sky where the wall had been - and hiding it there left the
         // window as a blown-white rectangle with no view in it, which is what he saw. Facing the room, the same card
         // shows the sky from inside and is culled from outside, with no visibility switch to get wrong.
-        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: skyTex.current }));
+        // A window is the brightest thing in the room, not a surface at the wall's own value: measured through the glass
+        // it was 145.9 where the splashback beside it was 130, a 16-level difference where a photograph shows 70-120.
+        // toneMapped off so the exposure cannot pull the sky back down to the wall, and a multiplier because the
+        // gradient is authored as paint, not as light.
+        const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+          map: skyTex.current, toneMapped: false, color: new THREE.Color(2.6, 2.6, 2.6),
+        }));
         if (!m) { s.add(mesh); sky.current.set(o.id, mesh); } else geo.dispose();
         // …and never on the drawing: the sheet is grey on white, and a photographic sky behind the glass would be the
         // only colour on the page.
@@ -2437,7 +2443,9 @@ export function ThreeView({
         }
         mesh.name = id;
         mesh.userData.tech = technicalSurface(b.kind, isAppliance);
-        mesh.castShadow = b.kind === 'unit';
+        // A wall casts. Without it the key light passes straight through the masonry and lights the whole floor: the
+        // opening is the only hole in the room, and the patch of sun on a kitchen floor is the shape of that hole.
+        mesh.castShadow = b.kind === 'unit' || b.kind === 'wall';
         mesh.receiveShadow = true;
         s.add(mesh);
         meshes.current.set(id, mesh);
