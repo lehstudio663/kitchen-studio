@@ -961,6 +961,11 @@ export function ThreeView({
       brushed.current?.dispose();
       brushed.current = null;
       r.dispose();
+      // `dispose()` frees what the renderer owns; it does NOT give the WebGL CONTEXT back. The export mounts this
+      // view a second time while the working one is still alive, and two live contexts on the same page is what
+      // killed the tab on a 4100 x 3600 kitchen: the export died 16 s in with no page written, while the same
+      // export with this view skipped finished in 26 s. forceContextLoss is the call that returns the context.
+      try { r.forceContextLoss(); } catch { /* already lost */ }
       if (r.domElement.parentElement === el) el.removeChild(r.domElement);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
