@@ -1406,7 +1406,11 @@ export function ThreeView({
     const envParam = (() => { try { return new URLSearchParams(window.location.search).get('env'); } catch { return null; } })();
     // The strength now lives on each mesh's envMapIntensity, which is what main's table specifies; the two multiply,
     // so the scene-level number stays at 1.0 and the per-mesh numbers below are the whole answer.
-    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 1.0;
+    // 1.0 lit every surface from every direction, so nothing could be brighter than anything else: the splashback
+    // measured 183 while the window behind it measured 174. A room's bounce is a share of the light, not the light.
+    // At 0.4 the splash reads 151 beside the window and 132 under it, and the window is the brightest thing in the
+    // frame at 157 - which is what a kitchen looks like on a bright day. `?env=` still overrides it for measuring.
+    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 0.4;
     // `?nosh=1` renders with the shadow map off, so a band's variance can be read with and without shadows: that
     // separates "this band is shadowed" from "this band is several faces with different normals".
     const nosh = (() => { try { return new URLSearchParams(window.location.search).get('nosh') === '1'; } catch { return false; } })();
