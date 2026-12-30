@@ -3514,6 +3514,24 @@ export function ThreeView({
         sc.background = wasBg;
         for (const o of shown) o.visible = false;
         for (const m of hidden) m.visible = true;
+        // What is actually in the four compass directions, named, taken while the room is dressed for the shot: the
+        // white panel in the 360 was hunted by changing things, and a ray answers it in one line.
+        {
+          const t2 = orbit.current.target;
+          const probe: Record<string, unknown> = {};
+          for (const [k, v] of [['+x', [1, 0, 0]], ['-x', [-1, 0, 0]], ['+z', [0, 0, 1]], ['-z', [0, 0, -1]]] as const) {
+            const rc = new THREE.Raycaster(new THREE.Vector3(t2.x, t2.y, t2.z), new THREE.Vector3(v[0]!, v[1]!, v[2]!), 0.01, 30);
+            probe[k] = rc.intersectObjects(sc.children, true).filter((h) => (h.object as THREE.Mesh).isMesh).slice(0, 3)
+              .map((h) => {
+                const me = h.object as THREE.Mesh;
+                const bbx = new THREE.Box3().setFromObject(me);
+                const sz = bbx.getSize(new THREE.Vector3());
+                const mat = me.material as THREE.MeshBasicMaterial | undefined;
+                return { name: me.name || '(unnamed)', colour: mat && 'color' in mat ? mat.color.getHexString() : null, d: +h.distance.toFixed(2), size: [+sz.x.toFixed(2), +sz.y.toFixed(2), +sz.z.toFixed(2)] };
+              });
+          }
+          (window as unknown as { __eqRay?: unknown }).__eqRay = probe;
+        }
         const buf = new Uint8Array(size * size * 4);
         const faces: Uint8ClampedArray[] = [];
         const faceStats: Array<{ f: number; lit: number; mean: number }> = [];
