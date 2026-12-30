@@ -3288,6 +3288,19 @@ export function ThreeView({
     draw();
     (window as unknown as Record<string, unknown>).__three = {
       orbit: { ...o }, bounds: data.bounds, camera: camera.current?.position.toArray(),
+      /** How many units the view is drawing right now, and how many it knows about. The cull hides meshes; this is the
+       * count that says whether it ever puts them back, which is the whole of «في وحدات ممسحة». */
+      visibleUnits: () => {
+        const seen = new Set<string>();
+        const shown = new Set<string>();
+        for (const [, m] of meshes.current) {
+          const uid = m.userData.unitId as string | undefined;
+          if (!uid) continue;
+          seen.add(uid);
+          if (m.visible) shown.add(uid);
+        }
+        return { units: seen.size, visible: shown.size };
+      },
       /** What one frame actually costs: draw calls, triangles, the pixel ratio the canvas is running at, and the
        * buffer it draws into. «The app is slow» is answered here or not at all. */
       info: () => {
