@@ -492,6 +492,12 @@ function unitLabel(name: string, size: string): THREE.Sprite {
   return sprite;
 }
 
+// Three scratch objects for the per-frame culling, reused instead of rebuilt. They are module-level because the draw
+// runs on every camera move and allocating here is the one cost that grows with the size of the room.
+const CULL_BOX = new THREE.Box3();
+const CULL_VEC = new THREE.Vector3();
+const CULL_CENTRE = new THREE.Vector3();
+
 export function ThreeView({
   project, selected, onSelect, showCeiling, showWalls, technical = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
   preset, presetSignal, measure, onSize,
@@ -963,7 +969,7 @@ export function ThreeView({
     const cutPlanes: Array<{ centre: THREE.Vector3; outward: THREE.Vector3 }> = [];
     for (const [id, w] of wallCull.current) {
       const m = meshes.current.get(id);
-      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
+      const outside = w.outward.dot(CULL_VEC.subVectors(c.position, w.centre)) > 0.15;
       if (outside) cutPlanes.push(w);
       if (!m) continue;
       m.visible = !outside;
@@ -975,15 +981,18 @@ export function ThreeView({
     // a camera that came round to the other side found the kitchen missing its fittings. `cutWallMeshes` is exactly
     // what this rule hid last frame; anything it no longer names is restored, and nothing else is touched.
     {
-      const centreOf = new THREE.Vector3();
+      // Two scratch objects for the whole pass, not two per mesh: this loop runs over every mesh in the room on
+      // every frame the camera moves, and it was building a fresh Box3 and a fresh Vector3 for each one - a few
+      // thousand short-lived objects a frame, which the phone's collector then has to find and throw away.
+      const centreOf = CULL_CENTRE;
       const near = new Set<THREE.Object3D>();
       if (cutPlanes.length) {
         for (const [id, m] of meshes.current) {
           if (wallCull.current.has(id)) continue;
           if (m.userData.kind === 'wall' || m.userData.kind === 'floor' || m.userData.kind === 'ceiling') continue;
-          new THREE.Box3().setFromObject(m).getCenter(centreOf);
+          CULL_BOX.setFromObject(m).getCenter(centreOf);
           for (const w of cutPlanes) {
-            const d = w.outward.dot(new THREE.Vector3().subVectors(centreOf, w.centre));
+            const d = w.outward.dot(CULL_VEC.subVectors(centreOf, w.centre));
             if (d > -0.75 && d < 0.15) { near.add(m); break; }
           }
         }
