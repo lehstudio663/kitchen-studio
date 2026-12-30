@@ -4,6 +4,9 @@ import { BOARD, MIN_UNIT_MM, blocking, preflight, unavailable, warning, worstSta
 import { createProject } from '../src/model/project';
 import { sampleKitchen } from '../src/model/sample';
 import type { CornerUnit, Project, ServicePoint, StraightUnit } from '../src/core/types';
+import type { RuleResult } from '../src/core/preflight';
+
+const rule2 = (rs: RuleResult[], n: number): RuleResult => rs.find((r) => r.rule === n)!;
 
 /**
  * «قايمة فحص تتصدّر قبل أي تصدير» — twenty rules, PASS / WARN / FAIL, and a rule whose data is missing is a FAIL
@@ -21,19 +24,19 @@ const withUnits = (units: StraightUnit[]): Project => ({
 
 const rule = (p: Project, n: number) => preflight(p).find((r) => r.rule === n)!;
 
-test('twenty-one lines, numbered 1..21: his twenty rules and what the list does not cover', () => {
+test('twenty-four lines, numbered 1..24: his rules, the page guards, and what the list does not cover', () => {
   const rs = preflight(sampleKitchen());
   // 21 is not a rule: it is the line that says which questions this list cannot answer, so a green list is never a
-  // promise it did not make.
-  assert.equal(rs.length, 21);
-  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 21 }, (_, i) => i + 1));
+  // promise it did not make. 22-24 are the page guards, which need the exported sheet.
+  assert.equal(rs.length, 24);
+  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 24 }, (_, i) => i + 1));
   for (const r of rs) assert.ok(r.titleAr.length > 0, `rule ${r.rule} has a title`);
 });
 
 test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
-  for (const n of [8, 12, 14, 15, 16, 17, 18]) {
+  for (const n of [8, 12, 14, 15, 16, 17, 18, 22, 23, 24]) {
     const r = rs.find((x) => x.rule === n)!;
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
@@ -101,8 +104,8 @@ test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
   assert.deepEqual(blocks.map((r) => r.rule), [6], 'the sample\'s cooker stands between two cabinets with no filler');
-  assert.equal(unavailable(rs).length, 9, 'nine rules are waiting for a field');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 10, 'ten pass, nine wait for a field, one blocks');
+  assert.equal(unavailable(rs).length, 12, 'twelve rules are waiting for a field or for the sheet');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 13, 'eleven pass, twelve wait, one blocks');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');
@@ -123,4 +126,44 @@ test('5: a pair of leaves hinged the same way fails, a pair hinged on the outer 
   assert.equal(r.status, 'fail');
   assert.match(r.messageAr, /كلهم مفصلة شمال/);
   assert.equal(rule(two(['left', 'right']), 5).status, 'pass');
+});
+
+// 22-24: the page guards. A guard that needs a thing the check does not have must say «مش متاح», not «تمام» —
+// so each one is tested twice: with no sheet, and with a sheet that is actually wrong.
+
+test('22: a black page and an empty page fail; a page with ink passes', () => {
+  const page = (meanLuma: number, ink: number) => ({ name: 'ص2', meanLuma, ink, pageScale: 40, labels: [] });
+  const run = (pgs: Array<ReturnType<typeof page>>) => rule2(preflight(sampleKitchen(), { pages: pgs }), 22);
+  assert.equal(run([page(0, 1)]).status, 'fail', 'a solid black page is not a drawing');
+  assert.match(run([page(0, 1)]).messageAr, /سودا/);
+  assert.equal(run([page(250, 0)]).status, 'fail', 'a blank page is not a drawing either');
+  assert.match(run([page(250, 0)]).messageAr, /فاضية/);
+  assert.equal(run([page(240, 0.18)]).status, 'pass');
+});
+
+test('23: a view drawn at its own scale with no label fails', () => {
+  const withLabels = (labels: Array<{ name: string; ratio: number; printed: number }>) =>
+    rule2(preflight(sampleKitchen(), { pages: [{ name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels }] }), 23);
+  assert.equal(withLabels([{ name: '', ratio: 60, printed: 60 }]).status, 'fail', '1:60 on a 1:40 page needs its name');
+  assert.match(withLabels([{ name: '', ratio: 60, printed: 60 }]).messageAr, /من غير ليبل/);
+  assert.equal(withLabels([{ name: 'واجهة المطبخ', ratio: 60, printed: 60 }]).status, 'pass');
+  assert.equal(withLabels([{ name: '', ratio: 40, printed: 40 }]).status, 'pass', 'a page-scale view needs no name');
+});
+
+test('24: a label that disagrees with the drawing under it fails', () => {
+  const run = (labels: Array<{ name: string; ratio: number; printed: number }>) =>
+    rule2(preflight(sampleKitchen(), { pages: [{ name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels }] }), 24);
+  assert.equal(run([{ name: 'مطبخ', ratio: 2, printed: 60 }]).status, 'fail', 'a 1:60 label on a 1:2 drawing');
+  assert.match(run([{ name: 'مطبخ', ratio: 2, printed: 60 }]).messageAr, /printed 1:60, drawn 1:2/);
+  assert.equal(run([{ name: 'مطبخ', ratio: 30.01, printed: 30 }]).status, 'pass', 'rounding is not a mismatch');
+});
+
+test('the three page guards stay «مش متاح» with no sheet, and pass with a clean one', () => {
+  for (const n of [22, 23, 24]) {
+    const r = rule2(preflight(sampleKitchen()), n);
+    assert.equal(r.status, 'nodata', `rule ${n} must not pass without the sheet`);
+    assert.match(r.messageAr, /الورقة المصدّرة/, `rule ${n} says what it is waiting for`);
+  }
+  const clean = { pages: [{ name: 'ص1', meanLuma: 240, ink: 0.2, pageScale: 40, labels: [{ name: 'مطبخ', ratio: 40, printed: 40 }] }] };
+  for (const n of [22, 23, 24]) assert.equal(rule2(preflight(sampleKitchen(), clean), n).status, 'pass', `rule ${n} with a clean sheet`);
 });
