@@ -5,7 +5,8 @@
  *
  * It runs against the built `dist/` on a local static server: the same files the site and the APK ship.
  */
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.SMOKE_URL ?? 'http://localhost:8099/';
@@ -20,7 +21,11 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   defaultViewport: { width: 360, height: 800, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 });
+// Every download in this run lands in one empty directory, so the sheet can be found and measured.
+const DOWNLOADS = mkdtempSync(`${tmpdir()}/smoke-`);
 const page = await browser.newPage();
+const cdp = await page.createCDPSession();
+await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOADS, eventsEnabled: true });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
@@ -81,8 +86,50 @@ try {
   if (light.hot > 0.05) fail(`the frame is blown out: ${(light.hot * 100).toFixed(1)}% of it is above 245`);
   if (light.dark > 0.15) fail(`the frame is crushed: ${(light.dark * 100).toFixed(1)}% of it is below 25`);
 
+
+  // The export, on its own page. The check above leaves a WebGL canvas and a 3D scene alive; running a hundred-page
+  // export on top of that took the tab down here, and a guard that crashes is not a guard.
+  {
+    const sheetPage = await browser.newPage();
+    await sheetPage.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    sheetPage.on('dialog', (d) => { void d.accept(); });
+    const cdp2 = await sheetPage.createCDPSession();
+    await cdp2.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOADS, eventsEnabled: true });
+    await sheetPage.goto(BASE, { waitUntil: 'networkidle0' });
+    const okBtn = await sheetPage.$('[data-testid="notice-ok"]'); if (okBtn) await okBtn.click();
+    await sheetPage.locator('[data-testid="projects-btn"]').click();
+    const fileInput = await sheetPage.waitForSelector('[data-testid="import-file"]', { timeout: 20000 });
+    await fileInput.uploadFile(fixture);
+    await new Promise((r) => setTimeout(r, 3000));
+    await sheetPage.evaluate(() => {
+      const tab = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'التصدير');
+      if (tab) tab.click();
+    });
+    await new Promise((r) => setTimeout(r, 1200));
+    const exportBtn = await sheetPage.$('[data-testid="export-pdf"]');
+    if (!exportBtn) fail('the export tab has no PDF button');
+    await exportBtn.click();
+    const sheet = await new Promise((resolve) => {
+      const started = Date.now();
+      const tick = () => {
+        const files = readdirSync(DOWNLOADS).filter((f) => f.endsWith('.pdf'));
+        if (files.length) {
+          const size = statSync(`${DOWNLOADS}/${files[0]}`).size;
+          if (size > 0) { resolve({ size }); return; }
+        }
+        if (Date.now() - started > 240000) { resolve(null); return; }
+        setTimeout(tick, 1000);
+      };
+      setTimeout(tick, 1000);
+    });
+    if (!sheet) fail('the export never produced a PDF');
+    console.log('sheet', JSON.stringify({ bytes: sheet.size }));
+    if (sheet.size < 200000) fail(`the sheet is ${sheet.size} bytes - a whole PDF is not that small`);
+    await sheetPage.close();
+  }
+
   if (errors.length) fail(`the page threw: ${errors.slice(0, 3).join(' | ')}`);
-  console.log('SMOKE OK: boot, import, plan, 3D canvas', JSON.stringify(canvas));
+  console.log('SMOKE OK: boot, import, plan, 3D canvas, sheet', JSON.stringify(canvas));
 } finally {
   await browser.close();
 }
