@@ -103,30 +103,39 @@ function skyTexture(): THREE.Texture {
   c.width = 128; c.height = 256;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  // A sky with weight in it. The pale version was a card of near-white and every window in the room read as a
-  // blank panel: the eye needs the blue at the top and the warm ground line at the bottom to read "outside".
-  grad.addColorStop(0, '#a9cdec');
-  grad.addColorStop(0.42, '#d3e4f0');
-  grad.addColorStop(0.74, '#f0f3ec');
-  grad.addColorStop(1, '#d2ccbe');
+  // A real sky, not a pale wash: deep at the top, opening toward the horizon, and the ground beyond the roofs darker
+  // than the sky. Measured against the references, a window is the brightest thing in the frame - and a sky with no
+  // range in it reads as a pale panel however bright it is.
+  grad.addColorStop(0, '#3f7fb8');
+  grad.addColorStop(0.38, '#7fb0d6');
+  grad.addColorStop(0.6, '#c3dae8');
+  grad.addColorStop(0.72, '#e8eef0');
+  grad.addColorStop(0.76, '#b9b6ab');
+  grad.addColorStop(1, '#8e8b80');
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 256);
-  // Distant roofs, pale and low, sitting on the horizon at three quarters down the pane. Washed out on purpose:
-  // they are thirty metres away and seen through a window, not a city drawn in a poster.
-  const horizon = 152;
-  let x = -6;
-  let k = 0;
-  while (x < 134) {
-    const w = 14 + ((k * 37) % 26);
-    const h = 8 + ((k * 53) % 22);
-    g.fillStyle = `rgba(146,154,161,${0.40 + ((k * 17) % 14) / 100})`;
-    g.fillRect(x, horizon - h, w, h + 60);
-    x += w + 2 + ((k * 11) % 5);
-    k += 1;
-  }
-  // The ground line itself, a touch darker than the haze above it.
-  g.fillStyle = 'rgba(126,134,141,0.45)';
-  g.fillRect(0, horizon, 128, 60);
+  // Two rows of roofs, the far one first: it is paler and bluer, which is what makes the near row read as nearer.
+  // A single flat row of grey blocks is a board; distance is a colour, not a size.
+  const row = (base: number, colour: string, alpha: number, seed: number): void => {
+    let x = -8;
+    let k = seed;
+    while (x < 136) {
+      const w = 12 + ((k * 29) % 30);
+      const h = 7 + ((k * 41) % 26);
+      g.fillStyle = colour;
+      g.globalAlpha = alpha;
+      g.fillRect(x, base - h, w, h + 70);
+      // A roof line: two tones per block so a house is a solid, not a rectangle of paint.
+      g.globalAlpha = Math.min(1, alpha + 0.12);
+      g.fillRect(x, base - h, w, 3);
+      g.globalAlpha = 1;
+      x += w + 2 + ((k * 13) % 6);
+      k += 7;
+    }
+    g.globalAlpha = 1;
+  };
+  row(150, 'rgba(150,168,182,0.85)', 0.55, 3);   // far: pale and blue
+  row(158, 'rgba(108,112,116,0.95)', 0.85, 11);  // near: darker, warmer
   const t = new THREE.CanvasTexture(c);
   // A canvas is authored in sRGB, and three reads a texture with no colour space as linear: the sky came out a
   // washed-out near-white instead of blue, and the same fault flattened the marble's veins into nothing.
