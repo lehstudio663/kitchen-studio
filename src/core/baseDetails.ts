@@ -32,7 +32,10 @@ export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullabl
  * a property of which catalogue row the unit came from.
  */
 export const isSinkUnit = (u: Unit): boolean => hasSinkBase(u) || (!u.panel && u.shape !== 'corner' && applianceKindOf(u) === 'sink');
-export const canPlinth = (u: Unit): boolean => !u.panel && u.category === 'base'
+// A sink base is categorised as an appliance, so it was left out of the plinth run and split it in two: 800 mm of
+// floor showed under the sink unit while the runs either side stood on a plinth. A unit that stands at an elevation
+// and draws its own fronts has a gap under it to fill, whatever it is called.
+export const canPlinth = (u: Unit): boolean => !u.panel && (u.category === 'base' || (u.category === 'appliance' && isSinkUnit(u)))
   // A base cabinet's body may start at the floor or on top of its plinth: both are the same cabinet, and the plinth
   // fills whatever gap is under the body. His own kitchen has base units starting at 80 with no plinth record at all,
   // which is why the whole kitchen had no plinth in the 3D.
@@ -127,7 +130,10 @@ export function takesPlinth(u: Unit): boolean {
   if (kind && kind !== 'sink') return false;
   // The category is not the rule; the model is. A tall unit carries `plinth: {height, colour}` and was refused a
   // plinth for being tall, so it stood on the floor with a bright gap under it while the base run beside it sat on one.
-  if (u.category !== 'base' && !(u.plinth && (u.plinth.height ?? 0) > 0)) return false;
+  // A sink base is categorised as an appliance, and an appliance was refused a plinth on the assumption it stands on
+  // its own feet. A sink base does not: it stands at an elevation like the run beside it, and refusing it split the
+  // plinth run in two, so 800 mm of floor showed under the sink unit between two plinths that were both drawn.
+  if (u.category !== 'base' && kind !== 'sink' && !(u.plinth && (u.plinth.height ?? 0) > 0)) return false;
   if (u.elevation > PLINTH_HEIGHT) return false;
   return true;
 }
