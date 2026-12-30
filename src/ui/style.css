@@ -6,6 +6,13 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body,#root{margin:0;height:100%;overflow:hidden;background:#f3efe8;color:#1f2933;font-family:"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;font-size:15px;overscroll-behavior:none}
 .app{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+/* The brand strip: the app's own name and the build it is, above the project header. The name is the one thing
+   that must not be read off the launcher icon alone, and the version has to be on the first screen: a report about
+   a build nobody can identify on the phone is a report about nothing. */
+.brandbar{display:flex;align-items:center;gap:7px;padding:5px 10px;background:#161b21;color:#e7d9c8;flex:none}
+.brandbar img{width:20px;height:20px;border-radius:6px;display:block}
+.brandbar b{font-size:13px;font-weight:800;letter-spacing:.16em;color:#c07b3e;direction:ltr}
+.brandbar .brandv{margin-inline-start:auto;font-size:11px;color:#93a1ae;direction:ltr;font-variant-numeric:tabular-nums}
 header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;background:#1f2933;color:#fff;flex:none}
 .hbtn{background:#33414f;color:#fff;border:0;border-radius:10px;height:34px;min-width:40px;font-size:17px;font-family:inherit}
 .hbtn.name{flex:1;text-align:start;font-size:15px;padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

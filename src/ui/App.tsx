@@ -1,3 +1,4 @@
+import { APP_NAME } from '../brand';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
 import { preflight, ruleGroup } from '../core/preflight';
 import { checkProject } from '../core/checks';
@@ -2386,6 +2387,11 @@ export function App({ store }: { store: Store }) {
   const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
   return (
     <div className={"app" + (panelClosed ? ' panel-closed' : '') + (elevBig && store.ui.tab === 'elev' ? ' elev-big' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <div className="brandbar" data-testid="brandbar">
+        <img src="./logo-64.png" alt="" width={20} height={20} />
+        <b>{APP_NAME}</b>
+        <span className="brandv" data-testid="brand-version">{typeof __BUILD__ === 'string' ? __BUILD__ : ''}</span>
+      </div>
       <header>
         <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}><BidiName text={p.name} /> ▾</button>
         <span className="save">{save}</span>
