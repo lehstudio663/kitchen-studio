@@ -1,5 +1,28 @@
 import { APP_NAME } from '../brand';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactElement , useRef} from 'react';
+
+// The diagnostics line. Every field is measured on the phone that runs it - the timings come from the view's own
+// stopwatch, the render numbers from the renderer's own counters, and the GL line from a context this function opens
+// and throws away. Nothing here is a number this build already knew; a phone with no WebGL reports no GL line rather
+// than a guess.
+function diagReport(): string {
+  const w = window as unknown as { __three?: { info?: () => unknown; timings?: () => unknown } };
+  let gl = '';
+  try {
+    const c = document.createElement('canvas');
+    const ctx = (c.getContext('webgl2') ?? c.getContext('webgl')) as WebGLRenderingContext | null;
+    const ext = ctx?.getExtension('WEBGL_debug_renderer_info');
+    if (ctx && ext) gl = `${String(ctx.getParameter(ext.UNMASKED_VENDOR_WEBGL))} / ${String(ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL))}`;
+  } catch { gl = ''; }
+  return JSON.stringify({
+    build: typeof __BUILD__ === 'string' ? __BUILD__ : '',
+    gl,
+    screen: `${window.screen.width}x${window.screen.height}@${window.devicePixelRatio}`,
+    ua: navigator.userAgent,
+    timings: w.__three?.timings?.() ?? null,
+    render: w.__three?.info?.() ?? null,
+  });
+}
 import { exportBlocks, preflight, ruleGroup } from '../core/preflight';
 import { checkProject } from '../core/checks';
 import { doorFace, frontLayout, frontsProblemData } from '../core/fronts';
@@ -2339,6 +2362,11 @@ export function App({ store }: { store: Store }) {
 
   // The camera controls fold away so the 3D drawing can take the whole screen.
   const [panelClosed, setPanelClosed] = useState(false);
+  // The diagnostics sheet: what this phone actually costs to draw the kitchen. It is not a feature he reads numbers
+  // off - it is a string he copies and sends, so every number here has to be measured on his own GPU or left out.
+  const [diag, setDiag] = useState<string | null>(null);
+  const [diagCopied, setDiagCopied] = useState(false);
+  const diagHold = useRef<number | null>(null);
   // The elevations tab can take the plan's half of the screen for the drawing. Phone only: on a wide screen the
   // stage already shows all four walls.
   const [elevBig, setElevBig] = useState(false);
@@ -2469,8 +2497,36 @@ export function App({ store }: { store: Store }) {
       <div className="brandbar" data-testid="brandbar">
         <img src="./logo-64.png" alt="" width={20} height={20} />
         <b>{APP_NAME}</b>
-        <span className="brandv" data-testid="brand-version">{typeof __BUILD__ === 'string' ? __BUILD__ : ''}</span>
+        <span
+          className="brandv"
+          data-testid="brand-version"
+          onPointerDown={() => {
+            if (diagHold.current !== null) window.clearTimeout(diagHold.current);
+            diagHold.current = window.setTimeout(() => { diagHold.current = null; setDiag(diagReport()); setDiagCopied(false); }, 800);
+          }}
+          onPointerUp={() => { if (diagHold.current !== null) { window.clearTimeout(diagHold.current); diagHold.current = null; } }}
+          onPointerLeave={() => { if (diagHold.current !== null) { window.clearTimeout(diagHold.current); diagHold.current = null; } }}
+        >{typeof __BUILD__ === 'string' ? __BUILD__ : ''}</span>
       </div>
+      {diag !== null && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} data-testid="diag">
+          <div style={{ background: '#fff', color: '#111', borderRadius: 12, padding: 14, maxWidth: 520, width: '100%', maxHeight: '80vh', overflow: 'auto', direction: 'ltr', textAlign: 'left' }}>
+            <pre style={{ margin: 0, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} data-testid="diag-text">{diag}</pre>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <button
+                className="btn"
+                data-testid="diag-copy"
+                onClick={() => {
+                  const done = () => setDiagCopied(true);
+                  const fail = () => setDiagCopied(false);
+                  try { void navigator.clipboard.writeText(diag).then(done).catch(fail); } catch { fail(); }
+                }}
+              >{diagCopied ? 'اتنسخ ✓' : 'انسخ'}</button>
+              <button className="btn" data-testid="diag-close" onClick={() => setDiag(null)}>إغلاق</button>
+            </div>
+          </div>
+        </div>
+      )}
       <header>
         <button className="hbtn name" data-testid="projects-btn" onClick={() => store.setUi({ sheet: 'projects' })}><BidiName text={p.name} /> ▾</button>
         <span className="save">{save}</span>
