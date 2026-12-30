@@ -969,7 +969,7 @@ export function ThreeView({
     const cutPlanes: Array<{ centre: THREE.Vector3; outward: THREE.Vector3 }> = [];
     for (const [id, w] of wallCull.current) {
       const m = meshes.current.get(id);
-      const outside = w.outward.dot(CULL_VEC.subVectors(c.position, w.centre)) > 0.15;
+      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
       if (outside) cutPlanes.push(w);
       if (!m) continue;
       m.visible = !outside;
@@ -1009,7 +1009,7 @@ export function ThreeView({
       if (!m) continue;
       // The same 0.15 as the walls: at 0.05 a unit at a grazing angle outlived the wall it stands on and read
       // as a box floating in the air over the cut edge.
-      const outside = w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)) > 0.15;
+      const outside = w.outward.dot(CULL_VEC.subVectors(c.position, w.centre)) > 0.15;
       m.visible = !outside;
     }
     // A unit goes as one piece. Every mesh that belongs to a unit is hidden with it: the body was culled and the
@@ -3509,8 +3509,52 @@ export function ThreeView({
         sc.traverse((o) => {
           if (o.visible === false && (o as THREE.Mesh).isMesh) { o.visible = true; shown.push(o); }
         });
+        // The room is open on +z: the drawing has no surface there, so a cube camera pointed at it photographed the
+        // void as one flat white panel - the panel that was hunted through six attempts. A wall with a doorway goes up
+        // for this one render and comes down before the function returns: it is not in the model, not in the plan, not
+        // in the elevations, not in the cut list and not in the paper. It takes the room's own wall material and the
+        // room's own wall height from a wall that is already standing, so it is the same wall, not a look-alike.
+        const shotWall = ((): THREE.Group | null => {
+          let wallMesh: THREE.Mesh | null = null;
+          for (const [n, m] of meshes.current) {
+            if (wallCull.current.has(n) && (m.geometry as THREE.BufferGeometry | undefined)?.attributes?.position) { wallMesh = m; break; }
+          }
+          if (!wallMesh) return null;
+          const mat = wallMesh.material as THREE.Material;
+          const b = data.bounds;
+          const x0 = mm(b.minX), x1 = mm(b.maxX), z = planZ(b.maxY);
+          const H = Math.max(2.4, new THREE.Box3().setFromObject(wallMesh).max.y);
+          const doorW = 1.05, doorH = 2.15, thick = 0.12, reveal = 0.42;
+          const cx = x0 + (x1 - x0) * 0.62;
+          const dx0 = cx - doorW / 2, dx1 = cx + doorW / 2;
+          const g = new THREE.Group();
+          const slab = (w: number, h: number, d: number, px: number, py: number, pz: number): void => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            m.position.set(px, py, pz);
+            g.add(m);
+          };
+          slab(dx0 - x0, H, thick, (x0 + dx0) / 2, H / 2, z);
+          slab(x1 - dx1, H, thick, (dx1 + x1) / 2, H / 2, z);
+          slab(doorW, H - doorH, thick, cx, (doorH + H) / 2, z);
+          slab(thick, doorH, reveal, dx0 + thick / 2, doorH / 2, z + reveal / 2);
+          slab(thick, doorH, reveal, dx1 - thick / 2, doorH / 2, z + reveal / 2);
+          slab(doorW, thick, reveal, cx, doorH - thick / 2, z + reveal / 2);
+          slab(doorW, doorH, thick, cx, doorH / 2, z + reveal + thick / 2);
+          // The wall stands past the room's own lamps and read as a flat grey slab: same material, no light on it. One
+          // warm fill in front of it, for this render only, so it takes the room's light like the wall it stands in for.
+          const fillShot = new THREE.PointLight(0xffe9cc, 3.2, 14, 2);
+          fillShot.position.set(cx, Math.min(2.45, H * 0.82), z - 2.0);
+          g.add(fillShot);
+          g.name = '__shotWall';
+          sc.add(g);
+          return g;
+        })();
         const wasBg = sc.background;
         cam.update(r, sc);
+        if (shotWall) {
+          sc.remove(shotWall);
+          shotWall.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+        }
         sc.background = wasBg;
         for (const o of shown) o.visible = false;
         for (const m of hidden) m.visible = true;
