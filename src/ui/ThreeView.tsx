@@ -2861,9 +2861,11 @@ export function ThreeView({
           ? new THREE.MeshPhysicalMaterial({
               // Smoked glass, not a mirror: a smooth low-roughness pane reflects the white room and comes back pale
               // whatever its colour is, which is exactly what the black frame and the dark pane kept doing.
-              color: smoke ? 0x151b1f : frosted ? 0xffffff : 0xb9c9d2,
-              roughness: smoke ? 0.42 : frosted ? 0.58 : 0.04, metalness: smoke ? 0.0 : frosted ? 0.0 : 0.15,
-              transparent: !frosted, opacity: smoke ? 0.9 : frosted ? 1 : 0.62,
+              // A window pane is there to be looked through. At 0.62 the glass tinted the sky card to one flat pale
+              // value - the window measured std 1.8 of 255, which is a pane with a view behind it and no view visible.
+              color: smoke ? 0x151b1f : frosted ? 0xffffff : 0xe4eef2,
+              roughness: smoke ? 0.42 : frosted ? 0.58 : 0.03, metalness: smoke ? 0.0 : frosted ? 0.0 : 0.1,
+              transparent: !frosted, opacity: smoke ? 0.9 : frosted ? 1 : 0.14,
               envMapIntensity: smoke ? 0.2 : frosted ? 0.5 : 2.4, side: THREE.DoubleSide,
             })
           : new THREE.MeshPhysicalMaterial({ roughness: poly.metal ? .34 : .85, metalness: poly.metal ?? .05 });
@@ -3697,6 +3699,15 @@ export function ThreeView({
        * same shape - a value written by the code and overwritten by something later, or a mesh on screen that is not
        * the one in `meshes`. Reading the finished material is what tells those two apart in one call.
        */
+      /** The sky cards, which live in their own map and so are invisible to mats(). A window with no sky in it is
+       *  either a card that was never built, one that is hidden, or one placed where the glass does not look. */
+      skies: () => [...sky.current.entries()].map(([id, m]) => ({
+        id, visible: m.visible, type: (m.material as THREE.Material)?.type ?? null,
+        pos: m.position.toArray().map((n) => +n.toFixed(2)),
+        scale: m.scale.toArray().map((n) => +n.toFixed(2)),
+        rot: [+m.rotation.x.toFixed(2), +m.rotation.y.toFixed(2), +m.rotation.z.toFixed(2)],
+        inScene: m.parent === scene.current,
+      })),
       mats: () => [...meshes.current.entries()].map(([id, m]) => {
         const mat = m.material as THREE.MeshStandardMaterial;
         return {
