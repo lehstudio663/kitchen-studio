@@ -681,6 +681,33 @@ export function azimuthArc(
  * The reach covers the far corner for ANY shape: half the diagonal plus a metre. Half the longer side plus one
  * falls short of a square room's corner once the side passes 5.9 m.
  */
+/**
+ * The ceiling's lamps, from the room's own size. Six fixed spots were measured on his 2400x2100 room; a 4100x3600
+ * room would get the same six and the middle of it would go dark. The count follows the floor it has to light — one
+ * lamp per 1.2 m of span, at least one each way — and the intensity follows the area each lamp carries, so the same
+ * kitchen at two sizes is lit the same way.
+ */
+export function ceilingLightGrid(bounds: { minX: number; maxX: number; minY: number; maxY: number }): {
+  cols: number; rows: number; points: Array<{ x: number; y: number; z: number }>; intensity: number; angle: number;
+} {
+  const spanX = Math.max(mm(bounds.maxX - bounds.minX), 1.2);
+  const spanZ = Math.max(mm(bounds.maxY - bounds.minY), 1.2);
+  const cols = Math.min(4, Math.max(1, Math.round(spanX / 1.2)));
+  const rows = Math.min(4, Math.max(1, Math.round(spanZ / 1.2)));
+  const area = spanX * spanZ;
+  // Candela per lamp: a 2.4 x 2.1 room takes 4.5 at six lamps, and the share of the floor a lamp covers is what the
+  // number follows, so a bigger room gets more lamps at the same brightness rather than a brighter room.
+  const intensity = Math.min(9, Math.max(2.5, (4.5 * (cols * rows)) / 6));
+  const x0 = mm(bounds.minX), z0 = planZ(bounds.minY);
+  const points: Array<{ x: number; y: number; z: number }> = [];
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      points.push({ x: x0 + (spanX * (c + 0.5)) / cols, y: 0, z: z0 + (spanZ * (r + 0.5)) / rows });
+    }
+  }
+  return { cols, rows, points, intensity, angle: area > 12 ? 0.72 : 0.7 };
+}
+
 export function keyLightPlacement(bounds: { minX: number; maxX: number; minY: number; maxY: number }): {
   cx: number; cz: number; x: number; y: number; z: number; reach: number; diagonal: number;
 } {
@@ -1013,6 +1040,8 @@ export function ThreeView({
   const underLights = useRef<THREE.RectAreaLight[]>([]);
   const fillLight = useRef<THREE.DirectionalLight | null>(null);
   const skyLight = useRef<THREE.HemisphereLight | null>(null);
+  /** Six ceiling spots with a lamp you can see: the ceiling was one flat value (std 0.0) over the biggest area. */
+  const ceilLights = useRef<THREE.Group | null>(null);
   const sky = useRef(new Map<string, THREE.Mesh>());
   // Where each sky card faces, and whether the corner preset already cut its wall away: a card is only ever
   // wanted when the camera is inside the room looking out through that opening. From outside, the card for the
@@ -1165,7 +1194,9 @@ export function ThreeView({
     // raised so a face turned away from it keeps its shape instead of falling into a shadow with a cut edge.
     // «الإضاءة مسطحة»: the sky and the fill were almost off (0.03 and 0.05), so every surface the key light missed — a
     // cabinet's side, an appliance face, the plinth — went to pure black instead of a shaded grey.
-    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.22 * gainRef.current);
+    // «المشهد اتسطح»: a hemisphere light lifts every surface by the same amount, so the deepest pixel came up from 67
+    // to 89 and the picture lost its gradient. It is a floor for the shadows now, not a source: the key does the light.
+    const sky = new THREE.HemisphereLight(0xffffff, 0xc9bfae, 0.06 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
     const dir = new THREE.DirectionalLight(0xfff0dc, 2.6 * gainRef.current);
@@ -1208,6 +1239,26 @@ export function ThreeView({
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);
+    // «إضاءة سقف»: the ceiling measured ONE value across its whole area — 247 on every pixel, std 0.0 — because
+    // nothing lit it and nothing broke it up. Six spots in two rows, each with the lamp itself drawn, put pools of
+    // light on the ceiling, the walls and the floor. No shadows from them: six shadow maps is a phone's frame rate.
+    {
+      const g = new THREE.Group();
+      g.name = 'ceiling-lights';
+      for (let i = 0; i < 16; i += 1) {
+        const spot = new THREE.SpotLight(0xfff3e0, 4.5, 5.5, 0.7, 0.6, 1.5);
+        spot.castShadow = false;
+        const disc = new THREE.Mesh(
+          new THREE.CircleGeometry(0.06, 20),
+          new THREE.MeshStandardMaterial({ color: 0xfff8ec, emissive: 0xffeccb, emissiveIntensity: 1.6, roughness: 0.4 }),
+        );
+        disc.name = `ceiling-lamp-${i}`;
+        disc.rotation.x = Math.PI / 2;
+        g.add(spot, disc);
+      }
+      s.add(g);
+      ceilLights.current = g;
+    }
     // The light that makes an interior read: a rectangle area light the size of the window, just inside it,
     // pointed into the room. Uniform ambient fills shadows by definition; a big soft source does not.
     const win = new THREE.RectAreaLight(0xfff6e8, 7 * gainRef.current, 1.6, 1.2);
@@ -1305,6 +1356,7 @@ export function ThreeView({
       disposeTextureSets([pbr.current.metal, pbr.current.stone, pbr.current.wall, pbr.current.floor, pbr.current.tile, pbr.current.leaf]);
       pbr.current = {};
       for (const [, l] of bayLights.current) { l.dispose(); }
+      ceilLights.current = null;
       bayLights.current.clear();
       for (const ref of [contact, ceilGrad, splashLine, glow]) {
         const m = (ref as { current: THREE.Mesh | null }).current;
@@ -2332,6 +2384,30 @@ export function ThreeView({
           }
         }
       }
+    }
+    // The six lamps stand over the room itself, in two rows, from its own bounds.
+    if (ceilLights.current) {
+      const grid = ceilingLightGrid(data.bounds);
+      const ly = mm(project.ceilingHeight) - 0.05;
+      const wanted = grid.cols * grid.rows;
+      ceilLights.current.children.forEach((child, i) => {
+        const spot = (child as THREE.SpotLight).isSpotLight ? (child as THREE.SpotLight) : null;
+        const point = grid.points[Math.floor(i / 2)];
+        const on = i < wanted * 2 && !!point;
+        if (spot) {
+          spot.visible = on;
+          spot.intensity = grid.intensity;
+          spot.angle = grid.angle;
+          if (on && point) {
+            spot.position.set(point.x, ly, point.z);
+            spot.target.position.set(point.x, 0, point.z);
+            s.add(spot.target);
+          }
+        } else {
+          child.visible = on;
+          if (on && point) child.position.set(point.x, ly - 0.012, point.z);
+        }
+      });
     }
     // «الرف اللي فوق بيضيء اللي تحته»: a glazed bay had no light in it — the strips are emissive meshes, and an
     // emissive mesh lights nothing around it. One warm lamp per bay, a short distance so it dies before the next
