@@ -1097,3 +1097,21 @@ Each entry stays open until a test proves it works, not until it is coded.
 - Appliances: `scene.ts` draws no cabinet leaves on a bare appliance (`applianceKindOf` + `!u.fronts`), and
   `ThreeView` tests an appliance by kind OR name, so a «تلاجة» stored as a tall unit is steel. `washerKind` is a unit
   field: `front` (porthole) or `top` (lid + controls across the back), chosen in the units tab.
+
+## Build 182 (30 Dec 2026, 07:20) — three lessons from one night of light and materials
+- **A value written is not a value shown.** Eleven times in one night a number was set in the code and the screen
+  never changed: the floor's gloss (its signature did not include it), the ceiling grid's intensity (clamped at a
+  floor of 1.5 whatever the share said), the spot's intensity (overwritten by `spot.intensity = grid.intensity` in
+  the layout pass), the splashback's `envMapIntensity` (set inside the signature guard, so it reached the screen once
+  and never again), the plinth's colour (written into the polygon in `scene.ts`, so the colour table never applied),
+  the sky card's multiplier (a card that already exists keeps the material it was born with). The cure is
+  `assertFinalState()`: read the finished state through `?mats=1` / `?skies=1` and the rendered pixel, never the
+  source. A value that is written and not read back is not a fix.
+- **Measure the place before measuring the effect.** Twenty AO strips were built, measured in a rectangle that turned
+  out to be empty floor, read as "no effect", and reverted. The strips worked all along: on the junction itself the
+  minimum went 53.8 -> 25.9. A measurement rectangle is an assumption; pick the mesh under it before quoting a
+  number, or the number is about nothing.
+- **A line a third of a pixel wide becomes a stripe.** The wood grain read as bamboo on the wall units and as wood on
+  the base, from the same texture: at phone scale the strokes aliased. The same fault made a marble vein read as
+  speckle on a 12 mm upstand, and a tile chamfer read as a chevron. Any generated texture must be measured in pixels
+  on the final screen, never by its `repeat` ratio.
