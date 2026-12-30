@@ -3420,10 +3420,12 @@ export function ThreeView({
         label.current = tag;
       }
     }
-    // The dark backing behind the fronts is NOT built here. Two attempts are reverted rather than kept: per-unit
-    // panels showed as wide dark stripes between units, and grouping by the units' back plane merged the wall run
-    // into one panel the size of the wall. A run is a property of the model, not something to infer from a back
-    // plane - until the model gives it, the joints keep the background and the item stays open.
+    // The dark backing behind the fronts is not built here. Three attempts, all reverted: per-unit panels showed as
+    // dark stripes between units; grouping by the units' back plane merged the wall run with the base run; and
+    // grouping by the model's own `wall` + layer draws the run's bounding box, which spans the window and covers it.
+    // A run is a run of CONTIGUOUS units, and a panel behind it has to be cut by the openings the wall has - neither
+    // of which this loop knows. The cleaner fix is main's: the carcass itself needs a front face behind its doors, so
+    // a joint shows a carcass and not the room's background.
     onSize?.(sizeText);
     // The shadow map is not updated every frame (autoUpdate is off), so it has to be asked for once the room is
     // built. Without this the live view kept a map from before the meshes existed: everything sat in shadow and the
