@@ -1837,9 +1837,9 @@ export function ThreeView({
         const band = 0.22;
         const wallBand = 0.12;
         const y = 0.002;
-        const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number, d: number = band): void => {
-          const p1 = [ax, y, az], p2 = [bx, y, bz];
-          const p3 = [bx + ox * d, y, bz + oz * d], p4 = [ax + ox * d, y, az + oz * d];
+        const push = (ax: number, az: number, bx: number, bz: number, ox: number, oz: number, d: number = band, yy: number = y): void => {
+          const p1 = [ax, yy, az], p2 = [bx, yy, bz];
+          const p3 = [bx + ox * d, yy, bz + oz * d], p4 = [ax + ox * d, yy, az + oz * d];
           pos.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
           uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
         };
@@ -1958,13 +1958,38 @@ export function ThreeView({
           const len = Math.hypot(ox, oy) || 1;
           const nx = ox / len, ny = oy / len;
           const halfX = (Math.max(...xs) - Math.min(...xs)) / 2, halfY = (Math.max(...ys) - Math.min(...ys)) / 2;
+          // And the band runs up the plinth's own face. The face is a light panel turned to the room, so it took the
+          // key light and came back at 226 against a 137 shadow beside it: a bright strip inside the shadow reads as
+          // a gap under the unit, not as a shadowed plinth. A shadow at a floor junction climbs the vertical surface.
+          const hgt = 0.07;
+          const pushFace = (ax: number, az: number, bx: number, bz: number, ox2: number, oz2: number): void => {
+            const lx = ax + ox2 * 0.001, lz = az + oz2 * 0.001, mx2 = bx + ox2 * 0.001, mz2 = bz + oz2 * 0.001;
+            pos.push(lx, 0, lz, mx2, 0, mz2, mx2, hgt, mz2, lx, 0, lz, mx2, hgt, mz2, lx, hgt, lz);
+            uv.push(0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0);
+          };
           if (Math.abs(nx) >= Math.abs(ny)) {
             const fx = mm(cx + Math.sign(nx) * halfX);
             push(fx, mm(Math.min(...ys)), fx, mm(Math.max(...ys)), Math.sign(nx), 0, 0.06);
+            pushFace(fx, mm(Math.min(...ys)), fx, mm(Math.max(...ys)), Math.sign(nx), 0);
           } else {
             const fz = mm(cy + Math.sign(ny) * halfY);
             push(mm(Math.min(...xs)), fz, mm(Math.max(...xs)), fz, 0, Math.sign(ny), 0.06);
+            pushFace(mm(Math.min(...xs)), fz, mm(Math.max(...xs)), fz, 0, Math.sign(ny));
           }
+        }
+        // A sink drops into the worktop and the joint round it is a shadow: the basin meets the stone at one flat
+        // value and the hole reads as a cut-out pasted on. A 40 mm band on the worktop round the rim's own outline.
+        for (const poly of data.polygons) {
+          if (!(poly.cue ?? '').startsWith('sink-rim')) continue;
+          const xs = poly.points.map((q) => q.x), ys = poly.points.map((q) => q.y);
+          const x0 = mm(Math.min(...xs)), x1 = mm(Math.max(...xs));
+          const z0 = planZ(Math.min(...ys)), z1 = planZ(Math.max(...ys));
+          const yy = mm(poly.z1) + 0.001;
+          push(x0, z0, x1, z0, 0, -1, 0.04, yy);
+          push(x0, z1, x1, z1, 0, 1, 0.04, yy);
+          push(x0, z0, x0, z1, -1, 0, 0.04, yy);
+          push(x1, z0, x1, z1, 1, 0, 0.04, yy);
+          break;
         }
         if (!contact.current) {
           const cv = document.createElement('canvas');
@@ -2135,16 +2160,16 @@ export function ThreeView({
       const APPLIANCE_LOOK: Record<string, { colour: number; roughness: number; metalness: number }> = {
         // «الصندوق الأسود»: at metalness 0.85 a steel face has nothing to reflect, so it drew as a black slab with
         // one white blob on it. Steel is a light grey surface that takes a little sheen, not a mirror.
-        fridge: { colour: 0xc8ced4, roughness: 0.46, metalness: 0.3 },
-        hood: { colour: 0xc8ced4, roughness: 0.5, metalness: 0.28 },
+        fridge: { colour: 0xc8ced4, roughness: 0.32, metalness: 0.75 },
+        hood: { colour: 0xc8ced4, roughness: 0.34, metalness: 0.72 },
         // A washer front is stainless, not white enamel: he asked for the steel face with the porthole in it.
-        washer: { colour: 0xc3c8cc, roughness: 0.48, metalness: 0.28 },
+        washer: { colour: 0xc3c8cc, roughness: 0.33, metalness: 0.74 },
         // A cooker is a steel body with a black glass hob on top. Painted all over in charcoal it was the «صندوق أسود»
         // filling the end of the run: a slab with no edge, no door line and no sheen.
-        cooker: { colour: 0xb9bec4, roughness: 0.42, metalness: 0.3 },
-        oven: { colour: 0xb9bec4, roughness: 0.4, metalness: 0.3 },
-        microwave: { colour: 0xb9bec4, roughness: 0.42, metalness: 0.28 },
-        dishwasher: { colour: 0xc8ced4, roughness: 0.46, metalness: 0.3 },
+        cooker: { colour: 0xb9bec4, roughness: 0.3, metalness: 0.76 },
+        oven: { colour: 0xb9bec4, roughness: 0.3, metalness: 0.76 },
+        microwave: { colour: 0xb9bec4, roughness: 0.32, metalness: 0.74 },
+        dishwasher: { colour: 0xc8ced4, roughness: 0.32, metalness: 0.75 },
       };
       const look = ownKind ? APPLIANCE_LOOK[ownKind] : undefined;
       // The box behind the leaf is the carcass, and its two ends are the side panels: three colours he sets himself.
