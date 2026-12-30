@@ -3433,6 +3433,11 @@ export function ThreeView({
       const hMm = Math.max(b.max.z - b.min.z, 20);
       const fx = mm(roomMid.x) - cx, fz = planZ(roomMid.y) - cz;
       const fl = Math.hypot(fx, fz) || 1;
+      const ux = fx / fl, uz = fz / fl;
+      // 10 mm behind the FRONT plane, not on the centre plane: a gap at the front looks straight past a panel that
+      // sits half a unit deep. The depth is the unit's extent along the front axis.
+      const depth = Math.abs(ux) >= Math.abs(uz) ? (b.max.x - b.min.x) : (b.max.y - b.min.y);
+      const back = mm(depth) / 2 - 0.01;
       let panel = meshes.current.get(key);
       if (!panel) {
         panel = new THREE.Mesh(
@@ -3445,9 +3450,10 @@ export function ThreeView({
         s.add(panel);
         meshes.current.set(key, panel);
       }
-      panel.scale.set(mm(wMm) + 0.006, mm(hMm) + 0.006, 1);
-      panel.position.set(cx, cy, cz);
-      panel.lookAt(cx + (fx / fl) * 0.5, cy, cz + (fz / fl) * 0.5);
+      // 20 mm wider than the unit on each side, so the gap between two units and the gap at the wall are covered too.
+      panel.scale.set(mm(wMm) + 0.04, mm(hMm) + 0.02, 1);
+      panel.position.set(cx + ux * back, cy, cz + uz * back);
+      panel.lookAt(cx + ux * (back + 0.5), cy, cz + uz * (back + 0.5));
       panel.visible = true;
     }
     onSize?.(sizeText);
