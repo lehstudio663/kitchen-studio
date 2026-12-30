@@ -1,3 +1,23 @@
+## Open after build 281 — the legend, and the wall number
+
+- **The legend explains 3 of ~10 symbols.** `legendSvg.ts` draws a base unit, a wall unit and an appliance; the plan
+  also draws a window (three blue lines), a door (leaf + dashed swing), a sink bowl, a hob, a hood, a duct, a corner
+  and a 20 mm filler, and none of them has a line. The approach that keeps the shapes identical: `planSvg` already
+  emits its symbols as `<g data-kind="appliance-symbol|dedicated-sink|cabinet-fronts|drawer-plan-mark">`, and the
+  plan's own symbol-box pass (planSvg ~line 639) already measures those groups. Take one representative group per
+  kind from the plan of the open project, wrap it in `translate(...) scale(...)`, and print it in the legend — the
+  legend then shows the drawing's own symbol, not a lookalike. Each row needs its number explained (the points row is
+  the model: «م ميه · غ غاز · ك كهربا — الرقمين: من أول الحيطة / من آخرها»), and the sink/hob/hood rows must say
+  whether the size printed on the plan is the cut-out or the clearance.
+- **Rule 17 after that:** every symbol drawn on the plan has a row in the legend, computed from the model (appliance
+  kinds present, corner units, openings, points) — not from a hand-written list. It will be red on any kitchen with a
+  window or a sink until the legend is finished, and that red is correct.
+- **The wall number is 0-based on the sheet, on purpose.** `elevationSvg.ts:1026` records why: «حيطة 0» is the window
+  wall, the way the owner names it, and a facing line that said `wall + 1` once made one sheet print two numbers for
+  one wall. Main asked for 1..4 as a display fix; it is a one-line change per site (sheet page label, index, facing
+  line, the positions table's «الحيطة» column, and rule 15's expectation), but it is held until the owner says whether
+  he numbers his walls from 0 or from 1 when he talks to the workshop.
+
 ## Open after build 280
 
 - **The sheet's engineering page prints grey.** The page is a colour capture of the paper view now, but the fronts
