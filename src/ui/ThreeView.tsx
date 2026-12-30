@@ -146,6 +146,29 @@ function skyTexture(): THREE.Texture {
   return t;
 }
 
+/**
+ * The worktop's own stone, drawn from the finish he picked.
+ *
+ * `stone.current` was one generic marble painted on every worktop in the app, whatever the project said: the
+ * `kind`, `veinColour` and `veinDensity` in the finish reached nothing, and a plain top carried veins it never had.
+ * The slab wears what he chose - nothing on a plain top, and his own vein colour at his own density on a veined one.
+ */
+let worktopStoneTex: { key: string; tex: THREE.Texture | null } | null = null;
+function worktopStone(wt: { colour: string; kind: 'plain' | 'veined'; veinColour: string; veinDensity: number; catalogueId?: string }): THREE.Texture | null {
+  const key = `${wt.kind}|${wt.colour}|${wt.veinColour}|${wt.veinDensity}|${wt.catalogueId ?? ''}`;
+  if (worktopStoneTex && worktopStoneTex.key === key) return worktopStoneTex.tex;
+  let tex: THREE.Texture | null = null;
+  if (wt.kind === 'veined') {
+    const e = entryById(wt.catalogueId);
+    tex = e
+      ? boardTexture(600, 600, e.look, 0, e.id)
+      : boardTexture(600, 600, { base: wt.colour, vein: wt.veinColour, veins: Math.max(0.04, Math.min(1, wt.veinDensity)) }, 0, `${wt.colour}|${wt.veinColour}|${wt.veinDensity}`);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  }
+  worktopStoneTex = { key, tex };
+  return tex;
+}
+
 function stoneTexture(): THREE.Texture {
   // Seeded, like the brushed map: the same project draws the same marble every time it is opened or exported.
   const rs = seeded(90210);
@@ -227,7 +250,9 @@ function boardTexture(wMm: number, hMm: number, look: { base: string; vein: stri
     for (let i = 0; i < count; i += 1) {
       g.strokeStyle = look.vein;
       g.globalAlpha = 0.12 + look.veins * 0.5;
-      g.lineWidth = 0.6 + rnd() * (1.2 + look.veins * 3);
+      // A vein under a pixel wide aliases into speckle on a 12 mm upstand seen edge-on - the zigzag he saw over the
+      // worktop. A marble's vein is a band, not a hairline.
+      g.lineWidth = 1.4 + rnd() * (1.6 + look.veins * 3);
       g.beginPath();
       let x = rnd() * c.width, y = rnd() * c.height;
       g.moveTo(x, y);
@@ -457,19 +482,23 @@ function tileTexture(wMm: number, hMm: number, colour: string, jointWanted = 3, 
       // into the joint. Without it a tiled wall is a grid of flat rectangles, which is exactly what it looked like.
       {
         const x0 = i * cw + joint / 2, y0 = j * ch + joint / 2, w0 = cw - joint, h0 = ch - joint;
-        const bw = Math.max(2, Math.min(5, joint * 1.6));
-        g.fillStyle = 'rgba(255,255,255,0.42)';
+        // Main, on the frame: a diagonal zigzag over the splashback. It was this bevel - a 0.42 white edge and a
+        // 0.20 black one on every tile, plus a corner-to-corner wash inside it. At the size a 100 mm tile is on a
+        // phone the bevel is most of the tile, and sixteen of them read as one repeating chevron. A chamfer is a
+        // millimetre and a half of light, not a frame.
+        const bw = Math.max(1, Math.min(2, joint * 0.9));
+        g.fillStyle = 'rgba(255,255,255,0.16)';
         g.fillRect(x0, y0, w0, bw);
         g.fillRect(x0, y0, bw, h0);
-        g.fillStyle = 'rgba(0,0,0,0.20)';
+        g.fillStyle = 'rgba(0,0,0,0.10)';
         g.fillRect(x0, y0 + h0 - bw, w0, bw);
         g.fillRect(x0 + w0 - bw, y0, bw, h0);
       }
       // A glazed tile is not one flat value inside its own edges either: a faint wash from one corner.
       const grd = g.createLinearGradient(i * cw, j * ch, i * cw + cw, j * ch + ch);
-      grd.addColorStop(0, 'rgba(255,255,255,0.05)');
+      grd.addColorStop(0, 'rgba(255,255,255,0.02)');
       grd.addColorStop(0.55, 'rgba(255,255,255,0)');
-      grd.addColorStop(1, 'rgba(0,0,0,0.05)');
+      grd.addColorStop(1, 'rgba(0,0,0,0.02)');
       g.fillStyle = grd;
       g.fillRect(i * cw + joint / 2, j * ch + joint / 2, cw - joint, ch - joint);
     }
@@ -3075,7 +3104,7 @@ export function ThreeView({
       const stonePoly = (poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash');
       if (!technical && stonePoly && !glassPoly) {
         const pm = material as THREE.MeshPhysicalMaterial;
-        pm.map = stone.current ?? null;
+        pm.map = worktopStone(fin.worktop);
         pm.roughness = fin.gloss.worktop === 'gloss' ? 0.1 : fin.gloss.worktop === 'satin' ? 0.26 : 0.62;
         pm.metalness = fin.gloss.worktop === 'gloss' ? 0.08 : 0.03;
         pm.clearcoat = 1;
@@ -3356,7 +3385,7 @@ export function ThreeView({
         // edge. polygonOffset pushes the slab a hair towards the camera in the depth test only. No number in the model
         // moves: the stone is still exactly the thickness he typed, and the carcass is still exactly as tall.
         mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
-          color: 0xcdbf9f, roughness: 0.3, metalness: 0.04, map: stone.current, clearcoat: 1, clearcoatRoughness: 0.1,
+          color: colourHex(fin.worktop.colour), roughness: 0.3, metalness: 0.04, map: worktopStone(fin.worktop), clearcoat: 1, clearcoatRoughness: 0.1,
           polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
         }));
         mesh.rotation.x = -Math.PI / 2;
