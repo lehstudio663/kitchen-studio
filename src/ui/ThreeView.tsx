@@ -1033,14 +1033,23 @@ function kitchenEnvironment(): THREE.Scene {
     m.rotation.set(rot[0], rot[1], rot[2]);
     sc.add(m);
   };
-  plane(W, D, 0xffffff, 3.0, [0, H, 0], [Math.PI / 2, 0, 0]);
-  plane(W * 0.8, 0.25, 0xffffff, 6.0, [0, H - 0.02, -0.9], [Math.PI / 2, 0, 0]);
-  plane(W * 0.8, 0.25, 0xffffff, 6.0, [0, H - 0.02, 0.9], [Math.PI / 2, 0, 0]);
-  plane(W, H, 0x8a8a8a, 1.0, [0, H / 2, -D / 2], [0, 0, 0]);
-  plane(W, H, 0x8a8a8a, 1.0, [0, H / 2, D / 2], [0, Math.PI, 0]);
-  plane(D, H, 0x7a7a7a, 1.0, [-W / 2, H / 2, 0], [0, Math.PI / 2, 0]);
-  plane(D, H, 0x7a7a7a, 1.0, [W / 2, H / 2, 0], [0, -Math.PI / 2, 0]);
-  plane(W, D, 0x4a4a4a, 1.0, [0, 0, 0], [-Math.PI / 2, 0, 0]);
+  // A dark box, not a white one. A bright white box reflects into everything and washes the room flat; the room's
+  // own brightness comes from the key light. What the box is for is the shape of the reflection: one big opening,
+  // two ceiling strips, and dark everywhere else. That is what puts a highlight on a door and a line along a worktop.
+  plane(W, D, 0x1e1e1e, 1.0, [0, 0, 0], [-Math.PI / 2, 0, 0]);
+  plane(W, D, 0x242424, 1.0, [0, H, 0], [Math.PI / 2, 0, 0]);
+  plane(W, H, 0x1c1c1c, 1.0, [0, H / 2, -D / 2], [0, 0, 0]);
+  plane(W, H, 0x1c1c1c, 1.0, [0, H / 2, D / 2], [0, Math.PI, 0]);
+  plane(D, H, 0x202020, 1.0, [-W / 2, H / 2, 0], [0, Math.PI / 2, 0]);
+  // The window: one large bright panel on the right wall, high up, so its reflection lands on the worktop and the
+  // upper doors rather than on the floor.
+  plane(2.2, 1.4, 0xffffff, 9.0, [W / 2 - 0.02, 1.75, 0], [0, -Math.PI / 2, 0]);
+  // Two LED strips on the ceiling: the long highlight down a handle and along a worktop edge comes from these.
+  plane(W * 0.75, 0.18, 0xffffff, 14.0, [0, H - 0.02, -1.1], [Math.PI / 2, 0, 0]);
+  plane(W * 0.75, 0.18, 0xffffff, 14.0, [0, H - 0.02, 1.1], [Math.PI / 2, 0, 0]);
+  // The wall the fronts face is the one their reflection actually reads, and it was the darkest in the box. A strip
+  // high on it gives a door face a band of light that changes across the face instead of one flat value.
+  plane(W * 0.9, 0.5, 0xffffff, 11.0, [0, 2.15, D / 2 - 0.02], [0, Math.PI, 0]);
   return sc;
 }
 
@@ -1289,7 +1298,9 @@ export function ThreeView({
     // the next at one flat value and the metal had nothing to reflect. A real share of the light, still under the key.
     // `?env=0.35` overrides it, so one build can be measured at several strengths instead of one build per number.
     const envParam = (() => { try { return new URLSearchParams(window.location.search).get('env'); } catch { return null; } })();
-    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 0.025;
+    // The strength now lives on each mesh's envMapIntensity, which is what main's table specifies; the two multiply,
+    // so the scene-level number stays at 1.0 and the per-mesh numbers below are the whole answer.
+    s.environmentIntensity = envParam != null && envParam !== '' ? Number(envParam) : 1.0;
     // `?nosh=1` renders with the shadow map off, so a band's variance can be read with and without shadows: that
     // separates "this band is shadowed" from "this band is several faces with different normals".
     const nosh = (() => { try { return new URLSearchParams(window.location.search).get('nosh') === '1'; } catch { return false; } })();
@@ -1313,7 +1324,7 @@ export function ThreeView({
     const sky = new THREE.HemisphereLight(0xffffff, 0x1a1a1a, 0.03 * gainRef.current);
     s.add(sky);
     skyLight.current = sky;
-    const dir = new THREE.DirectionalLight(0xfff0dc, 2.6 * gainRef.current);
+    const dir = new THREE.DirectionalLight(0xfff0dc, 1.7 * gainRef.current);
     // «مصدر ضوء واحد»: from straight above, every vertical face was in shadow and only the sky lit it, so the room
     // read as one flat value. The key now stands outside the window and rakes across the fronts, which is where the
     // light in a kitchen photograph comes from.
@@ -1354,6 +1365,25 @@ export function ThreeView({
     }
     s.add(dir);
     shadowKey.current = dir;
+    // Measuring switch for the one thing a directional key cannot do: fall off. A directional light gives a flat
+    // face the same N.L on every pixel, so a door came out std 2 of 255 whatever the environment or the roughness
+    // said. `?key=spot` puts a spot at the window and lets the key carry less, which is the only way to find out
+    // whether falloff is what the door is missing before changing the default.
+    const keySpot = (() => { try { return new URLSearchParams(window.location.search).get('key') !== 'dir'; } catch { return false; } })();
+    if (keySpot) {
+      dir.intensity = 0.5 * gainRef.current;
+      const sp = new THREE.SpotLight(0xfff0dc, 26 * gainRef.current, 0, 1.0, 0.65, 1.0);
+      sp.position.copy(dir.position);
+      sp.target.position.copy(dir.target.position);
+      sp.castShadow = true;
+      sp.shadow.mapSize.set(1024, 1024);
+      sp.shadow.bias = -0.0004;
+      sp.shadow.normalBias = 0.004;
+      sp.shadow.radius = 6;
+      sp.shadow.camera.near = 0.4;
+      sp.shadow.camera.far = 14;
+      s.add(sp, sp.target);
+    }
     // «النور مش بيلمس الحيطة»: the key stands outside the window's own corner, so on walls 1 and 2 its N·L is
     // negative and they were lit by the warm LED strip alone — a brown wall that read as a defect. The fill is the
     // light from the far corner that touches what the key cannot. 0.24 was a hint; it is a light now.
@@ -1383,7 +1413,11 @@ export function ThreeView({
     }
     // The light that makes an interior read: a rectangle area light the size of the window, just inside it,
     // pointed into the room. Uniform ambient fills shadows by definition; a big soft source does not.
-    const win = new THREE.RectAreaLight(0xfff6e8, 7 * gainRef.current, 1.6, 1.2);
+    // A directional key lights every face in the room by the same amount, so a door came out one flat value: p2p 30
+    // where the references run 77-112. A window is a local source, and its falloff is what puts a gradient across a
+    // door and a run of light down a floor. The area light is the one light here with real falloff, so it carries the
+    // gradient and the key carries the shadows.
+    const win = new THREE.RectAreaLight(0xfff6e8, 20 * gainRef.current, 1.6, 1.2);
     win.lookAt(0, 1.2, 0);
     s.add(win);
     windowLight.current = win;
@@ -2812,7 +2846,7 @@ export function ThreeView({
         pm.metalness = 0.0;
         pm.clearcoat = 1;
         pm.clearcoatRoughness = 0.03;
-        pm.envMapIntensity = 0.55;
+        pm.envMapIntensity = 0.65;
         pm.needsUpdate = true;
       }
       // The stone that runs up the wall — the upstand and «رخام طالع على الحيطة» — is the SAME stone as the slab it
@@ -2827,7 +2861,7 @@ export function ThreeView({
         pm.metalness = fin.gloss.worktop === 'gloss' ? 0.08 : 0.03;
         pm.clearcoat = 1;
         pm.clearcoatRoughness = fin.gloss.worktop === 'gloss' ? 0.04 : 0.2;
-        pm.envMapIntensity = 1.6;
+        pm.envMapIntensity = 0.7;
         const stoneSet2 = pbr.current?.stone;
         if (stoneSet2) {
           pm.normalMap = stoneSet2[2] ?? null;
@@ -2845,7 +2879,7 @@ export function ThreeView({
         if ('clearcoat' in pm) {
           pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.3 : 0.75;
           pm.clearcoatRoughness = fin.gloss.fronts === 'gloss' ? 0.04 : fin.gloss.fronts === 'satin' ? 0.1 : 0.14;
-          pm.envMapIntensity = 1.35;
+          pm.envMapIntensity = 0.65;
         }
         // The relief and the gloss variation of a real veneer, without its photograph: the colour stays his, the
         // surface stops being a flat fill. This is the difference between a painted board and a door.
@@ -2870,8 +2904,8 @@ export function ThreeView({
           // An aluminium sheet is a metal: the sheen comes from metalness and a low roughness, not from a photograph
           // stretched over a panel whose UVs are in metres — the same reason the veneer's photograph is not used.
           pm.metalness = 0.6;
-          pm.roughness = df.gloss === 'gloss' ? 0.18 : 0.32;
-          pm.envMapIntensity = 1.6;
+          pm.roughness = df.gloss === 'gloss' ? 0.14 : 0.22;
+          pm.envMapIntensity = 0.7;
         }
         if (leafSet) {
           // A wood leaf carries its grain; a lacquered film or an aluminium sheet does not. The map is the veneer's
@@ -2896,7 +2930,7 @@ export function ThreeView({
           // so a gloss door and a matt door came out the same chalk. Nothing to write here.
           // A matt lacquer that mirrors the room reads as brushed metal, and a warm brown went grey under it. The
           // coat is what the gloss setting buys; on a matt front it is almost nothing.
-          pm.envMapIntensity = fin.gloss.fronts === 'gloss' ? 1.1 : fin.gloss.fronts === 'satin' ? 0.6 : 0.34;
+          pm.envMapIntensity = fin.gloss.fronts === 'gloss' ? 0.72 : fin.gloss.fronts === 'satin' ? 0.65 : 0.55;
           pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.42 : 0.75;
           pm.needsUpdate = true;
         }
@@ -2913,7 +2947,15 @@ export function ThreeView({
         // The gloss level belongs in the signature: without it a change of the floor's finish matched the old
         // signature, the material was never rebuilt, and the roughness edit reached nothing on screen. That is the
         // bug that made `roughness 0.9 -> 0.3` produce byte-identical pixels.
-        const fsig = `${fin.floor.kind}|${fin.floor.colour}|${fin.floor.tileMm}|${fin.floor.jointMm}|${fin.floor.catalogueId ?? ''}|${fin.gloss.floor}`;
+        // Measuring switch: the floor's finish has to be comparable frame to frame without editing the project.
+        const fgloss = (() => {
+          try {
+            const v = new URLSearchParams(window.location.search).get('fgloss');
+            return v === 'gloss' || v === 'satin' || v === 'matt' ? v : null;
+          } catch { return null; }
+        })();
+        const fgl = fgloss ?? fin.gloss.floor;
+        const fsig = `${fin.floor.kind}|${fin.floor.colour}|${fin.floor.tileMm}|${fin.floor.jointMm}|${fin.floor.catalogueId ?? ''}|${fgl}`;
         if (mesh.userData.fsig !== fsig) {
           const old = mesh.material as THREE.MeshStandardMaterial;
           const tile = Math.max(0.05, (fin.floor.tileMm || 600) / 1000);
@@ -2921,8 +2963,8 @@ export function ThreeView({
           // rather than the whole floor reading as matte paper — and it is a coat over the joint map, not a colour.
           mesh.material = new THREE.MeshPhysicalMaterial({
             clearcoat: 1,
-            clearcoatRoughness: fin.gloss.floor === 'gloss' ? 0.05 : fin.gloss.floor === 'satin' ? 0.16 : 0.24,
-            envMapIntensity: fin.gloss.floor === 'gloss' ? 1.5 : 0.9,
+            clearcoatRoughness: fgl === 'gloss' ? 0.05 : fgl === 'satin' ? 0.16 : 0.24,
+            envMapIntensity: fgl === 'gloss' ? 0.72 : 0.65,
             map: fin.floor.kind === 'tile'
               ? (() => {
                 const e = entryById(fin.floor.catalogueId);
@@ -2939,7 +2981,7 @@ export function ThreeView({
               })()
               : null,
             color: colourHex(fin.floor.colour),
-            roughness: fin.gloss.floor === 'gloss' ? 0.12 : fin.gloss.floor === 'satin' ? 0.3 : 0.6,
+            roughness: fgl === 'gloss' ? 0.12 : fgl === 'satin' ? 0.3 : 0.6,
             metalness: 0.02,
             side: THREE.DoubleSide,
           });
@@ -3077,7 +3119,7 @@ export function ThreeView({
         // A stone top is polished: the reflection of the window in it is what separates marble from a white board.
         m.clearcoat = 1;
         m.clearcoatRoughness = fin.gloss.worktop === 'gloss' ? 0.04 : 0.2;
-        m.envMapIntensity = 1.6;
+        m.envMapIntensity = 0.7;
         // The stone's own relief and polish, from the CC0 marble set the view already loaded: veins you can see
         // because the light breaks on them, not because a colour was painted in.
         const stoneSet = pbr.current?.stone;
@@ -3267,7 +3309,7 @@ export function ThreeView({
         for (const p of mirrored) {
           const mat = p.material as THREE.MeshPhysicalMaterial;
           mat.envMap = rt.texture;
-          mat.envMapIntensity = 1.2;
+          mat.envMapIntensity = 0.6;
           mat.needsUpdate = true;
         }
         // The window lies across the room, not only across itself: a door, a floor tile and a polished top all carry
@@ -3278,7 +3320,7 @@ export function ThreeView({
             const pm2 = one as THREE.MeshPhysicalMaterial;
             if (!('envMap' in pm2)) continue;
             pm2.envMap = rt.texture;
-            pm2.envMapIntensity = r.kind === 'front' ? 1.35 : r.kind === 'floor' ? 0.9 : 0.6;
+            pm2.envMapIntensity = r.kind === 'front' ? 0.7 : r.kind === 'floor' ? 0.65 : 0.35;
             pm2.needsUpdate = true;
           }
         }
