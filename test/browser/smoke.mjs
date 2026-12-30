@@ -64,6 +64,15 @@ try {
   });
   if (!canvas || !canvas.w) fail('the 3D canvas did not mount');
 
+  // The tab opens on the TECHNICAL DRAWING now, and a line drawing on white paper is 90% white by design: measured
+  // here at 90.2%, this guard failed the deploy on two pushes for doing exactly what it was told. The check below is
+  // about the LIT render — a white wall has to keep its detail — so the test puts the view in the lit render first and
+  // measures that. Then it goes back to the drawing and asks for ink, which is the one thing a blank page cannot fake.
+  const techToggle = await page.$('[data-testid="toggle-technical"]');
+  if (!techToggle) fail('the 3D tab has no technical switch');
+  await techToggle.click();
+  await new Promise((r) => setTimeout(r, 3000));
+
   // The frame he opens the tab on: a white wall has to keep its detail, so the share of blown-out pixels is measured,
   // not judged. His number: no more than 5% of the frame above 245 on every channel. The room's own background was
   // 1.55 and every opening looked out on pure white, which is what put a burnt hole in the middle of the picture.
@@ -85,6 +94,24 @@ try {
   console.log('frame', JSON.stringify({ hot: light.hot.toFixed(3), dark: light.dark.toFixed(3) }));
   if (light.hot > 0.05) fail(`the frame is blown out: ${(light.hot * 100).toFixed(1)}% of it is above 245`);
   if (light.dark > 0.15) fail(`the frame is crushed: ${(light.dark * 100).toFixed(1)}% of it is below 25`);
+
+  // And back to the drawing he opens on: it is white paper, and the thing that can go wrong there is a page with no
+  // lines on it. Ink is measured, not assumed.
+  await techToggle.click();
+  await new Promise((r) => setTimeout(r, 3000));
+  const ink = await page.evaluate(() => {
+    const c = document.querySelector('.stage canvas');
+    const flat = document.createElement('canvas');
+    flat.width = c.width; flat.height = c.height;
+    const g = flat.getContext('2d');
+    g.drawImage(c, 0, 0);
+    const d = g.getImageData(0, 0, flat.width, flat.height).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 160 && d[i + 1] < 160 && d[i + 2] < 160) dark += 1;
+    return dark / (d.length / 4);
+  });
+  console.log('drawing', JSON.stringify({ ink: ink.toFixed(4) }));
+  if (ink < 0.002) fail(`the drawing is blank: ${(ink * 100).toFixed(2)}% of the frame carries a line`);
 
 
   // The export, on its own page. The check above leaves a WebGL canvas and a 3D scene alive; running a hundred-page
