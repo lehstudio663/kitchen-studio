@@ -151,6 +151,48 @@ export const lastPageFrames: PageFrame[] = [];
 
 const plainText = (s: string): string => s.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '').trim();
 
+/**
+ * A view's own scale, computed from the view.
+ *
+ * Each drawing group declares how many world millimetres one of its SVG units stands for (`data-view-mm`). The sheet
+ * knows the paper pixels one SVG unit occupies (`perMm`), so the ratio is arithmetic, not a caption: a 1:2 section is
+ * 1:2 because of how it was drawn, and a page that carries two scales cannot claim one for both.
+ */
+export function viewScaleLabels(src: string, perMm: number): Array<{ name: string; ratio: number; at: [number, number] }> {
+  const out: Array<{ name: string; ratio: number; at: [number, number] }> = [];
+  for (const tag of src.match(/<g[^>]*(?:data-view-mm|data-view-scale)="[\d.]+"[^>]*>/g) ?? []) {
+    const attr = (n: string): string | null => {
+      const m = tag.match(new RegExp(`${n}="([^"]*)"`));
+      return m ? m[1]! : null;
+    };
+    const at = (attr('data-view-at') ?? '0,0').split(',').map(Number);
+    // A view that states its own drawn scale (`data-view-scale`) keeps it; one that states its own units
+    // (`data-view-mm`) has it computed. Either way the number comes from the view, not from a caption.
+    const declared = attr('data-view-scale');
+    const mmPerUnit = Number(attr('data-view-mm'));
+    let ratio: number;
+    if (declared != null) ratio = Number(declared);
+    else if (Number.isFinite(mmPerUnit) && mmPerUnit > 0) ratio = (10 * mmPerUnit) / perMm;
+    else continue;
+    if (!Number.isFinite(ratio) || ratio <= 0) continue;
+    out.push({ name: attr('data-view-name') ?? '', ratio: Math.round(ratio * 100) / 100, at: [at[0] ?? 0, at[1] ?? 0] });
+  }
+  return out;
+}
+
+/**
+ * The one scale a page may print, or `null` when the page carries more than one, or 0 when it carries none.
+ *
+ * A single number over drawings that do not share it is the fault that put 1:60 under a 1:2 section.
+ */
+export function pageScaleFor(src: string, perMm: number): number | null {
+  if (/data-no-scale="1"/.test(src)) return 0;
+  const labels = viewScaleLabels(src, perMm);
+  if (!labels.length) return null;
+  const first = labels[0]!.ratio;
+  return labels.every((l) => Math.abs(l.ratio - first) < 0.01) ? first : null;
+}
+
 export async function fitPage(svg: string, text: string, marginMm = 8): Promise<string> {
   // One title per page. The frame prints the heading, so a drawing that also carries that same line prints it twice —
   // and the page that did showed «تفصيل ركنة ١٣٥°» over «تفصيل وحدة — ركنة ١٣٥° (900×820)» with no way to tell which
@@ -262,21 +304,37 @@ export async function fitPage(svg: string, text: string, marginMm = 8): Promise<
   // The footer is three rows in its own band: the scale on the right and the print note on the left, the bar under
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
   // A table is not a drawing: no scale, no bar, nothing that says "measure me".
+  // The page's own scale is printed only when the page really has one. `pageScaleFor` returns 0 for a table (which
+  // says «بلا مقياس» out loud), null when the views on the page disagree, and the shared ratio otherwise. A single
+  // number over drawings that do not share it is what put 1:60 under a 1:2 section.
   const noScale = /data-no-scale="1"/.test(src);
-  const hasScale = noScale;
-  const scaleNote = hasScale ? '' : `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`مقياس الصفحة: 1:${printedScale}`)}</text>`;
+  const ownLabels = viewScaleLabels(src, perMm);
+  // The page keeps its own computed scale while every drawing on it shares that scale. One view at a different scale
+  // and the page stops claiming one: the note goes, and every view prints its own number beside itself.
+  const pageRatio = noScale ? 0 : (ownLabels.every((l) => Math.abs(l.ratio - printedScale) < 0.51) ? printedScale : null);
+  const scaleNote = noScale
+    ? `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('بلا مقياس')}</text>`
+    : pageRatio == null
+      ? ''
+      : `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`مقياس الصفحة: 1:${Math.round(pageRatio)}`)}</text>`;
   const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
   // No scale number is read out of the drawing. The frame prints the scale it computed, and a view drawn at a scale
   // of its own (the aluminium section at 1:2) prints its own beside itself: a page that carries two scales says so
   // twice, and never claims one page scale over drawings that do not share it.
-  const viewLabels = [...src.matchAll(/data-view-scale="([\d.]+)"(?:[^>]*data-view-name="([^"]*)")?[^>]*data-view-at="([-\d.]+),([-\d.]+)"/g)]
-    .map((m) => {
-      const px = tx + (Number(m[3]) - ink.x0) * perMm;
-      const py = ty + (Number(m[4]) - ink.y0) * perMm;
-      const name = m[2] ? `${m[2]} — ` : '';
-      return `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`${name}1:${m[1]}`)}</text>`;
+  // When a page carries two scales, every drawing on it states its own - including the page's own, which is the
+  // elevation or the plan the sheet was fitted around. Nothing is left unlabelled and nothing claims a neighbour's
+  // number.
+  const labelsToPrint = pageRatio == null
+    ? [{ name: '', ratio: printedScale, at: [ink.x0, ink.y0] as [number, number] }, ...ownLabels]
+    : [];
+  const viewLabels = labelsToPrint
+    .map((l) => {
+      const px = tx + (l.at[0] - ink.x0) * perMm;
+      const py = ty + (l.at[1] - ink.y0) * perMm;
+      const name = l.name ? `${l.name} — ` : '';
+      return `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`${name}1:${Math.round(l.ratio)}`)}</text>`;
     }).join('');
   const body = src.replace(/<\/svg>\s*$/, '');
   const opened = body.replace(/<svg[^>]*>/, '');
