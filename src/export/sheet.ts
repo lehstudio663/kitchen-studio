@@ -433,19 +433,35 @@ export async function fitPage(
     glass: { fill: '#cfe3ee', stroke: '#1565C0' },
     void: { fill: '#ffffff', stroke: '#8a939c', dash: '8 6' },
   };
-  // Right to left, on the band's own right: the reader meets the swatch first and its name beside it, and the scale
-  // note and the print line keep the left of the band. Placed on the left it sat on the scale bar and on «اطبع 100%».
-  const keySvg = (key ?? []).map(([cls, label], i) => {
+  // The key sits in the middle of the footer, between «اطبع 100%» on the left and the page's scale on the right.
+  //
+  // It was in the heading band, and a band that carries three things on one line carried none of them: on «حيطة 2» the
+  // page's own title sat on top of the «فراغ ركنة» swatch, and the first swatch's name ran off the paper's left edge.
+  // Raising the band was the wrong fix — it takes the height off the drawing and moves a scale that measures right.
+  // The footer's middle is empty on every page: the print note holds the left, the bar sits under it, the scale holds
+  // the right, and nothing is between them.
+  const keyRows = key ?? [];
+  // The name is written to the LEFT of its swatch, so the name comes first in the row and the swatch closes it. The
+  // row is measured before it is drawn: a key placed by index lands half off the page when its names are long.
+  const keyNameW = (s: string): number => Math.max(44, s.length * 32 * 0.62);
+  const keyItemW = (s: string): number => keyNameW(s) + 12 + 70;
+  const keyGap = 46;
+  const keyTotal = keyRows.reduce((a, [, l]) => a + keyItemW(l) + keyGap, -keyGap);
+  const keyY = bandTop + 16;
+  let keyX = paperW / 2 - keyTotal / 2;
+  const keySvg = keyRows.map(([cls, label]) => {
     const f = KEY_FILL[cls] ?? KEY_FILL.unit!;
-    // In the heading band, on the left: the heading is centred and the page's header line sits on the right, so this
-    // strip is the one place on the page that is free. The footer is full — the scale note, the bar and its numbers
-    // are already three rows — and growing the footer would shrink the drawing, which is the one thing it may not do.
-    const x = pad + 20 + i * 430;
-    const y = pad + head - 62;
-    return `<g data-kind="page-key">`
-      + `<rect x="${x}" y="${y}" width="70" height="52" fill="${f.fill}" stroke="${f.stroke}" stroke-width="4"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''}/>`
-      + `<text x="${x - 12}" y="${y + 40}" text-anchor="end" direction="rtl" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#24303a">${bidi(label)}</text>`
+    const nameW = keyNameW(label);
+    const swatchX = keyX + nameW + 12;
+    const g = `<g data-kind="page-key">`
+      + `<rect x="${swatchX.toFixed(1)}" y="${keyY.toFixed(1)}" width="70" height="52" fill="${f.fill}" stroke="${f.stroke}" stroke-width="4"${f.dash ? ` stroke-dasharray="${f.dash}"` : ''}/>`
+      // Centred in the name's own slot, not anchored at its edge: with `direction="rtl"` an "end" anchor puts the
+      // text's start at the anchor, so every name printed on top of its own swatch. A middle anchor means the same
+      // thing in both directions, and the slot is reserved before anything is drawn.
+      + `<text x="${(keyX + nameW / 2).toFixed(1)}" y="${(keyY + 40).toFixed(1)}" text-anchor="middle" direction="rtl" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#24303a">${bidi(label)}</text>`
       + `</g>`;
+    keyX = swatchX + 70 + keyGap;
+    return g;
   }).join('');
   const scaleBar = `<g stroke="#111" stroke-width="4" fill="none">`
     + `<line x1="${barX.toFixed(1)}" y1="${barY.toFixed(1)}" x2="${(barX + barU).toFixed(1)}" y2="${barY.toFixed(1)}"/>`

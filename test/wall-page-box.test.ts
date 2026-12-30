@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createProject } from '../src/model/project';
 import { elevationSvg } from '../src/render2d/elevationSvg';
-import { dropGroup, headerFields, wallPageSvg } from '../src/export/sheet';
+import { dropGroup, fitPage, headerFields, wallPageSvg } from '../src/export/sheet';
 import { wallFrames } from '../src/core/room';
 import type { Project } from '../src/core/types';
 
@@ -81,4 +81,36 @@ test('the header line never prints a hole where a field was dropped', () => {
   assert.equal(headerFields('مطبخ · عميل · 2026-12-30', 'حيطة 1'), 'مطبخ · عميل · 2026-12-30');
   // Nothing at all is nothing: no header band, rather than a band with a separator in it.
   assert.equal(headerFields('', 'حيطة 1'), '');
+});
+
+test('the key prints in the middle of the footer, and a name never covers its own swatch', async () => {
+  const p = reference();
+  const keyOut: Array<[string, string]> = [];
+  const drawing = elevationSvg(p, 0, { fontScale: 2, keyBand: 'none', keyOut });
+  assert.ok(keyOut.length >= 2, 'the wall has a key to print');
+  const page = await fitPage(wallPageSvg(drawing), 'حيطة 1', 8, keyOut);
+  const keys = [...page.matchAll(/<g data-kind="page-key"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*\/><text x="([\d.]+)" y="([\d.]+)" text-anchor="middle"[^>]*>([^<]*)</g)];
+  assert.equal(keys.length, keyOut.length, 'one swatch per key item');
+  // A4 landscape: 2970 x 2100 tenths, 8 mm margin, 15 mm heading band, 17 mm footer.
+  const paperW = 2970, paperH = 2100, pad = 80, head = 150, foot = 170;
+  const bandTop = paperH - pad - foot;
+  for (const k of keys) {
+    const swX = Number(k[1]), swY = Number(k[2]), swW = Number(k[3]), swH = Number(k[4]);
+    const nameX = Number(k[5]);
+    // In the footer, under the drawing: not in the heading band, where it sat on the page's own title.
+    assert.ok(swY > bandTop, `swatch y ${swY} is in the footer band (top ${bandTop})`);
+    assert.ok(swY + swH < paperH - pad / 2, 'the swatch stays on the paper');
+    assert.ok(swY > pad + head, 'the swatch is below the heading band');
+    // The name sits in its own slot to the left of its swatch — never on top of it, never off the paper. The slot
+    // is the same estimate the page reserves, so a name that grows past its slot fails here.
+    const nameW = Math.max(44, (k[7] ?? '').length * 32 * 0.62);
+    assert.ok(nameX + nameW / 2 <= swX - 11, `name ends at ${(nameX + nameW / 2).toFixed(0)}, swatch starts at ${swX}`);
+    assert.ok(nameX - nameW / 2 >= pad - 1, `name starts at ${(nameX - nameW / 2).toFixed(0)}, paper margin at ${pad}`);
+    assert.ok(swX >= pad, `swatch x ${swX} is inside the left margin`);
+    assert.ok(swX + swW <= paperW - pad, 'the swatch is inside the right margin');
+  }
+  // Centred in the band: the key's own span is balanced about the paper's middle.
+  const first = keys[0]!, last = keys[keys.length - 1]!;
+  const left = Number(first[5]) - 40, right = Number(last[1]) + Number(last[3]);
+  assert.ok(Math.abs((left + right) / 2 - paperW / 2) < 60, `key centred: ${((left + right) / 2).toFixed(0)} vs ${paperW / 2}`);
 });
