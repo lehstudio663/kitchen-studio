@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { doorFace, frontLayout, frontsProblem, frontsProblemData, leafCount, leafWidths } from '../src/core/fronts';
 import type { StraightUnit, Unit } from '../src/core/types';
 import { validateProject } from '../src/model/project';
+import * as fronts2 from '../src/core/fronts2';
 import { frontProblems } from '../src/core/fronts2';
 import { sampleKitchen } from '../src/model/sample';
 import { newUnitOr } from '../src/ui/logic';
@@ -78,6 +79,37 @@ test('a unit with no fronts stays valid, and the sample kitchen is unchanged by 
   assert.equal(frontLayout(draws).filter((s) => s.kind === 'drawer').length, 3);
 });
 
+test('the front path and the sheet path give the same front for the same unit', () => {
+  // `frontLayout` feeds the editor's leaf and drawer fields; `frontsOf` feeds the sheet, the 3D and the cut list.
+  // They measured the same unit against two different heights - the unit's own height in one, the opening above the
+  // plinth in the other - so a 900 base unit's door read 895 in the editor and 815 on the paper. One opening now.
+  const { frontsOf } = fronts2;
+  const cases: Unit[] = [
+    u({ doors: 2, height: 900 }),
+    u({ doors: 0, leaves: 0, drawers: 3, height: 900 }),
+    u({ doors: 2, drawers: 2, drawerAt: 'top', height: 900 }),
+    u({ doors: 2, drawers: 3, drawerAt: 'bottom', height: 900, drawerHeights: [150, 200, 250] }),
+    u({ category: 'wall', height: 800, elevation: 1500, doors: 1 }),
+    u({ height: 820, elevation: 80, doors: 2 }),
+    u({ height: 900, doors: 2, plinth: { height: 100, colour: '#cccccc' } }),
+  ];
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  for (const unit of cases) {
+    const editor = frontLayout(unit);
+    const sheet = frontsOf(unit);
+    const label = JSON.stringify(unit);
+    // The band the fronts fill is the same on both paths: the same floor line and the same top edge.
+    assert.equal(r2(Math.min(...editor.map((s) => s.y))), r2(Math.min(...sheet.map((f) => f.y))), `floor line ${label}`);
+    assert.equal(r2(Math.max(...editor.map((s) => s.y + s.h))), r2(Math.max(...sheet.map((f) => f.y + f.height))), `top edge ${label}`);
+    const doorHeights = editor.filter((s) => s.kind === 'door').map((s) => r2(s.h));
+    const leafHeights = sheet.filter((f) => f.kind === 'leaf').map((f) => r2(f.height));
+    if (doorHeights.length === leafHeights.length) assert.deepEqual(doorHeights, leafHeights, `leaf heights ${label}`);
+    const drawerHeights = editor.filter((s) => s.kind === 'drawer').map((s) => r2(s.h));
+    const sheetDrawers = sheet.filter((f) => f.kind === 'drawer').map((f) => r2(f.height));
+    assert.deepEqual(drawerHeights, sheetDrawers, `drawer heights ${label}`);
+  }
+});
+
 test('validation reports a broken front instead of drawing it', () => {
   const p = sampleKitchen();
   const bad = { ...p, units: p.units.map((x) => (x.id === 'sink' ? { ...x, doors: 2, leafWidths: [100, 100] } : x)) } as typeof p;
@@ -110,12 +142,14 @@ test('each drawer can have its own height, and the doors take what is left', () 
   const slots = frontLayout(uu);
   const dr = slots.filter((s) => s.kind === 'drawer').sort((a, b) => a.y - b.y);
   assert.deepEqual(dr.map((d) => d.h), [150, 200, 250]);
-  // Gap 2.5 from the floor: 2.5, then 2.5+150+2.5=155, then 155+200+2.5=357.5 (was 3/156/359 under the old 3).
-  assert.deepEqual(dr.map((d) => Math.round(d.y)), [3, 155, 358]);
+  // The fronts start above the plinth, so the floor line is 80 + 2.5: 82.5, then 82.5+150+2.5=235, then
+  // 235+200+2.5=437.5. (They were 3/155/358 when this path measured from the unit's own floor with no plinth.)
+  assert.deepEqual(dr.map((d) => Math.round(d.y)), [83, 235, 438]);
   const door = slots.find((s) => s.kind === 'door')!;
-  // 900 - (600 bank + 2 gaps) - 3 gaps = 287.5 for the doors, above the drawer band, starting at 610.
-  assert.equal(Math.round(door.h), 288);
-  assert.equal(Math.round(door.y), 610);
+  // The opening is 900 - 80 - 5 = 815; the drawers take 600 + two reveals, one reveal goes between the bands, so the
+  // doors get 815 - 605 - 2.5 = 207.5 above the drawer band, starting at 690.
+  assert.equal(door.h, 207.5);
+  assert.equal(door.y, 690);
   assert.ok(Math.abs(door.y + door.h + 2.5 - 900) < 0.5, 'the front closes at the top edge');
 });
 

@@ -1,6 +1,6 @@
 import type { Unit } from './types';
-import { FRONT_GAP, frontSpan } from './fronts2';
-import { PANEL_GAP } from './baseDetails';
+import { FRONT_GAP, frontOpening, frontSpan } from './fronts2';
+import { PANEL_GAP, plinthHeight } from './baseDetails';
 
 /**
  * The front of a unit, as a list of slots in unit-local millimetres (x from the left edge, y from the bottom).
@@ -121,13 +121,20 @@ export function frontsProblem(u: Unit, gap = FRONT_GAP): string | null {
 }
 
 /**
- * Door leaves and drawer fronts, laid out bottom-up. Drawers sit in one band (top or bottom), doors fill
- * the rest; when a unit has only drawers the whole front is the drawer bank.
+ * Door leaves and drawer fronts, laid out bottom-up, in unit-local millimetres measured from the unit's own floor.
+ *
+ * The height these fronts fill is the OPENING (`frontOpening`), never the unit's full height: a base unit stands on its
+ * plinth, and the fronts start above it. This path used to measure a 900 unit as 895 while `frontsOf` measured the same
+ * unit as 815, so the editor showed one number and the sheet carried another for the same door. One opening, one
+ * number, and the arithmetic here is the arithmetic in `fronts2` so the two paths cannot drift apart again.
  */
 export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   if (u.shape === 'corner') return [];
   const W = u.width;
-  const H = u.height;
+  // The opening, and the floor line the fronts sit on: the plinth plus one reveal.
+  const H = frontOpening(u);
+  const base = plinthHeight(u) + gap;
+  const top = base + H;
   const drawers = Math.max(0, Math.round(u.drawers ?? 0));
   const leaves = leafCount(u);
   const out: FrontSlot[] = [];
@@ -136,10 +143,12 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
   const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
   const faceAt = (i: number): 'glass' | 'panel' => u.leafTypes?.[i] ?? doorFace(u);
   if (leaves === 0) {
-    const each = (H - (drawers + 1) * gap) / drawers;
-    let y = gap;
+    // A drawer bank: the opening less the reveals between the drawers, shared out. The two edge reveals are outside
+    // the opening already, so subtracting them here as well left every drawer 1.7 mm short on a 900 unit.
+    const heights = explicit ?? Array.from({ length: drawers }, () => (H - (drawers - 1) * gap) / drawers);
+    let y = base;
     for (let i = 0; i < drawers; i++) {
-      const h = explicit ? explicit[i]! : each;
+      const h = heights[i]!;
       out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y, w: W - 2 * gap, h });
       y += h + gap;
     }
@@ -148,36 +157,39 @@ export function frontLayout(u: Unit, gap = FRONT_GAP): FrontSlot[] {
 
   // Door band and drawer band share the height: drawers get one equal share each, doors the rest.
   const shares = drawers + 1;
-  const bandH = (H - (shares + 1) * gap) / shares;
+  const bandH = Math.max(0, (H - (shares + 1) * gap) / shares);
   const drawerTop = (u.drawerAt ?? 'top') === 'top';
-  const drawerH = explicit
+  const drawerBand = explicit
     ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * gap
     : drawers * bandH + Math.max(0, drawers - 1) * gap;
-  const doorH = H - drawerH - 2 * gap - (drawers ? gap : 0);
-  const doorY = drawerTop ? gap : gap + drawerH + gap;
+  // The band the doors fill is what the drawers leave, less the one reveal between the two bands: the reveals at the
+  // top and the bottom are already outside the opening.
+  const doorH = Math.max(0, H - drawerBand - (drawers ? gap : 0));
+  const doorY = drawerTop ? base : base + drawerBand + gap;
   const widths = leafWidths(u, gap);
   let x = gap;
   widths.forEach((w, i) => {
     out.push({ kind: 'door', index: i, face: faceAt(i), x, y: doorY, w, h: doorH });
     x += w + gap;
   });
-  if (drawerTop) {
-    // stack the explicit heights upward from the top of the door band, so the top drawer stays at the top
+  if (drawers) {
     const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
-    let yTop = H - gap;
-    for (let i = drawers - 1; i >= 0; i--) {
-      const h = heights[i]!;
-      yTop -= h;
-      out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y: yTop, w: W - 2 * gap, h });
-      yTop -= gap;
-    }
-  } else {
-    const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
-    let y = gap;
-    for (let i = 0; i < drawers; i++) {
-      const h = heights[i]!;
-      out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y, w: W - 2 * gap, h });
-      y += h + gap;
+    if (drawerTop) {
+      // stack the explicit heights downward from the top of the opening, so the top drawer stays at the top
+      let yTop = top;
+      for (let i = drawers - 1; i >= 0; i--) {
+        const h = heights[i]!;
+        yTop -= h;
+        out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y: yTop, w: W - 2 * gap, h });
+        yTop -= gap;
+      }
+    } else {
+      let y = base;
+      for (let i = 0; i < drawers; i++) {
+        const h = heights[i]!;
+        out.push({ kind: 'drawer', index: i, face: faceAt(i), x: gap, y, w: W - 2 * gap, h });
+        y += h + gap;
+      }
     }
   }
   return out;
