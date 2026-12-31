@@ -1,5 +1,5 @@
 import { unitNumbers } from '../core/numbering';
-import { hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTowelBar, SINK_TOWEL } from '../core/baseDetails';
+import { canPlinth, hasSinkBase, isSinkUnit, plinthColour, plinthHeight, sinkModel, sinkTowelBar, SINK_TOWEL } from '../core/baseDetails';
 import { applianceKindOf } from '../core/applianceNames';
 import { hoodDuctTop } from '../core/applianceParts';
 import { bidi, fmtMm } from '../core/format';
@@ -318,8 +318,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(`<circle cx="${cx.toFixed(1)}" cy="${y(cy).toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" data-kind="unit-number" data-id="${esc(u.id)}"/>`);
       out.push(`<text x="${cx.toFixed(1)}" y="${y(cy - r * 0.36).toFixed(1)}" font-size="${(r * 1.3).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`);
     }
-    const plinth = plinthHeight(u);
-    if (plinth) out.push(rect(u.along, u.elevation, u.width, plinth, '', `data-kind="plinth" data-id="${esc(u.id)}" fill="${plinthColour(u)}" stroke="#27241f" stroke-width="8"`));
+    // The foot is drawn from the floor to the bottom of the body, whatever the unit's own convention: a base on the
+    // floor carries the plinth inside its height, and a base standing at 80 carries its body in the height and the
+    // 80 mm under it in the elevation. Drawing it from the elevation upward put the band over the doors of every
+    // unit in his 4100 kitchen, and the fix above (no double subtraction) would have left those units floating.
+    const plinthTop = canPlinth(u) ? u.elevation + plinthHeight(u) : 0;
+    if (plinthTop > 0) out.push(rect(u.along, 0, u.width, plinthTop, '', `data-kind="plinth" data-id="${esc(u.id)}" fill="${plinthColour(u)}" stroke="#27241f" stroke-width="8"`));
     const basin = sinkModel(p,u);
     if (basin) {
       const z = u.elevation + u.height + worktopOf(p).thickness;
@@ -500,11 +504,11 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       if (c.vertex === wall) out.push(rect(0, c.elevation + c.height, c.legA, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
       if (prev === wall) out.push(rect(L - c.legB, c.elevation + c.height, c.legB, worktopOf(p).thickness, 'work', `data-kind="worktop" data-id="${esc(c.id)}"`));
     }
-    const plinth = plinthHeight(c);
-    if (plinth) {
+    const plinthTopC = canPlinth(c) ? c.elevation + plinthHeight(c) : 0;
+    if (plinthTopC > 0) {
       const attr = `data-kind="plinth" data-id="${esc(c.id)}" fill="${plinthColour(c)}" stroke="#27241f" stroke-width="8"`;
-      if (c.vertex === wall) out.push(rect(0,c.elevation,c.legA,plinth,'',attr));
-      if (prev === wall) out.push(rect(L-c.legB,c.elevation,c.legB,plinth,'',attr));
+      if (c.vertex === wall) out.push(rect(0,0,c.legA,plinthTopC,'',attr));
+      if (prev === wall) out.push(rect(L-c.legB,0,c.legB,plinthTopC,'',attr));
     }
     // The corner's fronts, from the mechanism it is built with: the folding pair has a leaf on each leg, a blind
     // corner has its door on one leg and the other closed behind the neighbour, and the 135° chamfer's door is seen

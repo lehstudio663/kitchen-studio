@@ -72,9 +72,28 @@ export function plinthHeight(u: Unit): number {
   // does not divide it into 200 + 620, and the height of that strip comes from SINK_FIXED_HEIGHT (65, from his own unit)
   // or from a stored record, never from an assumed 200.
   const noPlinthForPullout = u.pullout !== undefined && u.plinth === undefined;
-  const height = u.plinth && Number.isFinite(u.plinth.height)
-    ? u.plinth.height
-    : (u.plinth === undefined && (u.elevation > 0 || noPlinthForPullout) ? (noPlinthForPullout ? 0 : u.elevation) : PLINTH_HEIGHT);
+  /**
+   * What a unit's own height includes, in the one rule the app now follows:
+   *
+   * 1. A unit that stands above the floor (`elevation > 0`) carries its BODY in `height` and stands at its own level:
+   *    the 80 mm under it is the elevation, not a slice of the height. Reading the elevation as a plinth as well
+   *    subtracted it twice, and his own stored kitchen - 820 body at 80 - printed a 735 door on a cabinet whose door
+   *    is 815. An explicit plinth record does not override this: `grey-matt` carries 820 / 80 / plinth 80 and it is
+   *    the same cabinet as the one with no record at all.
+   * 2. A unit that stands on the floor takes the plinth OUT of its height: 900 with an 80 plinth leaves a 820 body.
+   *    A record says how thick that plinth is; no record means the standard 80, and removing it is `noPlinth`.
+   * 3. Anything else - an upper, an appliance, a filler - has no plinth.
+   *
+   * The rule is about the height only. Where the plinth is DRAWN is a separate question, answered by the strip from
+   * the floor to the body's bottom, so an elevated unit still shows its foot.
+   */
+  const height = u.plinth === undefined && noPlinthForPullout
+    ? 0
+    : u.elevation > 0
+      ? 0
+      : u.plinth && Number.isFinite(u.plinth.height)
+        ? u.plinth.height
+        : PLINTH_HEIGHT;
   if (height <= 0) return 0;
   return Math.max(0, Math.min(height, u.height - (hasSinkBase(u) ? 90 : 50)));
 }
@@ -202,8 +221,16 @@ export function plinthSpans(p: Project, wall: number): Array<{ from: number; to:
 
 /** Slightly recessed plinth geometry, independent of footprint/dimension and collision calculations. */
 export function plinthPart(p: Project, u: Unit): BasePart | null {
+  // A foot belongs to a floor-standing cabinet only: `plinthHeight` is 0 for an upper, but an upper still stands at
+  // 1500, so `elevation + plinthHeight` would have drawn a 1500 mm plinth under every wall unit in the kitchen.
+  if (!canPlinth(u)) return null;
   const h = plinthHeight(u);
-  if (h <= 0) return null;
+  // Where the foot is DRAWN is not the same question as how much of the unit's height it takes. A unit standing at its
+  // own elevation carries its body in `height` and the 80 mm under it in `elevation`, so `plinthHeight` is 0 there and
+  // the strip still has to be drawn: the foot runs from the floor to the bottom of the body, which is `elevation` plus
+  // whatever slice of the height the plinth takes. One line for both conventions.
+  const top = u.elevation + h;
+  if (top <= 0) return null;
   if (u.shape === 'straight') {
     // One part per run, drawn with the first unit of the run; every other unit in it answers null.
     const span = plinthSpans(p, u.wall).find((s) => s.unitIds.includes(u.id));
@@ -216,7 +243,7 @@ export function plinthPart(p: Project, u: Unit): BasePart | null {
     return {
       id: `plinth-run-${u.wall}-${Math.round(span.from)}`, unitId: u.id,
       points: [at(span.from, 0), at(span.to, 0), at(span.to, depth), at(span.from, depth)],
-      z0: u.elevation > 0 ? u.elevation - h : u.elevation, z1: u.elevation > 0 ? u.elevation : h, colour: plinthColour(u), cue: 'plinth',
+      z0: 0, z1: top, colour: plinthColour(u), cue: 'plinth',
     };
   }
   // A corner carries its own foot: its body starts at the top of the plinth, and the two wall runs meet its legs.
@@ -228,8 +255,7 @@ export function plinthPart(p: Project, u: Unit): BasePart | null {
   // the foot met nothing. A joiner sets the plinth back from the door face, not from the wall.
   const insetRaw = offsetPolygon(fp, PLINTH_SETBACK);
   const inset = insetRaw.map((q, i) => (onAWall(p, fp[i]!) ? fp[i]! : q));
-  const z0 = u.elevation > 0 ? u.elevation - h : u.elevation;
-  return { id: `plinth-${u.id}`, unitId: u.id, points: inset.length >= 3 ? inset : fp, z0, z1: z0 + h, colour: plinthColour(u), cue: 'plinth' };
+  return { id: `plinth-${u.id}`, unitId: u.id, points: inset.length >= 3 ? inset : fp, z0: 0, z1: top, colour: plinthColour(u), cue: 'plinth' };
 }
 
 /** True when a point lies on one of the room's walls: a foot's back edge stays there, its front edge moves. */
