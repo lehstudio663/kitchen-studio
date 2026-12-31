@@ -64,7 +64,8 @@ test('the two leaves: one on each leg, joined at the corner, one handle', () => 
   // The leg less the other leg's front, less one FRONT_GAP: 2.5 now, so 297.5 not 297.
   assert.equal(f[0]!.width, 900 - 600 - 2.5);
   assert.equal(f[1]!.width, 900 - 600 - 2.5);
-  assert.equal(f[0]!.height, 900 - 2.5 * 2);
+  // The leaf fills the OPENING: a 900 base on an 80 plinth has 815 of front, not the 895 the unit's own height gave.
+  assert.equal(f[0]!.height, 815);
   // The 135° corner has ONE door across the diagonal, and it is a front like any other: it reaches the cut list.
   const chamferLeaves = cornerFronts(lCorner({ cornerKind: undefined }));
   assert.equal(chamferLeaves.length, 1, 'the 135 has one chamfer door');

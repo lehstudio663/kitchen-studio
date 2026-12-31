@@ -1,6 +1,7 @@
 import type { Unit } from './types';
 import { FRONT_GAP, frontOpening, frontSpan } from './fronts2';
 import { PANEL_GAP, plinthHeight } from './baseDetails';
+import { cornerLeaves } from './corner';
 
 /**
  * The front of a unit, as a list of slots in unit-local millimetres (x from the left edge, y from the bottom).
@@ -99,7 +100,11 @@ export function frontsProblemData(u: Unit, gap = FRONT_GAP): FrontProblem | null
     if (dh.length !== drawers) return { code: 'DRAWER_COUNT', data: { given: dh.length, drawers } };
     if (dh.some((h) => !(h > 0))) return { code: 'DRAWER_ZERO', data: {} };
     const bank = dh.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * gap;
-    const room = n > 0 ? u.height - 3 * gap - 100 : u.height - 2 * gap;
+    // The room a drawer bank has is measured on the OPENING, not on the unit: a base on an 80 plinth has 820 of front,
+    // and a bank that fits 820 was refused as too tall for 900. The doors take a band plus one reveal, so the 100 mm
+    // margin stays as it was.
+    const opening = frontOpening(u);
+    const room = n > 0 ? opening - gap - 100 : opening;
     if (bank > room + 0.5) return { code: 'DRAWER_SUM', data: { sum: Math.round(bank), height: u.height } };
   }
   return null;
@@ -208,30 +213,15 @@ export interface CornerLeaf {
 }
 
 /**
- * The two leaves of the L corner. They meet at the corner on a hinge in the middle, so one handle opens
- * both and they fold together like a book.
+ * A corner's leaves, as the sheet needs them: which side each one is on, where it starts and how big it is.
+ *
+ * ONE source. The mechanism module decides which leaves a corner has - the folding pair, the single door across a 135°
+ * diagonal, the drawer fronts, the blind door - and how tall they are. This function used to repeat that arithmetic
+ * with `u.height - 2 * gap`, so the drawn cut list, the door schedule and the unit detail printed an 895 leaf on the
+ * same cabinet whose CSV, elevation and 3D printed 815: two numbers for one leaf on one sheet. It also answered a
+ * single diagonal door for every corner that was not the folding pair, blind corners included.
  */
 export function cornerFronts(u: Unit, gap = FRONT_GAP): CornerLeaf[] {
   if (u.shape !== 'corner') return [];
-  if (u.cornerKind !== 'lFold') {
-    /**
-     * A 135° corner has ONE door, across the diagonal. It was missing from the cut list entirely: the list asked for
-     * the corner's leaves, this function answered an empty list for anything that was not the folding pair, and the
-     * door, its bars and its glass never reached the sheet.
-     */
-    const across = Math.hypot(u.legA - u.depthB, u.legB - u.depthA);
-    const width = across - 2 * gap;
-    const height = u.height - 2 * gap;
-    if (!(width > 0) || !(height > 0)) return [];
-    return [{ side: 'face', face: doorFace(u), along: gap, width, height }];
-  }
-  const h = u.height - 2 * gap;
-  const out: CornerLeaf[] = [];
-  const wA = u.legA - u.depthB - gap;
-  const wB = u.legB - u.depthA - gap;
-  const fa = u.leafTypes?.[0] ?? doorFace(u);
-  const fb = u.leafTypes?.[1] ?? doorFace(u);
-  if (wA > 0) out.push({ side: 'A', face: fa, along: gap, width: wA, height: h });
-  if (wB > 0) out.push({ side: 'B', face: fb, along: gap, width: wB, height: h });
-  return out;
+  return cornerLeaves(u, gap).map((l) => ({ side: l.side, face: l.face, along: l.along, width: l.width, height: l.height }));
 }
