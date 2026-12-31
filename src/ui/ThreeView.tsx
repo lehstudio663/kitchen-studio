@@ -64,7 +64,7 @@ interface Props {
    * How the fronts stand: shut, every leaf open and every drawer out, or only the picked unit's. A workshop asks for
    * a particular shape of the same kitchen, so this is a control and not a default.
    */
-  swing?: 'auto' | 'closed' | 'all' | 'one';
+  swing?: 'closed' | 'all' | 'one';
   /** Carcasses see-through in the technical view: what is inside a cabinet without opening it. */
   transparent?: boolean;
   preset: ViewPreset;
@@ -513,16 +513,15 @@ const CULL_CENTRE = new THREE.Vector3();
  * opens on, and he pressed it and the cabinets stayed open. The drawing needs the inside to exist, not the doors to
  * be open; `internals` already builds the inside, so the swing stays his.
  */
-export function swingModeFor<T extends string>(swing: T, drawing: boolean): T {
-  // `auto` is the app's own answer and not a mode of its own: a drawing shows the inside, a render shows the kitchen
-  // the client is buying. Any explicit choice — shut, all open, the selected unit — is the owner's and is returned
-  // untouched, in both views: that is the difference between this and the forced-open drawing he complained about.
-  if (swing === 'auto') return (drawing ? 'all' : 'closed') as T;
+export function swingModeFor<T extends string>(swing: T, _drawing: boolean): T {
+  // No mode has an opinion about the fronts any more. `auto` (open in the drawing, shut in the render) was the second
+  // attempt at guessing what he wants, and he answered it the same way he answered the first: «أنا عايز الوحدات تتقفل
+  // وتتفتح زي ما أنا عايز» (31 Dec). The swing is his, and `closed` is only where it starts.
   return swing;
 }
 
 export function ThreeView({
-  project, selected, onSelect, showCeiling, showWalls, presentation, technical: technicalProp = false, capturePaper = false, flat = false, swing = 'auto', transparent = false,
+  project, selected, onSelect, showCeiling, showWalls, presentation, technical: technicalProp = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
   preset, presetSignal, measure, onSize,
 }: Props): ReactElement {
   /**

@@ -8,14 +8,13 @@ import type { ViewPreset } from './ThreeView';
 import { PRESENTATIONS, type Presentation } from './three/presentation';
 
 /**
- * How the fronts stand. `auto` is the app's own answer: open in the drawing, shut in the lit render.
+ * How the fronts stand: his, always, and shut until he says otherwise.
  *
- * The owner asked for the drawing to show the inside — «الأبواب والأدراج تفتح في العرض الهندسي، والداخل باين» (30 Dec) —
- * and the view used to force every door open, which made «إغلاق الدرف» a button that did nothing (his complaint). Both
- * are answered by a state that is neither: until he picks one, the drawing opens the fronts and the render shuts them,
- * and the moment he presses a control his choice is what the view does, in both modes.
+ * A drawing that opened the fronts by itself was tried twice and both times the owner said the same thing — «أنا عايز
+ * الوحدات تتقفل وتتفتح زي ما أنا عايز» (31 Dec). The view has no opinion: `closed` is where it starts, and the control
+ * is what opens it.
  */
-export type SwingMode = 'auto' | 'closed' | 'all' | 'one';
+export type SwingMode = 'closed' | 'all' | 'one';
 
 export interface View3d {
   preset: ViewPreset;
@@ -47,7 +46,7 @@ export interface View3d {
 export const DEFAULT_VIEW_3D: View3d = {
   preset: 'paper', signal: 0, ceiling: false, walls: true,
   presentation: 'technical', technical: true, flat: false,
-  swing: 'auto', transparent: false,
+  swing: 'closed', transparent: false,
 };
 
 /**

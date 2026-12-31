@@ -190,10 +190,10 @@ export const SASH_DEPTH_MM = 25;
 
 export function buildScene(
   p: Project,
-  // The mode is the app's `SwingMode`, and it carries `auto` too: a type copied by hand into a second file goes stale
-  // the day the first one grows (it did - the widening in `viewMode.ts` broke `tsc` here), so the builder names the
-  // union once more but the same one, with `auto` resolved before it ever reaches this function.
-  opt: { internals?: boolean; swing?: { mode: 'auto' | 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
+  // The mode is the app's `SwingMode`, named once more here: a type copied by hand into a second file goes stale the
+  // day the first one grows (it did - a widening in `viewMode.ts` broke `tsc` here), so the two lists are kept equal by
+  // hand and by a test. There is no `auto`: the builder is told the swing, it does not decide one.
+  opt: { internals?: boolean; swing?: { mode: 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
 ): Scene {
   const boxes: SceneBox[] = [];
   const polygons: ScenePolygon[] = [];
@@ -639,7 +639,12 @@ export function buildScene(
     // draws a 200 mm fixed front over two doors, and with no plate behind that 6 mm slot the dark behind it showed as
     // a black bar across the face. The test is whether the unit has fronts of its own, not what it is called.
     const ownFronts = (u.leaves ?? 0) > 0 || (u.doors ?? 0) > 0 || (u.drawers ?? 0) > 0 || (u.drawerHeights?.length ?? 0) > 0;
-    if ((u.category !== 'appliance' || ownFronts) && u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
+    // …and only while the leaves are SHUT. The plate is a shadow in a slot between two leaves; with the leaves open
+    // there is no slot, and the plate stays where the fronts were - a near-black sheet across the front of a unit whose
+    // doors have swung open, which is the cabinet looking shut behind its own open leaves («الدرف طالعة برّه ومقفولة
+    // بره في نفس الوقت», owner, 31 Dec).
+    const frontsOpen = opt.swing?.mode === 'all' || (opt.swing?.mode === 'one' && opt.swing.unitId === u.id);
+    if (!frontsOpen && (u.category !== 'appliance' || ownFronts) && u.shape === 'straight' && frontsAreDrawn(u) && frontsOf(u).length > 1 && u.wall !== undefined) {
       const frs = frontsOf(u);
       const fBack = unitFaceOf(p, u);
       if (fBack) {
@@ -823,7 +828,7 @@ export function buildScene(
         // between two leaves must read as shadow, not as the pale carcass. Without it a free-standing column came out
         // one part short of the same column on a wall, and its joint read as no joint.
         const frsFree = frontsOf(u);
-        if ((u.category !== 'appliance' || ownFronts) && frsFree.length > 1) {
+        if (!frontsOpen && (u.category !== 'appliance' || ownFronts) && frsFree.length > 1) {
           const qx0 = Math.min(...frsFree.map((q) => q.x)) + 2, qx1 = Math.max(...frsFree.map((q) => q.x + q.width)) - 2;
           const qz0 = bottom + Math.min(...frsFree.map((q) => q.y)) + 2;
           const qz1 = bottom + Math.max(...frsFree.map((q) => q.y + q.height)) - 2;

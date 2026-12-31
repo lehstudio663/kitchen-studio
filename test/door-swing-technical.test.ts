@@ -15,16 +15,11 @@ test('and an open swing is still the one he asked for', () => {
   assert.equal(swingModeFor('one', false), 'one');
 });
 
-test('until he picks a swing, the drawing shows the inside and the render shows the kitchen', () => {
-  // 30 Dec: «الأبواب والأدراج تفتح في العرض الهندسي، والداخل باين». The old forced-open drawing is what made «إغلاق
-  // الدرف» a dead button; `auto` answers both — open where he reads the inside, shut where the client sees a kitchen —
-  // and any choice of his own wins in both views, which is the test above.
-  assert.equal(swingModeFor('auto', true), 'all');
-  assert.equal(swingModeFor('auto', false), 'closed');
-});
-
-test('the app opens on the automatic swing, not on a closed one', async () => {
+test('the app opens with the fronts shut, and no mode opens them behind his back', async () => {
+  // «أنا عايز الوحدات تتقفل وتتفتح زي ما أنا عايز» (31 Dec): a default that opens by itself is the app deciding, and he
+  // said twice that the decision is his. `closed` is where the tab starts; the control is what opens it.
   const { DEFAULT_VIEW_3D } = await import('../src/ui/viewMode');
-  assert.equal(DEFAULT_VIEW_3D.swing, 'auto', 'the tab opens with the fronts following the mode, not shut by default');
-  assert.equal(DEFAULT_VIEW_3D.presentation, 'technical', 'and it opens on the drawing, which is where the inside shows');
+  assert.equal(DEFAULT_VIEW_3D.swing, 'closed', 'the tab opens shut');
+  assert.equal(swingModeFor('closed', true), 'closed', 'and the drawing does not open them');
+  assert.equal(swingModeFor('closed', false), 'closed');
 });
