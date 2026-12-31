@@ -405,6 +405,10 @@ export async function fitPage(
   /** The colour key, printed in the footer band. The drawing's own box and scale are fitted before this is drawn. */
   key?: Array<[string, string]>,
 ): Promise<string> {
+  // The page's header line travels through the frame as an attribute, because the frame rebuilds the root tag. A line
+  // dropped here is a line the paper never sees: the first canvas build put the line in the page and this function
+  // rebuilt the page without it, and the report printed with no header at all (owner, 31 Dec).
+  const lineAttr = / data-line="[^"]*"/.exec(svg)?.[0] ?? '';
   // One title per page. The frame prints the heading, so a drawing that also carries that same line prints it twice —
   // and the page that did showed «تفصيل ركنة ١٣٥°» over «تفصيل وحدة — ركنة ١٣٥° (900×820)» with no way to tell which
   // one the workshop should read. The duplicate is dropped BEFORE the ink is measured, so the empty band it left does
@@ -771,7 +775,7 @@ export async function fitPage(
   const paperLegible = (svg: string): string =>
     svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= paperFloorUnits ? m : `font-size="${paperFloorUnits.toFixed(1)}"`));
   const furniture = paperLegible(heading + headerLine + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar));
-  const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10" data-kind="page">`
+  const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10"${lineAttr} data-kind="page">`
     + white
     + fontFaces()
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
@@ -830,25 +834,85 @@ async function ensureSheetFace(): Promise<void> {
     await document.fonts.load('48px "Noto Sans Arabic"');
   } catch { /* measured and drawn by one context anyway */ }
 }
-/** Draw the header line on the page's own canvas, right to left, every x from a measurement of the same context. */
-function drawCanvasLine(ctx: CanvasRenderingContext2D, line: CanvasLine, k: number): void {
-  const fs = line.fs * k;
-  ctx.font = `${fs.toFixed(3)}px "Noto Sans Arabic", sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  let cursor = line.right * k;
-  for (const run of line.runs) {
-    cursor -= run.g * fs;
-    const runW = ctx.measureText(run.t).width;
-    ctx.fillStyle = run.c;
-    ctx.fillText(run.t, cursor - runW, line.y * k);
-    cursor -= runW;
+/**
+ * The header line, drawn once on a canvas and carried into the page as PIXELS.
+ *
+ * Every earlier version put the line in the page as SVG text and asked a renderer to lay it out, and every one of them
+ * printed words on top of each other or lost the line entirely: the page is built here, rasterised elsewhere, and
+ * measured somewhere else again, and no two of those engines agree about a font they cannot both see. A picture is not
+ * a layout problem. The canvas that measures the runs also draws them, at 8 pixels to the page's unit, and the page
+ * carries the result as an `<image>` at the exact place the line belongs - no text, no font, no bidi, no second engine.
+ * Whatever renders the page renders those pixels, and it cannot make them overlap.
+ *
+ * In Node there is no canvas and no document: the page keeps its `data-line` and goes out without the line, which is
+ * why the gate has to call this too. A page whose line is a picture cannot print a different line than the one drawn.
+ */
+export async function bakeHeaderLine(svg: string): Promise<string> {
+  const parsed = canvasLineOf(svg);
+  if (!parsed.line || typeof document === 'undefined') return parsed.svg;
+  const line = parsed.line;
+  try {
+    await ensureSheetFace();
+    const probe = document.createElement('canvas').getContext('2d');
+    if (!probe) return parsed.svg;
+    // 8 px to the page unit: the line's em is 48 units, so 384 px - the same order as the page raster's own type.
+    const S = 8;
+    const fs = line.fs * S;
+    probe.font = `${fs.toFixed(2)}px "Noto Sans Arabic", sans-serif`;
+    probe.textAlign = 'left';
+    probe.textBaseline = 'alphabetic';
+    // Placed in the page it is handed, which is the framed page: the frame's margin and heading band, in tenths of a
+    // millimetre. The payload's own x was the report's before the frame rebuilt it, and a line drawn at those numbers
+    // lands outside a page that has been refitted - which is exactly how a header disappears without a trace.
+    const vb = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(parsed.svg);
+    const pageW = Number(vb?.[1] ?? 2970);
+    const right = pageW - 80;
+    const lineY = 230;
+    let cursor = right;
+    let left = right;
+    const placed: { t: string; c: string; x: number; w: number }[] = [];
+    for (const run of line.runs) {
+      cursor -= run.g * line.fs;
+      const runW = probe.measureText(run.t).width / S;
+      placed.push({ t: run.t, c: run.c, x: cursor - runW, w: runW });
+      left = cursor - runW;
+      cursor -= runW;
+    }
+    const span = right - left;
+    if (!(span > 0)) return parsed.svg;
+    // The ink's own box, measured by the same context, with a pixel of room so no edge is clipped.
+    let ascent = 0;
+    let descent = 0;
+    for (const p of placed) {
+      const m = probe.measureText(p.t);
+      ascent = Math.max(ascent, m.actualBoundingBoxAscent / S);
+      descent = Math.max(descent, m.actualBoundingBoxDescent / S);
+    }
+    const padU = 1;
+    const hUnits = ascent + descent + padU * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(span * S));
+    canvas.height = Math.max(1, Math.ceil(hUnits * S));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return parsed.svg;
+    ctx.font = `${fs.toFixed(2)}px "Noto Sans Arabic", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const baseY = (padU + ascent) * S;
+    for (const p of placed) {
+      ctx.fillStyle = p.c;
+      ctx.fillText(p.t, (p.x - left) * S, baseY);
+    }
+    const href = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
+    const image = `<image x="${left.toFixed(2)}" y="${(lineY - ascent - padU).toFixed(2)}" width="${span.toFixed(2)}" height="${hUnits.toFixed(2)}" preserveAspectRatio="none" href="${href}"/>`;
+    return parsed.svg.replace('</svg>', `${image}</svg>`);
+  } catch {
+    return parsed.svg;
   }
 }
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number; stats: { mean: number; ink: number } }> {
-  const parsed = canvasLineOf(svg);
-  svg = parsed.svg;
-  if (parsed.line) await ensureSheetFace();
   const { w, h } = viewBoxOf(svg);
   const k = targetWidthPx / w;
   const canvas = document.createElement('canvas');
@@ -890,7 +954,6 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w0, h0);
     ctx.drawImage(img, 0, 0, w0, h0);
-    if (parsed.line) drawCanvasLine(ctx, parsed.line, w0 / w);
     measure();
     return canvas.toDataURL(type, 0.92);
   };
@@ -909,7 +972,6 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
     ctx2.fillStyle = '#ffffff';
     ctx2.fillRect(0, 0, w0, h0);
     ctx2.drawImage(img, 0, 0, w0, h0);
-    if (parsed.line) drawCanvasLine(ctx2, parsed.line, w0 / w);
     url = canvas.toDataURL(type, 0.92);
   }
   const out = { bytes: b64(url.slice(url.indexOf(',') + 1)), width: w0, height: h0, stats };
@@ -1351,7 +1413,7 @@ export async function sheetPdf(
     // The report is as many pages as its rules need. One page held the whole list and drew the rest past the foot of
     // the sheet: the rules that did not fit were never printed, and the ones that half-fitted printed on the edge.
     const reportSvgs: string[] = [];
-    for (const svgPage of preflightPages(p, pf)) reportSvgs.push(await fitPage(svgPage, 'تقرير الفحص'));
+    for (const svgPage of preflightPages(p, pf)) reportSvgs.push(await bakeHeaderLine(await fitPage(svgPage, 'تقرير الفحص')));
     const reps: Array<Awaited<ReturnType<typeof raster>>> = [];
     for (const svgPage of reportSvgs) reps.push(await raster(svgPage, RASTER_PX, 'image/jpeg'));
     // Backwards, because every page of the report goes in front of the ones already there, in its own order.

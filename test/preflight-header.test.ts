@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { preflightPages } from '../src/export/preflightSheet';
 import { preflight } from '../src/core/preflight';
+import { fitPage } from '../src/export/sheet';
 import type { Project } from '../src/core/types';
 
 /**
@@ -90,4 +91,18 @@ test('the header line is not printed as SVG text any more', () => {
     const subtitle = [...svg.matchAll(/<text[^>]*font-size="48"[^>]*>([\s\S]*?)<\/text>/g)];
     assert.equal(subtitle.length, 0, `page ${i + 1}: the subtitle is still ${subtitle.length} SVG text run(s)`);
   }
+});
+
+test('the frame keeps the header line request: a page rebuilt without it prints no line', async () => {
+  const p = fixture();
+  const pages = preflightPages(p, preflight(p), new Date('2026-12-31T00:00:00Z'));
+  const framed = await fitPage(pages[0]!, 'تقرير الفحص');
+  // `fitPage` throws the page's own `<svg ...>` tag away and builds a new one with `data-scale`, `data-page-units-per-mm`
+  // and `data-kind` on it. The header line travels as `data-line`, and the first canvas build put the line in the page
+  // and then lost it here: the report printed with a title and no header at all. The request has to survive the frame.
+  const found = / data-line="([^"]*)"/.exec(framed);
+  assert.ok(found, 'fitPage rebuilt the page without data-line: the line never reaches the canvas');
+  const line = JSON.parse(decodeURIComponent(found[1]!)) as Line;
+  assert.ok(line.runs.length > 0, 'the line survived as an empty request');
+  assert.match(framed, /data-kind="page"/, 'the framed page is not the page the canvas paints');
 });
