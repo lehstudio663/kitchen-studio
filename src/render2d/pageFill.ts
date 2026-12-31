@@ -9,7 +9,7 @@
 export interface InkBox { w: number; h: number }
 
 /** The frame's own page: A4 in tenths of a millimetre, a 10 mm margin, a 15 mm heading band and a 17 mm footer. */
-export const PAGE = { long: 2970, short: 2100, pad: 200, head: 150, foot: 170 } as const;
+export const PAGE = { long: 2970, short: 2100, pad: 80, head: 150, foot: 170 } as const;
 
 /**
  * The paper that shows the drawing largest: landscape or portrait, whichever fits it better.
@@ -18,10 +18,11 @@ export const PAGE = { long: 2970, short: 2100, pad: 200, head: 150, foot: 170 } 
  * size to the frame's heading and footer bands; on a portrait sheet the same drawing fills 58% of the paper instead of
  * 48%. Both are measured, and the better one is the page.
  */
-export function paperFor(ink: InkBox): { w: number; h: number } {
-  const landscape = { w: PAGE.long, h: PAGE.short };
-  const portrait = { w: PAGE.short, h: PAGE.long };
-  return share(ink, portrait) > share(ink, landscape) ? portrait : landscape;
+export function paperFor(_ink: InkBox): { w: number; h: number } {
+  // ONE orientation for the whole file. A sheet that turns the paper over every other page is a sheet a joiner turns
+  // over in his hands: the gate found 16 portrait pages among 60 and the owner refused the mix outright. Landscape,
+  // every page, and a narrow unit simply leaves some paper empty - which he accepted.
+  return { w: PAGE.long, h: PAGE.short };
 }
 
 function share(ink: InkBox, paper: { w: number; h: number }): number {

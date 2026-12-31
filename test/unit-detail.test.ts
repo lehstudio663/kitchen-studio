@@ -57,8 +57,10 @@ test('a corner unit is detailed with its own leaves, the ones the cut list cuts'
   const leaves = cornerFronts(corner);
   assert.equal(n.fronts.length, leaves.length, 'one detail row per real leaf');
   for (let i = 0; i < leaves.length; i += 1) {
-    assert.equal(n.fronts[i]!.widthMm, Math.round(leaves[i]!.width), 'the width the cut list cuts');
-    assert.equal(n.fronts[i]!.heightMm, Math.round(leaves[i]!.height), 'and the height');
+    // The page carries the leaf's own size to a tenth of a millimetre: rounding it to a whole one made a 347.5 leaf
+    // print as 348 and read as «the corner subtracts 2, not 2.5».
+    assert.ok(Math.abs(n.fronts[i]!.widthMm - leaves[i]!.width) <= 0.05, 'the width the cut list cuts');
+    assert.ok(Math.abs(n.fronts[i]!.heightMm - leaves[i]!.height) <= 0.05, 'and the height');
   }
 });
 

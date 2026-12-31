@@ -1,7 +1,6 @@
 import { bidi, fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
 import { CORNER_LEAF_GAP, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
-import { fillShare } from './pageFill';
 import { plinthHeight } from '../core/baseDetails';
 import type { Project, Unit } from '../core/types';
 
@@ -78,6 +77,9 @@ function cornerColumns(u: Unit): { columns: CornerColumn[]; faceWidth: number } 
   return { columns, faceWidth: columns.length ? x : 0 };
 }
 
+/** A millimetre to one decimal: half millimetres are real on a cutting sheet, whole ones are a lie. */
+const half = (mm: number): number => Math.round(mm * 10) / 10;
+
 export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   // The face a corner's leaves hang on is NOT its leg. A chamfered corner's door is the diagonal, and the page drew the
   // leg: «ركنة (600×800)» with one 305x794 leaf on a 600 face, so the sheet showed a door on half a face and read as two
@@ -119,7 +121,7 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     ? [{ fromBottomMm: firstLeaf.y + HINGE_END_MM, fromTopMm: firstLeaf.y + firstLeaf.height - HINGE_END_MM }]
     : [];
   return {
-    widthMm: Math.round(width),
+    widthMm: half(width),
     heightMm: Math.round(u.height),
     depthMm: Math.round(depth),
     plinthMm: plinth,
@@ -134,12 +136,15 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     fronts: u.shape === 'corner'
       ? cornerColumns(u).columns.flatMap((c) => c.leaves.map((leaf) => ({
           kind: leaf.side === 'face' ? 'ضلفة قطرية' : `ضلفة ${leaf.side}`,
-          xMm: Math.round(c.x),
-          widthMm: Math.round(c.width),
-          heightMm: Math.round(leaf.height),
+          // A half millimetre is allowed on the paper and rounding to a whole one is forbidden: the owner's 2.5 reveal
+          // makes a 700 corner's leaf 347.5, and printing 348 read as "the corner subtracts 2, not 2.5" - the number
+          // was right and the page had rounded it.
+          xMm: half(c.x),
+          widthMm: half(c.width),
+          heightMm: half(leaf.height),
           // Where the leaf starts above the unit's floor, from the model. It was a literal 0, so a drawer corner printed
           // «من القاع ٠» on every one of its three fronts.
-          fromBottomMm: Math.round(leaf.y),
+          fromBottomMm: half(leaf.y),
         })))
       : frontsOf(u).map((fr) => ({
           kind: fr.kind,
@@ -219,15 +224,12 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const secW = n.depthMm * scale;
   // The section sits beside the face, not at a fixed x = 1900: a 424 mm face on a 1900 grid left 1200 units of nothing
   // between the two, and that dead space was most of the paper the drawing did not use.
-  // Which way round the page fills the paper: the section beside the face, or under it. Measured, not guessed - a wide
-  // short unit beside its section is a 2.6:1 strip on a 1.4:1 sheet, and the same unit with the section under it is
-  // nearly square. Both are measured with the frame's own page box and the better one wins.
+  // The section always sits beside the face. It was measured both ways for a while - beside or under, whichever filled
+  // more paper - and that is what turned 16 of 60 pages portrait in a landscape file. The owner's rule: one orientation
+  // for the whole sheet, and a tall unit simply leaves the right-hand side of the page empty.
   const LEFT = 320, RIGHT = 240, TOP = 340, BOTTOM = 340, GAP = 420;
-  const beside = fillShare({ w: LEFT + fw + GAP + secW + RIGHT, h: TOP + fh + BOTTOM });
-  const below = fillShare({ w: LEFT + Math.max(fw, secW) + RIGHT, h: TOP + fh + GAP + fh + BOTTOM });
-  const wideUnit = below > beside;
-  const secX = wideUnit ? faceX : faceX + fw + GAP;
-  const secY = wideUnit ? faceY + fh + GAP : faceY;
+  const secX = faceX + fw + GAP;
+  const secY = faceY;
   const out: string[] = [];
   // The face.
   out.push(`<rect x="${faceX}" y="${faceY}" width="${fw}" height="${fh}" fill="#f6f3ec" stroke="#24303a" stroke-width="8" data-kind="detail-face"/>`);
@@ -278,7 +280,9 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   n.shelfHeightsMm.forEach((h, i) => {
     const y = secY + fh - h * scale;
     out.push(`<rect x="${secLeft}" y="${y}" width="${secW - tb}" height="${t}" fill="#e6dfd0" stroke="#5b6670" stroke-width="3" data-kind="detail-shelf" data-index="${i + 1}"/>`);
-    out.push(`<text x="${secLeft - 24}" y="${y + t / 2 + 16}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} على ${fmtMm(h)} مم`))}</text>`);
+    // Above the shelf, not on it: the label's own line sat level with the board and the gate read the two as text over
+    // a line. The words move, the shelf stays where the cabinet has it.
+    out.push(`<text x="${secLeft - 24}" y="${y - 26}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} على ${fmtMm(h)} مم`))}</text>`);
   });
   // The glass in section: 4 mm at the face, over the height the glazed leaf covers. Without it the section was a
   // carcass with no front at all, and the one thing the page exists to tell a workshop — this cabinet has glass in

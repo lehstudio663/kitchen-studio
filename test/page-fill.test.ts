@@ -6,22 +6,22 @@ import { fillShare, paperFor, PAGE } from '../src/render2d/pageFill';
 import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import type { Project } from '../src/core/types';
 
-test('the paper takes the drawing\'s orientation', () => {
-  assert.deepEqual(paperFor({ w: 2400, h: 800 }), { w: PAGE.long, h: PAGE.short }, 'a wide drawing gets the landscape sheet');
-  assert.deepEqual(paperFor({ w: 800, h: 2400 }), { w: PAGE.short, h: PAGE.long }, 'a tall drawing gets the portrait sheet');
-  // and a drawing that is square to within a millimetre is not pushed onto the wrong sheet by one comparison
-  assert.deepEqual(paperFor({ w: 2086, h: 2080 }), { w: PAGE.short, h: PAGE.long });
+test('every page is landscape, whatever the drawing\'s shape', () => {
+  // One orientation for the whole file: a sheet that turns over every other page is a sheet a joiner turns over in his
+  // hands. The gate found 16 portrait pages among 60 and the owner refused the mix.
+  const landscape = { w: PAGE.long, h: PAGE.short };
+  assert.deepEqual(paperFor({ w: 2400, h: 800 }), landscape);
+  assert.deepEqual(paperFor({ w: 800, h: 2400 }), landscape);
+  assert.deepEqual(paperFor({ w: 2000, h: 2000 }), landscape);
 });
 
 test('a drawing whose shape matches the paper fills most of it', () => {
-  // A4 landscape's own proportions inside the frame's box: the ceiling on any page.
   const paper = { w: PAGE.long, h: PAGE.short };
-  const avail = { w: paper.w - PAGE.pad, h: paper.h - PAGE.pad - PAGE.head - PAGE.foot };
+  const avail = { w: paper.w - PAGE.pad * 2, h: paper.h - PAGE.pad - PAGE.head - PAGE.foot };
   const fill = fillShare({ w: avail.w, h: avail.h });
-  assert.ok(fill > 0.69, `the best any page can do is ${(fill * 100).toFixed(1)}%`);
-  // A square drawing lands just over half the paper: the frame's heading and footer bands are what it loses.
-  const square = fillShare({ w: 2000, h: 2000 });
-  assert.ok(square > 0.55 && square < 0.60, `a square fills ${(square * 100).toFixed(1)}%`);
+  assert.ok(fill > 0.75, `the best any page can do is ${(fill * 100).toFixed(1)}%`);
+  // A tall drawing on the landscape sheet leaves paper empty, and that is accepted: the fill is a soft goal now.
+  assert.ok(fillShare({ w: 800, h: 2400 }) < 0.35);
 });
 
 test('every detail page is fitted on the paper it actually gets', () => {

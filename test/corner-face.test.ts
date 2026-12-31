@@ -21,7 +21,8 @@ const r = (n: number) => Math.round(n * 10) / 10;
 test('a corner face is where its pieces end, never the sum of their positions', () => {
   // Two 397.5 leaves with the owner's 2.5 reveal: 2.5 + 397.5 + 2.5 + 397.5 + 2.5 = 802.5.
   const n = unitDetailNumbers(proj(corner()), corner());
-  assert.equal(n.widthMm, 803, 'the folded pair flattened: 397.5 + 397.5 + 3 x 2.5');
+  // Half millimetres are printed, not rounded: 397.5 + 397.5 + 3 x 2.5 = 802.5.
+  assert.equal(n.widthMm, 802.5, 'the folded pair flattened');
   // It was 1202.5 on the old line (the last leaf's offset counted twice) and 3603 once `along` became the corner's own
   // offset. Neither is a face.
   assert.notEqual(n.widthMm, 1203);
@@ -32,7 +33,7 @@ test('a single face - the 135 door or the drawer fronts - is the face, and its p
   const chamfer = corner({ cornerKind: 'chamfer135', legA: 900, legB: 900 });
   const chord = Math.hypot(900 - 600, 900 - 600);
   const n = unitDetailNumbers(proj(chamfer), chamfer);
-  assert.equal(n.widthMm, Math.round(chord), 'the face is the diagonal');
+  assert.ok(Math.abs(n.widthMm - chord) <= 0.1, `the face is the diagonal (${n.widthMm} vs ${chord.toFixed(2)})`);
   const leaf = cornerLeaves(chamfer)[0]!;
   assert.ok(Math.abs((n.widthMm - leaf.width) - 2 * CORNER_LEAF_GAP) <= 1, 'and the door is the face less its two reveals');
   // The drawer corner: three fronts of the same width, all on the one face, so the face is still the diagonal.
@@ -41,7 +42,7 @@ test('a single face - the 135 door or the drawer fronts - is the face, and its p
   const leaves = cornerLeaves(drawers);
   if (cornerMechInfo(cornerMechOf(drawers)).door === 'drawers') {
     assert.ok(leaves.length >= 1);
-    assert.equal(dn.widthMm, Math.round(chord), 'the face does not grow with the number of drawers');
+    assert.ok(Math.abs(dn.widthMm - chord) <= 0.1, 'the face does not grow with the number of drawers');
   }
 });
 
@@ -82,7 +83,7 @@ test('every front on a corner page sits inside the face it is drawn on', () => {
       const n = unitDetailNumbers(p, u);
       for (const fr of n.fronts) {
         assert.ok(fr.xMm >= 0, `${f} ${u.id}: ${fr.kind} starts before the face (${fr.xMm})`);
-        assert.ok(fr.xMm + fr.widthMm <= n.widthMm, `${f} ${u.id}: ${fr.kind} runs past the face (${fr.xMm}+${fr.widthMm} > ${n.widthMm})`);
+        assert.ok(fr.xMm + fr.widthMm <= n.widthMm + 0.05, `${f} ${u.id}: ${fr.kind} runs past the face (${fr.xMm}+${fr.widthMm} > ${n.widthMm})`);
         assert.ok(fr.fromBottomMm >= 0 && fr.fromBottomMm + fr.heightMm <= u.height, `${f} ${u.id}: ${fr.kind} is outside the height`);
       }
     }

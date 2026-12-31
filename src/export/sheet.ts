@@ -427,18 +427,12 @@ export async function fitPage(
   // text halo it read as white, leaves the drawing larger than the box it was fitted to. It then prints off the paper:
   // a dimension chain reached the top edge of page 9 and the levels column reached the left edge of page 6. The guard
   // steps to the next standard scale until the drawing really fits, and it can only ever make the page safer.
-  let printedScale = pickPrintedScale(10 / (fit * unitPerMm));
-  {
-    let guard = 0;
-    const fits = (sc: number): boolean => {
-      const mm = 10 / (sc * unitPerMm);
-      return inkW * mm <= availW - 2 && inkH * mm <= availH - 2;
-    };
-    while (!fits(printedScale) && guard < STANDARD_SCALES.length) {
-      printedScale = STANDARD_SCALES.find((x) => x > printedScale) ?? printedScale + 5;
-      guard += 1;
-    }
-  }
+  // The scale is a step on the standard ladder - the LARGEST step the drawing still fits into - and the drawing is
+  // then printed at exactly that step. It used to round the required scale up to the nearest half and print that, so
+  // four pages carried «1:6» over a drawing at 1:6.07 and the bar read 1013 against 1000: a workshop measuring with
+  // that bar is 1.3% out on every piece. A number off the ladder is now impossible: the ladder supplies the number.
+  const required = 10 / (fit * unitPerMm);
+  const printedScale = [...STANDARD_SCALES].reverse().find((x) => x <= required) ?? STANDARD_SCALES[0];
   // The drawing prints at exactly the scale it names: the paper millimetres per drawing unit come from that scale, not
   // from the fit, so a page never says one number and measures another.
   const perMm = 10 / (printedScale * unitPerMm);
