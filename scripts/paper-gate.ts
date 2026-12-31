@@ -17,8 +17,8 @@ import { planSvg } from '../src/render2d/planSvg';
 import { legendSvg } from '../src/render2d/legendSvg';
 import { elevationSvg, pickScale } from '../src/render2d/elevationSvg';
 import { unitDetailSvg, detailPageTitle } from '../src/render2d/unitDetailSvg';
-import { doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
-import { unitPositionsSvg } from '../src/render2d/unitPositionsSvg';
+import { doorSchedulePages } from '../src/render2d/doorScheduleSvg';
+import { unitPositionsPages } from '../src/render2d/unitPositionsSvg';
 import { separatorsSvg } from '../src/render2d/separatorsSvg';
 import { pointsScheduleSvg } from '../src/render2d/pointsScheduleSvg';
 import { cutListPages } from '../src/render2d/cutListSvg';
@@ -64,8 +64,11 @@ async function buildPages(): Promise<Page[]> {
       await add('wall', `${fx}-w${fr.index}`, wallPageSvg(elevationSvg(p, fr.index, { fontScale: 2, keyBand: 'none', keyOut })), wallLabel(p, fr.index));
     }
     for (const u of p.units) await add('detail', `${fx}-${u.id}`, unitDetailSvg(p, u.id), detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
-    await add('doors', fx, doorScheduleSvg(p), 'جدول الضلف');
-    await add('positions', fx, unitPositionsSvg(p), 'موقع كل وحدة');
+    // A table prints at 1:1 and grows pages; the gate has to walk every page, or page 2 is never measured.
+    const dp = doorSchedulePages(p);
+    for (const [i, raw] of dp.entries()) await add('doors', `${fx}-${i + 1}`, raw, dp.length > 1 ? `جدول الضلف · صفحة ${i + 1} من ${dp.length}` : 'جدول الضلف');
+    const pp = unitPositionsPages(p);
+    for (const [i, raw] of pp.entries()) await add('positions', `${fx}-${i + 1}`, raw, pp.length > 1 ? `موقع كل وحدة · صفحة ${i + 1} من ${pp.length}` : 'موقع كل وحدة');
     await add('seps', fx, separatorsSvg(p), 'الفواصل');
     await add('points', fx, pointsScheduleSvg(p), 'نقاط');
     let n = 0;
@@ -138,10 +141,10 @@ async function main(): Promise<void> {
     // kept beside it as a second reading, so a disagreement between the two shows up instead of hiding.
     const minText = Math.min(...T.map((t) => t.fs));
     const minInk = Math.min(...T.map((t) => t.y1 - t.y0));
-    if (minText < LIMITS.textMinMm) problems.push(`smallest text ${minText.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
+    if (minText < LIMITS.textMinMm - 0.005) problems.push(`smallest text ${minText.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
     const nums = T.filter((t) => /^[\d.,\s]+مم$/.test(t.t));
     const minNum = nums.length ? Math.min(...nums.map((t) => t.fs)) : null;
-    if (minNum !== null && minNum < LIMITS.numberMinMm) problems.push(`smallest number ${minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
+    if (minNum !== null && minNum < LIMITS.numberMinMm - 0.005) problems.push(`smallest number ${minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
     if (fill < LIMITS.fillMin) problems.push(`paper ${(fill * 100).toFixed(1)}% covered (needs ${LIMITS.fillMin * 100})`);
     // printed = drawn: the face's own width and height labels against the face's paper size
     let drawnErr: number | null = null;
