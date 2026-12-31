@@ -483,7 +483,7 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
       : { rule: 20, titleAr: TITLES[20]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
   // 21 — what this list does not cover. «✓ تمام» that does not say what it checked is a promise nobody can keep.
-  out.push(nodata(21, 'صفحة صورة الـ3D (صورة ولا سودا) وسويتش الجودة العالية — دول بيتأكدوا على الجهاز مش من هنا'));
+  out.push(nodata(21, 'صفحة صورة العرض ثلاثي الأبعاد (صورة ولا سودا) وسويتش الجودة العالية — دول بيتأكدوا على الجهاز مش من هنا'));
 
   // 22-24 — the page guards. They need the exported sheet, and the sheet exists at export time, not while he types.
   // Without it the answer is «مش متاح», which is true; «تمام» would not be.

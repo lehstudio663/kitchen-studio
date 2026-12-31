@@ -46,6 +46,13 @@ export interface UiState {
   sheet: null | 'projects' | 'issues';
   /** The tape: on/off, and the two points it has taken so far (view state, never part of the document). */
   measure: { on: boolean; a: Vec | null; b: Vec | null };
+  /**
+   * The room being drawn by hand: the corners taken so far, or null when he is not drawing.
+   *
+   * It is view state, not the document, until the outline closes: a half-drawn room that was already the project would
+   * put every unit on a wall that does not exist yet, and the undo stack would carry each tap.
+   */
+  drawRoom: Vec[] | null;
 }
 
 export interface ProjectMeta { id: string; name: string; updated: number }
@@ -56,7 +63,7 @@ type Cmd = (p: Project) => Project;
 export class Store {
   history: History<Project>;
   draft: Project | null = null;
-  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, selWall: null, message: '', sheet: null, measure: { on: false, a: null, b: null } };
+  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, selWall: null, message: '', sheet: null, measure: { on: false, a: null, b: null }, drawRoom: null };
   projects: ProjectMeta[] = [];
   saveState: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
   version = 0;

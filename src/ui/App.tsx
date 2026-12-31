@@ -40,12 +40,13 @@ import { frontsOf, frontSpan } from '../core/fronts2';
 import { flapAdvice } from '../core/liftMechanisms';
 import { DRAWER_BOXES, type DrawerBoxId } from '../core/drawerBoxes';
 import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
+import { setLastWallLength, wallLength } from '../core/roomDraw';
 import { wallLabel } from '../core/wallLabel';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
 import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
 import { addRunFiller,
-  addColumn, addOpening, addSeparator, addUnit, removeColumn, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness,
+  addColumn, addOpening, addSeparator, addUnit, removeColumn, removeOpening, removeUnit, renameProject, replaceRoom, resizeRoom, resizeWall, setClient, setSettings, setWorktopThickness, setWallThickness,
   rotateUnit, setCeilingHeight, setPlinthEverywhere, removePlinthEverywhere, updateColumn, updateOpening, updateUnit,
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
@@ -173,7 +174,46 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       ) : <div className="muted">{t.rectOnly}</div>}
       <div className="grid2" style={{ marginTop: 8 }}>
         <NumField label={`${t.ceiling} (mm)`} value={p.ceilingHeight} min={2000} onCommit={(n) => store.apply(setCeilingHeight(n))} />
+        {/* The wall's own thickness. It was a number in the file with no control at all, so every room was 100 mm and the
+            owner had no way to say otherwise. The three the trade builds are offered; any other number still loads. */}
+        <Select label="سمك الحيطة" value={p.wallThickness} options={[[100, '١٠ سم'], [150, '١٥ سم'], [200, '٢٠ سم']]}
+          testId="wall-thickness" onChange={(v) => store.apply(setWallThickness(v))} />
       </div>
+      {/* The wall he picked on the plan, sized from here. The tap on the plan already names the wall; before this the
+          number was only in the wall tab, and «الحيطة دي كام؟» on the drawing had no answer where he asked it. */}
+      {store.ui.selWall !== null && wallFrames(p.room)[store.ui.selWall] && (
+        <div className="grid2" style={{ marginTop: 8 }} data-testid="picked-wall">
+          <NumField testId="picked-wall-length" label={`طول الحيطة ${store.ui.selWall + 1} (مم)`}
+            value={Math.round(wallFrames(p.room)[store.ui.selWall]!.length)} min={300}
+            onCommit={(n) => store.apply(resizeWall(store.ui.selWall!, n))} />
+        </div>
+      )}
+      {/* Drawing the room by hand, like the owner asked: «أنا اللي أحط الجدران بتاعته… زي كيتشن درو». The templates stay
+          where they are - a room that is already a rectangle is not worth drawing again. */}
+      <h3>رسم الأوضة</h3>
+      {store.ui.drawRoom === null ? (
+        <>
+          <div className="muted">دوس على المسقط تحط راس، وكل حيطة بتترسم بين الراس واللي قبلها. دوس على أول راس تقفل الأوضة.</div>
+          <button className="btn" data-testid="draw-room-start" style={{ marginTop: 6 }}
+            onClick={() => { if (!mayReplace()) return; store.setUi({ drawRoom: [] }); }}>ارسم الأوضة</button>
+        </>
+      ) : (
+        <>
+          <div className="muted">
+            {store.ui.drawRoom.length === 0 ? 'دوس على المسقط تحط أول راس.' : `${store.ui.drawRoom.length} راس · ${store.ui.drawRoom.length > 1 ? `${wallLength(store.ui.drawRoom)} مم آخر حيطة` : 'كمّل الحيطة'}`}
+          </div>
+          {store.ui.drawRoom.length > 1 && (
+            <div className="grid2" style={{ marginTop: 6 }}>
+              <NumField testId="draw-last-wall" label="طول آخر حيطة (مم)" value={wallLength(store.ui.drawRoom)} min={100}
+                onCommit={(n) => store.setUi({ drawRoom: setLastWallLength(store.ui.drawRoom ?? [], n) })} />
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+            <button className="btn" data-testid="draw-room-undo" onClick={() => store.setUi({ drawRoom: (store.ui.drawRoom ?? []).slice(0, -1) })}>شيل آخر راس</button>
+            <button className="btn" data-testid="draw-room-cancel" onClick={() => store.setUi({ drawRoom: null })}>إلغاء الرسم</button>
+          </div>
+        </>
+      )}
       <h3>{t.plinth}</h3>
       <div className="muted">{t.plinthAllHint}</div>
       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>

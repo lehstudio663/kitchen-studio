@@ -11,6 +11,8 @@ import { planSvg } from '../render2d/planSvg';
 import { clampView, fitToStage, zoomAt, type Box } from '../render2d/viewport';
 import { nearestWall } from '../render2d/wallPick';
 import { snapAlong } from './logic';
+import { addCorner, closesOn, wallLength } from '../core/roomDraw';
+import { replaceRoom } from '../model/commands';
 import type { Store } from './store';
 
 interface VB { x: number; y: number; w: number; h: number }
@@ -196,6 +198,20 @@ export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
       else store.setUi({ measure: { on: true, a: m.a, b: at } });
       return;
     }
+    // Drawing the room by hand: a tap puts a corner, the wall is the line to the one before it, and a tap on the first
+    // corner closes the outline. Nothing enters the document until it closes - a half-drawn room would put every unit on
+    // a wall that does not exist yet.
+    const drawing = store.ui.drawRoom;
+    if (drawing) {
+      const tol = 14 * (vb!.w / (box.current?.clientWidth || 390));
+      if (closesOn(drawing, w, tol)) {
+        store.apply(replaceRoom(drawing));
+        store.setUi({ drawRoom: null, message: '' });
+      } else {
+        store.setUi({ drawRoom: addCorner(drawing, w) });
+      }
+      return;
+    }
     const h = hit(w);
     if (h.unit) {
       store.setUi({ selUnit: h.unit, selOpening: null, selWall: null });
@@ -302,6 +318,7 @@ export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
   const mA = store.ui.measure.a, mB = store.ui.measure.b;
   const measureNow = mA && mB ? measure(mA, mB) : null;
   const pendingPoint = mA && !mB ? mA : null;
+  const drawRoom = store.ui.drawRoom;
 
   return (
     <div className="plan" ref={box}>
@@ -343,6 +360,27 @@ export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
             </g>
           )}
           {pendingPoint && <circle cx={pendingPoint.x} cy={pendingPoint.y} r={6 * sw} fill="#0f766e" />}
+          {drawRoom && drawRoom.length > 0 && (
+            <g data-testid="room-draw">
+              <polyline points={poly(drawRoom)} fill="none" stroke="#0f766e" strokeWidth={4 * sw} strokeLinejoin="round" />
+              {drawRoom.map((c, i) => (
+                <circle key={i} cx={c.x} cy={c.y} r={(i === 0 ? 9 : 5) * sw} fill={i === 0 ? '#0f766e' : '#ffffff'} stroke="#0f766e" strokeWidth={3 * sw} />
+              ))}
+              {drawRoom.length > 1 && (
+                <text
+                  x={(drawRoom[drawRoom.length - 1]!.x + drawRoom[drawRoom.length - 2]!.x) / 2}
+                  y={(drawRoom[drawRoom.length - 1]!.y + drawRoom[drawRoom.length - 2]!.y) / 2 - 14 * sw}
+                  fontSize={15 * sw}
+                  textAnchor="middle"
+                  stroke="#ffffff"
+                  strokeWidth={3.5 * sw}
+                  paintOrder="stroke"
+                  fill="#0f766e"
+                  data-testid="room-draw-length"
+                >{`${wallLength(drawRoom)} مم`}</text>
+              )}
+            </g>
+          )}
         </svg>
       )}
       <div className="plan-legend" data-testid="plan-legend">

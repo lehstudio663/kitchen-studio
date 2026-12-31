@@ -15,7 +15,9 @@ test('the check list says what it checks about scale, and what it does not cover
   const r21 = rs.find((r) => r.rule === 21)!;
   assert.ok(r21, 'the "not covered" line is printed');
   assert.equal(r21.status, 'nodata');
-  assert.match(r21.messageAr, /3D/, 'it names the 3D page');
+  // The page is named in Arabic words, not «الـ3D»: a digit glued to an Arabic letter is the shape a broken bidi run
+  // makes, and the gate reads every word on the report for exactly that (paper-gate `garbled`, 31 Dec).
+  assert.match(r21.messageAr, /ثلاثي الأبعاد/, 'it names the 3D page');
   assert.match(r21.messageAr, /الجودة/, 'and the quality switch');
 });
 

@@ -296,6 +296,11 @@ export const updateOpening =
     openings: p.openings.map((o) => (o.id === id ? ({ ...o, ...patch } as Opening) : o)),
   });
 
+/** The wall's own thickness. 100 is what the trade builds; 150 and 200 are the ones that come up. */
+export const setWallThickness =
+  (mm: number) =>
+  (p: Project): Project => ({ ...p, wallThickness: Math.max(50, Math.round(mm)) });
+
 export const setCeilingHeight =
   (h: number) =>
   (p: Project): Project => ({ ...p, ceilingHeight: h });
