@@ -64,11 +64,11 @@ rows.push(await measure('preset corner', () => { document.querySelector('[data-t
 rows.push(await measure('preset top', () => { document.querySelector('[data-testid="view-top"]')?.click(); }));
 rows.push(await measure('technical ON', () => { document.querySelector('[data-testid="toggle-technical"]')?.click(); }));
 rows.push(await measure('technical OFF', () => { document.querySelector('[data-testid="toggle-technical"]')?.click(); }));
-rows.push(await measure('flat ON', () => { document.querySelector('[data-testid="toggle-flat"]')?.click(); }));
+rows.push(await measure('flat ON', () => { document.querySelector('[data-testid="viewmode-flat"]')?.click(); }));
 const final = await snap();
 const present = await p.evaluate(() => ({
   technical: !!document.querySelector('[data-testid="toggle-technical"]'),
-  flat: !!document.querySelector('[data-testid="toggle-flat"]'),
+  flat: !!document.querySelector('[data-testid="viewmode-flat"]'),
   canvas: !!document.querySelector('canvas'),
 }));
 console.log(JSON.stringify({ viewport: '360x800 CSS @DPR2', gl: final, controls: present, rows }, null, 1));

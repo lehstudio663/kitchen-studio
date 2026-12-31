@@ -1199,13 +1199,12 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
           // that can both be on.
           onClick={() => setView(withTechnical(view, !view.technical))}
         >{t.technicalView}</button>
-        {/* The second mode: the same geometry in flat colour, with no light at all. «عندي بس الرسم الهندسي، والرسم
-            الهندسي بس ملوّن» - the lit render is not built on his phone; a real render is made from the export. */}
-        <button
-          className={'btn' + (view.flat ? ' pri' : '')}
-          data-testid="toggle-flat"
-          onClick={() => setView(withFlat(view, !view.flat))}
-        >{t.flatView}</button>
+        {/* The flat mode is NOT here. It was the second button in this grid, and on a phone it sat below the fold of a
+            sheet that has to be opened first: measured at 390x844, y = 922 in an 844 px screen with `pointer-events:
+            none` from the closed panel, and `elementFromPoint` on its centre returned nothing. The mode itself works
+            and has a control that is always on the picture - «ملوّن» on the stage's own mode bar
+            (`viewmode-flat`, 47x44 at y = 92, inside the viewport). Two controls for one mode, one of them
+            unreachable, is a button that reads as broken; the reachable one stays (owner, 1 Jan). */}
       </div>
       <div className="grid2" data-testid="three-presets" style={{ marginTop: 8 }}>
         {/* «لقطة كاملة»: the fit, from anywhere. He can orbit, pan and pinch the drawing away from the frame, and the
