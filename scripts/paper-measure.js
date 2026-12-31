@@ -13,7 +13,15 @@ async () => {
              x1: Math.max(...q.map((v) => v[0])), y1: Math.max(...q.map((v) => v[1])) };
   };
   const texts = [...el.querySelectorAll('text')].map((t) => ({
-    t: t.textContent || '', fs: Number(t.getAttribute('font-size') || 0) * t.getScreenCTM().a / U, ...where(t),
+    // The size the reader sees: the text's OWN size (computed, so an inherited or styled size counts) times the
+    // transform that carries it to the page. Computed style alone is in the text's local units - a 40 unit label inside
+    // a group scaled by 0.74 prints at 40 x 0.74 x 0.1 mm - and reading the attribute alone measured inherited sizes
+    // as 0.00 mm.
+    t: t.textContent || '',
+    // The scale of the transform is hypot(a, b): a text rotated 90 degrees has a = 0 and b = 1, and reading `a` alone
+    // measured every rotated label on the plan as 0.00 mm.
+    fs: parseFloat(getComputedStyle(t).fontSize) * (() => { const c = t.getScreenCTM(); return Math.hypot(c.a, c.b); })() / U,
+    ...where(t),
   }));
   const marks = {};
   for (const n of el.querySelectorAll('[data-kind]')) {
