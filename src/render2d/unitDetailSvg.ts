@@ -1,6 +1,6 @@
 import { bidi, fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
-import { cornerFronts } from '../core/fronts';
+import { CORNER_LEAF_GAP, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
 import { plinthHeight } from '../core/baseDetails';
 import type { Project, Unit } from '../core/types';
 
@@ -46,14 +46,35 @@ export interface UnitDetailNumbers {
  * different legs. Flattened onto one face that put both leaves of an L corner on the same x, so the sheet showed one
  * door: the second is placed after the first, gap included.
  */
-function cornerLeavesAcross(u: Unit): Array<{ side: string; along: number; width: number; height: number }> {
-  const leaves = cornerFronts(u);
-  let at = 0;
-  return leaves.map((leaf) => {
-    const placed = { side: leaf.side, along: at === 0 ? leaf.along : at, width: leaf.width, height: leaf.height };
-    at = placed.along + leaf.width + leaf.along;
-    return placed;
-  });
+/**
+ * A corner's fronts laid out on the page, as COLUMNS.
+ *
+ * Two leaves on two legs stand side by side: one column each, the second starting after the first. Three drawer fronts on
+ * one face are one column: they are stacked in height, so they share one x. The face is where the last column ends.
+ *
+ * The leaves come from `cornerLeaves`, which carries each leaf's own `y` above the unit's floor: `cornerFronts` answers
+ * five fields and no `y`, so the page had no way to know where a drawer front starts and printed «من القاع ٠» on all
+ * three of them. The old code also used `along` (the leaf's distance from the corner on its own leg, 602.5 on a 1000
+ * corner) as if it were an x on a flat face, and the face came out 3603 mm - three times the cabinet.
+ */
+interface CornerColumn { side: string; x: number; width: number; leaves: Array<{ side: string; width: number; height: number; y: number; drawer?: boolean }> }
+
+function cornerColumns(u: Unit): { columns: CornerColumn[]; faceWidth: number } {
+  const leaves = cornerLeaves(u as never);
+  const columns: CornerColumn[] = [];
+  for (const leaf of leaves) {
+    const found = columns.find((c) => c.side === leaf.side);
+    if (found) found.leaves.push(leaf);
+    else columns.push({ side: leaf.side, x: 0, width: leaf.width, leaves: [leaf] });
+  }
+  let x = CORNER_LEAF_GAP;
+  for (const c of columns) {
+    c.x = x;
+    x += c.width + CORNER_LEAF_GAP;
+  }
+  // The span from the first column's leading reveal to the last column's trailing one: sum of the column widths plus one
+  // reveal between each pair and one at each end. Never a sum of positions.
+  return { columns, faceWidth: columns.length ? x : 0 };
 }
 
 export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
@@ -62,9 +83,9 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   // unequal leaves. The width is the span the leaves actually take, gaps included - the diagonal for the 135 corner
   // (3 + 305.127 + 3 = 311.127 = hypot(220, 220)), the two legs flattened for the folding pair.
   const cornerFace = (cu: Extract<Unit, { shape: 'corner' }>): number => {
-    const leaves = cornerLeavesAcross(cu);
-    if (!leaves.length) return Math.max(cu.legA, cu.legB);
-    return Math.max(...leaves.map((l) => l.along * 2 + l.width));
+    const { columns, faceWidth } = cornerColumns(cu);
+    if (!columns.length) return Math.max(cu.legA, cu.legB);
+    return faceWidth;
   };
   const width = u.shape === 'straight' || u.shape === 'free' ? u.width : u.shape === 'corner' ? cornerFace(u) : 0;
   const depth = u.shape === 'straight' || u.shape === 'free' ? u.depth : u.shape === 'corner' ? Math.max(u.depthA, u.depthB) : 0;
@@ -88,8 +109,9 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
   const firstLeaf: { y: number; height: number } | null =
     u.shape === 'corner'
       ? (() => {
-          const leaf = cornerFronts(u).find((l) => l.side !== 'face') ?? cornerFronts(u)[0];
-          return leaf ? { y: 0, height: leaf.height } : null;
+          const leaves = cornerLeaves(u as never);
+          const leaf = leaves.find((l) => l.side !== 'face') ?? leaves[0];
+          return leaf ? { y: leaf.y, height: leaf.height } : null;
         })()
       : (frontsOf(u).find((fr) => fr.kind === 'leaf') ?? null);
   const hinges = firstLeaf
@@ -109,13 +131,15 @@ export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
     // 418×814, against every other page in the same PDF. `cornerFronts()` is the one place that knows a corner's
     // leaves, and the detail, the cut list, the door schedule and the 3D all read it.
     fronts: u.shape === 'corner'
-      ? cornerLeavesAcross(u).map((leaf) => ({
+      ? cornerColumns(u).columns.flatMap((c) => c.leaves.map((leaf) => ({
           kind: leaf.side === 'face' ? 'ضلفة قطرية' : `ضلفة ${leaf.side}`,
-          xMm: Math.round(leaf.along),
-          widthMm: Math.round(leaf.width),
+          xMm: Math.round(c.x),
+          widthMm: Math.round(c.width),
           heightMm: Math.round(leaf.height),
-          fromBottomMm: 0,
-        }))
+          // Where the leaf starts above the unit's floor, from the model. It was a literal 0, so a drawer corner printed
+          // «من القاع ٠» on every one of its three fronts.
+          fromBottomMm: Math.round(leaf.y),
+        })))
       : frontsOf(u).map((fr) => ({
           kind: fr.kind,
           xMm: Math.round(fr.x),
@@ -138,7 +162,34 @@ export function detailPageTitle(p: Project, unitId: string): string | null {
   const u = p.units.find((x) => x.id === unitId);
   if (!u) return null;
   const n = unitDetailNumbers(p, u);
-  return `تفصيل وحدة — ${u.name} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`;
+  return `تفصيل وحدة — ${titleName(u)} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`;
+}
+
+/** What a corner's fronts actually are, in the words the page has to use. */
+const MECH_PHRASE: Record<string, string> = {
+  two: 'بضلفتين',
+  drawers: 'بأدراج',
+  face: 'ضلفة قطرية',
+  blind: 'باب مخفي',
+};
+
+/**
+ * The unit's name, with its mechanism said truthfully.
+ *
+ * The name is stored, and a stored name is a claim that can go stale: the drawer corner in his 4100 kitchen is called
+ * «ركنة L بضلفتين» and has three drawer fronts, so its detail page was titled «ركنة L بضلفتين (3603×820)» over a drawing
+ * of drawers. The mechanism comes from the model, so the page says what is drawn. A straight unit keeps its own name.
+ */
+function titleName(u: Unit): string {
+  if (u.shape !== 'corner') return u.name;
+  const door = cornerMechInfo(cornerMechOf(u)).door;
+  const phrase = MECH_PHRASE[door] ?? '';
+  let name = u.name;
+  for (const p of Object.values(MECH_PHRASE)) name = name.replace(p, '');
+  name = name.replace(/\s+/g, ' ').trim();
+  // A name that already says it - «ركنة ١٣٥°» for the diagonal door - is not repeated: the page says the mechanism once.
+  const alreadySaid = name.includes(phrase) || (door === 'face' && /١٣٥|135/.test(name));
+  return phrase && !alreadySaid ? `${name} ${phrase}`.trim() : name;
 }
 
 export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions = {}): string | null {
@@ -154,7 +205,6 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const H = 2400;
   const sheetScale = 20;
   const faceX = 300, faceY = 500, faceH = 1400;
-  const secX = 1900;
   // The page has to hold both the face and the section, and the section is as wide as the unit is DEEP: a 300 x 400
   // unit scaled off its height alone ran the section to x = 3300 on a 3000 page and five of its elements were off the
   // sheet. The scale is the smallest of the three fits, so nothing can leave the page whatever the proportions are.
@@ -162,10 +212,17 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const scale = Math.min(
     faceH / Math.max(1, n.heightMm),
     1400 / Math.max(1, n.widthMm),
-    Math.max(120, W - secX - rightMargin) / Math.max(1, n.depthMm),
+    900 / Math.max(1, n.depthMm),
   );
   const fw = n.widthMm * scale, fh = n.heightMm * scale;
   const secW = n.depthMm * scale;
+  // The section sits beside the face, not at a fixed x = 1900: a 424 mm face on a 1900 grid left 1200 units of nothing
+  // between the two, and that dead space was most of the paper the drawing did not use.
+  // A wide, short unit (a 900 x 200 hood) beside its section makes a 2.6:1 strip that can only fill half an A4. Under
+  // the face it is nearly square and fills the paper. Tall units keep the section beside them.
+  const wideUnit = fw > fh;
+  const secX = wideUnit ? faceX : faceX + fw + 420;
+  const secY = wideUnit ? faceY + fh + 420 : faceY;
   const out: string[] = [];
   // The face.
   out.push(`<rect x="${faceX}" y="${faceY}" width="${fw}" height="${fh}" fill="#f6f3ec" stroke="#24303a" stroke-width="8" data-kind="detail-face"/>`);
@@ -196,11 +253,11 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   out.push(`<text x="${faceX + fw / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`${fmtMm(n.widthMm)} مم`))}</text>`);
   out.push(`<text x="${faceX - 60}" y="${faceY + fh / 2}" text-anchor="end" font-size="58" fill="#24303a">${esc(bidi(`${fmtMm(n.heightMm)} مم`))}</text>`);
   // The section: the same height, the depth, and the plinth under it.
-  out.push(`<rect x="${secX}" y="${faceY}" width="${secW}" height="${fh}" fill="#efe9dd" stroke="#24303a" stroke-width="8" data-kind="detail-section"/>`);
+  out.push(`<rect x="${secX}" y="${secY}" width="${secW}" height="${fh}" fill="#efe9dd" stroke="#24303a" stroke-width="8" data-kind="detail-section"/>`);
   if (n.plinthMm > 0) {
-    out.push(`<rect x="${secX + 20}" y="${faceY + fh - n.plinthMm * scale}" width="${secW - 20}" height="${n.plinthMm * scale}" fill="#d9d2c4" stroke="#5b6670" stroke-width="4" data-kind="detail-plinth"/>`);
+    out.push(`<rect x="${secX + 20}" y="${secY + fh - n.plinthMm * scale}" width="${secW - 20}" height="${n.plinthMm * scale}" fill="#d9d2c4" stroke="#5b6670" stroke-width="4" data-kind="detail-plinth"/>`);
     // The label sits inside the plinth band: written to the right of the section it ran off the page and read «لو».
-    out.push(`<text x="${secX + 24}" y="${faceY + fh - n.plinthMm * scale / 2 + 14}" font-size="40" fill="#24303a">${esc(bidi(`سوكلو ${fmtMm(n.plinthMm)}`))}</text>`);
+    out.push(`<text x="${secX + 24}" y="${secY + fh - n.plinthMm * scale / 2 + 14}" font-size="40" fill="#24303a">${esc(bidi(`سوكلو ${fmtMm(n.plinthMm)}`))}</text>`);
   }
   // The carcass in section: the back board on the wall side, the top and bottom boards, and every shelf at the height
   // it will be fitted at. Without these the section was an empty rectangle and the sheet stopped short of the bench.
@@ -209,12 +266,12 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const secLeft = secX;
   const secRight = secX + secW;
   // The back: on the right of the section, which is the wall side (the plinth is recessed from the left, the face).
-  out.push(`<rect x="${secRight - tb}" y="${faceY}" width="${tb}" height="${fh}" fill="#cfc7b6" stroke="#5b6670" stroke-width="3" data-kind="detail-back"/>`);
-  out.push(`<rect x="${secLeft}" y="${faceY}" width="${secW}" height="${t}" fill="#dcd5c6" stroke="#5b6670" stroke-width="3" data-kind="detail-top-panel"/>`);
-  const bottomY = faceY + fh - n.plinthMm * scale - t;
+  out.push(`<rect x="${secRight - tb}" y="${secY}" width="${tb}" height="${fh}" fill="#cfc7b6" stroke="#5b6670" stroke-width="3" data-kind="detail-back"/>`);
+  out.push(`<rect x="${secLeft}" y="${secY}" width="${secW}" height="${t}" fill="#dcd5c6" stroke="#5b6670" stroke-width="3" data-kind="detail-top-panel"/>`);
+  const bottomY = secY + fh - n.plinthMm * scale - t;
   out.push(`<rect x="${secLeft}" y="${bottomY}" width="${secW}" height="${t}" fill="#dcd5c6" stroke="#5b6670" stroke-width="3" data-kind="detail-bottom-panel"/>`);
   n.shelfHeightsMm.forEach((h, i) => {
-    const y = faceY + fh - h * scale;
+    const y = secY + fh - h * scale;
     out.push(`<rect x="${secLeft}" y="${y}" width="${secW - tb}" height="${t}" fill="#e6dfd0" stroke="#5b6670" stroke-width="3" data-kind="detail-shelf" data-index="${i + 1}"/>`);
     out.push(`<text x="${secLeft - 24}" y="${y + t / 2 + 16}" text-anchor="end" font-size="42" fill="#24303a">${esc(bidi(`رف ${i + 1} على ${fmtMm(h)} مم`))}</text>`);
   });
@@ -223,7 +280,7 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   // the door — was missing from the drawing.
   const glassLeaf = n.fronts.find((fr) => fr.face === 'glass');
   if (glassLeaf) {
-    const g0 = faceY + fh - (glassLeaf.fromBottomMm + glassLeaf.heightMm) * scale;
+    const g0 = secY + fh - (glassLeaf.fromBottomMm + glassLeaf.heightMm) * scale;
     const gh2 = glassLeaf.heightMm * scale;
     const gt = Math.max(3, 4 * scale);
     out.push(`<rect x="${secLeft}" y="${g0}" width="${gt}" height="${gh2}" fill="#9fc3d4" stroke="#3b7d96" stroke-width="3" data-kind="detail-section-glass"/>`);
@@ -232,7 +289,7 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
   for (const hg of n.hinges) {
     for (const mm of [hg.fromBottomMm, hg.fromTopMm]) {
-      const cy = faceY + fh - mm * scale;
+      const cy = secY + fh - mm * scale;
       out.push(`<circle cx="${secLeft}" cy="${cy}" r="${Math.max(7, t * 0.55).toFixed(1)}" fill="none" stroke="#B4552A" stroke-width="5" data-kind="detail-hinge"/>`);
     }
   }
@@ -242,21 +299,37 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
     // is the hinge's own height on the leaf, not the standard it was placed at.
     // Clear of the hinge marker itself: the label sat on the circle, so the workshop saw a number with a ring through
     // it. The circle is where the cup is; the words move, the marker stays where it was placed.
-    out.push(`<text x="${secLeft + 70}" y="${faceY + fh - hg.fromBottomMm * scale - 44}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من الأرض`))}</text>`);
+    out.push(`<text x="${secLeft + 70}" y="${secY + fh - hg.fromBottomMm * scale - 44}" font-size="40" fill="#B4552A">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من الأرض`))}</text>`);
   }
-  out.push(`<text x="${secRight - tb / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="50" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  out.push(`<text x="${secRight - tb / 2}" y="${secY + fh + 100}" text-anchor="middle" font-size="50" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are.
-  out.push(`<text x="${secLeft + 70}" y="${faceY + t + 46}" font-size="40" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
-  out.push(`<text x="${secX + secW / 2}" y="${faceY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
-  out.push(`<text x="${secX + secW / 2}" y="${faceY + fh + 100}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
+  out.push(`<text x="${secLeft + 70}" y="${secY + t + 46}" font-size="40" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
+  out.push(`<text x="${secX + secW / 2}" y="${secY - 60}" text-anchor="middle" font-size="64" fill="#24303a">القطاع</text>`);
+  // Below the back label, not on it: both were printed at secY + fh + 100 and the page read «18عمقفي» where two
+  // labels met. The depth is the outer dimension, so it goes under the section.
+  out.push(`<text x="${secX + secW / 2}" y="${secY + fh + 210}" text-anchor="middle" font-size="58" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
   // No title and no scale line inside the drawing: the page frame prints both (the frame's footer carries the scale
   // the fit produced, which is the only true one). The scale line used to sit at H-90 — the one element down there —
   // so the measured ink ran the full height of the canvas and the drawing printed in the top half of the paper.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / sheetScale).toFixed(1)}mm" height="${(H / sheetScale).toFixed(1)}mm" data-scale="${sheetScale}" data-unit-per-mm="${scale.toFixed(6)}" data-kind="unit-detail" data-id="${esc(u.id)}">`
-    + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    // No project-and-date line inside the drawing. The page frame prints it in its heading band, and this one printed
-    // a second time under it — the detail page read «تفصيل وحدة — ركنة L بضلفتين (1000×820)» on top and
-    // «2026-12-30 · Kitchen» again inside the drawing's box. The frame's line is the sheet's, so the drawing keeps none.
+  // The page's own box is the drawing's real extent, not a fixed 3000x2400 canvas with a white sheet behind it. That
+  // white sheet WAS the ink the frame measured, so a drawing filling a tenth of it printed «1:21» while it was drawn at
+  // 1:41.6 - a number a workshop measures against - and 88% of the paper stayed empty. The box is what is drawn, and the
+  // frame fits that to the paper, so the printed scale and the drawn one are the same number by construction.
+  const ink = {
+    x0: Math.min(faceX - 320, secX - 140),
+    x1: Math.max(faceX + fw, secRight + 240),
+    // Room for the page's heading above the «الوش» label: the frame writes the title in the band above the drawing, and
+    // with the box tight to the label the two printed on top of each other.
+    y0: faceY - 340,
+    y1: Math.max(faceY + fh + 340, secY + fh + 340),
+  };
+  const bw = ink.x1 - ink.x0;
+  const bh = ink.y1 - ink.y0;
+  // The page states itself at a tenth of the drawing's own size; the frame recomputes the printed scale from
+  // `data-unit-per-mm`, which is the one number that ties drawing units to millimetres of cabinet.
+  const pageScale = Math.max(1, Math.round(scale * 10));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${ink.x0.toFixed(1)} ${ink.y0.toFixed(1)} ${bw.toFixed(1)} ${bh.toFixed(1)}" width="${(bw / pageScale).toFixed(1)}mm" height="${(bh / pageScale).toFixed(1)}mm" data-scale="${pageScale}" data-unit-per-mm="${scale.toFixed(6)}" data-kind="unit-detail" data-id="${esc(u.id)}">`
+    + `<rect x="${ink.x0.toFixed(1)}" y="${ink.y0.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="#ffffff"/>`
     + out.join('')
     + `</svg>`;
 }

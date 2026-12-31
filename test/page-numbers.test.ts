@@ -94,7 +94,17 @@ test('a page has one title, and a detail page keeps it in the page heading', () 
     const titles = texts(svg).filter((t) => t.replace(/[\u2066-\u2069]/g, '').trim().startsWith('تفصيل'));
     assert.deepEqual(titles, [], `${u.name} draws a title of its own as well as the page heading`);
     const n = unitDetailNumbers(p as never, u);
-    assert.equal(detailPageTitle(p as never, u.id), `تفصيل وحدة — ${u.name} (${n.widthMm}×${n.heightMm})`);
+    const title = detailPageTitle(p as never, u.id)!;
+    const size = `(${n.widthMm}×${n.heightMm})`;
+    // A corner's title names the mechanism the page draws, from the model: the stored name is a claim that can go stale
+    // («ركنة L بضلفتين» over three drawer fronts). Every other unit keeps its own name.
+    if (u.shape === 'corner') {
+      assert.ok(title.startsWith('تفصيل وحدة — '), title);
+      assert.ok(title.endsWith(size), `${title} should end with ${size}`);
+      assert.match(title, /بضلفتين|بأدراج|قطرية|باب مخفي|١٣٥/, title);
+    } else {
+      assert.equal(title, `تفصيل وحدة — ${u.name} ${size}`);
+    }
   }
 });
 

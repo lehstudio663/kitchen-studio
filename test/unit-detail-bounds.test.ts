@@ -27,19 +27,22 @@ test('every detail page keeps its drawing inside its viewBox', () => {
     const svg = unitDetailSvg(p, u.id);
     if (!svg) continue;
     pages++;
-    const vb = /viewBox="0 0 ([0-9.]+) ([0-9.]+)"/.exec(svg);
+    // The page's box is the drawing's own extent now (it used to be a fixed 0 0 3000 2400 with a white sheet behind it,
+    // which is what made the printed scale disagree with the drawn one). The rule is unchanged: nothing outside the box.
+    const vb = /viewBox="(-?[0-9.]+) (-?[0-9.]+) ([0-9.]+) ([0-9.]+)"/.exec(svg);
     assert.ok(vb, 'the page declares a viewBox');
-    const W = Number(vb[1]), H = Number(vb[2]);
+    const X0 = Number(vb[1]), Y0 = Number(vb[2]);
+    const W = X0 + Number(vb[3]), H = Y0 + Number(vb[4]);
     for (const attr of ['x', 'x1', 'x2', 'cx']) {
       for (const v of nums(svg, attr)) {
         assert.ok(v <= W, `${u.id}: ${attr}=${v} is past the page width ${W}`);
-        assert.ok(v >= 0, `${u.id}: ${attr}=${v} is off the left edge`);
+        assert.ok(v >= X0, `${u.id}: ${attr}=${v} is off the left edge`);
       }
     }
     for (const attr of ['y', 'y1', 'y2', 'cy']) {
       for (const v of nums(svg, attr)) {
         assert.ok(v <= H, `${u.id}: ${attr}=${v} is past the page height ${H}`);
-        assert.ok(v >= 0, `${u.id}: ${attr}=${v} is off the top edge`);
+        assert.ok(v >= Y0, `${u.id}: ${attr}=${v} is off the top edge`);
       }
     }
   }
