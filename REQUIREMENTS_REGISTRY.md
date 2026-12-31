@@ -1,3 +1,5 @@
+**كل بند في السجل ده أصله من `docs/kitchendraw-reference.md`، وأي بند جديد لازم يتكتب جنبه رقمه في الدراسة.**
+
 ## REQ-184 — a project does not reproduce itself: the sheet's inputs are not in the file (owner's lab, 31 Dec 2026)
 
 The workshop exported a real project (L 3500x2800, a 900x900 corner at vertex 0) and its `.kcad.json` carries only

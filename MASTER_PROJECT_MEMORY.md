@@ -1,3 +1,10 @@
+# المرجع
+
+**مرجع المنتج هو KitchenDraw** (دراسة موثّقة: `docs/kitchendraw-reference.md`). أي بند جديد يتقاس عليه.
+**الاختلاف الوحيد المعتمد: الرندر — بتاعنا، مش بتاعهم.**
+
+---
+
 # A CATALOGUE IS A RECORD, NOT A DESIGN (build 195, local)
 
 293 rows arrived from five suppliers, and the two things that would have made the list look finished are the two
