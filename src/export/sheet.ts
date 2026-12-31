@@ -795,7 +795,60 @@ const RASTER_PX = 3508;
 /** The page's own @font-face, as a data URL, set once per export. */
 let embeddedFontCss = '';
 
+/** The header line a page hands to the canvas: its size, its baseline, its right edge, and its runs in order. */
+type CanvasLine = { fs: number; y: number; right: number; runs: { t: string; c: string; g: number }[] };
+/**
+ * The line the page asks the canvas to draw, and the page without that request.
+ *
+ * The request travels as `data-line` on the page root because the page is built long before it is painted, and the
+ * paint is the only place with a context that both measures and draws. Reading it here keeps the two in one engine.
+ */
+function canvasLineOf(svg: string): { line: CanvasLine | null; svg: string } {
+  const m = / data-line="([^"]*)"/.exec(svg);
+  if (!m) return { line: null, svg };
+  let line: CanvasLine | null = null;
+  try { line = JSON.parse(decodeURIComponent(m[1] ?? '')) as CanvasLine; } catch { line = null; }
+  return { line, svg: svg.replace(m[0] ?? '', '') };
+}
+/**
+ * Make the page's own face available to the document, so the canvas measures and draws in the face the sheet names.
+ *
+ * The bytes are already here: `embeddedFontCss` carries the woff2 as a data URL for the page SVG. Registering the same
+ * bytes as a `FontFace` costs one parse and removes the last way for the line to be laid out in one face and printed in
+ * another. If the engine refuses, the line is still drawn - measured and drawn by the same context, so it still cannot
+ * overlap - in whatever face the engine falls back to.
+ */
+async function ensureSheetFace(): Promise<void> {
+  try {
+    if (typeof FontFace === 'undefined' || !document.fonts) return;
+    const m = /url\(\s*(data:font\/[^)]+?)\s*\)/.exec(embeddedFontCss);
+    if (m) {
+      const face = new FontFace('Noto Sans Arabic', `url(${m[1]})`);
+      await face.load();
+      document.fonts.add(face);
+    }
+    await document.fonts.load('48px "Noto Sans Arabic"');
+  } catch { /* measured and drawn by one context anyway */ }
+}
+/** Draw the header line on the page's own canvas, right to left, every x from a measurement of the same context. */
+function drawCanvasLine(ctx: CanvasRenderingContext2D, line: CanvasLine, k: number): void {
+  const fs = line.fs * k;
+  ctx.font = `${fs.toFixed(3)}px "Noto Sans Arabic", sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  let cursor = line.right * k;
+  for (const run of line.runs) {
+    cursor -= run.g * fs;
+    const runW = ctx.measureText(run.t).width;
+    ctx.fillStyle = run.c;
+    ctx.fillText(run.t, cursor - runW, line.y * k);
+    cursor -= runW;
+  }
+}
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number; stats: { mean: number; ink: number } }> {
+  const parsed = canvasLineOf(svg);
+  svg = parsed.svg;
+  if (parsed.line) await ensureSheetFace();
   const { w, h } = viewBoxOf(svg);
   const k = targetWidthPx / w;
   const canvas = document.createElement('canvas');
@@ -837,6 +890,7 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w0, h0);
     ctx.drawImage(img, 0, 0, w0, h0);
+    if (parsed.line) drawCanvasLine(ctx, parsed.line, w0 / w);
     measure();
     return canvas.toDataURL(type, 0.92);
   };
@@ -855,6 +909,7 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
     ctx2.fillStyle = '#ffffff';
     ctx2.fillRect(0, 0, w0, h0);
     ctx2.drawImage(img, 0, 0, w0, h0);
+    if (parsed.line) drawCanvasLine(ctx2, parsed.line, w0 / w);
     url = canvas.toDataURL(type, 0.92);
   }
   const out = { bytes: b64(url.slice(url.indexOf(',') + 1)), width: w0, height: h0, stats };

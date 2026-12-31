@@ -168,19 +168,21 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
     const out: string[] = [];
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
     out.push(`<text x="${W - PAD}" y="${PAD + 70}" text-anchor="end" font-size="88" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${esc(title)}</text>`);
-    // Right to left, one field at a time, each placed by the width of the fields already on the line.
+    // The line is NOT SVG text any more. It is drawn by the canvas that rasterises this page (see `data-line`).
+    //
+    // Three printed attempts showed that a `<text>` here is laid out by an engine other than the one that measured it:
+    // the page is rasterised as an isolated image, which cannot see the document's fonts, so the arithmetic done here
+    // and the glyphs printed on the paper were two different layouts, and the paper came back with «قاعدة» on «24» and
+    // the project name on the date. `measureText` and `fillText` on the context that paints the page cannot disagree,
+    // so the canvas does the whole line: the gap before each run, the run's own advance, and its x, all in the same
+    // engine that puts ink on the page.
     const fields = pages.length > 1 ? [...subFields, `صفحة ${pin(index + 1)} من ${pin(pages.length)}`] : subFields;
-    let cursor = W - PAD;
+    const runs: { t: string; c: string; g: number }[] = [];
     fields.forEach((field, k) => {
-      if (k > 0) {
-        cursor -= SUB_FS * 0.42;
-        out.push(`<text x="${(cursor - SUB_FS * 0.15).toFixed(1)}" y="${PAD + 150}" text-anchor="middle" font-size="${SUB_FS}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#888">·</text>`);
-        cursor -= SUB_FS * 0.3;
-      }
-      const { w } = runWidth(field, SUB_FS);
-      out.push(`<text x="${cursor.toFixed(1)}" y="${PAD + 150}" text-anchor="end" font-size="${SUB_FS}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(field)}</text>`);
-      cursor -= w;
+      if (k > 0) { runs.push({ t: '·', c: '#888', g: 0.42 }); runs.push({ t: field, c: '#444', g: 0.3 }); }
+      else runs.push({ t: field, c: '#444', g: 0 });
     });
+    const lineJson = encodeURIComponent(JSON.stringify({ fs: SUB_FS, y: PAD + 150, right: W - PAD, runs }));
     let y = top;
     for (const { r, c, lines, rowH } of rowsOnPage) {
       out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${rowH}" rx="10" fill="${c.bg}" stroke="${c.ink}" stroke-width="3"/>`);
@@ -191,7 +193,7 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
       });
       y += rowH + 12;
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-no-scale="1" data-scale="10">${out.join('')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-no-scale="1" data-scale="10" data-line="${lineJson}">${out.join('')}</svg>`;
   });
 }
 
