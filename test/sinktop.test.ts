@@ -19,9 +19,13 @@ test('his sink unit is a fixed strip at the top with two doors under it', () => 
   assert.equal(fronts.filter((f) => f.kind === 'leaf').length, 2, 'two doors');
   const strip = fronts.find((f) => f.kind === 'panel')!;
   const doors = fronts.filter((f) => f.kind === 'leaf');
-  assert.equal(strip.y + strip.height, sink.height - 2, 'the strip is at the very top');
+  // PANEL_GAP is 2.5 now, not 2: the strip's top edge is 900 - 2.5 = 897.5, and the doors start at 80 + 2.5 = 82.5
+  // (this sink unit stands on the 80 plinth like every base).
+  assert.equal(strip.y + strip.height, sink.height - 2.5, 'the strip is at the very top');
   assert.ok(strip.y > Math.max(...doors.map((d) => d.y + d.height)), 'the strip is above both doors');
-  assert.equal(doors[0]!.y, 2, 'the doors sit on the bottom of the unit');
+  // This unit stands at an elevation, so its body starts at 0 and the plinth is a separate part under it: the doors
+  // start one PANEL_GAP (2.5, was 2) above the body's own bottom.
+  assert.equal(doors[0]!.y, 2.5, 'the doors sit on the bottom of the unit, above its plinth');
 });
 
 test('a new sink unit with no field reads his 200 mm standard, and the height can be changed', () => {

@@ -40,9 +40,10 @@ test('a leaf sits on its own leg: leg A starts where leg B ends, not inside it',
   const b = leaves.find((l) => l.side === 'B')!;
   // Leg A's exposed front runs from the inner corner (x = depthB) to the leg's end; a leaf that started at the
   // corner itself would stand inside leg B's body, which is where it was before this fix.
-  assert.equal(a.along, 600 + 3, 'leaf A starts at the inner corner');
-  assert.equal(a.width, 900 - 600 - 3);
-  assert.equal(b.along, 600 + 3, 'leaf B starts at the inner corner on its own leg');
+  // CORNER_LEAF_GAP is 2.5 now (one gap for every leaf, the owner's 31 Dec answer), so the leaf starts at 602.5.
+  assert.equal(a.along, 600 + 2.5, 'leaf A starts at the inner corner');
+  assert.equal(a.width, 900 - 600 - 2.5);
+  assert.equal(b.along, 600 + 2.5, 'leaf B starts at the inner corner on its own leg');
   const quadA = leafQuad(g, a);
   assert.ok(quadA.every((q) => q.y >= 599 && q.y <= 621), 'leaf A is on the front face of leg A');
   assert.ok(quadA.every((q) => q.x >= 600), 'leaf A never reaches into leg B');
@@ -55,7 +56,8 @@ test('each mechanism brings its own fronts, and the blind ones keep the second l
   assert.deepEqual(cornerLeaves(chamfer()).map((l) => l.side), ['face'], 'the 135° corner has one leaf on the chamfer');
   const carousel = cornerLeaves(chamfer({ mech: 'carousel' }));
   assert.equal(carousel.length, 1);
-  assert.ok(Math.abs(carousel[0]!.width - (Math.hypot(300, 300) - 6)) < 0.001, 'the leaf spans the diagonal, less a reveal');
+  // The diagonal leaf is cut back by one gap at each end: 2 x 2.5 = 5, not the 6 of the old 3 mm corner gap.
+  assert.ok(Math.abs(carousel[0]!.width - (Math.hypot(300, 300) - 5)) < 0.001, 'the leaf spans the diagonal, less a reveal');
   const drawers = cornerLeaves(chamfer({ mech: 'drawers', drawers: 3 }));
   assert.equal(drawers.length, 3, 'three drawer fronts on the diagonal face');
   assert.ok(drawers.every((l) => l.drawer));
@@ -348,6 +350,6 @@ test('the design takeoff counts the 135° corner leaf as well', () => {
   const { rows, omittedUnitNames } = designTakeoff(p);
   assert.equal(omittedUnitNames.length, 0);
   assert.equal(rows.length, 1, 'one leaf on the diagonal face');
-  assert.ok(Math.abs(rows[0]!.width - (Math.hypot(300, 300) - 6)) < 0.001);
+  assert.ok(Math.abs(rows[0]!.width - (Math.hypot(300, 300) - 5)) < 0.001);
   assert.equal(rows[0]!.kind, 'leaf');
 });

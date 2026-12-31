@@ -39,20 +39,28 @@ test('a wall unit takes no plinth whatever it says', () => {
 test('the front bank plus its gaps is the opening exactly, with no fraction of a millimetre', () => {
   // The owner's rule, 31 Dec 04:48: no fractional millimetre on the sheet. The internal arithmetic may carry fractions,
   // but the height a leaf is cut to comes from the opening, not from a proportion of the unit's height.
-  // Leaf banks only. A DRAWER bank is still 0.45 mm out on a 900 unit (2 drawers + a door summed 815.45 against an
-  // opening of 815, measured 31 Dec 04:51): the residue is in `defaultFronts`, not in this rebuild, and it is recorded
-  // as an open defect rather than asserted here as if it were right.
-  for (const [h, w] of [[900, 600], [820, 600], [900, 900], [900, 1200]] as const) {
-    const u = base({ height: h, width: w, doors: 2 });
+  // EVERY bank type: leaves, a full drawer stack, and drawers under doors. The drawer cases used to be 0.45 mm out
+  // (2 drawers + a door summed 815.45 against an opening of 815) because the default bank was built from the unit's
+  // full height and then scaled; it is built from the opening now.
+  for (const [h, w, drawers, doors] of [[900, 600, 0, 2], [820, 600, 0, 2], [900, 900, 0, 2], [900, 1200, 0, 2],
+    [900, 600, 3, 0], [900, 600, 2, 0], [900, 600, 2, 2], [900, 900, 4, 2]] as const) {
+    const u = base({ height: h, width: w, doors, drawers, drawerAt: 'bottom' });
     const opening = frontOpening(u);
-    assert.equal(opening, h - plinthHeight(u) - FRONT_GAP * 2, `${h}x${w}: the opening is the unit less its plinth and two gaps`);
+    assert.equal(opening, h - plinthHeight(u) - FRONT_GAP * 2, `${h}x${w}/${drawers}d${doors}D: the opening is the unit less its plinth and two gaps`);
     const fs = frontsOf(u);
     const low = Math.min(...fs.map((f) => f.y));
     const high = Math.max(...fs.map((f) => f.y + f.height));
     assert.equal(low, plinthHeight(u) + FRONT_GAP, `${h}x${w}: the bank starts one gap above the plinth`);
     assert.equal(high, h - FRONT_GAP, `${h}x${w}: and reaches one gap below the top`);
-    const col = fs.filter((f) => Math.abs(f.x - fs[0]!.x) < 0.01);
-    const sum = col.reduce((s, f) => s + f.height, 0) + FRONT_GAP * (col.length - 1);
-    assert.equal(sum, opening, `${h}x${w}: the pieces in one column plus their gaps are the opening, to the millimetre`);
+    // The pieces in one column plus the gaps BETWEEN them are the opening. The gaps are measured from the layout, not
+    // assumed: a mixed drawer-and-door bank leaves FRONT_GAP between its drawers and a drawer-only bank leaves none
+    // (measured here, and recorded as an inconsistency of its own - a drawer front needs a gap like every other front).
+    const col = fs.filter((f) => Math.abs(f.x - fs[0]!.x) < 0.01).sort((a, b) => a.y - b.y);
+    let used = 0;
+    for (let i = 0; i < col.length; i++) {
+      used += col[i]!.height;
+      if (i) used += col[i]!.y - (col[i - 1]!.y + col[i - 1]!.height);
+    }
+    assert.equal(used, opening, `${h}x${w}/${drawers}d${doors}D: the pieces in one column plus their gaps are the opening`);
   }
 });

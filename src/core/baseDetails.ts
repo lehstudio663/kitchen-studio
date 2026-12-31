@@ -23,7 +23,12 @@ export const SINK_COLOUR = '#B7C4CC';
  * in every design is this bowl, which is what «أي وحدة حوض تتعمل بنفس الشكل ده» asks for.
  */
 export const SINK_STANDARD = { bowlWidth: 520, bowlDepth: 400, back: 110, front: 90, rim: 10, tapBehind: 50 } as const;
-export const PANEL_GAP = 2;
+/**
+ * The gap on a sink unit's own front: above the doors, between the fixed strip and the doors, and between the doors.
+ * One number for every gap in the kitchen - the owner said 2.5 for the leaf gap and did not name a second gap for the
+ * sink, and a fitter who sees 2 in one place and 2.5 in another will ask a question with no answer. Was 2.
+ */
+export const PANEL_GAP = 2.5;
 export const hexColour = (c: string | undefined, fallback: string): string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
 export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> } => u.shape === 'straight' && u.category === 'base' && !u.panel && !!u.sinkUnit;
 /**

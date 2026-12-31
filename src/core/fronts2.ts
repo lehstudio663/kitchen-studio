@@ -48,7 +48,11 @@ export function defaultFronts(u: Unit): Front[] {
   // A spacer carries no doors, drawers or panels: it is a filler piece, not a cabinet.
   if (u.panel) return [];
   const span = frontSpan(u);
-  const height = Math.max(0, u.height - FRONT_GAP * 2);
+  // The height the fronts fill and where they start: the opening, above the plinth. A default bank that was built from
+  // the unit's full height and then scaled down to fit carried its own residue (2 drawers + a door on a 900 unit summed
+  // 815.45 against an opening of 815). Built from the opening, the pieces plus their gaps ARE the opening.
+  const height = frontOpening(u);
+  const base = plinthHeight(u) + FRONT_GAP;
   const out: Front[] = [];
   // A flap: one leaf across the whole front, hinged on the top edge. It reads like a drawer front but it is a
   // door, so it keeps the door's own face, gets no drawer box, and the width rule never splits it into two.
@@ -59,11 +63,11 @@ export function defaultFronts(u: Unit): Front[] {
     if (u.flapMechanism === 'biFold' || u.flapMechanism === 'HK' || u.flapMechanism === 'HL') {
       const h = height / 2;
       return [
-        { kind: 'leaf', x: frontLeft(u), y: FRONT_GAP + h, width: span, height: h, face, hinge: 'top', handle: 'none' },
-        { kind: 'leaf', x: frontLeft(u), y: FRONT_GAP, width: span, height: h, face, hinge: 'top', handle: 'none' },
+        { kind: 'leaf', x: frontLeft(u), y: base + h, width: span, height: h, face, hinge: 'top', handle: 'none' },
+        { kind: 'leaf', x: frontLeft(u), y: base, width: span, height: h, face, hinge: 'top', handle: 'none' },
       ];
     }
-    return [{ kind: 'leaf', x: frontLeft(u), y: FRONT_GAP, width: span, height, face, hinge: 'top', handle: 'none' }];
+    return [{ kind: 'leaf', x: frontLeft(u), y: base, width: span, height, face, hinge: 'top', handle: 'none' }];
   }
   // A glass front is a door, whatever the door count says. His design records 15 uppers as
   // `doorType: "glass"` with `doors: 0, drawers: 1`; read literally that is a drawer, and every one of those
@@ -84,14 +88,17 @@ export function defaultFronts(u: Unit): Front[] {
   const declaredLeaves = Math.max(0, Math.round(u.leaves ?? u.doors ?? 0));
   if (drawers > 0 && declaredLeaves > 0) {
     const shares = drawers + 1;
-    const bandH = Math.max(0, (u.height - (shares + 1) * FRONT_GAP) / shares);
+    // `height` is the opening, so the gaps at the top and the bottom are already outside it: only the gap between the
+    // drawer band and the doors, and the gaps between the drawers, come out of it.
+    const top = plinthHeight(u) + FRONT_GAP + height;
+    const bandH = Math.max(0, (height - (shares + 1) * FRONT_GAP) / shares);
     const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
     const drawerTop = (u.drawerAt ?? 'top') === 'top';
     const drawerBand = explicit
       ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * FRONT_GAP
       : drawers * bandH + Math.max(0, drawers - 1) * FRONT_GAP;
-    const doorH = Math.max(0, u.height - drawerBand - FRONT_GAP * 3);
-    const doorY = drawerTop ? FRONT_GAP : FRONT_GAP + drawerBand + FRONT_GAP;
+    const doorH = Math.max(0, height - drawerBand - FRONT_GAP);
+    const doorY = drawerTop ? base : base + drawerBand + FRONT_GAP;
     const widths = u.leafWidths && u.leafWidths.length === leafCount ? u.leafWidths : Array.from({ length: leafCount }, () => span / leafCount);
     let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
@@ -101,14 +108,14 @@ export function defaultFronts(u: Unit): Front[] {
     }
     const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
     if (drawerTop) {
-      let yTop = u.height - FRONT_GAP;
+      let yTop = top;
       for (let i = drawers - 1; i >= 0; i--) {
         yTop -= heights[i]!;
         out.push({ kind: 'drawer', x: FRONT_GAP, y: yTop, width: span, height: heights[i]!, handle: 'none' });
         yTop -= FRONT_GAP;
       }
     } else {
-      let y = FRONT_GAP;
+      let y = base;
       for (let i = 0; i < drawers; i++) {
         out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: heights[i]!, handle: 'none' });
         y += heights[i]! + FRONT_GAP;
@@ -117,10 +124,13 @@ export function defaultFronts(u: Unit): Front[] {
     return out;
   }
   if (drawers > 0) {
+    // A stack of drawers is stacked FLUSH, with no gap between the fronts - unlike a mixed bank. That is the layout as
+    // it was, and changing it moves every drawer in every project, so it is left for the owner's decision and recorded
+    // as an inconsistency: a drawer front needs a reveal like every other front.
     const heights = u.drawerHeights && u.drawerHeights.length === drawers
       ? u.drawerHeights
       : Array.from({ length: drawers }, () => height / drawers);
-    let y = FRONT_GAP;
+    let y = base;
     for (let i = 0; i < drawers; i++) {
       const h = heights[i]!;
       out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: h, handle: 'none' });
@@ -136,7 +146,7 @@ export function defaultFronts(u: Unit): Front[] {
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
       out.push({
-        kind: 'leaf', x, y: FRONT_GAP, width: w, height,
+        kind: 'leaf', x, y: base, width: w, height,
         face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), handle: 'none',
       });
       x += w;
@@ -150,9 +160,12 @@ export function defaultFronts(u: Unit): Front[] {
 export function frontsOf(u: Unit): Front[] {
   // Every sink unit, dedicated or an older appliance named «حوض», reads the strip-and-two-doors front.
   if (isSinkUnit(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
-  const raw = u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
+  const stored = !!(u.fronts && u.fronts.length);
+  const raw = stored ? u.fronts! : defaultFronts(u);
   const h = plinthHeight(u);
-  if (!h) return raw;
+  // A stored bank was drawn against the unit's full height, so it is rebuilt above the plinth. A default bank is
+  // already built there and exact, and rebuilding it would only scale it again.
+  if (!h || !stored) return raw;
   /**
    * Rebuild the bank above the plinth instead of scaling it. Scaling by (height - plinth) / height multiplied the gaps
    * too, so a 900 unit's leaf came out 815.44 instead of 815 and every leaf on every sheet carried a fraction of a

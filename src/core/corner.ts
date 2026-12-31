@@ -151,7 +151,12 @@ export function carouselRadius(u: CornerUnit): number {
 }
 
 /** Millimetres of front a leaf is cut back from the unit's own edges. */
-export const CORNER_LEAF_GAP = 3;
+/**
+ * One gap for every leaf in the kitchen: the owner's answer to «الضلفة ٨١٤ ليه؟» was «٢٫٥ بالظبط», and it was about the
+ * gap itself, not about a kind of leaf. A corner leaf is a leaf. This was 3, so a 900 x 900 corner carried 297 x 894
+ * where a straight unit carried 297.5 x 895, and the chamfer's diagonal leaf was cut 1 mm narrower.
+ */
+export const CORNER_LEAF_GAP = 2.5;
 /** A front is a 20 mm plate standing proud of the carcass, exactly like the straight fronts. */
 export const CORNER_PLATE = 20;
 /** How many drawers a corner drawer bank gets unless the unit says otherwise. */

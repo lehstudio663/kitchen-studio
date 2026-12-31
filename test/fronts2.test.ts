@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultFronts, frontProblems, frontsOf, FRONT_GAP } from '../src/core/fronts2';
+import { plinthHeight } from '../src/core/baseDetails';
 import type { StraightUnit } from '../src/core/types';
 
 const base = (over: Partial<StraightUnit> = {}): StraightUnit => ({
@@ -20,11 +21,16 @@ test('a 600 base with two doors gets two leaves that fill the opening', () => {
 test('a drawer unit stacks its drawers from the bottom and fills the height', () => {
   // 200 + 295 + 400 = 895 = 900 - 2 x FRONT_GAP at the owner's 2.5. The old [200, 296, 400] summed to 896, which was
   // exactly a 2 mm front, and it now reads as a 1 mm HEIGHT problem: the fixture was written for the old gap.
-  const u = base({ drawers: 3, drawerHeights: [200, 295, 400] });
+  // `noPlinth` on purpose: the heights are written to sum to the unit's own height (200 + 295 + 400 = 895 = 900 - 5),
+  // so this test is about the stacking, not about the plinth. With the 80 default the opening is 815 and an 895 bank is
+  // correctly reported as a HEIGHT problem.
+  const u = base({ noPlinth: true, drawers: 3, drawerHeights: [200, 295, 400] });
   const fronts = defaultFronts(u);
   // The offsets are the gap and the drawer heights, so they are written from FRONT_GAP: at 2.5 this is
   // [2.5, 202.5, 498.5] where it used to be [2, 202, 498] at a 2 mm gap (owner's gap, 31 Dec).
-  assert.deepEqual(fronts.map((f) => f.y), [FRONT_GAP, FRONT_GAP + 200, FRONT_GAP + 200 + 295]);
+  // The default bank is built above the plinth now, not from the floor: the first drawer starts at 80 + 2.5.
+  const base0 = plinthHeight(u) + FRONT_GAP;
+  assert.deepEqual(fronts.map((f) => f.y), [base0, base0 + 200, base0 + 200 + 295]);
   assert.deepEqual(frontProblems(u), []);
 });
 

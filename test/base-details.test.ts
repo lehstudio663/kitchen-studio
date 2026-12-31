@@ -25,7 +25,8 @@ test('sink base catalogue yields a base, 80 mm plinth, 65 mm fixed front and exa
   assert.equal(plinthHeight(u),80);
   // The strip is the 35 mm profile over the 30 mm face his own unit has, not a 200 mm blank band.
   assert.equal(sinkBandHeight(u),65);
-  assert.deepEqual(frontsOf(u).map(f=>[f.kind,f.y,f.height]),[['panel',833,65],['leaf',82,749],['leaf',82,749]]);
+  // PANEL_GAP 2.5 (it was 2): the strip at 897.5 - 65 = 832.5, the doors from 80 + 2.5 = 82.5 to 830 - 82.5 = 747.5.
+  assert.deepEqual(frontsOf(u).map(f=>[f.kind,f.y,f.height]),[['panel',832.5,65],['leaf',82.5,747.5],['leaf',82.5,747.5]]);
   assert.deepEqual(frontProblems(u),[]);
   assert.equal(worktopSlabs(p)[0]?.z0,900);
   assert.equal(worktopSlabs(p)[0]?.z1,930);
@@ -40,7 +41,8 @@ test('editing band, plinth height and colour persists without moving footprint o
   assert.deepEqual(unitFootprint(q.room,qU),unitFootprint(p.room,u));
   assert.equal(plinthPart(q,qU)?.colour,'#149977');
   assert.equal(sinkBandHeight(qU),225);
-  assert.equal(frontsOf(qU)[1]?.y,97);
+  // 95 plinth + PANEL_GAP 2.5 = 97.5 (was 97 at a 2 mm gap).
+  assert.equal(frontsOf(qU)[1]?.y,97.5);
   assert.deepEqual(worktopSlabs(p),worktopSlabs(q));
 });
 
