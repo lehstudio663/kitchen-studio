@@ -101,6 +101,12 @@ interface UnitBase {
    * constant on the sheet.
    */
   panelThickness?: number;
+  /**
+   * The pane's thickness this unit is glazed with, mm. Absent means `GLASS_MM` - the thickness the geometry builds
+   * every glazed front with - so a project written before this field existed opens and prints exactly as it did, and a
+   * shop that glazes with 8 mm types 8 here and the section, its label and the cut list all say 8.
+   */
+  glassThickness?: number;
   doors?: number;
   drawers?: number;
   shelves?: number;

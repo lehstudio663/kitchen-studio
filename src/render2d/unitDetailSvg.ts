@@ -1,4 +1,5 @@
 import { bidi, fmtMm } from '../core/format';
+import { GLASS_MM } from '../core/glassFront';
 import { frontsOf } from '../core/fronts2';
 import { printedScaleFor } from './paperScale';
 import { CORNER_LEAF_GAP, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
@@ -396,7 +397,11 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   if (glassLeaf) {
     const g0 = secY + fh - (glassLeaf.fromBottomMm + glassLeaf.heightMm) * scale;
     const gh2 = glassLeaf.heightMm * scale;
-    const gt = Math.max(3, 4 * scale);
+    // The pane's thickness comes from the unit, and its default is the one the geometry builds with - not a 4 written
+    // here. This used to draw `max(3, 4 * scale)` while the model held 6 mm panes and the label beside it said 4:
+    // three numbers for one pane on one page (workshop, 31 Dec).
+    const glassT = u.glassThickness ?? GLASS_MM;
+    const gt = Math.max(3, glassT * scale);
     out.push(`<rect x="${secLeft}" y="${g0}" width="${gt}" height="${gh2}" fill="#9fc3d4" stroke="#3b7d96" stroke-width="3" data-kind="detail-section-glass"/>`);
     // The glass label sat at the middle of the pane, which is where a shelf often is: the gate read «زجاج ٤ مم» drawn
     // through a shelf line. It takes the spot of its three candidates that is furthest from any shelf.
@@ -422,7 +427,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
       glassY = clearOf(down) >= clearOf(up) ? down : up;
     }
     out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft}" y2="${(glassY - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b7d96" stroke-width="3" data-kind="glass-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi('زجاج ٤ مم'))}</text>`);
+    out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi(`زجاج ${fmtMm(glassT)} مم`))}</text>`);
   }
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
   for (const hg of n.hinges) {

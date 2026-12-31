@@ -116,6 +116,12 @@ export interface CutRow {
   lengthMm: number;
   /** The infill's width, mm. Only infills carry it: a bar's width is the profile. */
   widthMm?: number;
+  /**
+   * The infill's own thickness, mm - the pane or the board. Only infills carry it, and it is the thickness the shop
+   * glazes or builds with, handed in by the caller that holds the unit: a cut list that says «زجاج 846 × 495» without
+   * «6 مم» leaves the one number the glazier needs off the page.
+   */
+  thicknessMm?: number;
   count: number;
   /** The cut at each end. A bar butts square; an infill is cut square. */
   endCut: string;
@@ -138,6 +144,8 @@ export function cutRows(
   label: string,
   s: AluminiumSection = ALU_SECTION,
   face: 'glass' | 'panel' = 'glass',
+  /** The pane's or board's thickness, mm, from the unit that owns it. */
+  thicknessMm?: number,
 ): CutRow[] {
   if (!(leafW >= MIN_SASH_W) || !(leafH > 0)) return [];
   const sash = leafSash(leafW, leafH, s);
@@ -154,6 +162,7 @@ export function cutRows(
       bar: face === 'glass' ? 'زجاج' : 'بانل',
       lengthMm: Math.round(sash.pane.h),
       widthMm: Math.round(sash.pane.w),
+      ...(thicknessMm && thicknessMm > 0 ? { thicknessMm } : {}),
       count: 1,
       endCut: CUT_END_SQUARE,
     });

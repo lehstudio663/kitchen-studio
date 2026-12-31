@@ -4,7 +4,9 @@ import { frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
 
 import { isSinkUnit } from '../core/baseDetails';
-import type { Project } from '../core/types';
+import { GLASS_MM } from '../core/glassFront';
+import { PANEL_T } from './unitDetailSvg';
+import type { Project, Unit } from '../core/types';
 import { DESIGN_ONLY_AR } from '../core/takeoff';
 
 /**
@@ -68,17 +70,20 @@ const SECTION_TITLE: Record<CutPiece, string> = {
  */
 export function cutListRows(p: Project): Row[] {
   const bySize = new Map<string, Row>();
-  const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string, unit: string): void => {
+  const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string, u: Unit): void => {
+    const unit = u.name;
     // A solid front's infill is «بانل»; only a glass front carries «زجاج».
     const face = fr.face === 'glass' ? 'glass' : 'panel';
     // A FIXED panel is a board, not a door: the 200 mm strip beside a sink has no uprights and no rails, and cutting
     // it as a framed leaf put two uprights, two rails and an infill on the sheet for a piece that is one board.
     // That is what «قائمة 200 ×2» and «عارضة 716 ×2» were: phantom pieces from a strip nobody hinges.
+    // The board's or the pane's thickness travels with the row: it is the shop's own number, so it comes off the unit.
+    const thick = face === 'glass' ? (u.glassThickness ?? GLASS_MM) : (u.panelThickness ?? PANEL_T);
     const rows = fr.kind === 'panel'
-      ? [{ label, bar: 'بانل' as CutPiece, lengthMm: Math.round(fr.height), widthMm: Math.round(fr.width), count: 1, endCut: CUT_END_SQUARE }]
-      : cutRows(fr.width, fr.height, label, ALU_SECTION, face);
+      ? [{ label, bar: 'بانل' as CutPiece, lengthMm: Math.round(fr.height), widthMm: Math.round(fr.width), thicknessMm: thick, count: 1, endCut: CUT_END_SQUARE }]
+      : cutRows(fr.width, fr.height, label, ALU_SECTION, face, thick);
     for (const r of rows) {
-      const key = `${r.bar}|${r.lengthMm}|${r.widthMm ?? ''}|${r.endCut}`;
+      const key = `${r.bar}|${r.lengthMm}|${r.widthMm ?? ''}|${r.endCut}|${r.thicknessMm ?? ''}`;
       const had = bySize.get(key);
       if (had) {
         had.count += r.count;
@@ -95,7 +100,7 @@ export function cutListRows(p: Project): Row[] {
     if (u.panel) continue;
     if (u.shape === 'corner') {
       // The L corner's two legs are leaves of their own, hinged together on one corner unit.
-      for (const fr of cornerFronts(u)) take(fr, `${u.name} · ضلفة ${fr.side}`, u.name);
+      for (const fr of cornerFronts(u)) take(fr, `${u.name} · ضلفة ${fr.side}`, u);
       // The corner's leaves carry the integrated profile like every other leaf, and the sheet has to cut it: this
       // `continue` used to jump the profile block below, so five profiles were drawn in the 3D and never appeared on
       // the sheet the workshop cuts from — four bars short of the drawing.
@@ -120,7 +125,7 @@ export function cutListRows(p: Project): Row[] {
     // An open bay has no leaf to cut. The 3D and the sheet both read this one answer.
     if (!frontsAreDrawn(u)) continue;
     // A fixed panel is not leaf 1 of anything: it is the strip that never opens, and the sheet names it that way.
-    frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`, u.name));
+    frontsOf(u).forEach((fr, i) => take(fr, `${fr.kind === 'drawer' ? 'درج' : fr.kind === 'panel' ? 'وش ثابت' : 'ضلفة'} ${i + 1} · ${u.name}`, u));
     // The integrated profile is cut to the leaf's own width, one per leaf: it runs the whole way across, so its
     // length IS the leaf width and a workshop cuts it from the same number it cuts the bars from.
     if (u.handleStyle === 'integrated') {
@@ -209,7 +214,10 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
       const row = i % perCol;
       const yy = top + row * rowH;
       if (block > 0 && row === 0) heads.forEach((h, k) => out.push(cell(block, fx[k]!, top - 50, h, 30, 700, '#3b4652')));
-      const size = r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm);
+      // The thickness rides in the size cell, in front of the size: «6 مم · 846 × 495». A sixth column in a five-column
+      // block would squeeze «العرض × الطول» off its own header, and the shop needs the number more than the column.
+      const size = [r.thicknessMm ? `${fmtMm(r.thicknessMm)} مم` : '', r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm)]
+        .filter((x) => x.length > 0).join(' · ');
       out.push(cell(block, fx[0]!, yy, r.bar));
       out.push(cell(block, fx[1]!, yy, size));
       out.push(cell(block, fx[2]!, yy, String(r.count)));

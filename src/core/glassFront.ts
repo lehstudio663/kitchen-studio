@@ -29,6 +29,16 @@ export const GLASS_FRAME_COLOUR = '#8E9296';
 export const GLASS_COLOUR = '#CFE6EE';
 export const LED_COLOUR = '#FFF2B0';
 
+/**
+ * The pane's own thickness, mm.
+ *
+ * The glass sits inside the frame's depth band, from 12 mm to 18 mm behind the front plane, and this 6 is the only
+ * place that number exists: the detail page's section draws the pane from it and labels it with it, and the cut list
+ * carries it to the workshop. The detail page printed «زجاج ٤ مم» - a literal in a label - while this geometry drew a
+ * 6 mm pane on fifteen glazed units (workshop, 31 Dec). One number, one home.
+ */
+export const GLASS_MM = 6;
+
 export function glassFrontParts(p: Project, u: Unit, frameColour?: string): BasePart[] {
   if (u.shape !== 'straight' || u.panel) return [];
   const wall = wallFrames(p.room)[u.wall];
@@ -48,7 +58,7 @@ export function glassFrontParts(p: Project, u: Unit, frameColour?: string): Base
   // Everything here stands PROUD of the front plane: a part that sits inside it is hidden by the carcass box in
   // the viewport and by the carcass solid in the export, which is how the first attempt lost the frame entirely.
   const t0 = 2, t1 = 26;         // the frame's depth band
-  const g0 = 12, g1 = 18;        // the glass, inside that band
+  const g0 = 12, g1 = g0 + GLASS_MM; // the glass, inside that band - its thickness is GLASS_MM, not a second number
   const l0 = 20, l1 = 26;        // the light, at the top of the opening
   fronts.forEach((f, i) => {
     const z0 = u.elevation + f.y, z1 = z0 + f.height;
