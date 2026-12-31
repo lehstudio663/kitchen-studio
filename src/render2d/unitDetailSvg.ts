@@ -215,6 +215,51 @@ function titleName(u: Unit): string {
  * size, the scale is picked from that size, and it is drawn again with the numbers it will actually print at. The first
  * pass is the same code, so there is nothing to keep in step.
  */
+/**
+ * The box the emitted elements really occupy, read back off the markup: rects, lines, circles and text.
+ *
+ * A text's width is not in its attributes, so it is estimated from the face the page sets (0.62 em a character, the
+ * widest an Arabic or Latin run in this drawing comes out) and its anchor decides which side it grows from. The number
+ * is only used to make the declared box no smaller than the drawing, never to place anything.
+ */
+function drawnBox(elements: string[]): { x0: number; y0: number; x1: number; y1: number } {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const take = (a: number, b: number, c: number, d: number): void => {
+    if (![a, b, c, d].every(Number.isFinite)) return;
+    x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d);
+  };
+  for (const el of elements) {
+    for (const m of el.matchAll(/<rect\b([^>]*)>/g)) {
+      const a = m[1]!;
+      const x = Number(/\bx="([-\d.]+)"/.exec(a)?.[1]), y = Number(/\by="([-\d.]+)"/.exec(a)?.[1]);
+      const w = Number(/\bwidth="([-\d.]+)"/.exec(a)?.[1]), h = Number(/\bheight="([-\d.]+)"/.exec(a)?.[1]);
+      take(x, y, x + w, y + h);
+    }
+    for (const m of el.matchAll(/<line\b([^>]*)>/g)) {
+      const a = m[1]!;
+      take(Number(/\bx1="([-\d.]+)"/.exec(a)?.[1]), Number(/\by1="([-\d.]+)"/.exec(a)?.[1]),
+        Number(/\bx2="([-\d.]+)"/.exec(a)?.[1]), Number(/\by2="([-\d.]+)"/.exec(a)?.[1]));
+    }
+    for (const m of el.matchAll(/<circle\b([^>]*)>/g)) {
+      const a = m[1]!;
+      const cx = Number(/\bcx="([-\d.]+)"/.exec(a)?.[1]), cy = Number(/\bcy="([-\d.]+)"/.exec(a)?.[1]);
+      const r = Number(/\br="([-\d.]+)"/.exec(a)?.[1]);
+      take(cx - r, cy - r, cx + r, cy + r);
+    }
+    for (const m of el.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+      const a = m[1]!;
+      const x = Number(/\bx="([-\d.]+)"/.exec(a)?.[1]);
+      const y = Number(/\by="([-\d.]+)"/.exec(a)?.[1]);
+      const fs = Number(/\bfont-size="([-\d.]+)"/.exec(a)?.[1] ?? '60');
+      const anchor = /text-anchor="end"/.test(a) ? 'end' : /text-anchor="middle"/.test(a) ? 'middle' : 'start';
+      const w = (m[2] ?? '').replace(/[\u2066-\u2069\u200e\u200f]/g, '').length * fs * 0.62;
+      const left = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
+      take(left, y - fs * 0.95, left + w, y + fs * 0.3);
+    }
+  }
+  return Number.isFinite(x0) ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 0, y1: 0 };
+}
+
 export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions = {}): string | null {
   // Drawing it at the printed scale makes the labels bigger, which makes the ink bigger, which changes the scale the
   // sheet picks - so one correction is not enough: the page settles at a fixed point, and it is iterated to. Each round
@@ -424,13 +469,20 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // white sheet WAS the ink the frame measured, so a drawing filling a tenth of it printed «1:21» while it was drawn at
   // 1:41.6 - a number a workshop measures against - and 88% of the paper stayed empty. The box is what is drawn, and the
   // frame fits that to the paper, so the printed scale and the drawn one are the same number by construction.
+  // The box the drawing declares has to hold what the drawing draws. It was four constants - 320, 140, 240, 340 - and
+  // on a unit whose callouts run wide the words fell outside their own page: `u_uwgo8j4q` reaches x = -136 while the
+  // box began at -20, so 116 units of label were outside the drawing's own viewBox in every preview that trusts it.
+  // The content box is measured from the elements that were actually written, and the declared box is the union of that
+  // and the four margins - it can only grow, never clip. (The page frame measures the ink itself before it fits, so
+  // this changes no printed scale; it fixes the box the drawing states about itself.)
+  const drawn = drawnBox(out);
   const ink = {
-    x0: Math.min(faceX - 320, secX - 140),
-    x1: Math.max(faceX + fw, secRight + 240),
+    x0: Math.min(faceX - 320, secX - 140, drawn.x0 - 200),
+    x1: Math.max(faceX + fw, secRight + 240, drawn.x1 + 200),
     // Room for the page's heading above the «الوش» label: the frame writes the title in the band above the drawing, and
     // with the box tight to the label the two printed on top of each other.
-    y0: faceY - 340,
-    y1: Math.max(faceY + fh + 340, secY + fh + 340),
+    y0: Math.min(faceY - 340, drawn.y0 - 60),
+    y1: Math.max(faceY + fh + 340, secY + fh + 340, drawn.y1 + 60),
   };
   const bw = ink.x1 - ink.x0;
   const bh = ink.y1 - ink.y0;

@@ -649,8 +649,11 @@ export async function fitPage(
     + `<line x1="${barX.toFixed(1)}" y1="${barY.toFixed(1)}" x2="${(barX + barU).toFixed(1)}" y2="${barY.toFixed(1)}"/>`
     + [0, 0.5, 1].map((f) => `<line x1="${(barX + barU * f).toFixed(1)}" y1="${(barY - tick).toFixed(1)}" x2="${(barX + barU * f).toFixed(1)}" y2="${(barY + tick).toFixed(1)}"/>`).join('')
     + `</g>`
-    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="middle" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
-    + `<text x="${(barX + barU + 44).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="start" font-size="30" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('مم')}</text>`;
+    // 32, not 30: these are the smallest words on the sheet, and at 30 tenths of a millimetre the printed ink was
+    // 1.80 mm against a 1.75 mm floor - five hundredths of a millimetre of margin on every page, and the same 1.80 at
+    // every scale because the figure does not change size. 32 prints about 1.92 mm and costs no page a scale step.
+    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="middle" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111" data-kind="bar-label">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
+    + `<text x="${(barX + barU + 44).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652" data-kind="bar-unit">${bidi('مم')}</text>`;
   // The footer is three rows in its own band: the scale on the right and the print note on the left, the bar under
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
   // A table is not a drawing: no scale, no bar, nothing that says "measure me".

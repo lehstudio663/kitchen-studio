@@ -182,7 +182,9 @@ test('the bar on the paper is the bar value over the printed scale, within 1%', 
     assert.ok(bar, 'the page draws a bar');
     const scale = Number(/1:([\d.]+)/.exec(page)?.[1]);
     assert.ok(scale > 0, 'the page prints its scale');
-    const labels = [...page.matchAll(/font-size="30"[^>]*>([^<]*)</g)]
+    // The bar's own numbers, by the mark the page gives them: a size in the selector broke the moment the smallest
+    // type on the sheet went from 30 tenths of a millimetre to 32.
+    const labels = [...page.matchAll(/data-kind="bar-label"[^>]*>([^<]*)</g)]
       .map((m) => Number(m[1]!.replace(/[^\d]/g, '')))
       .filter((n) => n > 0);
     assert.ok(labels.length >= 2, 'the bar carries its numbers');
