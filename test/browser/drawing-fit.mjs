@@ -27,6 +27,68 @@ const browser = await puppeteer.launch({
   executablePath: CHROME, headless: true, protocolTimeout: 300000,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
+/** A JS .click() fires through a button that is covered, so every other check here reads a covered control as working.
+ * That is how a drawer sitting on the tab bar shipped: 19 of 19 rows green while nothing on the phone could be tapped.
+ * These two checks use a real touch, and elementFromPoint is asked which element is actually on top. */
+const noticeRuns = [];
+async function tapNotice(p) {
+  await p.waitForSelector('[data-testid="notice-ok"]', { timeout: 3000 }).catch(() => null);
+  const st = await p.evaluate(() => {
+    const o = document.querySelector('[data-testid="notice-ok"]');
+    if (!o) return { present: false };
+    const r = o.getBoundingClientRect();
+    const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const hit = document.elementFromPoint(cx, cy);
+    return { present: true, cx, cy, reachable: !!hit && (hit === o || o.contains(hit)), coveredBy: hit ? `${hit.className || ''}|${hit.tagName}` : null };
+  });
+  let dismissed = null;
+  if (st.present) {
+    try { await p.touchscreen.tap(st.cx, st.cy); } catch { /* a tap off the viewport throws */ }
+    await new Promise((r) => setTimeout(r, 500));
+    dismissed = !(await p.evaluate(() => !!document.querySelector('[data-testid="notice-ok"]')));
+    if (!dismissed) await p.evaluate(() => { const o = document.querySelector('[data-testid="notice-ok"]'); if (o) o.click(); });
+  }
+  const rec = { ...st, dismissed };
+  noticeRuns.push(rec);
+  return rec;
+}
+async function tapTabs(p) {
+  const list = await p.evaluate(() => [...document.querySelectorAll('.tabs button')].map((b) => {
+    const r = b.getBoundingClientRect();
+    const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const hit = document.elementFromPoint(cx, cy);
+    return { id: b.getAttribute('data-testid'), cx, cy, self: !!hit && (hit === b || b.contains(hit)), coveredBy: hit ? `${hit.className || ''}|${hit.tagName}` : 'none' };
+  }));
+  let okCount = 0;
+  const detail = [];
+  for (const t of list) {
+    // Move the active tab OFF the target first, or the target's own tap proves nothing.
+    const other = list.find((x) => x.id !== t.id);
+    await p.evaluate((id) => { const b = document.querySelector(`[data-testid="${id}"]`); if (b) b.click(); }, other.id);
+    await new Promise((r) => setTimeout(r, 300));
+    try { await p.touchscreen.tap(t.cx, t.cy); } catch { /* off-viewport */ }
+    await new Promise((r) => setTimeout(r, 450));
+    const active = await p.evaluate(() => [...document.querySelectorAll('.tabs button')].find((b) => b.classList.contains('on'))?.getAttribute('data-testid'));
+    const changed = active === t.id;
+    if (changed) okCount += 1;
+    detail.push(`${t.id}${changed ? '' : ` ✗${t.self ? '' : ` covered by ${t.coveredBy}`}`}`);
+  }
+  return { okCount, total: list.length, detail };
+}
+async function unreachableControls(p) {
+  return p.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('button, input, select, textarea, a[href], [role="button"]')) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (hit && (hit === el || el.contains(hit))) continue;
+      out.push(`${el.getAttribute('data-testid') || el.tagName} ← ${hit ? `${hit.className || ''}|${hit.tagName}` : 'none'}`);
+    }
+    return out;
+  });
+}
 const page = await browser.newPage();
 // 720x1600 is the device size he measures on: 360x800 CSS pixels at twice the density.
 await page.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -101,6 +163,8 @@ const m = await page.evaluate(() => {
     })(),
   };
 });
+const tabs = await tapTabs(page);
+const blocked = await unreachableControls(page);
 // A wall can be picked from the plan: the selection has to say WHICH wall, so the overlay carries its name. The
 // highlight alone was half a feature - a coloured band that never says what it is.
 let pick = null;
@@ -108,7 +172,7 @@ let pick = null;
   const p2 = await browser.newPage();
   await p2.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await p2.goto(BASE, { waitUntil: 'networkidle0', timeout: 30000 });
-  const ok2 = await p2.$('[data-testid="notice-ok"]'); if (ok2) await ok2.click();
+  await tapNotice(p2);
   await p2.locator('[data-testid="projects-btn"]').click();
   const i2 = await p2.waitForSelector('[data-testid="import-file"]', { timeout: 30000 });
   await i2.uploadFile(FIXTURE);
@@ -179,7 +243,7 @@ const pass = async (cssW, cssH, dpr) => {
   const p3 = await browser.newPage();
   await p3.setViewport({ width: cssW, height: cssH, deviceScaleFactor: dpr, isMobile: true, hasTouch: true });
   await p3.goto(BASE, { waitUntil: 'networkidle0', timeout: 30000 });
-  const ok3 = await p3.$('[data-testid="notice-ok"]'); if (ok3) await ok3.click();
+  await tapNotice(p3);
   await p3.locator('[data-testid="projects-btn"]').click();
   const i3 = await p3.waitForSelector('[data-testid="import-file"]', { timeout: 30000 });
   await i3.uploadFile(FIXTURE);
@@ -241,6 +305,9 @@ const rows = [
   ['bandOverDrawing', m.bandOverDrawing, LIMITS.bandOverDrawing, ' CSS px²', 'max'],
   ['drawerOverTabs', m.drawerOverTabs, LIMITS.drawerOverTabs, ' CSS px²', 'max'],
   ['noticeReachable', noticeHit === 'reachable' ? 1 : 0, 1, '', 'min'],
+  ['tabsTappable', tabs.okCount, tabs.total, `/${tabs.total} tabs`, 'min'],
+  ...(noticeRuns.some((r) => r.present) ? [['noticeDismissable', noticeRuns.find((r) => r.present).dismissed ? 1 : 0, 1, '', 'min']] : []),
+  ['unreachableControls', blocked.length, 0, '', 'max'],
   ['cardOverStage', pick?.cardOverStage ?? 0, LIMITS.cardOverStage, ' CSS px²', 'max'],
   ['cardOverPanel', pick?.cardOverPanel ?? 0, LIMITS.cardOverPanel, ' CSS px²', 'max'],
   ['panelWidth @1280 CSS', wide.panelW, LIMITS.panelWidth, ' CSS px', 'min'],
@@ -272,6 +339,9 @@ console.log('drawing-fit', JSON.stringify({
   drawer: `${m.drawerOverTabs} px² over the tab bar`,
   notice: noticeHit,
   rows: rows.map(([n, v, l, u, d]) => `${n} ${v.toFixed(1)}${u}${d === 'report' ? '' : ` (limit ${d === 'max' ? '≤' : '≥'}${l}${u})`}`),
+  tabs: tabs.detail.join(' · '),
+  blocked: blocked.slice(0, 6),
+  notice: noticeRuns[0] ?? null,
   mode: BLOCKING ? 'blocking' : 'warning',
 }));
 if (bad.length) {
