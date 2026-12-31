@@ -16,7 +16,9 @@ const texSrc = readFileSync(new URL('../src/ui/three/textures.ts', import.meta.u
 
 /** The floor's material branch, from its guard to the line that stores the signature it was built from. */
 function floorBranch(): string {
-  const at = src.indexOf("if (poly.kind === 'floor' && !technical)");
+  // The guard lost its `!technical`: the build now always writes on the mesh's own lit material (`unpaint` puts it
+  // back first), so there is no shared grey to protect here any more. The branch is the same branch.
+  const at = src.indexOf("if (poly.kind === 'floor')");
   assert.ok(at > 0, 'the floor branch exists');
   const end = src.indexOf('mesh.userData.fsig = fsig;', at);
   assert.ok(end > at, 'the branch stores its signature');

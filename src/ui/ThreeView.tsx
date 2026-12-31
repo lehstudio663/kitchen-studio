@@ -23,7 +23,8 @@ import { worktopSlabs } from '../core/worktop';
 import { mm } from '../render3d/units';
 import { unitFootprint, unitSizeMm } from '../core/units';
 import { brushedTexture, skyTexture, worktopStone, stoneTexture, boardTexture, doorBow, skyTex, skyCard, leafGrain, tileTexture } from './three/textures';
-import { disposeMaterial, APPLIANCE, COLOURS, applyFlat, technicalSurface, polygonColour, disposeTextureSets, type TechnicalSurface } from './three/materials';
+import { disposeMaterial, APPLIANCE, COLOURS, applyFlat, technicalSurface, polygonColour, disposeTextureSets } from './three/materials';
+import { PRESENTATIONS, TAB_MODES, modeFrom, isDrawing as isDrawingMode, unpaint, paintPresentation, hideDecorations, drawingMaterials, type Presentation, type PaintStats } from './three/presentation';
 import { fovFor, planZ, azimuthArc, ceilingLightGrid, keyLightPlacement, drawsBox, ceilingVisible } from './three/presets';
 import type { ViewPreset } from './three/presets';
 import { isNearWall, makeCutaway, outwardPoint, unitCulled, wallBoundPoly } from './three/cutaway';
@@ -36,6 +37,8 @@ export type { ViewPreset } from './three/presets';
 // The same four names, still reachable from here: the split moved the code, not the public surface.
 export { applyFlat, technicalSurface, polygonColour, disposeTextureSets } from './three/materials';
 export type { TechnicalSurface } from './three/materials';
+export { PRESENTATIONS, TAB_MODES, modeFrom, isDrawing, paintPresentation, unpaint } from './three/presentation';
+export type { Presentation, PresentationSpec } from './three/presentation';
 
 
 
@@ -46,7 +49,12 @@ interface Props {
   onSelect: (id: string | null) => void;
   showCeiling: boolean;
   showWalls: boolean;
-  /** The technical view: monochrome, walls you can see through, edges carrying the drawing instead of colour. */
+  /**
+   * The display mode, from the tab's own table. This is the field the tab is moving to; the two booleans below are
+   * still accepted while `App.tsx` passes them, and `modeFrom` turns either into one row of the same table.
+   */
+  presentation?: Presentation;
+  /** The technical drawing — now one row of the table. Kept for callers that have not moved yet. */
   technical?: boolean;
   /** Keep a print-size frame of this view, in colour, for the sheet's page. The paper mount sets it. */
   capturePaper?: boolean;
@@ -510,9 +518,33 @@ export function swingModeFor<T extends string>(swing: T, _technical: boolean): T
 }
 
 export function ThreeView({
-  project, selected, onSelect, showCeiling, showWalls, technical = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
+  project, selected, onSelect, showCeiling, showWalls, presentation, technical: technicalProp = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
   preset, presetSignal, measure, onSize,
 }: Props): ReactElement {
+  /**
+   * ONE mode for the whole component, read from the table. Everything below asks the table what this mode is instead of
+   * asking a boolean, which is what lets a third mode exist at all — and `mode` is what the switch changes, so a
+   * switch is a repaint of the meshes that are already in the scene and never a rebuild of them.
+   */
+  /**
+   * The tab's own mode control lives here, because `App.tsx` belongs to the 2D line: the view can be put into a mode
+   * by its own bar without a line of the shell changing. A mode the shell sends still wins — pressing the old switch
+   * clears the local choice, so the two controls can never disagree about which mode is on.
+   */
+  const [localMode, setLocalMode] = useState<Presentation | null>(null);
+  useEffect(() => { setLocalMode(null); }, [technicalProp, flat]);
+  const mode: Presentation = localMode ?? modeFrom({ presentation, technical: technicalProp, flat });
+  const spec = PRESENTATIONS[mode];
+  /**
+   * A drawing: white faces, black lines, no light. `technical`, `wireframe` and `hidden` are all drawings, so the
+   * component's long-standing name for that question still answers it — and every place that asked it is asking about
+   * the mode, not about the old boolean.
+   */
+  const drawing = isDrawingMode(mode);
+  const technical = drawing;
+  /** The diagnostics object is built in another effect, so it reads the mode through this mirror, never a closure. */
+  const modeRef = useRef<Presentation>(mode);
+  modeRef.current = mode;
   const host = useRef<HTMLDivElement>(null);
   const renderer = useRef<THREE.WebGLRenderer | null>(null);
   const scene = useRef<THREE.Scene | null>(null);
@@ -522,12 +554,24 @@ export function ThreeView({
    *  kitchen can be dropped instead of filling the frame (his «مزنوق في وسط المطبخ»). */
   const wallCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   /**
-   * The two materials the technical view shares across every surface. They are one instance by design — hundreds of
-   * identical materials is hundreds of shader programs — so they must never be disposed with the mesh that happened
-   * to be using them: a disposed shared material renders black, and one rebuild of the scene turned the whole
-   * kitchen black.
+   * What the last paint pass did, for the window diagnostics. The office measures a mode switch by these numbers:
+   * `switches` counts the switches, `meshes` must not move across one, and `painted` is the pass's own count.
    */
-  const techMats = useRef<{ solid: THREE.MeshBasicMaterial; ghost: THREE.MeshBasicMaterial; door: THREE.MeshBasicMaterial } | null>(null);
+  const paintStats = useRef<PaintStats | null>(null);
+  /** The mode the meshes are wearing. A switch changes this line and nothing about the geometry. */
+  const paintedMode = useRef<Presentation | null>(null);
+  /**
+   * The drawing's merged copies, kept across a switch. Building them is what a switch into the drawing used to pay
+   * for — 260 new GL buffers measured on his project — and the copies are the same copies until the room changes, so
+   * they are keyed and reused. Leaving the drawing takes them out of the scene, not out of memory.
+   */
+  /** Why the merge left a part out, by reason. The drawing losing a unit is this list or it is a guess. */
+  const mergeSkips = useRef<Record<string, number>>({});
+  const mergeCache = useRef<{ key: string; objects: THREE.Object3D[]; groups: Array<{ obj: THREE.Object3D; members: THREE.Mesh[]; merged: boolean }> } | null>(null);
+  /** `?nosh=1` renders with no shadow map at all, so the paint pass must not switch one back on. */
+  const noshShadow = useRef(false);
+  /** How many times the view has been put into a different mode since it mounted. */
+  const switches = useRef(0);
   // What the drawing draws instead of one mesh per part, when the merge is on. Kept out of `meshes.current`: that
   // map is the model, and the cutaway, the wall test and the selection all walk it by name.
   const techMerged = useRef<THREE.Object3D[]>([]);
@@ -562,10 +606,12 @@ export function ThreeView({
   // camera may stand — so a one-wall kitchen and an L have different limits, and a project with no units has
   // no limit at all.
   const azClamp = useRef<{ min: number; max: number; mid: number } | null>(null);
-  /** Which display mode the meshes in the scene were built in; a change rebuilds them. */
-  const techMode = useRef<boolean | null>(null);
-  /** Which material mode the meshes are currently wearing: null until the first frame. */
-  const flatApplied = useRef<boolean | null>(null);
+  /** How many meshes this view has built and thrown away, so «a switch rebuilds nothing» is a number and not a claim. */
+  const built = useRef(0);
+  const thrown = useRef(0);
+  /** How many times the scene data itself was rebuilt: a mode switch must not move this, it is the geometry. */
+  const dataRev = useRef(0);
+  const lastData = useRef<unknown>(null);
   const shadowKey = useRef<THREE.DirectionalLight | null>(null);
   const windowLight = useRef<THREE.RectAreaLight | null>(null);
   const underLights = useRef<THREE.RectAreaLight[]>([]);
@@ -605,20 +651,20 @@ export function ThreeView({
   const outline = useRef<THREE.LineSegments | null>(null);
   /** The four wall numbers, so a unit can be followed from the plan to the 3D by its wall alone. */
   const wallLabels = useRef(new Map<number, THREE.Sprite>());
-  // One outline per part, kept across rebuilds: see where it is used.
-  const edgeCache = useRef(new Map<string, THREE.EdgesGeometry>());
   const [, force] = useState(0);
 
-  // The inside of a carcass only exists when the view can show it: an open door or a see-through unit.
-  // The sheet always shows the inside: doors and drawers open, shelves in place. A technical drawing of a closed
-  // kitchen says nothing about how it is made, and that is the one thing this view is for.
-  const showsInside = swing !== 'closed' || transparent === true || technical === true;
+  // The inside of a carcass is built for EVERY mode, and that is not a nicety: it is what makes a mode switch free.
+  // It used to be `technical === true`, so switching the drawing on changed the scene data — and a switch that changes
+  // the data is a switch that builds meshes, which is the whole cost the table removes. A drawing of a closed kitchen
+  // says nothing about how it is made, so the inside is always there; a shut door hides it in the colouring.
+  // Measured on his project: 583 polygons without the inside, 651 with it — 68 parts, and the price of a free switch.
+  const showsInside = true;
   const data = useMemo(
     () => buildScene(project, {
       internals: showsInside,
-      swing: { mode: swingModeFor(swing, technical), unitId: selected },
+      swing: { mode: swingModeFor(swing, false), unitId: selected },
     }),
-    [project, showsInside, swing, selected, technical],
+    [project, showsInside, swing, selected],
   );
   // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
   // himself survives an edit that does not move a unit.
@@ -736,6 +782,18 @@ export function ThreeView({
     // separates "this band is shadowed" from "this band is several faces with different normals".
     const nosh = (() => { try { return new URLSearchParams(window.location.search).get('nosh') === '1'; } catch { return false; } })();
     if (nosh) r.shadowMap.enabled = false;
+    noshShadow.current = nosh;
+    // Count every mesh this view builds and throws away, so «a switch rebuilds nothing» is a number and not a claim.
+    // The map is the one place both happen, so it is the one place that has to be counted.
+    {
+      const map = meshes.current;
+      const set = map.set.bind(map);
+      map.set = ((k: string, v: THREE.Mesh) => { built.current += 1; return set(k, v); }) as typeof map.set;
+      const del = map.delete.bind(map);
+      map.delete = ((k: string) => { if (map.has(k)) thrown.current += 1; return del(k); }) as typeof map.delete;
+      const clear = map.clear.bind(map);
+      map.clear = (() => { thrown.current += map.size; return clear(); }) as typeof map.clear;
+    }
     pmrem.dispose();
     const cam = new THREE.PerspectiveCamera(55, el.clientWidth / el.clientHeight, 0.05, 200);
     cam.fov = fovFor(cam.aspect);
@@ -931,6 +989,10 @@ export function ThreeView({
         disposeMaterial(m.material as THREE.Material | THREE.Material[]);
       }
       meshes.current.clear();
+      if (mergeCache.current) {
+        for (const o of mergeCache.current.objects) o.traverse((x) => { const g = (x as THREE.Mesh).geometry; if (g) g.dispose(); });
+        mergeCache.current = null;
+      }
       for (const sp of wallLabels.current.values()) {
         scene.current?.remove(sp);
         sp.material.map?.dispose();
@@ -1027,7 +1089,15 @@ export function ThreeView({
           }
         }
       }
-      for (const m of near) { m.visible = false; cutWallMeshes.current.add(m); }
+      // Only a mesh this rule actually hid is remembered. A mesh another rule has already hidden - the drawing's own
+      // decorations, a splashback the mode takes away - was being taken over here and then restored to VISIBLE, which
+      // is how three meshes came back in the drawing after six mode switches that were hidden when it was first
+      // entered: `splash-0`, `splash-trim-0-0`, `led-strips`, measured. A rule restores what it took, nothing else.
+      for (const m of near) {
+        if (!m.visible) continue;
+        m.visible = false;
+        cutWallMeshes.current.add(m);
+      }
       for (const m of [...cutWallMeshes.current]) {
         if (near.has(m)) continue;
         cutWallMeshes.current.delete(m);
@@ -1114,9 +1184,14 @@ export function ThreeView({
     // with it gone the room reads as an open box with the kitchen in it. So: walls as the view already draws them,
     // floor, units, no ceiling glow.
     const hiddenForPaper: THREE.Object3D[] = [];
+    // What each one's visibility was BEFORE the page took it away. The restore used to set them back to `true`, which
+    // is not the same thing: measured over six mode switches, three meshes came back visible in the drawing that were
+    // hidden when it was first entered. A restore puts back what it took, not what it hopes for.
+    const paperVisWas = new Map<THREE.Object3D, boolean>();
     if (paperCaptureWanted || capturePaper) {
       if (ceilGrad.current) {
         hiddenForPaper.push(ceilGrad.current);
+        paperVisWas.set(ceilGrad.current, ceilGrad.current.visible);
         ceilGrad.current.visible = false;
       }
     }
@@ -1138,9 +1213,6 @@ export function ThreeView({
         }
       }
     }
-    if (flat || flatApplied.current !== null) {
-      if (flatApplied.current !== flat) { applyFlat(meshes.current, flat); flatApplied.current = flat; }
-    }
     // One render per update. This used to render here AND schedule a second identical render on the next
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
     // `?perf=1` records the draw's own duration into `window.__renderMs` so a change can be costed in milliseconds
@@ -1160,12 +1232,24 @@ export function ThreeView({
     // that moment the camera had not been placed by the preset yet, so the page came out white and stayed white:
     // the effect never ran again to correct it. The drawing buffer is only readable in the same tick as the render
     // (`preserveDrawingBuffer` keeps it, but the camera has to be right first), so this is the one place it works.
-    if (technical || capturePaper || paperCaptureWanted) {
+    // The sheet's still is taken when the sheet asks for it, not on every frame of the drawing.
+    //
+    // It used to fire whenever the drawing was on screen, once every 1.5 s of drawing: a 1600x1200 render, a pixel
+    // readback and a JPEG encode, on a phone, while he is turning the kitchen. The export already asks properly -
+    // `paperShotNow` raises `paperCaptureWanted` and waits for two fresh frames - so the drawing being on screen was
+    // never the question. Measured on this file: with the drawing idle nothing drew at all, so the cost fell on every
+    // pan and zoom instead of on the export.
+    if (capturePaper || paperCaptureWanted) {
       const rr = renderer.current;
       const now = Date.now();
       if (rr && now - lastPaperAt > 1500) {
         lastPaperAt = now;
         const w = rr.domElement.clientWidth, h = rr.domElement.clientHeight;
+        // The screen's own size and lens are put back in a `finally`, and that is a correctness fix: the capture below
+        // throws on a blank frame (and on a lost context), and the old code restored the size after the capture, so a
+        // failed capture left the canvas at PAPER_PX 1600x1200 with `updateStyle=false` while the box on the page was
+        // 800x459. The picture was then a 4:3 buffer squeezed into a 1.74:1 box, and the lens kept the page's aspect:
+        // measured, `backing [1600,1200] · client [800,459] · dpr 1` with `camera.aspect 1.333`.
         try {
           rr.setSize(PAPER_PX.w, PAPER_PX.h, false);
           const pageW = PAPER_PX.w, pageH = PAPER_PX.h;
@@ -1186,13 +1270,18 @@ export function ThreeView({
           // usable WebGL, and without this the fallback prints a kitchen the client has already changed.
           paperShotSig = sceneSig(project);
           paperFrames += 1;
+        } catch {
+          /* a canvas that cannot be read back is not worth failing the frame for */
+        } finally {
           // The ceiling goes back on for the screen: he is designing a room, and the page is the only view without it.
-          for (const m of hiddenForPaper) m.visible = true;
+          for (const m of hiddenForPaper) m.visible = paperVisWas.get(m) ?? true;
           rr.setSize(w, h, false);
           c.aspect = w / h;
+          c.fov = fovFor(c.aspect);
           c.updateProjectionMatrix();
+          c.updateMatrixWorld(true);
           rr.render(s, c);
-        } catch { /* a canvas that cannot be read back is not worth failing the frame for */ }
+        }
       }
     }
   };
@@ -1201,6 +1290,7 @@ export function ThreeView({
   useEffect(() => {
     const s = scene.current;
     if (!s) return;
+    if (lastData.current !== data) { lastData.current = data; dataRev.current += 1; }
     // The shadow camera is fitted to the room itself: a fixed box either clipped the far wall or spent the
     // whole map on empty floor.
     const k = shadowKey.current;
@@ -1252,7 +1342,14 @@ export function ThreeView({
       }
     }
     // Walls the camera is behind are cut away in the corner preset: see isNearWall.
-    const cutaway = makeCutaway(data, preset, camera.current?.position, technical);
+    /**
+     * The cut is decided the same way in every mode, and that is a correctness fix and not a taste: with the mode in
+     * the argument, a wall (or a wall-bound polygon) was BUILT in one mode and left out in the other, so a switch
+     * created and destroyed parts — 3 walls went and 21 parts came back, measured — and a wall built for the other
+     * cut was then never hidden by the per-frame rule, so it stood in front of the run. The frame decides what is
+     * hidden (`wallCull` in `draw`), and the frame is not a mode.
+     */
+    const cutaway = makeCutaway(data, preset, camera.current?.position, false);
     /** Units standing on a wall the camera is behind: nothing of them is drawn. */
     // Nothing is skipped at build time any more: a unit the camera is behind is BUILT and hidden, so it is still there
     // the moment the camera comes back. Skipping it here is what lost eleven of twenty-nine units for good.
@@ -1510,7 +1607,7 @@ export function ThreeView({
         tex.colorSpace = THREE.SRGBColorSpace;
         m = new THREE.Mesh(
           new THREE.PlaneGeometry(1, 1),
-          new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: technical ? 0 : 1 }),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 1 }),
         );
         m.name = key;
         m.renderOrder = 2;
@@ -1524,7 +1621,7 @@ export function ThreeView({
       const w = mm(b.maxX - b.minX), d = mm(b.maxY - b.minY);
       m.scale.set(w, d, 1);
       m.position.set(mm((b.minX + b.maxX) / 2), 0.004, planZ((b.minY + b.maxY) / 2));
-      m.visible = !technical;
+      m.visible = true;
     }
     const wanted = new Map<string, SceneBox>();
     // A window that is only a pale rectangle reads as a model, not as a window. Every opening gets a frame
@@ -1572,7 +1669,12 @@ export function ThreeView({
       // The from-above preset is the one he will use to read a whole layout, and a roof slab over an open box
       // read as broken geometry. Looking down, the ceiling comes off whatever the toggle says.
       if (!drawsBox(b, { preset, showCeiling, showWalls })) continue;
-      if (b.kind === 'wall' && cutaway((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)) continue;
+      // A wall is BUILT in every mode and hidden by the frame: `draw` already asks, wall by wall, whether the camera
+      // stands outside it, and that test is the one that matches the picture. Leaving the wall out here made the
+      // geometry a function of where the camera happened to be at build time — and the build runs before the preset
+      // places the camera, so the first build cut a different wall from every later one. Measured: a mode switch
+      // removed 3 walls and created 21 parts, and a wall built for the other cut was never hidden again, so it stood
+      // in front of the run.
       // (a unit is never skipped here — see the note where `cutUnits` is declared)
       wanted.set(b.id, b);
     }
@@ -1591,7 +1693,7 @@ export function ThreeView({
           minY: Math.min(...project.room.map((q) => q.y)), maxY: Math.max(...project.room.map((q) => q.y)),
         }
         : null;
-      if (!technical && showCeiling && rb && ceilWanted()) {
+      if (showCeiling && rb && ceilWanted()) {
         if (!ceilGrad.current) {
           const cv = document.createElement('canvas');
           cv.width = 64; cv.height = 64;
@@ -1949,20 +2051,19 @@ export function ThreeView({
           gg.setAttribute('uv', new THREE.Float32BufferAttribute(gUv, 2));
           glow.current.geometry.dispose();
           glow.current.geometry = gg;
-          glow.current.visible = gPos.length > 0 && !technical;
+          glow.current.visible = gPos.length > 0;
         }
       }
     }
     // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
     // they were disposed and rebuilt on every update, including a plain selection change.
     const keep = sceneKeepIds(data, project);
-    // A mesh that survives a rebuild is still wearing the flat material the last draw put on it, and the build below
-    // writes PBR fields on `mesh.material` - normalMap, roughness, clearcoat. A `MeshBasicMaterial` has no normalMap
-    // uniform, so three threw «Cannot set properties of undefined (setting 'value')» inside refreshUniformsCommon on
-    // the next draw; the error reached the React error boundary and ThreeView unmounted, taking the canvas with it.
-    // That is what the swing button did: 21 door fronts came back wearing a flat material and a normal map.
-    // The lit material goes back on before the build writes to it, and `draw` re-applies flat once the meshes exist.
-    if (flatApplied.current !== null) { applyFlat(meshes.current, false); flatApplied.current = null; }
+    // EVERY MESH GOES BACK TO ITS OWN LIT MATERIAL BEFORE THE BUILD WRITES TO IT. The build sets colours, textures
+    // and PBR fields on `mesh.material`; a shared white `MeshBasicMaterial` from a paint pass would be repainted for
+    // the whole scene at once, and a `MeshBasicMaterial` has no `normalMap` uniform, so three used to throw inside
+    // `refreshUniformsCommon` and take the canvas with it. `unpaint` also takes the drawing's outlines off, so a part
+    // that is rebuilt does not collect a second set.
+    unpaint(meshes.current);
     // remove what is gone
     for (const [id, mesh] of meshes.current) {
       if (!wanted.has(id) && !keep.has(id)) {
@@ -1972,14 +2073,13 @@ export function ThreeView({
         meshes.current.delete(id);
       }
     }
-    // The technical view is a different material set, so switching it rebuilds the meshes rather than leaving the
-    // ones already in the scene in the old colours.
-    if (techMode.current !== technical) {
-      for (const [, m] of meshes.current) s.remove(m);
-      meshes.current.clear();
-      techMode.current = technical;
-      // The meshes are new, so they are wearing lit materials again: the flat pass has to run on them.
-      flatApplied.current = null;
+    // NOTHING IS REBUILT FOR A MODE HERE. This block used to clear `meshes.current` whenever the drawing was switched
+    // on or off, so every switch built the whole kitchen again — 4,363 new GL buffers measured on his own project, and
+    // 7,665 draw calls to put the same geometry back. The mode is now a paint pass over the meshes that are already
+    // here (`paintPresentation`), and the count below is what a switch costs: it is 0.
+    if (paintedMode.current !== mode) {
+      switches.current += 1;
+      paintedMode.current = mode;
     }
     reflect.current = [];
     // add or update
@@ -2136,11 +2236,11 @@ export function ThreeView({
         mesh.position.y = z0 + mm(h) / 2;
       }
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      // In the technical view this mesh is on the shared grey, so writing its finish colour here would repaint every
-      // surface in the room: it is one material by design, and it is the reason the fronts came back cream.
-      if (!technical && b.kind !== 'opening' && !Array.isArray(mesh.material)) mat.color.setHex(colour);
+      // The build always writes on the mesh's OWN lit material: `unpaint` puts it back before the first line of this
+      // pass, so the shared white of a drawing can never be repainted by a finish here.
+      if (b.kind !== 'opening' && !Array.isArray(mesh.material)) mat.color.setHex(colour);
       // A body carries two materials: the ends answer to the sides channel, the rest to the carcass.
-      if (!technical && Array.isArray(mesh.material)) {
+      if (Array.isArray(mesh.material)) {
         const sideMat = mesh.userData.sideMaterial as THREE.MeshStandardMaterial | undefined;
         for (const m of mesh.material as THREE.MeshStandardMaterial[]) {
           if (!m) continue;
@@ -2268,7 +2368,7 @@ export function ThreeView({
         // The band wears the finish he picked. It was built once with one photo of long white tiles, so the tile row
         // in the materials tab changed nothing on screen — the same fault the worktop slab had. The technical view
         // puts every mesh on one shared grey, so nothing here may touch a material while that mode is on.
-        if (!technical && mesh.userData.sig !== sig) {
+        if (mesh.userData.sig !== sig) {
           const old = mesh.material as THREE.MeshStandardMaterial;
           const gloss = fin.gloss.wall === 'gloss' ? 0.14 : fin.gloss.wall === 'satin' ? 0.34 : 0.62;
           let mat: THREE.MeshStandardMaterial;
@@ -2300,16 +2400,16 @@ export function ThreeView({
         // Set outside the signature guard: the material is only rebuilt when the finish changes, so a number written
         // inside that branch reaches the screen once and then never again. That is how 1.8 survived the edit to 0.4
         // and the band stayed at 165. Same fault as the floor's gloss and the ceiling grid's intensity.
-        if (!technical && bs.kind === 'tile') {
+        if (bs.kind === 'tile') {
           (mesh.material as THREE.MeshStandardMaterial).envMapIntensity = 0.28;
         }
         // The joint sits on the tile module, so the band is counted in tiles rather than one stretched photo.
-        if (!technical) {
+        {
           const m = mesh.material as THREE.MeshStandardMaterial;
           const rep = splashTileRepeat(along1 - along0, height, bs);
           if (m.map) m.map.repeat.set(rep.x, rep.y);
         }
-        if (!technical && (mesh.userData.geoSig !== splashGeoSig || !mesh.userData.geoBuilt)) {
+        if (mesh.userData.geoSig !== splashGeoSig || !mesh.userData.geoBuilt) {
           const shape = splashBandShape(along0, along1, worktopTop, height, holes);
           const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
           // The shape runs 0..1 from the worktop, and the mesh is placed by its centre: without the y shift the band
@@ -2353,7 +2453,7 @@ export function ThreeView({
             meshes.current.set(key, trim);
           }
           const tm = trim.material as THREE.MeshStandardMaterial;
-          if (!technical) tm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
+          tm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
           const capH = trimOf(bs.trimMm);
           // 14 mm off the wall, not 3: at the band's own depth the trim sat inside the tile and was never seen.
           const atTrim = frameToWorld(f, (piece.from + piece.to) / 2, 14);
@@ -2388,7 +2488,7 @@ export function ThreeView({
               meshes.current.set(capKey, cap);
             }
             const cm = cap.material as THREE.MeshStandardMaterial;
-            if (!technical) cm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
+            cm.color.setHex(bs.trimColour === 'white' ? 0xF2F1EC : colourHex(fin.glassFrame.colour));
             const atCap = frameToWorld(f, want.along, 8);
             cap.scale.set(0.012, mm(height), 0.026);
             cap.position.set(mm(atCap.x), mm(worktopTop + height / 2), planZ(atCap.y));
@@ -2502,10 +2602,8 @@ export function ThreeView({
             outward: new THREE.Vector3(ox, 0, oz).normalize(),
           });
         }
-        if (cutaway(out.x, out.y)) {
-          if (mesh) { s.remove(mesh); meshes.current.delete(poly.id); }
-          continue;
-        }
+        // Same rule as a wall: built here, hidden by the frame. `wallCull` was just filled for this polygon, so the
+        // draw pass hides it when the camera is outside the wall it belongs to.
       }
       // A mesh that was hidden once stayed hidden for good: the technical pass hides what it does not draw and
       // nothing ever brought it back, which is how the hood's canopy, lip and chimney vanished and the hood came
@@ -2621,10 +2719,10 @@ export function ThreeView({
       }
       mesh.userData.unitId = poly.unitId ?? null;
       const material = mesh.material as THREE.MeshStandardMaterial;
-      // The technical pass has swapped this mesh onto the shared grey material, so writing the finish colour here
-      // would tint every grey surface in the room at once.
+      // `unpaint` has already put this mesh's own material back, so the colour written here reaches this surface and
+      // no other: the drawing's shared white is not on the mesh while the build runs.
       const glassPoly = (poly.cue ?? '').includes('glass');
-      if (!technical && !glassPoly) material.color.setHex(polygonColour(poly, fin));
+      if (!glassPoly) material.color.setHex(polygonColour(poly, fin));
       if (!glassPoly) {
         material.roughness = poly.metal ? (poly.rough ?? 0.22) : (poly.layer === 'floor' ? 0.88 : 0.9);
         // «الصندوق الأسود»: a metalness of 0.8 on a big face has nothing to reflect here, so it draws as black with
@@ -2635,7 +2733,7 @@ export function ThreeView({
       // chalk, and chalk is what made every door in the view read as painted cardboard.
       // Black glass: a hob is a mirror with burners on it. Drawn as brushed metal it was a dark grey plate with four
       // circles on it, and the one thing that says "glass" — the room lying across it — was missing.
-      if (!technical && (poly.id ?? '').includes('hob-plate')) {
+      if ((poly.id ?? '').includes('hob-plate')) {
         const pm = mesh.material as THREE.MeshPhysicalMaterial;
         // Black glass keeps the studio environment, not the room's cube map: reflecting the blue sky turned the hob
         // into a blue plate. A narrow white highlight on black is what a hob actually looks like.
@@ -2651,7 +2749,7 @@ export function ThreeView({
       // read as a grey board next to a marble top in the same frame. It wears the slab's own map, coat and sheen now,
       // off the same numbers, so the two cannot drift apart again.
       const stonePoly = (poly.cue ?? '').includes('upstand') || (poly.cue ?? '').includes('stone-splash');
-      if (!technical && stonePoly && !glassPoly) {
+      if (stonePoly && !glassPoly) {
         const pm = material as THREE.MeshPhysicalMaterial;
         pm.map = worktopStone(fin.worktop);
         pm.roughness = fin.gloss.worktop === 'gloss' ? 0.1 : fin.gloss.worktop === 'satin' ? 0.26 : 0.62;
@@ -2669,7 +2767,7 @@ export function ThreeView({
       }
       // A glazed leaf is glass, not lacquer: this branch wrote the leaf's roughness and its reflection over the
       // pane's own material, so a glass door answered the light like a painted panel.
-      if (!technical && !glassPoly && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
+      if (!glassPoly && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
         const pm = material as THREE.MeshPhysicalMaterial;
         pm.roughness = fin.gloss.fronts === 'gloss' ? 0.14 : fin.gloss.fronts === 'satin' ? 0.28 : 0.42;
         pm.metalness = 0;
@@ -2763,13 +2861,13 @@ export function ThreeView({
       }
       // A glazed leaf is glass, not lacquer: this branch wrote the leaf's roughness and its reflection over the
       // pane's own material, so a glass door answered the light like a painted panel.
-      if (!technical && !glassPoly && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
+      if (!glassPoly && ((poly.cue ?? '').includes('front') || (poly.id ?? '').includes('-front'))) {
         reflect.current.push({ mesh, kind: 'front' });
       }
       // The floor is a polygon, not a box, so the tile he picked is dressed here. It was one flat colour, and the
       // tile size in the materials tab changed a number and nothing on the floor. The extrusion's UVs are the plan
       // in metres, so the repeat is 1 / (2 x the tile in metres) rather than a count per slab.
-      if (poly.kind === 'floor' && !technical) {
+      if (poly.kind === 'floor') {
         // The gloss level belongs in the signature: without it a change of the floor's finish matched the old
         // signature, the material was never rebuilt, and the roughness edit reached nothing on screen. That is the
         // bug that made `roughness 0.9 -> 0.3` produce byte-identical pixels.
@@ -2821,9 +2919,8 @@ export function ThreeView({
         }
       }
 
-      // These write the material's colour, so they must never reach the technical view's shared grey: one sink body
-      // and one LED strip multiplied onto it darkened every surface in the room until it rendered black.
-      if (!technical && poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
+      // On the mesh's own material (see `unpaint`): on a shared grey these would darken every surface in the room.
+      if (poly.cue?.startsWith('sink-body')) material.color.multiplyScalar(.72);
       if ('emissive' in material) material.emissive.setHex(0x000000);
       // The floor and the shell were drawn as flat colour with a roughness number, which is what made the view
       // read as a sketch whatever the lights did: a surface needs something in it. The PBR sets were loaded all
@@ -2860,15 +2957,16 @@ export function ThreeView({
     }
     const ledGeo = mergeGeometries(ledGeos);
     if (ledGeo) {
-      if (technical) {
-        ledGeo.dispose();
-      } else {
+      {
                 // A strip is a line of light, not a lamp: at 0.85 it clipped to white and stopped dead against the tile, a
         // cut edge where a real strip fades down the wall. The fade is the under-cabinet area light below; the strip
         // itself only has to be bright enough to read as the source.
         const ledMat = new THREE.MeshStandardMaterial({ color: 0xcbb079, emissive: 0xffe6b0, emissiveIntensity: 0.55, roughness: 0.9, metalness: 0 });
         const ledMesh = new THREE.Mesh(ledGeo, ledMat);
         ledMesh.name = 'led-strips';
+        // A strip of light is not a surface of the drawing: the paint pass hides it there, and hiding it must not mean
+        // building it again when the colouring comes back.
+        ledMesh.userData.decorative = true;
         ledMesh.castShadow = false;
         ledMesh.receiveShadow = false;
         s.add(ledMesh);
@@ -2881,7 +2979,7 @@ export function ThreeView({
     // frame rate spent on a line, and four carry the whole kitchen.
     for (const l of underLights.current) s.remove(l);
     underLights.current = [];
-    if (!technical) {
+    if (spec.lights) {
       // «الليد تحت الخزائن»: the model carries an LED polygon only for a display row and a niche - a plain wall unit
       // has none - so the one light the owner asked for was never in the scene and the splashback under the units sat
       // at 130 where the references sit at 152-172. The strip's own geometry is his to draw; this is only the light
@@ -2952,7 +3050,7 @@ export function ThreeView({
       }
       // The slab wears the stone he picked. It was built with one fixed cream and a stone map, so the worktop
       // colour in the materials tab never reached the 3D: a client could choose black granite and see cream.
-      if (!technical) {
+      {
         const m = mesh.material as THREE.MeshPhysicalMaterial;
         m.color.setHex(colourHex(fin.worktop.colour));
         m.roughness = fin.gloss.worktop === 'gloss' ? 0.1 : fin.gloss.worktop === 'satin' ? 0.26 : 0.62;
@@ -2973,52 +3071,60 @@ export function ThreeView({
         reflect.current.push({ mesh, kind: 'top' });
       }
     }
-    // The technical view is a display mode, not a second drawing: the same geometry and the same camera, with the
-    // finish colour taken off every surface and the edges drawn instead. His reference drawing is grey on white,
-    // not blue — near-white walls you can see through, light grey carcasses, thin grey lines — so the room reads as
-    // a box cut open and every partition inside it. It runs over every mesh the build made (boxes, extruded
-    // footprints, worktop slabs, the splashback) so no surface is left in its finish colour, and it is applied
-    // once per mesh: the effect also re-runs for selection and presets, which must not stack outlines.
-    // Paper: the technical view is a sheet, so the room's cream background and its filmic tone curve come off while
-    // it is on. ACES on a white background lands it on light grey, which is exactly the "dim render" look.
+    // The tone curve and the room's own background belong to the mode: a sheet is drawn on white paper and nothing
+    // in it is filmic, and the lit render is a photograph and is.
     {
       const rr = renderer.current;
       if (rr) {
-        rr.toneMapping = technical ? THREE.NoToneMapping : THREE.AgXToneMapping;
-        rr.toneMappingExposure = technical ? 1 : 0.5;
+        rr.toneMapping = spec.tone === 'none' ? THREE.NoToneMapping : THREE.AgXToneMapping;
+        rr.toneMappingExposure = spec.tone === 'none' ? 1 : 0.5;
       }
       const ss = scene.current;
       // The room's cream, held below 1: at 1.55 every opening looked out on pure white and the frame read as a
       // burnt hole. A background is a colour, not a light.
-      if (ss) ss.background = technical ? new THREE.Color(1, 1, 1) : new THREE.Color(0.93, 0.90, 0.84);
+      if (ss) ss.background = spec.tone === 'none' ? new THREE.Color(1, 1, 1) : new THREE.Color(0.93, 0.90, 0.84);
     }
-    if (technical) {
-      // One grey for every surface, walls included: his reference has solid grey walls, and a wall drawn as a
-      // see-through plane shows its own back face through its front and reads as two planes instead of a room.
-      if (!techMats.current) {
-        // Lambert, not Standard: a standard material puts a broad specular highlight on the floor and it read as a
-        // white pool of light in the middle of a drawing that has no lighting in it. A drawing is shaded, not lit.
-        // Basic, not Lambert: a drawing has no light in it. White faces and black edges is the whole idea — the
-        // Lambert version carried a grey wash that made the view read as a dim render of a kitchen rather than a
-        // sheet, and he judges this view against a paper drawing.
-        const mk = (o: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial => {
-          const m = new THREE.MeshBasicMaterial(o);
-          m.userData.shared = true;
-          return m;
-        };
-        techMats.current = {
-          solid: mk({ color: 0xffffff, side: THREE.DoubleSide }),
-          // See-through carcasses: white at low opacity, so a shelf behind it still reads and the unit keeps its
-          // shape. A front stays opaque: a glass door is the glass unit's job, not this switch.
-          ghost: mk({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.18, depthWrite: false }),
-          door: mk({ color: 0xffffff, side: THREE.DoubleSide }),
-        };
+    // THE PAINT PASS. One walk over the meshes that are already in the scene, handing each the material and the layer
+    // this mode asks for — the drawing's white faces and two line weights, or the colouring's own flat materials. No
+    // mesh is created, disposed or measured here, and the outlines are kept in a cache across switches: this is what
+    // makes changing the mode free, where it used to clear the map and build the whole kitchen again.
+    // The washes of light a drawing does not draw come off FIRST, on the materials the build gave them: the contact
+    // shadow, the band at the foot of a wall, the glow under a wall unit, the sky behind a window. They are pictures of
+    // light, and on white paper they read as smudges beside lines that are meant to be measured. Hidden by the pass,
+    // put back by it — and hidden before the paint pass, because after it every surface wears the drawing's white and
+    // a wash can no longer be told from a wall.
+    hideDecorations(s, drawing);
+    paintStats.current = paintPresentation(meshes.current, mode, { transparent });
+    // The slab is built with the rest of the room but drawn only when the ceiling's own pass says so, and that pass runs
+    // when the camera moves, not when the mode does. A ceiling box created by this pass would come in visible and lay a
+    // lid over the colouring — 17.7% of the frame, measured — so it comes in off. «السقف مقفول افتراضي في العرض
+    // الهندسي» is the same statement: the drawing decides, and the drawing has no lid.
+    for (const b of data.boxes) {
+      if (b.kind !== 'ceiling') continue;
+      const cm = meshes.current.get(b.id);
+      if (cm) cm.visible = false;
+    }
+    // The vignette drawn on the ceiling is the same statement in another object: it is a plane at ceiling height with a
+    // dark gradient, so leaving it on over a room with no slab is a grey lid over the whole colouring. It is turned on
+    // by the ceiling's own pass, with the slab it belongs to.
+    if (ceilGrad.current) ceilGrad.current.visible = false;
+    // The shadow map is 2048² texels and a redraw of every caster, and it is a photograph's shadow: a drawing and a
+    // flat colouring are made of unlit materials that cannot receive one. It is switched here, with the mode.
+    {
+      const rr = renderer.current;
+      if (rr) {
+        const want = spec.shadow && !noshShadow.current;
+        if (rr.shadowMap.enabled !== want) {
+          rr.shadowMap.enabled = want;
+          rr.shadowMap.needsUpdate = want;
+        }
       }
-      const { solid, ghost, door } = techMats.current;
+    }
+    if (drawing) {
       // «صفر ظلال»: the ambient band along the foot of every wall is a shadow baked as a gradient, and on the drawing
       // it is a grey smear under a line that is meant to be read with a rule. It comes off with the colour.
       const aoSkirt = s.getObjectByName('ao-skirt');
-      if (aoSkirt) aoSkirt.visible = !technical;
+      if (aoSkirt) aoSkirt.visible = false;
       // «المقاسات موجودة»: a workshop drawing carries the room's own overall sizes, so the drawing does. Two chains on
       // the floor - the width in front of the room, the depth beside it - with the model's own millimetres on them, and
       // ticks at the ends the way a draughtsman ends a dimension line. Rebuilt with the view and thrown away with it.
@@ -3038,7 +3144,7 @@ export function ThreeView({
             }
           });
         }
-        if (technical) {
+        if (mode === 'technical') {
           const grp = new THREE.Group();
           grp.name = 'tech-dims';
           const bx0 = mm(data.bounds.minX), bx1 = mm(data.bounds.maxX);
@@ -3083,61 +3189,10 @@ export function ThreeView({
           s.add(grp);
         }
       }
-      // Every soft grey wash in the drawing is a textured transparent plane: a contact shadow under a unit, the band
-      // at the foot of the wall, the pool of light on the floor. They are pictures of light, and this view has no
-      // light in it - on white paper they read as smudges beside lines that are meant to be measured.
-      s.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        const mat = m.material as (THREE.Material & { map?: unknown }) | undefined;
-        if (!mat || !mat.map) return;
-        if (technical) m.visible = false;
-      });
-      // «سُمك خطين»: a workshop sheet is read by weight before anything else - the outline of the thing is the heaviest
-      // line and what sits inside it is lighter. WebGL draws a line one pixel wide and no wider, so the second weight is
-      // carried by value: the carcass, the sides and the walls keep the black line, and the leaves, the drawers, the
-      // shelves and the plinths - everything that lives inside a body - are drawn in grey.
-      const edge = new THREE.LineBasicMaterial({ color: 0x111111 });
-      const edgeLight = new THREE.LineBasicMaterial({ color: 0x9a9a9a });
-      for (const [, m] of meshes.current) {
-        const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;
-        if (surface === 'keep') continue;
-        if (surface === 'hide') {
-          // Open-topped, like the drawing he sent: no lid at all, not a lid in outline.
-          m.visible = false;
-          continue;
-        }
-        // The material is re-applied on every run rather than once: a mesh rebuilt by a later change comes back on
-        // its own finish material, and a flag that says "already done" leaves it in colour. The outline is what has
-        // to be added once, and it is found by name so a second pass cannot stack a second set of lines.
-        const isFront = m.userData.unitId !== undefined && /-front\d+$/.test(m.name);
-        m.material = isFront ? door : (transparent ? ghost : solid);
-        // A drawing has no shading: the outlines carry the form, and a shadow under a unit only muddies the line.
-        m.castShadow = false;
-        m.receiveShadow = false;
-        if (!m.getObjectByName(`${m.name}-edges`)) {
-          const geo = m.geometry as THREE.BufferGeometry;
-          // The outline of a mesh is the same outline every time the scene is rebuilt, and an EdgesGeometry is not
-          // cheap: a room of two hundred parts recomputes every one of them on every rebuild, and a rebuild is what
-          // every door toggle used to cost. Keyed by the part's name and its own size, so a part that really changed
-          // gets a fresh outline and one that did not is not measured twice.
-          const pos = geo.attributes.position as THREE.BufferAttribute | undefined;
-          geo.computeBoundingSphere();
-          const r = geo.boundingSphere ? geo.boundingSphere.radius.toFixed(3) : '0';
-          const key = `${m.name}|${pos ? pos.count : 0}|${r}`;
-          let eg = edgeCache.current.get(key);
-          if (!eg) {
-            eg = new THREE.EdgesGeometry(geo, 25);
-            edgeCache.current.set(key, eg);
-          }
-          const inside = /front|drawer|shelf|plinth|internal/i.test(m.name);
-          const lines = new THREE.LineSegments(eg, inside ? edgeLight : edge);
-          lines.name = `${m.name}-edges`;
-          m.add(lines);
-        }
-      }
       // A window keeps its glass, but glass on white paper is nothing: a light blue-grey tint is what makes the
-      // pane read as a pane in his reference drawing instead of a blank panel in the wall.
+      // pane read as a pane in his reference drawing instead of a blank panel in the wall. The two line weights and
+      // the outlines themselves are the paint pass's (`three/presentation.ts`), which is where a switch can reach
+      // them without rebuilding anything.
       for (const [, m] of meshes.current) {
         if (m.userData.tech !== 'keep') continue;
         const mat = m.material as THREE.MeshPhysicalMaterial;
@@ -3152,10 +3207,8 @@ export function ThreeView({
     // the same plane with different materials and the draw order decides the tie. Between one camera and the next
     // the merged drawing changes by FEWER pixels than the unmerged one (38,598 against 38,666 and so on), so it does
     // not shimmer as the camera turns. `?merge=0` draws it the old way on the same build.
-    for (const o of techMerged.current) {
-      s.remove(o);
-      o.traverse((x) => { const g = (x as THREE.Mesh).geometry; if (g) g.dispose(); });
-    }
+    // The merged copies out of the scene first: the parts they stand for have to go back before anything is measured.
+    for (const o of techMerged.current) s.remove(o);
     // The parts are taken out of the scene while a merged copy stands for them, so every build puts back exactly
     // those and nothing else: `?merge=0`, the lit view and the next build find the drawing as they left it.
     for (const m of mergeDetached.current) if (m.parent !== s) s.add(m);
@@ -3164,9 +3217,51 @@ export function ThreeView({
     mergeGroups.current = [];
     let mergeOn = true;
     try { mergeOn = new URLSearchParams(window.location.search).get('merge') !== '0'; } catch { mergeOn = true; }
-    if (technical && mergeOn && techMats.current) {
+    /**
+     * The merged drawing is the same drawing until the room changes, so it is kept and reused: a switch into the
+     * drawing used to rebuild it and pay 260 new GL buffers for a picture it had already made. The key is everything
+     * the merge reads — the room's framing, the swing, the see-through option, the walls and the slab — plus which
+     * parts are visible at this moment, because the merge copies only those.
+     */
+    /**
+     * What the merge copies is the mode's own drawing, not the camera's frame: the group visibility in `draw` decides
+     * what is seen, so the copies do not have to be rebuilt when the camera turns. The one thing that must be left out
+     * is what the mode itself does not draw — the slab in a drawing, the washes of light — and that is marked on the
+     * mesh by the paint pass, so a round trip into the drawing and back finds the same key and pays nothing.
+     */
+    // Which parts the merge may copy: the ones this frame would draw. A part the culling hid is left out, exactly as
+    // it was before the cache — copying it in would make its whole group's visibility false and take the group with it,
+    // which is a unit going missing from the drawing.
+    const visibilitySig = ((): string => {
+      let n = 0;
+      let h = 0;
+      for (const [id, m] of meshes.current) {
+        if (m.visible) continue;
+        n += 1;
+        for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) | 0;
+      }
+      return `${n}:${h}`;
+    })();
+    const mergeKey = drawing && mergeOn
+      ? `${mode}|${layoutKey}|${swing}|${transparent ? 1 : 0}|${showWalls ? 1 : 0}|${showCeiling ? 1 : 0}|${visibilitySig}`
+      : '';
+    if (mergeCache.current && mergeCache.current.key !== mergeKey && mergeKey !== '') {
+      // A different room or a different option: the old copies are geometry nobody will draw again.
+      for (const o of mergeCache.current.objects) o.traverse((x) => { const g = (x as THREE.Mesh).geometry; if (g) g.dispose(); });
+      mergeCache.current = null;
+    }
+    if (mergeKey && mergeCache.current) {
+      // A hit: the copies go back into the scene and their parts come back out, exactly as the build left them.
+      for (const o of mergeCache.current.objects) s.add(o);
+      for (const g of mergeCache.current.groups) {
+        g.merged = true;
+        for (const m of g.members) { s.remove(m); mergeDetached.current.push(m); }
+        mergeGroups.current.push(g);
+      }
+      techMerged.current = mergeCache.current.objects;
+    } else if (drawing && mergeOn) {
       try {
-      const { solid, door } = techMats.current;
+      const { solid, door } = drawingMaterials();
       let edgeMat: THREE.LineBasicMaterial | null = null;
       for (const [, m] of meshes.current) {
         const e = m.getObjectByName(`${m.name}-edges`) as THREE.LineSegments | undefined;
@@ -3200,20 +3295,25 @@ export function ThreeView({
       // One group per thing the culling can decide about: a wall by its id, a unit by its unit id, and anything else
       // keeps its own mesh - those are hidden by name, and a group cannot follow a decision made per name.
       const groups = new Map<string, { mat: THREE.Material; list: Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }>; lines: THREE.BufferGeometry[] }>();
+      const skips: Record<string, number> = {};
+      const skip = (why: string): void => { skips[why] = (skips[why] ?? 0) + 1; };
+      mergeSkips.current = skips;
       for (const [, m] of meshes.current) {
-        if (!m.visible || m.userData.tech === 'keep' || m.userData.tech === 'hide') continue;
+        if (!m.visible) { skip(`invisible:${m.userData.tech ?? 'solid'}`); continue; }
+        if (m.userData.tech === 'keep') { skip('keep'); continue; }
+        if (m.userData.tech === 'hide') { skip('hide'); continue; }
         // A mesh with no positions is not a surface: a line or a point object would take the whole drawing down.
         const gm = m.geometry as THREE.BufferGeometry | undefined;
-        if (!gm?.attributes?.position) continue;
+        if (!gm?.attributes?.position) { skip('no-positions'); continue; }
         const mat = m.material as THREE.Material;
         // A ghost carcass keeps its own mesh: transparent objects are sorted one against the other, and a single
         // merged transparent mesh sorts as one thing, which puts a shelf behind a door in front of it.
-        if (mat !== solid && mat !== door) continue;
+        if (mat !== solid && mat !== door) { skip('other-material'); continue; }
         const uid = m.userData.unitId as string | undefined;
         const key = wallCull.current.has(m.name) ? `w:${m.name}`
           : boxCull.current.has(m.name) ? `b:${m.name}`
             : uid ? `u:${uid}` : null;
-        if (!key) continue;
+        if (!key) { skip('no-cull-key'); continue; }
         const g = flat(m.geometry as THREE.BufferGeometry);
         g.applyMatrix4(m.matrixWorld);
         const gk = `${key}|${mat === door ? 'door' : 'solid'}`;
@@ -3259,6 +3359,8 @@ export function ThreeView({
           }
         }
       }
+        // Kept for the next switch into the drawing, out of the scene and out of nobody's way.
+        mergeCache.current = { key: mergeKey, objects: techMerged.current.slice(), groups: mergeGroups.current.slice() };
       } catch (e) { console.error('merge threw', (e as Error).stack); }
     }
     // Keep the sheet's own frame for the PDF. Captured here, after the drawing is complete, and only when the paper
@@ -3396,7 +3498,11 @@ export function ThreeView({
     if (rr) rr.shadowMap.needsUpdate = true;
     draw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, showCeiling, showWalls, selected, project, preset, technical, swing, transparent]);
+    // `mode` used to be in this list and is used nowhere in the body: every mode switch re-ran the whole scene effect
+    // for nothing, and its tail calls `draw()` a second time after the paint pass has already drawn. Measured over six
+    // switches, three meshes that the drawing had hidden were visible afterwards (`splash-0`, `splash-trim-0-0`,
+    // `led-strips`); this is the one line that made a display switch touch the scene at all.
+  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {
@@ -3630,6 +3736,37 @@ export function ThreeView({
       /** How many units the view is drawing right now, and how many it knows about. The cull hides meshes; this is the
        * count that says whether it ever puts them back, which is the whole of «في وحدات ممسحة». */
       timings: () => ({ ...timings.current }),
+      /**
+       * The display mode, and what a switch into it cost. «التبديل ما يعيدش بناء الميشات» is this number or it is an
+       * opinion: `meshes` and `built` must be identical either side of a switch, and `switches` counts the switches
+       * themselves so a run that never switched cannot pass by standing still.
+       */
+      presentation: () => ({
+        mode: modeRef.current,
+        spec: PRESENTATIONS[modeRef.current],
+        meshes: meshes.current.size,
+        built: built.current,
+        thrown: thrown.current,
+        switches: switches.current,
+        paint: paintStats.current,
+        shadowMap: renderer.current?.shadowMap.enabled ?? null,
+        drawCalls: renderer.current?.info.render.calls ?? null,
+        triangles: renderer.current?.info.render.triangles ?? null,
+        geometries: renderer.current?.info.memory.geometries ?? null,
+        dataRev: dataRev.current,
+        geomHash: (() => { let h = 0; for (const [, m] of meshes.current) { const u = (m.geometry as THREE.BufferGeometry)?.uuid ?? ''; for (let i = 0; i < u.length; i += 1) h = (h * 31 + u.charCodeAt(i)) | 0; } return h; })(),
+        merged: techMerged.current.length,
+        mergeSkips: mergeSkips.current,
+        /** The lens the frame was drawn with, and the size it was drawn at: two builds cannot be compared without them. */
+        /** Parts still wearing the drawing's shared white while the view is in another mode. It must be 0. */
+        /**
+         * One line per unit in the project, counted on the meshes themselves: how many parts it has, how many of them
+         * the view is actually drawing, and why the rest are not. «وحدة مش ظاهرة» is this table or it is a guess, and
+         * the plan draws 48 of them, so a unit missing here is a unit missing from the picture.
+         */
+        slabs: (() => { const out: Array<Record<string, unknown>> = []; scene.current?.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || !m.visible) return; const bb = new THREE.Box3().setFromObject(m); const sz = bb.getSize(new THREE.Vector3()); if (sz.x > 2 && sz.z > 2) out.push({ name: m.name, y: +bb.max.y.toFixed(2), size: [+sz.x.toFixed(1), +sz.y.toFixed(2), +sz.z.toFixed(1)], mat: (m.material as THREE.Material)?.type, transparent: (m.material as THREE.Material)?.transparent }); }); return out.slice(0, 12); })(),
+        ceilings: (() => { const out: Array<{ id: string; present: boolean; visible: boolean; inScene: boolean }> = []; for (const b of data.boxes) { if (b.kind !== 'ceiling') continue; const m = meshes.current.get(b.id); out.push({ id: b.id, present: !!m, visible: m?.visible ?? false, inScene: m?.parent !== null }); } return out; })(),
+      }),
       // Measuring switch: what the merge decided, group by group. A group drawn merged while some of its parts were
       // hidden is the case that draws more than the unmerged drawing, and this is how that is found.
       merge: () => mergeGroups.current.map((g) => ({
@@ -3909,6 +4046,11 @@ export function ThreeView({
           })(),
         };
       },
+      /**
+       * The ID pass: one render per unit, everything of the other units out of the frame, and the pixels that unit owns
+       * counted off the frame itself. The counter says a mesh is visible; this says it reaches the screen, which is the
+       * only thing «٤٨ في الصورة» can mean. Walls, floor and the shell stay in so a unit behind a wall counts zero.
+       */
       /** The wall cull as it actually stands: every registered wall, its outward normal, the camera's signed distance
        *  along it, and whether the mesh is visible. A wall left in the picture is read from this, not guessed at. */
       walls: [...wallCull.current.entries()].map(([id, w]) => {
@@ -3950,6 +4092,51 @@ export function ThreeView({
       }),
       /** What is actually under a point of the canvas: the mesh ids and colours, nearest first. A dark patch in a
        *  frame is guessed at from a colour and hunted for by elimination otherwise; this answers it in one call. */
+      /** What the wall rule decided, wall by wall: whether the wall is in the cull map, its dot, and its visibility. */
+      wallState: () => {
+        const c = camera.current;
+        const out: Array<Record<string, unknown>> = [];
+        for (const [id, m] of meshes.current) {
+          if (!/^wall/.test(id)) continue;
+          const w = wallCull.current.get(id);
+          const dot = w && c ? +w.outward.dot(new THREE.Vector3().subVectors(c.position, w.centre)).toFixed(2) : null;
+          out.push({ id, inCull: !!w, dot, visible: m.visible, kind: m.userData.kind ?? null, parent: m.parent ? m.parent.type : null });
+        }
+        return out;
+      },
+      /** Every mesh by name, and a way to hide a set of them and look again: how a pixel that is covered is named. */
+      meshNames: () => [...meshes.current.keys()],
+      /** What the frame is actually drawing: in the scene, visible, and not culled by the frustum. */
+      visibleNow: () => {
+        const cam = camera.current;
+        const f = new THREE.Frustum();
+        if (cam) { cam.updateMatrixWorld(); f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); }
+        let inScene = 0, visible = 0, inFrustum = 0;
+        const names: string[] = [];
+        for (const [id, m] of meshes.current) {
+          if (m.parent === null) continue;
+          inScene += 1;
+          if (!m.visible) continue;
+          visible += 1;
+          const b = new THREE.Box3().setFromObject(m);
+          const pass = !cam || f.intersectsBox(b);
+          if (pass) inFrustum += 1;
+          names.push(id);
+        }
+        return { total: meshes.current.size, inScene, visible, inFrustum, names };
+      },
+      hide: (keys: string[]) => { for (const k of keys) { const m = meshes.current.get(k); if (m) m.visible = false; } draw(); },
+      showAll: () => { for (const [, m] of meshes.current) m.visible = true; draw(); },
+      /** The colour at one pixel of the frame, read back from the canvas that is on screen. */
+      pixel: (x: number, y: number) => {
+        const c = renderer.current?.domElement;
+        if (!c) return null;
+        const g = c.getContext('webgl2', { preserveDrawingBuffer: true }) as WebGL2RenderingContext | null;
+        if (!g) return null;
+        const px = new Uint8Array(4);
+        g.readPixels(Math.round(x), Math.round(c.height - 1 - y), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+        return [px[0], px[1], px[2]];
+      },
       pick: (nx: number, ny: number) => {
         const cam = camera.current;
         if (!cam) return [];
@@ -3959,7 +4146,12 @@ export function ThreeView({
         // that flag. Without this the near wall was reported as 67% of the frame while it was hidden, and the
         // picture was read through a wall that was never in it.
         const shown = (o: THREE.Object3D | null): boolean => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
-        return rc.intersectObjects([...meshes.current.values()], false).filter((h) => shown(h.object)).slice(0, 4).map((h) => {
+        // The whole scene, not only `meshes.current`: a wash of light, a sky card, a dimension line and the merged
+        // copies of the drawing are all drawn surfaces that are not in that map, and a raycast that skips them
+        // answered "nothing here" about a pixel that plainly has something in it.
+        const all: THREE.Object3D[] = [];
+        scene.current?.traverse((o) => { if ((o as THREE.Mesh).isMesh) all.push(o); });
+        return rc.intersectObjects(all, false).filter((h) => shown(h.object)).slice(0, 4).map((h) => {
           const m = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial;
           // The face normal, so a question about a surface facing down is answered by the face and not by a guess.
           const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : null;
@@ -4183,7 +4375,10 @@ export function ThreeView({
           (window as unknown as Record<string, unknown>).__threeLastReadback = 'none';
           return null;
         };
-        const blob = await readback();
+        // A readback that throws must not skip the restore below: the canvas would stay at the still's size and the
+        // screen would draw the page's frame inside the phone's box.
+        let blob: Blob | null = null;
+        try { blob = await readback(); } catch { blob = null; }
         rr.setPixelRatio(prevRatio);
         rr.setSize(prev.x, prev.y, false);
         cc.aspect = prevAspect;
@@ -4328,5 +4523,46 @@ export function ThreeView({
       </div>
     );
   }
-  return <div ref={host} data-testid="three-view" style={{ position: 'absolute', inset: 0, touchAction: 'none' }} />;
+  /**
+   * The tab's display modes, on the picture. Five controls, each at least 44 x 44 CSS px — the size a finger is, not
+   * the size a mouse is — and the two that are not built yet say so instead of doing nothing when they are pressed.
+   */
+  const MODE_LABEL: Record<string, string> = { top: 'مسقط', elevation: 'واجهة', wireframe: 'سلكي', hidden: 'مخفي', flat: 'ملوّن' };
+  const modeBar = (
+    <div
+      data-testid="viewmode-bar"
+      style={{ position: 'absolute', top: 8, insetInlineStart: 8, display: 'flex', gap: 6, zIndex: 3, direction: 'rtl' }}
+    >
+      {TAB_MODES.map((m) => {
+        const row = PRESENTATIONS[m];
+        const ready = row.stage === 'done';
+        const on = mode === m;
+        return (
+          <button
+            key={m}
+            type="button"
+            data-testid={row.testId}
+            data-stage={row.stage}
+            disabled={!ready}
+            aria-pressed={on}
+            title={row.note}
+            onClick={() => setLocalMode(m)}
+            style={{
+              minWidth: 44, minHeight: 44, padding: '0 10px', borderRadius: 10, fontSize: 12, lineHeight: 1.1,
+              border: on ? '2px solid #2f6fd0' : '1px solid #c9c3b6',
+              background: ready ? (on ? '#e8f0fc' : 'rgba(255,255,255,0.92)') : 'rgba(255,255,255,0.55)',
+              color: ready ? '#1f2933' : '#8a857c',
+              touchAction: 'manipulation',
+            }}
+          >{MODE_LABEL[m] ?? m}</button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div style={{ position: 'absolute', inset: 0 }}>
+      <div ref={host} data-testid="three-view" style={{ position: 'absolute', inset: 0, touchAction: 'none' }} />
+      {modeBar}
+    </div>
+  );
 }

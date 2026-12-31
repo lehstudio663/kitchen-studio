@@ -1,10 +1,11 @@
-/* The 3D tab's own state: where the camera stands and which display modes are on.
+/* The 3D tab's own state: where the camera stands and which display mode it is in.
  *
  * It lives here, not inside `App.tsx`, because two of the owner's rulings are statements about this object and not
  * about a button: «السقف مقفول افتراضي في العرض الهندسي» and «زرار «لقطة كاملة» يرجّع الكاميرا للـfit في أي وقت». A rule
  * that only exists as an `onClick` cannot be held by a test, and both of these were reported wrong once already.
  */
 import type { ViewPreset } from './ThreeView';
+import { PRESENTATIONS, type Presentation } from './three/presentation';
 
 export type SwingMode = 'closed' | 'all' | 'one';
 
@@ -14,6 +15,16 @@ export interface View3d {
   signal: number;
   ceiling: boolean;
   walls: boolean;
+  /**
+   * The display mode. One field, because the tab has one mode at a time and the five of them are rows of a table
+   * (`three/presentation.ts`) rather than switches that have to agree with each other.
+   */
+  presentation: Presentation;
+  /**
+   * `technical` and `flat` are the two booleans the mode used to be, kept because `App.tsx` still reads them and
+   * passes them down to the view. They are derived from `presentation` by `setPresentation` and by nothing else: a
+   * writer that set them by hand would put the object into a mode that does not exist.
+   */
   technical: boolean;
   flat: boolean;
   swing: SwingMode;
@@ -26,30 +37,54 @@ export interface View3d {
  * is a drawing of a room rather than a photograph of a corner.
  */
 export const DEFAULT_VIEW_3D: View3d = {
-  preset: 'paper', signal: 0, ceiling: false, walls: true, technical: true, flat: false, swing: 'closed', transparent: false,
+  preset: 'paper', signal: 0, ceiling: false, walls: true,
+  presentation: 'technical', technical: true, flat: false,
+  swing: 'closed', transparent: false,
 };
 
 /**
- * The tab has exactly two display modes, and they are exclusive: the drawing and a colouring of the same geometry.
- * There is no third state — the lit render is not a mode of this tab at all. It is built on demand for the sheet's
- * perspective page and torn down after it, so the phone never pays for lights, a shadow map or a Standard material
- * while he is turning a kitchen. «الرندر ده هيتعمل على تصدير» — the render is made at export, on a machine that can.
- *
- * The ceiling comes off with the technical view and comes back with the lit one. A lit room with the slab hidden is
- * an open box lit from a surface nobody can see, which is the defect the switch was turned on to fix; a technical
- * drawing with the slab drawn is a lid over the whole picture. «مقفول افتراضي في العرض الهندسي» is about the drawing,
- * so the drawing is the one that decides.
+ * The ceiling comes off with a drawing and comes back with the colouring. A lit room with the slab hidden is an open
+ * box lit from a surface nobody can see, which is the defect the switch was turned on to fix; a drawing with the slab
+ * drawn is a lid over the whole picture. «مقفول افتراضي في العرض الهندسي» is about the drawing, so the drawing decides.
  */
-export function withTechnical(v: View3d, on: boolean): View3d {
-  return { ...v, technical: on, flat: !on, ceiling: !on };
+const CEILING_WITHOUT_MODE: Record<Presentation, boolean> = {
+  top: false,
+  elevation: false,
+  wireframe: false,
+  hidden: false,
+  technical: false,
+  flat: true,
+  lit: true,
+};
+
+/**
+ * Put the tab into one mode. The single writer: it is what keeps `presentation`, `technical`, `flat` and the ceiling
+ * from disagreeing, and what a test can hold.
+ */
+export function setPresentation(v: View3d, mode: Presentation): View3d {
+  const wasDrawing = PRESENTATIONS[v.presentation].surfaces === 'drawing';
+  const isDrawing = PRESENTATIONS[mode].surfaces === 'drawing';
+  return {
+    ...v,
+    presentation: mode,
+    technical: mode === 'technical',
+    flat: mode === 'flat',
+    // Leaving a drawing puts the slab back, the way the old switch did; the owner's default for a drawing is off.
+    ceiling: isDrawing ? false : (wasDrawing ? CEILING_WITHOUT_MODE[mode] : v.ceiling),
+  };
 }
 
 /**
- * Flat colour is the second mode: the same geometry, no light at all, and never on top of the technical drawing.
- * The ceiling is left exactly as it was: it is a surface like any other in this mode, and only the drawing rules it out.
+ * The old switch: the drawing on, or the colouring. Kept as the same call it always was, so a caller that has not
+ * been moved to `setPresentation` cannot put the view into a mode the table does not have.
  */
+export function withTechnical(v: View3d, on: boolean): View3d {
+  return setPresentation(v, on ? 'technical' : 'flat');
+}
+
+/** Flat colour is the second mode: the same geometry, no light at all, and never on top of the drawing. */
 export function withFlat(v: View3d, on: boolean): View3d {
-  return { ...v, flat: on, technical: !on, ceiling: on ? v.ceiling : false };
+  return setPresentation(v, on ? 'flat' : 'technical');
 }
 
 /**
