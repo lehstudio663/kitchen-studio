@@ -190,7 +190,10 @@ export const SASH_DEPTH_MM = 25;
 
 export function buildScene(
   p: Project,
-  opt: { internals?: boolean; swing?: { mode: 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
+  // The mode is the app's `SwingMode`, and it carries `auto` too: a type copied by hand into a second file goes stale
+  // the day the first one grows (it did - the widening in `viewMode.ts` broke `tsc` here), so the builder names the
+  // union once more but the same one, with `auto` resolved before it ever reaches this function.
+  opt: { internals?: boolean; swing?: { mode: 'auto' | 'closed' | 'all' | 'one'; unitId?: string | null } } = {},
 ): Scene {
   const boxes: SceneBox[] = [];
   const polygons: ScenePolygon[] = [];

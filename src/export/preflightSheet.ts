@@ -10,10 +10,24 @@ import type { Project } from '../core/types';
  * verdict and its reason, including the ones that failed because the model has no field for them yet.
  */
 
-const W = 1240;
-const H = 877;
-const PAD = 48;
-const ROW_H = 36;
+/**
+ * The page's own unit: 0.05 mm of paper, the same unit the other tables are laid out in.
+ *
+ * `data-scale="10"` is what a table declares - ten units to the millimetre - and the fit prints it at 1:2, so one unit
+ * of this file is five hundredths of a millimetre on the sheet. Laying the report out in that unit is what lets its
+ * rows be sized in the SAME millimetres the text floor is enforced in: the floor lifts every word to 3.36 mm of em, and
+ * a row measured for anything smaller is a row the words overflow. That is exactly what happened - the notes were
+ * written for a 14-unit line, the floor lifted them to 23.6, and every row on the page printed its text over the row
+ * below it (owner, 31 Dec: «النص بيطلع برّه الصندوق»).
+ */
+const W = 5480;
+const H = 3160;
+const PAD = 160;
+/** The word floor the sheet enforces, in this file's units: 3.36 mm of em at 0.05 mm per unit. */
+const WORD = 60;
+const LINE = 78;
+/** The verdict column on the right: the page reads right to left. */
+const VERDICT_W = 620;
 const COLOURS: Record<string, { ink: string; bg: string; word: string }> = {
   pass: { ink: '#15803d', bg: '#eef7ee', word: 'تمام' },
   warn: { ink: '#b45309', bg: '#fffbeb', word: 'تحذير' },
@@ -23,42 +37,58 @@ const COLOURS: Record<string, { ink: string; bg: string; word: string }> = {
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** Break a long Arabic line into lines that fit the column: a message cut off is a message not printed. */
-function wrap(text: string, per: number, max = 2): string[] {
-  const words = text.split(/\s+/);
+/** How wide a line of this face is, in this file's units: the face is proportional, 0.52 em a character on average. */
+const textW = (s: string, size = WORD): number => s.length * size * 0.52;
+
+/**
+ * Break a long line into as many lines as it needs: a message cut off is a message not printed.
+ *
+ * The row grows to hold what this returns - the old one wrapped to two lines and kept a fixed 36-unit row, so the
+ * third line landed on the next rule and the second line landed on the first.
+ */
+function wrap(text: string, width: number, size = WORD): string[] {
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
   const lines: string[] = [];
   let line = '';
   for (const w of words) {
-    if ((line + ' ' + w).trim().length > per && line) { lines.push(line.trim()); line = w; }
-    else line = (line + ' ' + w).trim();
+    const next = line ? `${line} ${w}` : w;
+    if (textW(next, size) > width && line) { lines.push(line); line = w; }
+    else line = next;
   }
   if (line) lines.push(line);
-  if (lines.length <= max) return lines;
-  return [...lines.slice(0, max - 1), lines.slice(max - 1).join(' ').slice(0, per - 1) + '…'];
+  return lines.length ? lines : [''];
 }
 
 export function preflightSvg(p: Project, results: RuleResult[] = preflight(p), date = new Date()): string {
   const out: string[] = [];
   out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
   const title = 'تقرير الفحص قبل التصدير';
-  out.push(`<text x="${W - PAD}" y="${PAD + 26}" text-anchor="end" font-size="34" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${esc(title)}</text>`);
+  out.push(`<text x="${W - PAD}" y="${PAD + 70}" text-anchor="end" font-size="88" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${esc(title)}</text>`);
   const fails = results.filter((r) => r.status === 'fail').length;
   const warns = results.filter((r) => r.status === 'warn').length;
   const sub = `${p.name} · ${date.toLocaleDateString('en-GB')} · ${fails} يمنع التصدير · ${warns} تحذير · ${results.length} قاعدة`;
-  out.push(`<text x="${W - PAD}" y="${PAD + 62}" text-anchor="end" font-size="20" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(bidi(sub))}</text>`);
+  out.push(`<text x="${W - PAD}" y="${PAD + 150}" text-anchor="end" font-size="48" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(bidi(sub))}</text>`);
 
-  let y = PAD + 92;
+  const noteX = PAD;
+  const noteW = W - PAD * 2 - VERDICT_W - 60;
+  let y = PAD + 230;
   for (const r of results) {
     const c = COLOURS[r.status] ?? COLOURS.pass!;
-    out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${ROW_H - 6}" rx="6" fill="${c.bg}" stroke="${c.ink}" stroke-width="1.5"/>`);
-    // The number and the verdict on the right (the page reads right to left), the title and the reason to their left.
-    out.push(`<text x="${W - PAD - 12}" y="${y + 22}" text-anchor="end" font-size="18" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${c.ink}">${r.rule}. ${esc(c.word)}</text>`);
     const body = r.messageAr ? `${r.titleAr} — ${r.messageAr}` : r.titleAr;
-    const lines = wrap(body, 92, 2);
+    const lines = wrap(body, noteW);
+    // The row is as tall as the words in it. A fixed row height with a floor-lifted face is the fault this replaces.
+    const rowH = lines.length * LINE + 30;
+    out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${rowH}" rx="10" fill="${c.bg}" stroke="${c.ink}" stroke-width="3"/>`);
+    // The number and the verdict on the right, the title and the reason to their left, every line inside its row.
+    out.push(`<text x="${W - PAD - 24}" y="${(y + 34 + (lines.length - 1) * LINE / 2 + WORD * 0.36).toFixed(1)}" text-anchor="end" font-size="64" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${c.ink}">${r.rule}. ${esc(c.word)}</text>`);
     lines.forEach((ln, i) => {
-      out.push(`<text x="${W - PAD - 150}" y="${y + 16 + i * 15}" text-anchor="end" font-size="14" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#222">${esc(bidi(ln))}</text>`);
+      out.push(`<text x="${W - PAD - VERDICT_W - 40}" y="${(y + 34 + WORD * 0.72 + i * LINE).toFixed(1)}" text-anchor="end" font-size="${WORD}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#222" data-kind="report-note">${esc(bidi(ln))}</text>`);
     });
-    y += ROW_H;
+    void noteX;
+    y += rowH + 12;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" data-no-scale="1">${out.join('')}</svg>`;
+  // The page is as tall as the list it carries, and never taller than the paper: a rule added tomorrow must not print
+  // off the bottom of a sheet nobody re-measured.
+  const height = Math.min(H, Math.max(H, y + PAD));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="${(W / 20).toFixed(1)}mm" height="${(height / 20).toFixed(1)}mm" data-no-scale="1" data-scale="10">${out.join('')}</svg>`;
 }

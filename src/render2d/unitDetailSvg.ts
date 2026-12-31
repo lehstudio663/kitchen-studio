@@ -451,8 +451,12 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   }
   // The back is named with a leader onto the board it measures: it was a number floating under the section, and the
   // gate found it with no ink within 1 mm of it on 9 pages - a label that points at nothing («ظهر ١٨»).
-  out.push(`<line x1="${secRight - tb / 2}" y1="${(secY + fh + 60).toFixed(1)}" x2="${secRight - tb / 2}" y2="${(secY + fh + 20).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
-  out.push(`<text x="${secRight - tb / 2}" y="${secY + fh + 100}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  // The leader ENDS on the words, not 40 units above them: the gate measures the distance from a callout to the line
+  // that claims it, and a line that stops short leaves the label pointing at nothing within 1 mm (review, 31 Dec:
+  // «ظهر 18» with no ink under it). The gap is a cap height, so the line touches the text it belongs to.
+  const backTextY = secY + fh + 100;
+  out.push(`<line x1="${secRight - tb / 2}" y1="${(secY + fh + 60).toFixed(1)}" x2="${secRight - tb / 2}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
+  out.push(`<text x="${secRight - tb / 2}" y="${backTextY}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
   out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft + 6}" y2="${(secY + t + 32).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
@@ -461,7 +465,18 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   out.push(`<text x="${secX + secW / 2}" y="${secY - 60}" text-anchor="middle" font-size="${mm(6.4)}" fill="#24303a">القطاع</text>`);
   // Below the back label, not on it: both were printed at secY + fh + 100 and the page read «18عمقفي» where two
   // labels met. The depth is the outer dimension, so it goes under the section.
-  out.push(`<text x="${secX + secW / 2}" y="${secY + fh + 210}" text-anchor="middle" font-size="${mm(5.8)}" fill="#24303a">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
+  // The depth is a dimension, and a dimension is a line with the number on it: «عمق ٦٠٠ مم» used to float under the
+  // section with nothing between it and the drawing, so a reader had to guess what the number measured (review, 31 Dec:
+  // a callout with no leader within 1 mm). The line runs the section's own width, ticks at both ends, and the words sit
+  // a hair under it.
+  {
+    const dimY = secY + fh + 150;
+    out.push(`<line x1="${secLeft.toFixed(1)}" y1="${dimY.toFixed(1)}" x2="${secRight.toFixed(1)}" y2="${dimY.toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="depth-dim-line"/>`);
+    for (const x of [secLeft, secRight]) {
+      out.push(`<line x1="${x.toFixed(1)}" y1="${(dimY - 20).toFixed(1)}" x2="${x.toFixed(1)}" y2="${(dimY + 20).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="depth-dim-tick"/>`);
+    }
+    out.push(`<text x="${secX + secW / 2}" y="${(dimY - 8).toFixed(1)}" text-anchor="middle" font-size="${mm(5.8)}" fill="#24303a" data-kind="depth-label">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
+  }
   // No title and no scale line inside the drawing: the page frame prints both (the frame's footer carries the scale
   // the fit produced, which is the only true one). The scale line used to sit at H-90 — the one element down there —
   // so the measured ink ran the full height of the canvas and the drawing printed in the top half of the paper.

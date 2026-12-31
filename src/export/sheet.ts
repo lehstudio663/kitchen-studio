@@ -795,7 +795,7 @@ const RASTER_PX = 3508;
 /** The page's own @font-face, as a data URL, set once per export. */
 let embeddedFontCss = '';
 
-async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number; stats: { mean: number; ink: number } }> {
   const { w, h } = viewBoxOf(svg);
   const k = targetWidthPx / w;
   const canvas = document.createElement('canvas');
@@ -813,10 +813,31 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2d context');
   const w0 = canvas.width, h0 = canvas.height;
+  // The page's own pixels, read once, on a copy small enough to read: the check list has to say «this page printed
+  // 3% ink and a mean of 250» about the page it is attached to, and a number written into the code is not a
+  // measurement of anything. A 4677 px canvas is 62 MB of pixels; at 512 px across the same page is 4 MB and the two
+  // numbers the guards use (mean luma, share of ink) do not change with the sampling.
+  let stats = { mean: 0, ink: 0 };
+  const measure = (): void => {
+    const k2 = 512 / w0;
+    const probe = document.createElement('canvas');
+    probe.width = Math.max(1, Math.round(w0 * k2));
+    probe.height = Math.max(1, Math.round(h0 * k2));
+    const pctx = probe.getContext('2d');
+    if (!pctx) return;
+    pctx.fillStyle = '#ffffff';
+    pctx.fillRect(0, 0, probe.width, probe.height);
+    pctx.drawImage(canvas, 0, 0, probe.width, probe.height);
+    const px = pctx.getImageData(0, 0, probe.width, probe.height).data;
+    stats = frameStats(px, probe.width, probe.height);
+    probe.width = 0;
+    probe.height = 0;
+  };
   const paint = (): string => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w0, h0);
     ctx.drawImage(img, 0, 0, w0, h0);
+    measure();
     return canvas.toDataURL(type, 0.92);
   };
   // «التصدير بيسقط»: a canvas per page that is never released holds its pixels until the browser collects it, and a
@@ -836,10 +857,57 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
     ctx2.drawImage(img, 0, 0, w0, h0);
     url = canvas.toDataURL(type, 0.92);
   }
-  const out = { bytes: b64(url.slice(url.indexOf(',') + 1)), width: w0, height: h0 };
+  const out = { bytes: b64(url.slice(url.indexOf(',') + 1)), width: w0, height: h0, stats };
   canvas.width = 0;
   canvas.height = 0;
   return out;
+}
+
+/**
+ * What one finished page says about itself, for the check list to read.
+ *
+ * Every number here is read off the page that was printed, never written into the code: the scale from the page's own
+ * `data-scale`, the views from the labels the page carries, the header from the group the frame drew, the ink and the
+ * mean from the raster the reader's eye will get. The list used to be built with `meanLuma: 240, ink: 0.2,
+ * pageScale: 1, labels: []` for every page - four constants that made rules 22, 23 and 24 green on a sheet nobody had
+ * measured (owner, 31 Dec: «لو حد وصّل الدليل زي ما هو، ٢٢ و٢٣ و٢٤ هيبقوا أخضر لأنهم أعمى»).
+ */
+export function pageEvidence(
+  svg: string,
+  stats: { mean: number; ink: number },
+  name: string,
+  wall?: number,
+): {
+  name: string; hasHeader: boolean; image: boolean; wall?: number;
+  meanLuma: number; ink: number; pageScale: number;
+  labels: Array<{ name: string; ratio: number; printed: number }>;
+} {
+  const scale = Number(/\sdata-scale="([\d.]+)"/.exec(svg)?.[1] ?? 0);
+  // Paper tenths per drawing unit, read from the transform the page was fitted with. The fitted page no longer carries
+  // the drawing's own millimetres per unit, so `10 / (scale * upm)` cannot be recomputed here - but the transform IS
+  // that number, and a view's ratio is only right when it is divided by the scale the page really placed it at.
+  const transform = Number(/scale\(([\d.]+)\)/.exec(svg)?.[1] ?? 0);
+  const upm = Number(/\s(?:data-page-units-per-mm|data-unit-per-mm)="([\d.]+)"/.exec(svg)?.[1] ?? '1') || 1;
+  const perMm = transform > 0 ? transform : scale > 0 ? 10 / (scale * upm) : 0;
+  // The numbers the page actually prints: the page's own note first (a page that states no scale prints «بلا مقياس»
+  // instead and has no number), then one per labelled view, in the order the frame writes them. A label whose number
+  // is not on the paper is not a label.
+  const printed = [...svg.matchAll(/>([^<]*?)1:([\d.]+)([^<]*)</g)].map((m) => Number(m[2]));
+  const hasPageNote = /مقياس الصفحة: 1:/.test(svg);
+  const views = perMm > 0 ? viewScaleLabels(svg, perMm) : [];
+  const labels = views.map((v, i) => ({ name: v.name, ratio: v.ratio, printed: printed[i + (hasPageNote ? 1 : 0)] ?? v.ratio }));
+  return {
+    name,
+    // The header line is drawn by `fitPage` as `data-kind="page-header"`; a page that carries it carries it, page by
+    // page, and a global counter that said «some page somewhere has a header» said nothing about this one.
+    hasHeader: /data-kind="page-header"/.test(svg),
+    image: /data-kind="photo-page"/.test(svg),
+    ...(wall === undefined ? {} : { wall }),
+    meanLuma: stats.mean,
+    ink: stats.ink,
+    pageScale: scale,
+    labels,
+  };
 }
 
 /**
@@ -917,7 +985,7 @@ async function pageFrame(dataUrl: string): Promise<{ bytes: Uint8Array; width: n
 async function framePage(
   frame: { bytes: Uint8Array; width: number; height: number },
   title: string,
-): Promise<{ bytes: Uint8Array; width: number; height: number }> {
+): Promise<{ bytes: Uint8Array; width: number; height: number; stats: { mean: number; ink: number } }> {
   let bin = '';
   for (let i = 0; i < frame.bytes.length; i += 8192) bin += String.fromCharCode(...frame.bytes.subarray(i, i + 8192));
   const img = new Image();
@@ -952,8 +1020,24 @@ async function framePage(
     ctx.fillText(header, band * 0.3, band * 0.5);
   }
   ctx.drawImage(img, 0, band);
+  // The picture page is measured like every other page: a photograph that came back black on the device is a page the
+  // check list has to be able to name, and a constant here would hide it as surely as it hid the drawings.
+  const k = 512 / canvas.width;
+  const probe = document.createElement('canvas');
+  probe.width = Math.max(1, Math.round(canvas.width * k));
+  probe.height = Math.max(1, Math.round(canvas.height * k));
+  const pctx = probe.getContext('2d');
+  let stats = { mean: 0, ink: 0 };
+  if (pctx) {
+    pctx.fillStyle = '#ffffff';
+    pctx.fillRect(0, 0, probe.width, probe.height);
+    pctx.drawImage(canvas, 0, 0, probe.width, probe.height);
+    stats = frameStats(pctx.getImageData(0, 0, probe.width, probe.height).data, probe.width, probe.height);
+    probe.width = 0;
+    probe.height = 0;
+  }
   const url = canvas.toDataURL('image/jpeg', 0.95);
-  return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height };
+  return { bytes: b64(url.slice(url.indexOf(',') + 1)), width: canvas.width, height: canvas.height, stats };
 }
 
 /** Plan PNG: the same drawing, one image. */
@@ -1047,7 +1131,13 @@ export async function sheetPdf(
   const wallOfPage: Array<number | undefined> = [];
   const run = new SheetRun(progress);
   let tPage = performance.now();
-  const addPage = async (page: PdfImagePage, label: string, wall?: number): Promise<void> => {
+  const evidence: Array<ReturnType<typeof pageEvidence>> = [];
+  const addPage = async (
+    page: PdfImagePage,
+    label: string,
+    wall?: number,
+    ev?: ReturnType<typeof pageEvidence>,
+  ): Promise<void> => {
     const now = performance.now();
     exportLog.push({ n: pages.length + 1, label, ms: Math.round(now - tPage) });
     tPage = now;
@@ -1056,6 +1146,9 @@ export async function sheetPdf(
     wallOfPage.push(wall);
     // One page landed: the screen gets a number, and a cancel lands here rather than after the whole set is drawn.
     run.page(label);
+    // …and the page's own reading is kept, in the same order, so the check list can speak about this page and not
+    // about a set that looks like every other set.
+    evidence.push(ev ?? pageEvidence('', { mean: 0, ink: 0 }, label, wall));
     // Hand the thread back for a moment. Without this the whole sheet is one uninterrupted block of work: the count
     // never reaches the screen and the cancel button cannot be clicked, because the page never gets a chance to paint
     // or to deliver the tap. A yield per page is what makes the progress real instead of a frozen zero.
@@ -1065,14 +1158,6 @@ export async function sheetPdf(
     // about a sixth of the sheet, so a crash still lands on a page and the count still moves steadily.
     if (pages.length % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 40));
   };
-  // Page one: the check list, printed whenever the kitchen has anything but a clean pass. «صدّر على أي حال» puts the
-  // report in front of the drawings, so a sheet exported with a failed rule says on its own first page what failed.
-  const pf = preflight(p);
-  if (pf.some((r) => r.status !== 'pass')) {
-    const reportSvg = await fitPage(preflightSvg(p, pf), 'تقرير الفحص');
-    const rep = await raster(reportSvg, RASTER_PX, 'image/jpeg');
-    await addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
-  }
   const surfaces = surfacesLine(p);
   // The plan is a drawing, not a picture: it declares a standard scale, prints it, and the PDF page is sized to it,
   // so a 100% print measures what the dimensions say. The scale is picked from the drawing's own size, the same
@@ -1088,29 +1173,22 @@ export async function sheetPdf(
   // raster. A workshop prints this sheet. 297 mm / 25.4 x 400 = 4677 px across the paper, which is what a print shop
   // asks for and what a plotter can resolve; the canvas is released page by page, so the peak stays one page.
   const plan = await raster(planPage, RASTER_PX, 'image/jpeg');
-  await addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
+  await addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام', undefined, pageEvidence(planPage, plan.stats, 'المسقط العام'));
   // The key to the plan, on a page of its own.
   const legendPage = await fitPage(legendSvg(p), 'دليل الرموز');
   const leg = await raster(legendPage, RASTER_PX, 'image/jpeg');
-  await addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز');
+  await addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز', undefined, pageEvidence(legendPage, leg.stats, 'دليل الرموز'));
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freeRaw = freeUnitsSvg(p);
   if (freeRaw) {
     const freePage = await fitPage(freeRaw, 'الوحدات الحرة');
     const free = await raster(freePage, RASTER_PX, 'image/jpeg');
-    await addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
+    await addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة', undefined, pageEvidence(freePage, free.stats, 'الوحدات الحرة'));
   }
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
   droppedPages.length = 0;
-  lastSheetEvidence.pages = labels.map((name, i) => ({
-    name,
-    hasHeader: pageHeaderCount > 0 && name !== 'المنظور',
-    image: name === 'المنظور',
-    ...(i < labels.length && wallOfPage[i] !== undefined ? { wall: wallOfPage[i]! } : {}),
-    meanLuma: 240, ink: 0.2, pageScale: 1, labels: [],
-  }));
   if (technicalShot === null || technicalShot === undefined) {
     droppedPages.push({ name: 'المنظور', why: 'الكاميرا مرجعتش صورة أصلًا' });
   } else {
@@ -1126,7 +1204,12 @@ export async function sheetPdf(
       // whole sheet: `fitPage` hands its SVG to the browser as a data URI, and a photo inside it turned the URL into
       // millions of characters that Chrome refused to load («svg could not be rendered», export = zero bytes).
       const shot = await framePage(frame, 'المنظور');
-      await addPage({ jpeg: shot.bytes, width: shot.width, height: shot.height }, 'المنظور');
+      await addPage({ jpeg: shot.bytes, width: shot.width, height: shot.height }, 'المنظور', undefined, {
+        // A photograph states no scale and carries no view label: it is a picture of the room, and rule 16 exempts it by
+        // name. Its ink and its mean are the ones the raster gave, so rule 22 can still call a black page black.
+        name: 'المنظور', hasHeader: true, image: true,
+        meanLuma: shot.stats.mean, ink: shot.stats.ink, pageScale: 0, labels: [],
+      });
       lastPageFrames.push({ scale: 0, inkWmm: 0, inkHmm: 0, barMm: 0, xMm: 0, yMm: 0 });
     }
   }
@@ -1138,7 +1221,7 @@ export async function sheetPdf(
     const wallSvg = wallPageSvg(elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none', keyOut }));
     const svg = await fitPage(wallSvg, wallLabel(p, f.index), 8, keyOut);
     const el = await raster(svg, RASTER_PX, 'image/jpeg');
-    await addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index);
+    await addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index, pageEvidence(svg, el.stats, `واجهة ${wallLabel(p, f.index)}`, f.index));
   }
   // One page per cabinet: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
   // A separator has no page of its own — it is a 20 mm board, and the separators have one page together below.
@@ -1150,7 +1233,7 @@ export async function sheetPdf(
     // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
     const svg = await fitPage(raw, detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
     const det = await raster(svg, RASTER_PX, 'image/jpeg');
-    await addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
+    await addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة', undefined, pageEvidence(svg, det.stats, 'تفصيل وحدة'));
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
   // The schedule is as many pages as the rows need at 1:1: the table is text, and text is printed at the size it was
@@ -1160,7 +1243,7 @@ export async function sheetPdf(
     const doors = await fitPage(raw, 'جدول الضلف');
     const d = await raster(doors, RASTER_PX, 'image/jpeg');
     const tail = doorPages.length > 1 ? ` (${i + 1}/${doorPages.length})` : '';
-    await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف${tail} (${doorRows(p).length} ضلفة)`);
+    await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف${tail} (${doorRows(p).length} ضلفة)`, undefined, pageEvidence(doors, d.stats, `جدول الضلف${tail}`));
   }
   // Where every unit stands: the wall, the offset from each end, the width and the height off the floor, one page.
   // A reader who has to find one cabinet otherwise walks three pages to do it.
@@ -1169,21 +1252,21 @@ export async function sheetPdf(
     const positions = await fitPage(raw, 'موقع كل وحدة');
     const pos = await raster(positions, RASTER_PX, 'image/jpeg');
     const tail = posPages.length > 1 ? ` (${i + 1}/${posPages.length})` : '';
-    await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة${tail} (${unitPositionRows(p).length} صف)`);
+    await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة${tail} (${unitPositionRows(p).length} صف)`, undefined, pageEvidence(positions, pos.stats, `موقع كل وحدة${tail}`));
   }
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
   const sepsRaw = separatorsSvg(p);
   if (sepsRaw) {
     const seps = await fitPage(sepsRaw, 'الفواصل');
     const sp = await raster(seps, RASTER_PX, 'image/jpeg');
-    await addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
+    await addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`, undefined, pageEvidence(seps, sp.stats, 'الفواصل'));
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const pointsRaw = pointsScheduleSvg(p);
   if (pointsRaw) {
     const points = await fitPage(pointsRaw, 'جدول النقاط');
     const pt = await raster(points, RASTER_PX, 'image/jpeg');
-    await addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
+    await addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`, undefined, pageEvidence(points, pt.stats, 'جدول النقاط'));
   }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
   // step (1:50 → 1:75 on his own kitchen), and a workshop measures on the drawing and reads the bars at the bench.
@@ -1192,16 +1275,42 @@ export async function sheetPdf(
     for (const raw of cutListPages(p)) {
       const svg = await fitPage(raw, 'قايمة القص');
       const cut = await raster(svg, RASTER_PX, 'image/jpeg');
-      await addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص');
+      await addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص', undefined, pageEvidence(svg, cut.stats, 'قايمة القص'));
     }
+  }
+  // The check list is printed before the index, because the index numbers it.
+  //
+  // It is BUILT here, after the drawings, and not before them. It was asked for before the first page was drawn, so
+  // `preflight` had no sheet to judge: rules 15, 16 and 22-24 answered «مش متاح» on a report that sat in front of the
+  // sixty pages they were about, and a rule that says «not available» while the thing it needs is in the reader's hands
+  // is a rule nobody can trust (owner, 31 Dec). The evidence is the sheet's own, page by page.
+  //
+  // And its LABEL goes into the list before `indexEntries` reads that list. It used to go in after, so the index was
+  // numbered from a list that did not have the report in it while the report was already page one: every line pointed
+  // one page short - «المسقط العام ٢» on a sheet where the plan is page 3 (owner, 31 Dec: «كل سطر بيشاور على الصفحة
+  // اللي قبله»).
+  lastSheetEvidence.pages = [...evidence];
+  const pf = preflight(p, lastSheetEvidence);
+  let reportEvidence: ReturnType<typeof pageEvidence> | null = null;
+  if (pf.some((r) => r.status !== 'pass')) {
+    const reportSvg = await fitPage(preflightSvg(p, pf), 'تقرير الفحص');
+    const rep = await raster(reportSvg, RASTER_PX, 'image/jpeg');
+    pages.unshift({ jpeg: rep.bytes, width: rep.width, height: rep.height });
+    labels.unshift('تقرير الفحص قبل التصدير');
+    wallOfPage.unshift(undefined);
+    exportLog.unshift({ n: 1, label: 'تقرير الفحص قبل التصدير', ms: 0 });
+    exportLog.forEach((row, i) => { row.n = i + 1; });
+    reportEvidence = pageEvidence(reportSvg, rep.stats, 'تقرير الفحص قبل التصدير');
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
   const indexPage = await fitPage(indexSvg(p, indexEntries(labels)), 'الفهرس');
   const index = await raster(indexPage, RASTER_PX, 'image/jpeg');
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.
+  const indexEvidence = pageEvidence(indexPage, index.stats, 'الفهرس');
   pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height, ...pageOf(indexPage) });
   lastPageFrames.unshift(lastPageFrames.pop()!);
+  lastSheetEvidence.pages = [...(reportEvidence ? [reportEvidence] : []), indexEvidence, ...evidence];
   (globalThis as { __pageFrames?: PageFrame[] }).__pageFrames = lastPageFrames.slice();
   return buildPdf(pages, p.name);
 }

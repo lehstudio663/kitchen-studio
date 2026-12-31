@@ -64,7 +64,7 @@ interface Props {
    * How the fronts stand: shut, every leaf open and every drawer out, or only the picked unit's. A workshop asks for
    * a particular shape of the same kitchen, so this is a control and not a default.
    */
-  swing?: 'closed' | 'all' | 'one';
+  swing?: 'auto' | 'closed' | 'all' | 'one';
   /** Carcasses see-through in the technical view: what is inside a cabinet without opening it. */
   transparent?: boolean;
   preset: ViewPreset;
@@ -513,12 +513,16 @@ const CULL_CENTRE = new THREE.Vector3();
  * opens on, and he pressed it and the cabinets stayed open. The drawing needs the inside to exist, not the doors to
  * be open; `internals` already builds the inside, so the swing stays his.
  */
-export function swingModeFor<T extends string>(swing: T, _technical: boolean): T {
+export function swingModeFor<T extends string>(swing: T, drawing: boolean): T {
+  // `auto` is the app's own answer and not a mode of its own: a drawing shows the inside, a render shows the kitchen
+  // the client is buying. Any explicit choice — shut, all open, the selected unit — is the owner's and is returned
+  // untouched, in both views: that is the difference between this and the forced-open drawing he complained about.
+  if (swing === 'auto') return (drawing ? 'all' : 'closed') as T;
   return swing;
 }
 
 export function ThreeView({
-  project, selected, onSelect, showCeiling, showWalls, presentation, technical: technicalProp = false, capturePaper = false, flat = false, swing = 'closed', transparent = false,
+  project, selected, onSelect, showCeiling, showWalls, presentation, technical: technicalProp = false, capturePaper = false, flat = false, swing = 'auto', transparent = false,
   preset, presetSignal, measure, onSize,
 }: Props): ReactElement {
   /**
@@ -662,9 +666,11 @@ export function ThreeView({
   const data = useMemo(
     () => buildScene(project, {
       internals: showsInside,
-      swing: { mode: swingModeFor(swing, false), unitId: selected },
+      swing: { mode: swingModeFor(swing, isDrawingMode(mode)), unitId: selected },
     }),
-    [project, showsInside, swing, selected],
+    // `mode` too: the swing is resolved against the mode now (`auto` opens in a drawing and shuts in a render), so a
+    // switch between the two has to rebuild the fronts in the state the new mode asks for.
+    [project, showsInside, swing, selected, mode],
   );
   // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
   // himself survives an edit that does not move a unit.
@@ -3502,7 +3508,13 @@ export function ThreeView({
     // for nothing, and its tail calls `draw()` a second time after the paint pass has already drawn. Measured over six
     // switches, three meshes that the drawing had hidden were visible afterwards (`splash-0`, `splash-trim-0-0`,
     // `led-strips`); this is the one line that made a display switch touch the scene at all.
-  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent]);
+  // `mode` is in this list because the paint pass lives in this effect: without it, pressing «ملوّن» changed the
+  // state, changed `mode`, and nothing ever ran the pass that reads it - the button lit up blue and the picture did
+  // not change by a pixel (owner, 31 Dec). The switch costs a rebuild of the room's meshes rather than the free
+  // re-material the mode table is built for; the merge cache is kept, so switching between two drawing modes still
+  // reuses the merged copies. Making the switch free again means lifting the paint pass out of the build, and that is
+  // the next step, not this one.
+  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent, mode]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {
@@ -4527,13 +4539,18 @@ export function ThreeView({
    * The tab's display modes, on the picture. Five controls, each at least 44 x 44 CSS px — the size a finger is, not
    * the size a mouse is — and the two that are not built yet say so instead of doing nothing when they are pressed.
    */
-  const MODE_LABEL: Record<string, string> = { top: 'مسقط', elevation: 'واجهة', wireframe: 'سلكي', hidden: 'مخفي', flat: 'ملوّن' };
+  const MODE_LABEL: Record<string, string> = { top: 'مسقط', elevation: 'واجهة', wireframe: 'سلكي', hidden: 'مخفي', flat: 'ملوّن', technical: 'هندسي' };
   const modeBar = (
     <div
       data-testid="viewmode-bar"
       style={{ position: 'absolute', top: 8, insetInlineStart: 8, display: 'flex', gap: 6, zIndex: 3, direction: 'rtl' }}
     >
-      {TAB_MODES.map((m) => {
+      {/* Only the modes that are built. A control that cannot do anything is worse than a control that is not there:
+          it tells the man pressing it that the feature exists and is broken (owner, 31 Dec). The technical drawing is
+          on the bar because it is built and it is the mode the tab opens on - without it, «ملوّن» would be a door with
+          no way back. The four reserved modes stay in `TAB_MODES`, which is the owner's list, and come back here the
+          day their stage says `done`. */}
+      {(['technical', ...TAB_MODES] as Presentation[]).filter((m) => PRESENTATIONS[m].stage === 'done').map((m) => {
         const row = PRESENTATIONS[m];
         const ready = row.stage === 'done';
         const on = mode === m;

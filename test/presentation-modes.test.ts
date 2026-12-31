@@ -180,3 +180,23 @@ test('the view no longer rebuilds its meshes to change a mode', () => {
   assert.ok(!/internals:\s*swing !== 'closed'/.test(src), 'the inside of a carcass is built for every mode');
   assert.ok(!/\[project, showsInside, swing, selected, technical\]/.test(src), 'the scene data still depends on the mode');
 });
+
+test('the paint pass runs when the mode changes: the button and the picture cannot disagree', () => {
+  // «ملوّن» changed the state, changed the mode, and the picture did not move a pixel: the paint pass lives inside the
+  // room's build effect and `mode` was not one of its dependencies, so nothing that reads the mode ever ran again
+  // (owner, 31 Dec). The effect is React wiring inside a component with a WebGL scene; the one thing a test can hold is
+  // that the dependency list still carries the mode the pass reads.
+  const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+  const pass = src.indexOf('paintPresentation(meshes.current, mode');
+  assert.ok(pass > 0, 'the paint pass is still in the view');
+  const deps = [...src.matchAll(/\}, \[([^\]]*)\]\);/g)].map((m) => ({ at: m.index!, list: m[1]! }));
+  const owner = deps.filter((d) => d.at > pass).sort((a, b) => a.at - b.at)[0];
+  assert.ok(owner, 'the effect that paints has a dependency list');
+  assert.ok(/\bmode\b/.test(owner!.list), `the effect that paints does not re-run when the mode changes: [${owner!.list}]`);
+});
+
+test('the mode bar offers only the modes that are built', () => {
+  const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+  assert.ok(/TAB_MODES\] as Presentation\[\]\)\.filter\(\(m\) => PRESENTATIONS\[m\]\.stage === 'done'\)/.test(src),
+    'the bar filters the owner’s list to the modes whose stage is done');
+});

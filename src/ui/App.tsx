@@ -54,7 +54,7 @@ import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
 import { sampleKitchen } from '../model/sample';
-import { sheetPdf, sheetPageTotal, planPng, droppedPages, lastPageFrames, exportLog } from '../export/sheet';
+import { sheetPdf, sheetPageTotal, planPng, droppedPages, lastPageFrames, exportLog, lastSheetEvidence } from '../export/sheet';
 import { SheetCancelled } from '../export/progress';
 import { arCount } from './plural';
 import { paperFrameFor } from '../export/paperFrame';
@@ -1228,7 +1228,7 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
       {/* A flap hangs on its top edge, and the 3D builds every surface from a plan polygon plus a height: a leaf that
           lifts cannot be drawn there without a shape that reads as a shelf from the side. Saying so is cheaper than a
           picture that looks open and is not. The owner's ruling, 25 Dec: honesty over a pretty wrong shape. */}
-      {view.swing !== 'closed' && hasFlap(p) ? <p className="note" data-testid="flap-note">{t.flapNote}</p> : null}
+      {(view.swing === 'all' || view.swing === 'one') && hasFlap(p) ? <p className="note" data-testid="flap-note">{t.flapNote}</p> : null}
       {view.preset === 'top' ? <p className="note" data-testid="ceiling-top-off">{t.ceilingTopOff}</p> : null}
       {view.preset !== 'top' && view.technical ? <p className="note" data-testid="ceiling-tech-off">{t.ceilingTechOff}</p> : null}
       <button
@@ -1537,7 +1537,10 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
  */
 function PreflightPanel({ store, p }: { store: Store; p: Project }) {
   const [open, setOpen] = useState(false);
-  const rs = useMemo(() => preflight(p), [p]);
+  // The sheet rules answer from the last export's own evidence: after a set has been made, «مش متاح» about the pages
+  // is not true any more — the pages exist and were measured. Before any export the evidence is empty and the rules
+  // say when they will answer, which is the honest answer.
+  const rs = useMemo(() => preflight(p, lastSheetEvidence.pages.length ? lastSheetEvidence : undefined), [p]);
   const fails = rs.filter((r) => r.status === 'fail');
   const warns = rs.filter((r) => r.status === 'warn');
   const missing = rs.filter((r) => r.status === 'nodata');

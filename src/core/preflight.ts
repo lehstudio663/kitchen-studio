@@ -81,8 +81,28 @@ export const WALKWAY_MM = 1000;
 /** The narrowest cabinet anybody builds; below it the doors cannot carry a hinge pair. */
 export const MIN_UNIT_MM = 150;
 
+/**
+ * «مش متاح» with the date it becomes available.
+ *
+ * A rule that says only «not available» tells a person the app is broken. The three groups say which: `sheet` answers
+ * at export, `data` needs a field the model does not hold (exporting will not answer it), `note` is not a rule. The
+ * suffix is added HERE, once, so no rule can go back to saying «not available» and stopping there (owner, 31 Dec:
+ * «أي قاعدة بتقول مش متاح لازم تقول إمتى هتبقى متاحة»).
+ */
+const WHEN: Record<RuleGroup, string> = {
+  now: '',
+  sheet: ' · بيتأكد وقت التصدير، ومش قبل كده',
+  data: ' · محتاج بيانات في الموديل — التصدير مش هيفيد',
+  note: '',
+};
 const nodata = (rule: number, why: string): RuleResult => ({
-  rule, titleAr: TITLES[rule]!, status: 'nodata', messageAr: `مفيش بيانات: ${why}`, walls: [], unitIds: [], noData: true,
+  rule,
+  titleAr: TITLES[rule]!,
+  status: 'nodata',
+  messageAr: `مفيش بيانات: ${why}${WHEN[ruleGroup(rule, 'nodata')]}`,
+  walls: [],
+  unitIds: [],
+  noData: true,
 });
 
 /** What the exported sheet has to say about itself for the page guards to run. */
@@ -381,7 +401,7 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   out.push(nodata(14, 'نطاق التطبيق مكتوب على الشيت، مش قاعدة'));
   // 15 — every wall has its own view from eye level. The sheet prints one elevation page per wall, so the evidence is
   // the page list: a wall with no page is a wall the client never sees and the fitter never sets out.
-  if (!sheet) out.push(nodata(15, 'بيتعمل وقت التصدير — بيتأكد إن كل حيطة ليها صفحة واجهة'));
+  if (!sheet) out.push(nodata(15, 'بيتأكد إن كل حيطة ليها صفحة واجهة'));
   else {
     const walls = wallFrames(p.room).length;
     // The page carries the wall's own index, so the rule does not read a label that a wording change would break.
@@ -397,7 +417,7 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   }
   // 16 — every page says whose sheet it is. Thirty-odd wall pages had the title block stripped off them, so a set
   // could leave the studio with nothing on page 27 saying which kitchen it belonged to.
-  if (!sheet) out.push(nodata(16, 'بيتعمل وقت التصدير — بيتأكد إن كل صفحة مكتوب عليها صاحبها'));
+  if (!sheet) out.push(nodata(16, 'بيتأكد إن كل صفحة مكتوب عليها صاحبها'));
   else {
     // A photograph is exempt BY NAME, and the exemption is printed: a rule that is red on a clean sheet teaches him
     // to ignore red, and then the real red goes past him.
@@ -408,8 +428,20 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
       ? { rule: 16, titleAr: TITLES[16]!, status: 'fail', messageAr: `${bare.length} صفحة من غير ترويسة: ${bare.slice(0, 6).join(' · ')}${exempt}`, walls: [], unitIds: [] }
       : { rule: 16, titleAr: TITLES[16]!, status: 'pass', messageAr: exempt.replace(/^ · /, ''), walls: [], unitIds: [] });
   }
-  // 17 — legend.
-  out.push(nodata(17, 'المفتاح مش موجود على الرسمة لسه'));
+  // 17 — the key. The sheet prints «دليل الرموز» as a page of its own, so the rule reads that page: a set whose key is
+  // missing is a set where every symbol on the plan is a guess, and a key page that printed blank is the same thing
+  // with a page number on it.
+  if (!sheet) {
+    out.push(nodata(17, 'بيتأكد إن صفحة «دليل الرموز» طلعت ومعاها حبر'));
+  } else {
+    const keyPage = sheet.pages.find((pg) => pg.name.includes('دليل الرموز'));
+    const verdict = keyPage ? pageVerdict(keyPage.meanLuma, keyPage.ink) : null;
+    out.push(!keyPage
+      ? { rule: 17, titleAr: TITLES[17]!, status: 'fail', messageAr: 'مفيش صفحة «دليل الرموز» في الملف: كل رمز على المسقط يبقى تخمين', walls: [], unitIds: [] }
+      : verdict !== 'ok'
+        ? { rule: 17, titleAr: TITLES[17]!, status: 'fail', messageAr: `صفحة «دليل الرموز» طلعت ${verdict === 'black' ? 'سودا' : 'فاضية'} — المفتاح مش مقروء`, walls: [], unitIds: [] }
+        : { rule: 17, titleAr: TITLES[17]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+  }
   // 18 — board size and grain direction.
   out.push(nodata(18, 'مقاس اللوح واتجاه الحبيبة مش مسجلين على الوحدة'));
   // 19 — a size nobody can build.
@@ -457,7 +489,7 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   // Without it the answer is «مش متاح», which is true; «تمام» would not be.
   {
     const judge = (rule: number, bad: string[] | null): void => {
-      if (!sheet) { out.push(nodata(rule, 'بيتعمل وقت التصدير — الحراس دول بيقيسوا الورقة اللي بتطلع')); return; }
+      if (!sheet) { out.push(nodata(rule, 'الحراس دول بيقيسوا الورقة اللي بتطلع')); return; }
       out.push(bad === null || bad.length === 0
         ? { rule, titleAr: TITLES[rule]!, status: 'pass', messageAr: '', walls: [], unitIds: [] }
         : { rule, titleAr: TITLES[rule]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: [] });
