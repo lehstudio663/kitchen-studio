@@ -127,7 +127,7 @@ type Measured = {
   id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
   margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
   numTotal: number; numOdd: number;
-  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; inkFallback: boolean; minDimInk: number | null; coverage: number; coverLong: number; rawW: number; rawH: number; availW: number; availH: number; biggest: number | null; largestFitting: boolean | null; problems: string[];
+  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minInkWord: string; inkFallback: boolean; minDimInk: number | null; coverage: number; coverLong: number; rawW: number; rawH: number; availW: number; availH: number; biggest: number | null; largestFitting: boolean | null; problems: string[];
 };
 
 /** A drawing page: the kinds whose numbers a workshop reads off the sheet with a tape. */
@@ -279,6 +279,12 @@ async function main(): Promise<void> {
     // a page measured that way passes more easily than it should, so the page says so instead of hiding it.
     const inkFallback = inks.length === 0;
     const minInk = inkFallback ? Math.min(...wordy.map((t) => t.y1 - t.y0)) : Math.min(...inks);
+    // Which word carries the smallest ink, not only how small it is: a number nobody can trace to a word sends the next
+    // reader hunting the whole page, and a size with no word beside it is a measurement without a subject.
+    const withInk = wordy.filter((t): t is typeof t & { ink: number } => typeof (t as { ink?: number | null }).ink === 'number');
+    const minInkWord = inkFallback
+      ? (wordy.slice().sort((a, b) => (a.y1 - a.y0) - (b.y1 - b.y0))[0]?.t ?? '')
+      : (withInk.slice().sort((a, b) => a.ink - b.ink)[0]?.t ?? '');
     // The detail page is the sheet the workshop measures a cabinet from: its text floor is higher than a table cell.
     const inkFloor = pg.kind === 'detail' ? LIMITS.detailInkMm : LIMITS.textMinMm;
     fail(minInk >= inkFloor - 0.005, `smallest ink ${minInk.toFixed(2)} mm (needs ${inkFloor})`);
@@ -440,7 +446,7 @@ async function main(): Promise<void> {
       if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
       if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
     }
-    out.push({ id: pg.id, kind: pg.kind, title: pg.title, numTotal, numOdd, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, inkFallback, minDimInk, coverage: pageCoverage, coverLong, rawW, rawH, availW, availH, biggest: biggest ?? null, largestFitting, problems });
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, numTotal, numOdd, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minInkWord, inkFallback, minDimInk, coverage: pageCoverage, coverLong, rawW, rawH, availW, availH, biggest: biggest ?? null, largestFitting, problems });
   }
   await browser.close();
   writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
@@ -453,6 +459,7 @@ async function main(): Promise<void> {
   const notes = out.filter((r) => r.noteClear !== null);
   if (notes.length) console.log(`glass label: ${notes.length} pages, tightest ${Math.min(...notes.map((r) => r.noteClear!)).toFixed(2)} mm`);
   const noInk = out.filter((r) => r.inkFallback);
+  console.log(`smallest ink on any page: ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm on ${(() => { const r = out.slice().sort((a, b) => a.minInk - b.minInk)[0]!; return r.id + ' «' + r.minInkWord + '»'; })()}`);
   console.log(`ink readings: ${out.length - noInk.length}/${out.length} pages measured on real glyph ink · ${noInk.length} measured on the text's own box instead: ${noInk.map((r) => r.id).slice(0, 8).join(', ') || 'none'}`);
   console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest font on any page ${Math.min(...out.map((r) => r.minText)).toFixed(2)} mm (ink ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm) | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);
   const bad = out.filter((r) => r.problems.length);
