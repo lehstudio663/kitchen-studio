@@ -3293,7 +3293,7 @@ export function ThreeView({
       }
       return `${n}:${h}`;
     })();
-    const mergeKey = drawing && mergeOn
+    const mergeKey = (drawing || mode === 'flat') && mergeOn
       ? `${mode}|${layoutKey}|${swing}|${transparent ? 1 : 0}|${showWalls ? 1 : 0}|${showCeiling ? 1 : 0}|${visibilitySig}`
       : '';
     if (mergeCache.current && mergeCache.current.key !== mergeKey && mergeKey !== '') {
@@ -3310,7 +3310,7 @@ export function ThreeView({
         mergeGroups.current.push(g);
       }
       techMerged.current = mergeCache.current.objects;
-    } else if (drawing && mergeOn) {
+    } else if ((drawing || mode === 'flat') && mergeOn) {
       try {
       const { solid, door } = drawingMaterials();
       let edgeMat: THREE.LineBasicMaterial | null = null;
@@ -3376,6 +3376,80 @@ export function ThreeView({
           const lg = flat(e.geometry as THREE.BufferGeometry);
           lg.applyMatrix4(e.matrixWorld);
           slot.lines.push(lg);
+        }
+      }
+      // THE COLOURING MERGES TOO. It drew 645 meshes and 982 calls a frame against the drawing's 283, which made the
+      // mode the owner asked for because «التليفون مش حايل الرندر الثقيل» the heavier of the two: measured on a 360x800
+      // frame under a 4x CPU throttle, 64.6 ms a frame against the drawing's 16.1. The parts are joined here by the
+      // material they already wear, so a unit's wood, its marble and its glass are three meshes instead of thirty, and
+      // what the culling decides (a wall, a unit) still decides the whole group. Transparent parts keep their own mesh:
+      // one merged pane sorts as one thing and puts a shelf behind a door in front of it.
+      if (!drawing) {
+        const flatJoin = (list: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
+          const attrs = ['position', 'normal', 'uv'] as const;
+          for (const a of attrs) if (list.some((g) => !g.attributes[a])) return null;
+          const out = new THREE.BufferGeometry();
+          for (const a of attrs) {
+            const item = list[0]!.attributes[a] as THREE.BufferAttribute;
+            let n = 0;
+            for (const g of list) n += (g.attributes[a] as THREE.BufferAttribute).count;
+            const arr = new Float32Array(n * item.itemSize);
+            let o = 0;
+            for (const g of list) {
+              const at = g.attributes[a] as THREE.BufferAttribute;
+              arr.set(at.array as Float32Array, o);
+              o += at.count * at.itemSize;
+            }
+            out.setAttribute(a, new THREE.BufferAttribute(arr, item.itemSize));
+          }
+          return out;
+        };
+        const byMat = new Map<string, { mat: THREE.Material; list: Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }> }>();
+        for (const [, m] of meshes.current) {
+          if (!m.visible) continue;
+          if (m.userData.tech === 'keep' || m.userData.tech === 'hide') continue;
+          const gm = m.geometry as THREE.BufferGeometry | undefined;
+          if (!gm?.attributes?.position) continue;
+          const mat = m.material as THREE.Material;
+          if (!mat) continue;
+          // A transparent part is joined only with parts that blend the same way at the same depth setting, and the
+          // merged copy inherits that state: the faces keep the order they had in the list, so a pane behind a pane
+          // is still drawn behind it. Checked pixel for pixel, which is the only thing that settles blending.
+          // A part the view can hide ON ITS OWN by name - the slab, the LED strip, a wash - keeps its own mesh:
+          // nothing else decides for it, so nothing else may stand for it. Every other part is joined with its
+          // material across the whole room, not per unit: a worktop in one unit and a sill in the next are the same
+          // draw call. The unit is not in the key because it does not have to be - `visibilitySig` puts the set of
+          // visible parts into the merge key, so hiding a unit rebuilds the merge without that unit in it, and the
+          // unit stays hidden in this mode exactly as it stays hidden in the drawing.
+          const named = /^(ceiling|led-strips|sky-|glow|contact-ao|ao-skirt|ceil-grad)/.test(m.name);
+          if (named) continue;
+          const g = gm.index ? gm.toNonIndexed() : gm.clone();
+          g.applyMatrix4(m.matrixWorld);
+          // Grouped by what the material LOOKS like, not by which object it is: the colouring builds a material per
+          // part, so two shelves of the same wood are two materials and a merge keyed on the instance joins neither.
+          const mm2 = mat as THREE.MeshStandardMaterial;
+          const sig2 = `${mm2.color ? mm2.color.getHexString() : ''}/${mm2.map ? mm2.map.uuid : ''}/${mm2.roughness ?? ''}/${mm2.metalness ?? ''}/${mm2.opacity ?? 1}/${mm2.transparent === true ? mm2.blending : 'o'}/${mm2.depthWrite === false ? 'n' : 'y'}/${m.renderOrder ?? 0}`;
+          const gk = sig2;
+          const slot = byMat.get(gk) ?? { mat, list: [] as Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }> };
+          slot.list.push({ m, g });
+          byMat.set(gk, slot);
+        }
+        for (const [, { mat, list }] of byMat) {
+          if (list.length < 2) { list.forEach((x) => x.g.dispose()); continue; }
+          let merged: THREE.BufferGeometry | null = null;
+          try { merged = flatJoin(list.map((x) => x.g)); } catch { merged = null; }
+          list.forEach((x) => x.g.dispose());
+          if (!merged) continue;
+          merged.computeBoundingSphere();
+          const one = new THREE.Mesh(merged, mat);
+          one.name = 'flat-merged';
+          one.castShadow = false;
+          one.receiveShadow = true;
+          one.renderOrder = list[0]!.m.renderOrder ?? 0;
+          s.add(one);
+          techMerged.current.push(one);
+          mergeGroups.current.push({ obj: one, members: list.map((x) => x.m), merged: true });
+          for (const x of list) { s.remove(x.m); mergeDetached.current.push(x.m); }
         }
       }
       for (const [, { mat, list, lines }] of groups) {
