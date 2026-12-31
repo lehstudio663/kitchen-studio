@@ -587,9 +587,10 @@ export async function fitPage(
   // The bar is the thing a workshop actually measures, so it has to be long enough to measure and short enough to sit
   // on the paper: a round length drawn between 40 and 70 mm. It used to be picked from the drawing's fit and ran
   // 283 mm across a 297 mm sheet with its last number off the edge.
-  // The bar plus its own «مم» label has to END inside the margin: the label was drawn past the paper's edge and printed
-  // cut in half on every page («مم» on wall 2, «%» on the print note). A bar is 40-70 mm of paper, and the label after
-  // it needs ~10 mm, so the bar is chosen against the room that is actually left.
+  // The bar has to END inside the margin: a label drawn past the paper's edge printed cut in half on every page («مم» on
+  // wall 2, «%» on the print note). A bar is 40-70 mm of paper, and the 14 mm of room this keeps back was sized for the
+  // label that used to follow it. The label is gone (31 Dec) and the room stays: giving it back would lengthen the bar
+  // and could step a page to a smaller scale, and a bar that changes length to buy nothing is a page that changes.
   const barRoom = Math.max(0, availW - 140);
   // The bar's length is chosen in MILLIMETRES of paper; the room it has to fit in is in page units (tenths of a
   // millimetre). Multiplying by 10 before the test compared 571 page units against a 40-70 millimetre window, so at
@@ -649,18 +650,16 @@ export async function fitPage(
     + `<line x1="${barX.toFixed(1)}" y1="${barY.toFixed(1)}" x2="${(barX + barU).toFixed(1)}" y2="${barY.toFixed(1)}"/>`
     + [0, 0.5, 1].map((f) => `<line x1="${(barX + barU * f).toFixed(1)}" y1="${(barY - tick).toFixed(1)}" x2="${(barX + barU * f).toFixed(1)}" y2="${(barY + tick).toFixed(1)}"/>`).join('')
     + `</g>`
-    // 32, not 30: these are the smallest words on the sheet, and at 30 tenths of a millimetre the printed ink was
-    // 1.80 mm against a 1.75 mm floor - five hundredths of a millimetre of margin on every page, and the same 1.80 at
-    // every scale because the figure does not change size. 32 prints about 1.92 mm and costs no page a scale step.
-    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="middle" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111" data-kind="bar-label">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
-    // «مم» is not a fourth number in the row, and at the row's size it was the smallest word in the whole set: two
-    // meems carry 0.55 em of ink where a digit carries 0.68, so 32 units printed 1.76 mm of ink while the numbers beside
-    // it printed 2.18 (workshop review, 31 Dec: 1.80 mm on the 49 pages that carry a bar, and the bar's own «مم» was
-    // the word named). It moves off the row to sit above the bar's right end, centred on it so it never reaches the key row
-    // that starts to its right, where it labels the bar instead of reading as a number after «2000», and it takes the size its ink needs - 2.00 / 0.55 = 36.4 units, rounded up to
-    // 37 for 2.04 mm. The numbers stay at 32: nothing in the row grows toward its neighbour, so the row keeps its
-    // clearance and the bar keeps its length.
-    + `<text x="${(barX + barU).toFixed(1)}" y="${(barY - tick - 14).toFixed(1)}" text-anchor="middle" font-size="37" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652" data-kind="bar-unit">${bidi('مم')}</text>`;
+    // 32, and it costs no page a scale step: a digit carries 0.68 em of ink, so the row prints about 2.2 mm on paper
+    // against the owner's 2.00 mm floor, at every scale, because the figure does not change size with the drawing.
+    + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="middle" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111" data-kind="bar-label">${bidi(String(Math.round(barMm * f)))}</text>`).join('');
+  // The bar carries NO unit word. «مم» was the smallest thing on the sheet, and the size its ink needed to reach the
+  // owner's 2.00 mm (two meems are 0.55 em of ink where a digit is 0.68, so 36.4 units) made it larger than the «2000»
+  // it stood beside - a word bigger than the number it labels, on a sheet that goes to a workshop (owner, 31 Dec:
+  // «متكبّرهاش ومتحرّكهاش — تشيلها»). Nothing is lost by dropping it: the unit is stated once on the key («الأبعاد
+  // بالملّيمتر»), the bar's own numbers are millimetres, and the page declares its scale. A word that says nothing the
+  // sheet does not already say is the one word a sheet can do without. The room the label used to need is still
+  // reserved in `barRoom`, so no page's bar changes length and no page changes scale.
   // The footer is three rows in its own band: the scale on the right and the print note on the left, the bar under
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
   // A table is not a drawing: no scale, no bar, nothing that says "measure me".

@@ -85,7 +85,7 @@ const REVEAL_MIN = 150;
  * The bands whose narrow pieces were summed into one number on the chain, filled by the last elevation drawn. A report
  * needs to say how many, and a test needs to see it without reading the drawing's text back.
  */
-export let lastChainMerges: Array<{ wall: number; band: string; pieces: number; total: number }> = [];
+export let lastChainMerges: Array<{ wall: number; band: string; pieces: number; total: number; gap: number }> = [];
 
 /** One piece of the dimension chain under the floor layer, or over the wall layer. */
 export interface ChainSegment {
@@ -727,7 +727,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // number sitting across it.
   let wallRows = 0;
   let wallSlot = 0;
-  const chainMerges: Array<{ wall: number; band: string; pieces: number; total: number }> = [];
+  const chainMerges: Array<{ wall: number; band: string; pieces: number; total: number; gap: number }> = [];
   lastChainMerges = chainMerges;
   if (showDimensions) {
     // Labels that do not fit their own segment step out to a second row with a leader, so two narrow
@@ -759,24 +759,37 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(`<text x="${(-260).toFixed(1)}" y="${y(rowY(0) + (wallLayer ? 20 : -60)).toFixed(1)}" font-size="${54 * fontScale}" fill="#5b6470" text-anchor="middle" direction="rtl" data-kind="chain-band">${esc(wallLayer ? `علوي ${fmtMm(band.tier)}` : 'قاعدة')}</text>`);
       out.push(`<line x1="0" y1="${y(baseY).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(baseY).toFixed(1)}" stroke="#1565C0" stroke-width="5"/>`);
       let maxRow = 0;
-      // A piece narrower than 1.5 mm on the paper cannot carry its own number in the row, and a wall with three 20 mm
-      // spacers printed three slivers whose numbers had to leave the row: the row then read 400+640+600+900+1000 =
-      // 3540 on a 3600 wall, with «20 20 20» underneath (workshop review, 31 Dec). Main's rule: those pieces are summed
-      // into ONE number on the row - the numbers still add up to the wall exactly - while every tick stays where its
-      // piece really is. Two or more of them in a band, or nothing changes.
-      const smallOnes = band.segs.filter((x) => x.x1 - x.x0 >= 0.5 && x.x1 - x.x0 < SMALL_SEG);
-      const mergedTotal = smallOnes.reduce((a, x) => a + (x.x1 - x.x0), 0);
-      const mergeSmall = smallOnes.length >= 2;
+      // A piece narrower than 1.5 mm on the paper cannot carry its own number in the row, so the narrow pieces of a band
+      // are summed into ONE number in the row while every tick stays where its piece really is. Two rules hold it:
+      //
+      // 1. ONLY PIECES THAT EXIST IN THE MODEL ARE SUMMED. A `gap` segment is not a piece of furniture - it is wall the
+      //    design left unassigned, and it is the shape of a real defect (a missing filler beside an appliance). On his
+      //    wall 4 the band held two 20 mm spacers and one 20 mm gap - the washer's missing right filler - and summing all
+      //    three printed «60», which made the row read 3600 on a wall whose pieces add up to 3580: the paper said the
+      //    design closed, and it does not (owner, 31 Dec: «الورق مايكذبش عشان يبان مظبوط»). A gap keeps its own number.
+      // 2. THE SUMMED NUMBER NEVER BUYS THE TOTAL. If the pieces of a band do not fill the wall, the printed numbers add
+      //    up to less than the total, and that difference is the finding, not a rounding to hide.
+      const smallPieces = band.segs.filter((x) => x.kind !== 'gap' && x.x1 - x.x0 >= 0.5 && x.x1 - x.x0 < SMALL_SEG);
+      // 3. ONLY PIECES THAT TOUCH ARE SUMMED. Three 20 mm spacers at 400, 1660 and 2580 are three separate facts about
+      //    the wall: one number «60» printed in the middle of a 3600 wall tells a reader neither where they are nor how
+      //    many, and on his wall 4 it also pushed the 600 mm base off the row it belongs to, so the row read
+      //    400+640+60+900+1000 = 3000 with a 600 underneath (owner, 31 Dec). Pieces that stand side by side are one
+      //    length and read as one; pieces with a cabinet between them keep their own numbers and step out with an arrow.
+      const touching = smallPieces.every((x, i) => i === 0 || Math.abs(x.x0 - smallPieces[i - 1]!.x1) <= 0.5);
+      const mergedTotal = smallPieces.reduce((a, x) => a + (x.x1 - x.x0), 0);
+      const mergeSmall = smallPieces.length >= 2 && touching;
+      const gapsInBand = band.segs.filter((x) => x.kind === 'gap').reduce((a, x) => a + Math.max(0, x.x1 - x.x0), 0);
       const labels: Array<{ x0: number; x1: number; kind: 'unit' | 'corner' | 'gap'; text: string; at: number }> = [];
       if (mergeSmall) {
-        labels.push({ x0: smallOnes[0]!.x0, x1: smallOnes[0]!.x0, kind: 'gap', text: fmtMm(mergedTotal), at: (smallOnes[0]!.x0 + smallOnes[smallOnes.length - 1]!.x1) / 2 });
-        chainMerges.push({ wall, band: `${band.layer}:${band.tier}`, pieces: smallOnes.length, total: mergedTotal });
+        labels.push({ x0: smallPieces[0]!.x0, x1: smallPieces[smallPieces.length - 1]!.x1, kind: 'unit', text: fmtMm(mergedTotal), at: (smallPieces[0]!.x0 + smallPieces[smallPieces.length - 1]!.x1) / 2 });
+        chainMerges.push({ wall, band: `${band.layer}:${band.tier}`, pieces: smallPieces.length, total: mergedTotal, gap: gapsInBand });
       }
       for (const seg of band.segs) {
         const width = seg.x1 - seg.x0;
         if (width < 0.5) continue;
-        // The ticks of a piece that was summed in are still drawn: the chain has to show where the pieces are.
-        if (mergeSmall && width < SMALL_SEG) {
+        // The ticks of a piece that was summed in are still drawn: the chain has to show where the pieces are. A gap is
+        // never summed in, so its own number still leaves the row on its arrow when it does not fit.
+        if (mergeSmall && seg.kind !== 'gap' && width < SMALL_SEG) {
           out.push(`<line x1="${seg.x0.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x0.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="#6b7280" stroke-width="4"/>`);
           out.push(`<line x1="${seg.x1.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x1.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="#6b7280" stroke-width="4"/>`);
           continue;

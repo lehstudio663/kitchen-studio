@@ -195,23 +195,32 @@ test('the bar on the paper is the bar value over the printed scale, within 1%', 
   }
 });
 
-test('the bar’s «مم» labels the bar from its own line, and prints at the owner’s 2.00 mm of ink', async () => {
-  // Two requirements fight over the bar: the smallest word on the page has to print 2.00 mm of ink, and the bar's row
-  // has to stay a row of numbers. Two meems carry 0.55 em of ink where a digit carries 0.68, so the size the ink needs
-  // (36.4 units) is a size that would print the label on top of «2000» if it stayed in the row - which is what broke
-  // five pages when the floor was raised without moving anything (review, 31 Dec). The label is given its own line.
-  const page = await fitPage(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000"><rect x="0" y="0" width="4000" height="3000" fill="#eee"/></svg>',
-    'صفحة',
-  );
-  const unit = /<text x="[\d.]+" y="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*data-kind="bar-unit"/.exec(page);
-  assert.ok(unit, 'the page labels the bar’s unit');
-  const numbers = [...page.matchAll(/<text x="[\d.]+" y="([\d.]+)"[^>]*data-kind="bar-label"/g)].map((m) => Number(m[1]));
-  assert.ok(numbers.length >= 2, 'the bar carries its numbers');
-  assert.ok(Number(unit![1]) < Math.min(...numbers), `the unit label is at y ${unit![1]}, the numbers at ${numbers.join(', ')} - the label belongs above the row`);
-  // 0.55 em of ink for «مم», measured on the paper face with canvas measureText.
-  const inkMm = (Number(unit![2]) * 0.55) / 10;
-  assert.ok(inkMm >= 2.0, `the unit label prints ${inkMm.toFixed(2)} mm of ink (the owner reads at 2.00)`);
+test('the paper carries no unit word on the bar, and no bare «مم» anywhere in the footer', async () => {
+  // «مم» was the smallest word on the sheet. The size its ink needed to clear the owner's 2.00 mm made it bigger than
+  // the «2000» beside it - a label larger than the number it labels - so the owner's rule is that it comes off the
+  // paper entirely (31 Dec): the unit is stated once in the key («الأبعاد بالملّيمتر»), the bar's numbers are
+  // millimetres, and the page declares its scale. What must NOT come off with it is the bar: the room the label used
+  // to need stays reserved, so no page's bar changes length and no page changes scale.
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000"><rect x="0" y="0" width="4000" height="3000" fill="#eee"/></svg>';
+  const page = await fitPage(svg, 'صفحة');
+  assert.ok(!/data-kind="bar-unit"/.test(page), 'the bar carries no unit label');
+  // A bare «مم» - the word on its own - is what printed under the bar. A dimension reading «3600 مم» is a different
+  // string and stays: the sheet says its numbers in millimetres in every dimension it prints.
+  assert.ok(!/>\s*مم\s*</.test(page), 'no text on the page is the word «مم» on its own');
+  // The bar itself is untouched by the removal: same numbers, same length for the same scale.
+  const bar = /<g stroke="#111" stroke-width="4" fill="none"><line x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"/.exec(page);
+  assert.ok(bar, 'the page still draws a bar');
+  const labels = [...page.matchAll(/data-kind="bar-label"[^>]*>([^<]*)</g)].map((m) => Number(m[1]!.replace(/[^\d]/g, '')));
+  assert.ok(labels.filter((n) => n > 0).length >= 2, 'the bar still carries its numbers');
+  const scale = Number(/1:([\d.]+)/.exec(page)?.[1]);
+  const drawnMm = (Number(bar![2]) - Number(bar![1])) / 10;
+  const barMm = Math.max(...labels);
+  assert.ok(Math.abs(drawnMm - barMm / scale) <= (barMm / scale) * 0.01, 'the bar is still the value over the printed scale');
+  // The print note keeps its own line above the bar: removing a word must not move the words that stayed.
+  // The note is written through `bidi`, which isolates its Latin run: the words are matched, not the whole string.
+  const note = /<text x="[\d.]+" y="([\d.]+)"[^>]*>[^<]*اطبع/.exec(page);
+  assert.ok(note, 'the page still says «اطبع 100%»');
+  assert.ok(Number(note![1]) < 1900, 'the print note stays above the bar');
 });
 
 test('the drawing is laid out at the number the page prints, within 0.2%', async () => {
