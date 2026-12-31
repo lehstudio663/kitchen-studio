@@ -133,6 +133,7 @@ type Measured = {
 /** A drawing page: the kinds whose numbers a workshop reads off the sheet with a tape. */
 const DRAWING_KINDS = new Set(['plan', 'wall', 'detail', 'free', 'seps', 'points']);
 let assertions = 0;
+let wordyTotal = 0, wordyUnread = 0;
 const garbledAll: string[] = [];
 
 /**
@@ -274,23 +275,27 @@ async function main(): Promise<void> {
     const minText = Math.min(...T.map((t) => t.fs));
     // A full stop is ink 0.15 mm tall and says nothing about whether the page can be read: the floor is on WORDS.
     const wordy = T.filter((t) => /[\p{L}\p{N}]{2,}/u.test(t.t));
-    const inks = wordy.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
+    // The ink is the PRINTED ink: the word's dark rows in the page raster, not the font's metric box. The metric reading
+    // was taken on a canvas that had fallen back to another face, and it reported 3.75 mm for a word of «مم» that the
+    // paper carries far shorter. The metric value is kept beside it, so the two can be compared on every page.
+    const inks = wordy.map((t) => (t as { inkPx?: number | null }).inkPx).filter((v): v is number => typeof v === 'number');
     // An ink reading that came back null (no glyph box) falls back to the text's own box, which is TALLER than the ink:
     // a page measured that way passes more easily than it should, so the page says so instead of hiding it.
     const inkFallback = inks.length === 0;
     const minInk = inkFallback ? Math.min(...wordy.map((t) => t.y1 - t.y0)) : Math.min(...inks);
     // Which word carries the smallest ink, not only how small it is: a number nobody can trace to a word sends the next
     // reader hunting the whole page, and a size with no word beside it is a measurement without a subject.
-    const withInk = wordy.filter((t): t is typeof t & { ink: number } => typeof (t as { ink?: number | null }).ink === 'number');
+    const withInk = wordy.filter((t): t is typeof t & { inkPx: number } => typeof (t as { inkPx?: number | null }).inkPx === 'number');
+    wordyTotal += wordy.length; wordyUnread += wordy.length - withInk.length;
     const minInkWord = inkFallback
       ? (wordy.slice().sort((a, b) => (a.y1 - a.y0) - (b.y1 - b.y0))[0]?.t ?? '')
-      : (withInk.slice().sort((a, b) => a.ink - b.ink)[0]?.t ?? '');
+      : (withInk.slice().sort((a, b) => a.inkPx - b.inkPx)[0]?.t ?? '');
     // The detail page is the sheet the workshop measures a cabinet from: its text floor is higher than a table cell.
     const inkFloor = pg.kind === 'detail' ? LIMITS.detailInkMm : LIMITS.textMinMm;
     fail(minInk >= inkFloor - 0.005, `smallest ink ${minInk.toFixed(2)} mm (needs ${inkFloor})`);
     // The workshop reads these with a tape: a dimension number carries a higher floor than a table cell.
     const dims = T.filter((t) => /^[\d٠-٩][\d.,٠-٩]{1,}\s*(مم)?$/.test(t.t));
-    const dimInks = dims.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
+    const dimInks = dims.map((t) => (t as { inkPx?: number | null }).inkPx).filter((v): v is number => typeof v === 'number');
     const minDimInk = dimInks.length ? Math.min(...dimInks) : null;
     if (minDimInk !== null && DRAWING_KINDS.has(pg.kind)) fail(minDimInk >= LIMITS.dimensionInkMm - 0.005, `dimension ink ${minDimInk.toFixed(2)} mm (needs ${LIMITS.dimensionInkMm})`);
     const nums = T.filter((t) => /^[\d.,\s]+مم$/.test(t.t));
@@ -368,7 +373,7 @@ async function main(): Promise<void> {
     // The notes column of an elevation: readable size and lines that do not sit on each other.
     if (pg.kind === 'wall') {
       const notes = T.filter((t) => !/^[\d٠-٩][\d.,٠-٩\s]*مم?$/.test(t.t) && t.fs < 5.5 && !/^1:\s*[\d.]+$/.test(t.t) && !/^[\d٠-٩]+$/.test(t.t));
-      const nInks = notes.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
+      const nInks = notes.map((t) => (t as { inkPx?: number | null }).inkPx).filter((v): v is number => typeof v === 'number');
       if (nInks.length) fail(Math.min(...nInks) >= LIMITS.noteInkMm - 0.005, `notes ink ${Math.min(...nInks).toFixed(2)} mm (needs ${LIMITS.noteInkMm})`);
       // Two lines only collide if they share a column. Comparing every y on the page reported 0.5 mm on eight
       // elevations whose pairs were a dimension chain at x=94 and a note at x=47: the same height, different columns,
@@ -459,6 +464,7 @@ async function main(): Promise<void> {
   const notes = out.filter((r) => r.noteClear !== null);
   if (notes.length) console.log(`glass label: ${notes.length} pages, tightest ${Math.min(...notes.map((r) => r.noteClear!)).toFixed(2)} mm`);
   const noInk = out.filter((r) => r.inkFallback);
+  console.log(`words measured for ink: ${wordyTotal - wordyUnread}/${wordyTotal} · unread (no dark pixel inside the word's own box): ${wordyUnread}`);
   console.log(`smallest ink on any page: ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm on ${(() => { const r = out.slice().sort((a, b) => a.minInk - b.minInk)[0]!; return r.id + ' «' + r.minInkWord + '»'; })()}`);
   console.log(`ink readings: ${out.length - noInk.length}/${out.length} pages measured on real glyph ink · ${noInk.length} measured on the text's own box instead: ${noInk.map((r) => r.id).slice(0, 8).join(', ') || 'none'}`);
   console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest font on any page ${Math.min(...out.map((r) => r.minText)).toFixed(2)} mm (ink ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm) | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);

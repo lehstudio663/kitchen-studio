@@ -25,6 +25,7 @@ async () => {
     return (asc + desc) * Math.hypot(c.a, c.b) / U;
   };
   const texts = [...el.querySelectorAll('text')].map((t) => ({
+    _n: t,
     // The size the reader sees: the text's OWN size (computed, so an inherited or styled size counts) times the
     // transform that carries it to the page. Computed style alone is in the text's local units - a 40 unit label inside
     // a group scaled by 0.74 prints at 40 x 0.74 x 0.1 mm - and reading the attribute alone measured inherited sizes
@@ -54,6 +55,51 @@ async () => {
   });
   ctx.drawImage(img, 0, 0, W, H);
   const d = ctx.getImageData(0, 0, W, H).data;
+  // The printed ink of a word, from the paper's own pixels: the page is drawn again with everything but the text
+  // removed, so a dimension line crossing a label cannot be counted as part of the word. The font-metric reading this
+  // replaces was measured on a canvas that had fallen back to Times New Roman - a 3.14 mm word of «مم» came back as
+  // 3.75 mm of "ink" when the paper carries far less, because the word has neither an ascender nor a descender.
+  // Three times the page raster: at 4 px/mm one pixel is 0.25 mm, which cannot tell a 1.80 mm word from a 2.00 mm one.
+  // The ink is read at 12 px/mm (0.083 mm per pixel) so the number is a measurement of the word, not of the grid.
+  const INK_SCALE = 3;
+  const cvT = document.createElement('canvas');
+  cvT.width = W * INK_SCALE; cvT.height = H * INK_SCALE;
+  const ctxT = cvT.getContext('2d');
+  ctxT.fillStyle = '#ffffff'; ctxT.fillRect(0, 0, W * INK_SCALE, H * INK_SCALE);
+  const clone = el.cloneNode(true);
+  for (const n of [...clone.querySelectorAll('*')]) {
+    const tag = n.tagName.toLowerCase();
+    if (tag !== 'text' && tag !== 'tspan' && tag !== 'g' && tag !== 'style' && tag !== 'defs') n.remove();
+  }
+  const imgT = new Image();
+  await new Promise((res) => {
+    imgT.onload = () => res();
+    imgT.onerror = () => res();
+    imgT.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+  });
+  ctxT.drawImage(imgT, 0, 0, W * INK_SCALE, H * INK_SCALE);
+  const dT = ctxT.getImageData(0, 0, W * INK_SCALE, H * INK_SCALE).data;
+  // A row of the word is a row with printed ink in it. 160 rather than 128: a glyph's edge is anti-aliased, and reading
+  // only the solid core makes a thin stroke look thinner than it prints.
+  const INK_LEVEL = 160;
+  for (const t of texts) {
+    // The word's box on screen, not the CTM arithmetic: the element's own rect is where the browser put the glyphs, and
+    // the canvas was drawn at the same pixel size, so one pixel is one pixel. Reading the transform chain put 40 of 43
+    // words outside the paper (a text at y=248 mm on a 210 mm page) and every one of them came back unmeasured.
+    const r = t._n.getBoundingClientRect();
+    const WT = W * INK_SCALE, HT = H * INK_SCALE;
+    const x0 = Math.max(0, Math.floor(r.left * INK_SCALE) - 2), x1 = Math.min(WT, Math.ceil(r.right * INK_SCALE) + 2);
+    const y0 = Math.max(0, Math.floor(r.top * INK_SCALE) - 2), y1 = Math.min(HT, Math.ceil(r.bottom * INK_SCALE) + 2);
+    if (x1 <= x0 || y1 <= y0) { t.inkPx = null; continue; }
+    let top = -1, bot = -1;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * WT + x) * 4;
+        if (dT[i] < INK_LEVEL || dT[i + 1] < INK_LEVEL || dT[i + 2] < INK_LEVEL) { if (top < 0) top = y; bot = y; break; }
+      }
+    }
+    t.inkPx = top < 0 ? null : (bot - top + 1) / (U * INK_SCALE);
+  }
   // Two fills, because they answer two questions. `box` is how much of the paper the drawing occupies (the fit);
   // `px` is how much of the paper carries printed ink (any pixel that is not pure paper white).
   let minX = W, minY = H, maxX = -1, maxY = -1, inked = 0;
@@ -84,6 +130,7 @@ async () => {
       }
     }
   }
+  for (const t of texts) delete t._n;
   return { texts, marks, inked: inked / (W * H), ink: { x0: minX / U, y0: minY / U, x1: (maxX + 1) / U, y1: (maxY + 1) / U },
     inkContent: kx1 >= 0 ? { x0: kx0 / U, y0: ky0 / U, x1: (kx1 + 1) / U, y1: (ky1 + 1) / U } : null,
     body: bx1 >= 0 ? { x0: bx0 / U, y0: by0 / U, x1: (bx1 + 1) / U, y1: (by1 + 1) / U } : null };
