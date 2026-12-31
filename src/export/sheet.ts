@@ -793,7 +793,7 @@ export async function fitPage(
   const paperLegible = (svg: string): string =>
     svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= paperFloorUnits ? m : `font-size="${paperFloorUnits.toFixed(1)}"`));
   const pageNoteSvg = pageNote
-    ? `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 76).toFixed(1)}" text-anchor="end" font-size="40" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="page-note">${pageNote}</text>`
+    ? `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 126).toFixed(1)}" text-anchor="end" font-size="40" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="page-note">${pageNote}</text>`
     : '';
   const furniture = paperLegible(heading + headerLine + overrideSvg + keySvg + scaleNote + printNote + pageNoteSvg + viewLabels + (noScale ? '' : scaleBar));
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10"${lineAttr} data-kind="page">`
