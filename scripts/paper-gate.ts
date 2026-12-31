@@ -134,6 +134,7 @@ type Measured = {
 const DRAWING_KINDS = new Set(['plan', 'wall', 'detail', 'free', 'seps', 'points']);
 let assertions = 0;
 let wordyTotal = 0, wordyUnread = 0;
+const mmTexts: Array<{ id: string; t: string; fs: number; ink: number | null }> = [];
 const garbledAll: string[] = [];
 
 /**
@@ -287,6 +288,7 @@ async function main(): Promise<void> {
     // reader hunting the whole page, and a size with no word beside it is a measurement without a subject.
     const withInk = wordy.filter((t): t is typeof t & { inkPx: number } => typeof (t as { inkPx?: number | null }).inkPx === 'number');
     wordyTotal += wordy.length; wordyUnread += wordy.length - withInk.length;
+    for (const t of T) if (t.t.includes('مم')) mmTexts.push({ id: pg.id, t: t.t, fs: t.fs, ink: (t as { inkPx?: number | null }).inkPx ?? null });
     const minInkWord = inkFallback
       ? (wordy.slice().sort((a, b) => (a.y1 - a.y0) - (b.y1 - b.y0))[0]?.t ?? '')
       : (withInk.slice().sort((a, b) => a.inkPx - b.inkPx)[0]?.t ?? '');
@@ -463,6 +465,7 @@ async function main(): Promise<void> {
   }
   const notes = out.filter((r) => r.noteClear !== null);
   if (notes.length) console.log(`glass label: ${notes.length} pages, tightest ${Math.min(...notes.map((r) => r.noteClear!)).toFixed(2)} mm`);
+  if (process.env.MM_SWEEP) for (const r of mmTexts.filter((x) => x.id.includes('user-kitchen-4100x3600'))) console.log(`مم | ${r.id} | fs ${r.fs.toFixed(2)} mm | ink ${r.ink === null ? 'NULL' : r.ink.toFixed(2)} | «${r.t}»`);
   const noInk = out.filter((r) => r.inkFallback);
   console.log(`words measured for ink: ${wordyTotal - wordyUnread}/${wordyTotal} · unread (no dark pixel inside the word's own box): ${wordyUnread}`);
   console.log(`smallest ink on any page: ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm on ${(() => { const r = out.slice().sort((a, b) => a.minInk - b.minInk)[0]!; return r.id + ' «' + r.minInkWord + '»'; })()}`);
