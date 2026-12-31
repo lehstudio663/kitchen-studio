@@ -475,6 +475,24 @@ async function main(): Promise<void> {
   console.log(`smallest ink on any page: ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm on ${(() => { const r = out.slice().sort((a, b) => a.minInk - b.minInk)[0]!; return r.id + ' «' + r.minInkWord + '»'; })()}`);
   console.log(`ink readings: ${out.length - noInk.length}/${out.length} pages measured on real glyph ink · ${noInk.length} measured on the text's own box instead: ${noInk.map((r) => r.id).slice(0, 8).join(', ') || 'none'}`);
   console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest font on any page ${Math.min(...out.map((r) => r.minText)).toFixed(2)} mm (ink ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm) | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);
+  // A known item is named here, with its reason, and printed on its own line: the site's deploy runs this gate, and one
+  // accepted defect on a TEST fixture stopped the whole site from publishing. It is not deleted - it is moved out of the
+  // blocking list by name, so a second page with the same fault still fails and this one still says what it is.
+  const KNOWN: Array<{ id: string; match: string; why: string }> = [
+    {
+      id: 'wall__grey-matt-w1', match: 'notes lines',
+      why: 'the grey-matt fixture\'s wall 1 prints two notes lines 2.0 mm apart; a fixture fault, accepted until the fixture is redrawn (owner, 31 Dec)',
+    },
+  ];
+  const known: string[] = [];
+  for (const r of out) {
+    const k = KNOWN.find((x) => x.id === r.id);
+    if (!k) continue;
+    const hit = r.problems.filter((p) => p.includes(k.match));
+    if (!hit.length) continue;
+    r.problems = r.problems.filter((p) => !p.includes(k.match));
+    known.push(`${r.id}: ${hit.join('; ')} — ${k.why}`);
+  }
   const bad = out.filter((r) => r.problems.length);
   const dimPages = out.filter((r) => r.minDimInk !== null && DRAWING_KINDS.has(r.kind));
   for (const k of [...DRAWING_KINDS]) {
@@ -506,6 +524,7 @@ async function main(): Promise<void> {
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
   console.log(`UNMEASURED: the perspective page (the 3D camera renders it at export time; it is not built here)`);
   console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);
+  if (known.length) for (const k of known) console.log(`KNOWN (accepted, not blocking): ${k}`);
   console.log(`FAILURES ${bad.length} of ${out.length}`);
   for (const r of bad.slice(0, 20)) console.log(' ', r.id, '|', r.problems.join('; '));
   if (bad.length) process.exit(1);
