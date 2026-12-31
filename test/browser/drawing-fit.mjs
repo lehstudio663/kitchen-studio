@@ -30,6 +30,31 @@ const browser = await puppeteer.launch({
 /** A JS .click() fires through a button that is covered, so every other check here reads a covered control as working.
  * That is how a drawer sitting on the tab bar shipped: 19 of 19 rows green while nothing on the phone could be tapped.
  * These two checks use a real touch, and elementFromPoint is asked which element is actually on top. */
+/** The ink of a screenshot, in CSS px. getBoundingClientRect cannot see a clip: a drawing that runs under the panel or
+ * off the screen still counts its full box, which is how a 67% drawing read as 92%. The pixels are the judge. */
+async function pixelInk(p, clip, dpr) {
+  const b64 = await p.screenshot({ encoding: 'base64', clip });
+  return p.evaluate(async ({ b64, dpr }) => {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/png;base64,' + b64; });
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    const ins = 4;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = ins; y < c.height - ins; y++) for (let x = ins; x < c.width - ins; x++) {
+      const i = (y * c.width + x) * 4;
+      if (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2] < 160) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) return null;
+    return { w: (x1 - x0 + 1) / dpr, h: (y1 - y0 + 1) / dpr, cx: (x0 + x1) / 2 / dpr, cy: (y0 + y1) / 2 / dpr };
+  }, { b64, dpr });
+}
 const noticeRuns = [];
 async function tapNotice(p) {
   await p.waitForSelector('[data-testid="notice-ok"]', { timeout: 3000 }).catch(() => null);
@@ -268,6 +293,11 @@ const pass = async (cssW, cssH, dpr) => {
       overlap = w > 0 && h > 0 ? Math.round(w * h) : 0;
     }
     const st = R('.stage');
+    // The DOM box is clipped to the stage before it is used: anything under the panel or past the edge is not visible.
+    if (tight && st) {
+      tight = [Math.max(tight[0], st.x), Math.max(tight[1], st.y), Math.min(tight[2], st.right), Math.min(tight[3], st.b)];
+      if (tight[2] <= tight[0] || tight[3] <= tight[1]) tight = null;
+    }
     // The owner's rule: the drawing is as large as it can be, so the GOVERNING side is the one measured. A wide plan on
     // a tall stage can never fill both sides, and averaging them hid a stage that was 83% tall but 49% filled.
     const share = tight && st ? Math.round(Math.max((tight[2] - tight[0]) / st.w, (tight[3] - tight[1]) / st.h) * 1000) / 10 : 0;
@@ -300,8 +330,15 @@ const pass = async (cssW, cssH, dpr) => {
     await new Promise((r) => setTimeout(r, 700));
     drawerClosed = await p3.evaluate(() => document.querySelector('.panel').getBoundingClientRect().y >= innerHeight - 120);
   }
+  // The share the owner judges on: the drawing's ink against the stage, read from a screenshot.
+  await p3.evaluate(() => { for (const e of document.querySelectorAll('.stage button:not([data-testid="panel-toggle"]), .stage .plan-info, .stage .zoom')) e.style.visibility = 'hidden'; });
+  await new Promise((r) => setTimeout(r, 250));
+  const stRect = await p3.evaluate(() => { const e = document.querySelector('.stage'); const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; });
+  const ink = await pixelInk(p3, { x: stRect.x, y: stRect.y, width: stRect.w, height: stRect.h }, dpr);
+  const pixelShare = ink ? Math.round(Math.max(ink.w / stRect.w, ink.h / stRect.h) * 1000) / 10 : 0;
+  const centreErr = ink ? [Math.round(Math.abs(ink.cx - stRect.w / 2) * 10) / 10, Math.round(Math.abs(ink.cy - stRect.h / 2) * 10) / 10] : null;
   await p3.close();
-  return { css: `${cssW}x${cssH}`, dpr, toggle: !!toggle, drawerOpened, drawerClosed, ...out };
+  return { css: `${cssW}x${cssH}`, dpr, toggle: !!toggle, drawerOpened, drawerClosed, pixelShare, centreErr, ink, ...out };
 };
 const wide = await pass(1280, 800, 1);   // a real desktop/tablet CSS width: the panel is a column
 const land = await pass(800, 360, 2);    // a phone held sideways, the size his screenshot showed broken
@@ -340,9 +377,10 @@ const rows = [
   ['unreachableControls', blocked.length, 0, '', 'max'],
   ['cardOverStage', pick?.cardOverStage ?? 0, LIMITS.cardOverStage, ' CSS px²', 'max'],
   ['cardOverPanel', pick?.cardOverPanel ?? 0, LIMITS.cardOverPanel, ' CSS px²', 'max'],
-  ['drawingShare @1280 CSS', wide.share, LIMITS.drawingShare, '%', 'min'],
-  ['drawingShare @800x360 CSS', land.share, LIMITS.drawingShare, '%', 'min'],
-  ['drawingShare @390x844 CSS', tall.share, LIMITS.drawingShare, '%', 'min'],
+  ['drawingShare (pixel) @1280 CSS', wide.pixelShare, LIMITS.drawingShare, '%', 'min'],
+  ['drawingShare (pixel) @800x360 CSS', land.pixelShare, LIMITS.drawingShare, '%', 'min'],
+  ['drawingShare (pixel) @390x844 CSS', tall.pixelShare, LIMITS.drawingShare, '%', 'min'],
+  ['drawingShare (DOM) @1280 CSS', wide.share, 0, '%', 'report'],
   ['panelBlank @800x360 CSS', land.panelBlank ? 1 : 0, 0, '', 'max'],
   ['drawerOpens @800x360 CSS', land.drawerOpened ? 1 : 0, 1, '', 'min'],
   ['drawerCloses @800x360 CSS', land.drawerClosed ? 1 : 0, 1, '', 'min'],
@@ -367,7 +405,8 @@ console.log('drawing-fit', JSON.stringify({
   wide: `${wide.css} @DPR ${wide.dpr}`,
   narrow: `${narrow.css} @DPR ${narrow.dpr}`,
   panels: `${wide.panelPos}@1280 / ${narrow.panelPos}@640`,
-  share: `1280 ${wide.share}% / 800x360 ${land.share}% / 390x844 ${tall.share}%`,
+  share: `pixel 1280 ${wide.pixelShare}% / 800x360 ${land.pixelShare}% / 390x844 ${tall.pixelShare}% · DOM 1280 ${wide.share}%`,
+  centre: `1280 ${JSON.stringify(wide.centreErr)} · 800x360 ${JSON.stringify(land.centreErr)}`,
   stage: [Math.round(m.stage.w), Math.round(m.stage.h)],
   drawing: m.drawing,
   air: `${m.airAbove} above / ${m.airBelow} below`,
@@ -375,7 +414,8 @@ console.log('drawing-fit', JSON.stringify({
   band: `${m.bandHeight} CSS px tall, ${m.bandOverDrawing} px² over the drawing`,
   drawer: `${m.drawerOverTabs} px² over the tab bar`,
   notice: noticeHit,
-  rows: rows.map(([n, v, l, u, d]) => `${n} ${v.toFixed(1)}${u}${d === 'report' ? '' : ` (limit ${d === 'max' ? '≤' : '≥'}${l}${u})`}`),
+  rows: rows.map(([n, v, l, u, d]) => `${n} ${Number(v ?? NaN).toFixed(1)}${u}${d === 'report' ? '' : ` (limit ${d === 'max' ? '≤' : '≥'}${l}${u})`}`),
+  nullRows: rows.filter(([, v]) => typeof v !== 'number' || !isFinite(v)).map(([n, v]) => `${n}=${v}`),
   tabs: tabs.detail.join(' · '),
   blocked: blocked.slice(0, 6),
   notice: noticeRuns[0] ?? null,
