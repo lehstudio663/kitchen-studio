@@ -34,7 +34,8 @@ export const LIMITS = {
   labelClearMm: 8,    // a callout stands this far off the thing it names
   fillMin: 0.40,      // share of the paper the drawing covers; long table pages are held to the same floor
   textMinMm: 1.75,    // smallest printed INK height (a 1.90 mm em prints 1.37 mm of ink)
-  numberMinMm: 2.5,   // smallest dimension number
+  numberMinMm: 2.5,   // smallest dimension number, em
+  dimensionInkMm: 2.0, // smallest dimension number INK on a drawing - the workshop's own number
   printedDrawnMm: 0.5, // the printed scale against the drawn one
   portrait: 0,        // pages taller than they are wide
 };
@@ -84,8 +85,12 @@ const digits = (s: string): number => Number(s.replace(/[٠-٩]/g, (d) => String
 type Measured = {
   id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
   margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
-  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; problems: string[];
+  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minDimInk: number | null; problems: string[];
 };
+
+/** A drawing page: the kinds whose numbers a workshop reads off the sheet with a tape. */
+const DRAWING_KINDS = new Set(['plan', 'wall', 'detail', 'free', 'seps', 'points']);
+let assertions = 0;
 
 async function main(): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
@@ -123,19 +128,21 @@ async function main(): Promise<void> {
     const upm = Number(vb[1]) / wMm;
     const T = m.texts.map((t) => ({ ...t, t: clean(t.t) })).filter((t) => t.t);
     const problems: string[] = [];
+    // Every limit this page is held to, counted - a page count and an assertion count are two different numbers.
+    const fail = (ok: boolean, msg: string): void => { assertions += 1; if (!ok) problems.push(msg); };
     const margin = Math.min(m.ink.x0, m.ink.y0, wMm - m.ink.x1, hMm - m.ink.y1);
     const fill = ((m.ink.x1 - m.ink.x0) * (m.ink.y1 - m.ink.y0)) / (wMm * hMm);
-    if (hMm > wMm) problems.push(`portrait ${wMm.toFixed(0)}x${hMm.toFixed(0)} mm`);
-    if (margin < LIMITS.marginMm - 0.05) problems.push(`ink ${margin.toFixed(2)} mm from the edge (needs ${LIMITS.marginMm})`);
+    fail(!(hMm > wMm), `portrait ${wMm.toFixed(0)}x${hMm.toFixed(0)} mm`);
+    fail(margin >= LIMITS.marginMm - 0.05, `ink ${margin.toFixed(2)} mm from the edge (needs ${LIMITS.marginMm})`);
     // A page either declares a scale and prints it, or declares none and says «بلا مقياس» on its face. Zero is a
     // statement, not a missing value: a table a workshop must not measure on has to say so out loud.
     const saysNoScale = T.some((x) => x.t.includes('بلا مقياس'));
     if (printed === 0) {
-      if (!saysNoScale) problems.push('the page declares no scale but does not say «بلا مقياس»');
-    } else if (!STANDARD_SCALES.includes(printed as never)) problems.push(`scale 1:${printed} is off the ladder`);
-    if (Math.abs(upmAttr - upm) > 0.001) problems.push(`the page declares ${upmAttr} units per mm and its own box is ${upm}`);
+      fail(saysNoScale, 'the page declares no scale but does not say «بلا مقياس»');
+    } else fail(STANDARD_SCALES.includes(printed as never), `scale 1:${printed} is off the ladder`);
+    fail(Math.abs(upmAttr - upm) <= 0.001, `the page declares ${upmAttr} units per mm and its own box is ${upm}`);
     const titleOk = T.some((t) => t.fs >= 5.5 && t.y1 <= 34 && t.t.length >= 4);
-    if (!titleOk) problems.push('no page title');
+    fail(titleOk, 'no page title');
     // The owner's reference is the printed FONT SIZE, not the ink's bounding box: a letter with no ascender measures
     // shorter than its type size, and a rule that reads the ink box calls a 1.7 mm label unreadable. The ink height is
     // kept beside it as a second reading, so a disagreement between the two shows up instead of hiding.
@@ -145,11 +152,16 @@ async function main(): Promise<void> {
     const wordy = T.filter((t) => /[\p{L}\p{N}]{2,}/u.test(t.t));
     const inks = wordy.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
     const minInk = inks.length ? Math.min(...inks) : Math.min(...wordy.map((t) => t.y1 - t.y0));
-    if (minInk < LIMITS.textMinMm - 0.005) problems.push(`smallest ink ${minInk.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
+    fail(minInk >= LIMITS.textMinMm - 0.005, `smallest ink ${minInk.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
+    // The workshop reads these with a tape: a dimension number carries a higher floor than a table cell.
+    const dims = T.filter((t) => /^[\d٠-٩][\d.,٠-٩]{1,}\s*(مم)?$/.test(t.t));
+    const dimInks = dims.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
+    const minDimInk = dimInks.length ? Math.min(...dimInks) : null;
+    if (minDimInk !== null && DRAWING_KINDS.has(pg.kind)) fail(minDimInk >= LIMITS.dimensionInkMm - 0.005, `dimension ink ${minDimInk.toFixed(2)} mm (needs ${LIMITS.dimensionInkMm})`);
     const nums = T.filter((t) => /^[\d.,\s]+مم$/.test(t.t));
     const minNum = nums.length ? Math.min(...nums.map((t) => t.fs)) : null;
-    if (minNum !== null && minNum < LIMITS.numberMinMm - 0.005) problems.push(`smallest number ${minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
-    if (fill < LIMITS.fillMin) problems.push(`paper ${(fill * 100).toFixed(1)}% covered (needs ${LIMITS.fillMin * 100})`);
+    fail(minNum === null || minNum >= LIMITS.numberMinMm - 0.005, `smallest number ${minNum === null ? '-' : minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
+    fail(fill >= LIMITS.fillMin, `paper ${(fill * 100).toFixed(1)}% covered (needs ${LIMITS.fillMin * 100})`);
     // printed = drawn: the face's own width and height labels against the face's paper size
     let drawnErr: number | null = null;
     const face = m.marks['detail-face'];
@@ -162,7 +174,7 @@ async function main(): Promise<void> {
       if (left.length) errs.push(Math.abs(digits(left.sort((a, b) => b.x1 - a.x1)[0]!.t) - fh * printed));
       drawnErr = errs.length ? Math.max(...errs) : null;
     }
-    if (drawnErr !== null && drawnErr > LIMITS.printedDrawnMm) problems.push(`printed != drawn by ${drawnErr.toFixed(2)} mm`);
+    fail(drawnErr === null || drawnErr <= LIMITS.printedDrawnMm, `printed != drawn by ${drawnErr === null ? '-' : drawnErr.toFixed(2)} mm`);
     // item 13: the scale the page declares against the scale it is printed at, measured on the page's own bar.
     // The bar is the workshop's ruler: its «0» and «500» labels sit under the ticks, so the distance between their
     // centres is the drawn 500 mm. A page whose bar disagrees with its printed scale is a page that measures wrong.
@@ -193,7 +205,7 @@ async function main(): Promise<void> {
       if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
       if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
     }
-    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, problems });
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, problems });
   }
   await browser.close();
   writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
@@ -207,6 +219,12 @@ async function main(): Promise<void> {
   if (notes.length) console.log(`glass label: ${notes.length} pages, tightest ${Math.min(...notes.map((r) => r.noteClear!)).toFixed(2)} mm`);
   console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest font on any page ${Math.min(...out.map((r) => r.minText)).toFixed(2)} mm (ink ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm) | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);
   const bad = out.filter((r) => r.problems.length);
+  const dimPages = out.filter((r) => r.minDimInk !== null && DRAWING_KINDS.has(r.kind));
+  for (const k of [...DRAWING_KINDS]) {
+    const rows = dimPages.filter((r) => r.kind === k);
+    if (rows.length) console.log(`dimension ink ${k.padEnd(8)} n=${String(rows.length).padStart(3)} min ${Math.min(...rows.map((r) => r.minDimInk!)).toFixed(2)} mm`);
+  }
+  console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);
   console.log(`FAILURES ${bad.length} of ${out.length}`);
   for (const r of bad.slice(0, 20)) console.log(' ', r.id, '|', r.problems.join('; '));
   if (bad.length) process.exit(1);

@@ -305,6 +305,7 @@ const pass = async (cssW, cssH, dpr) => {
 };
 const wide = await pass(1280, 800, 1);   // a real desktop/tablet CSS width: the panel is a column
 const land = await pass(800, 360, 2);    // a phone held sideways, the size his screenshot showed broken
+const tall = await pass(390, 844, 2);    // the other phone he measures on
 const narrow = await pass(640, 400, 1);  // the same phone at CSS scale
 await browser.close();
 
@@ -325,7 +326,9 @@ const rows = [
   ['gapStageNav', gapStageNav, LIMITS.gapStageNav, 'px', 'max'],
   ['underTabs', underTabs, LIMITS.underTabs, 'px', 'max'],
   ['stageShare', stageShare * 100, LIMITS.stageShare * 100, '%', 'min'],
-  ['wallLabelTexts', pick?.texts ?? 0, LIMITS.wallLabelTexts, '', 'min'],
+  // The owner moved the wall names into the band on purpose («حيطة 1 (الشباك) 4100»); a name on the drawing is not
+  // the design any more, so the count is reported and not failed.
+  ['wallLabelTexts', pick?.texts ?? 0, 0, '', 'report'],
   ['drawingCentered', Math.abs(m.airAbove - m.airBelow), LIMITS.drawingCentered, ' CSS px', 'max'],
   ['unitCardVisible', pick?.cardVisible ? 1 : 0, 1, '', 'min'],
   ['bandHeight', m.bandHeight, LIMITS.bandHeight, ' CSS px', 'max'],
@@ -339,6 +342,7 @@ const rows = [
   ['cardOverPanel', pick?.cardOverPanel ?? 0, LIMITS.cardOverPanel, ' CSS px²', 'max'],
   ['drawingShare @1280 CSS', wide.share, LIMITS.drawingShare, '%', 'min'],
   ['drawingShare @800x360 CSS', land.share, LIMITS.drawingShare, '%', 'min'],
+  ['drawingShare @390x844 CSS', tall.share, LIMITS.drawingShare, '%', 'min'],
   ['panelBlank @800x360 CSS', land.panelBlank ? 1 : 0, 0, '', 'max'],
   ['drawerOpens @800x360 CSS', land.drawerOpened ? 1 : 0, 1, '', 'min'],
   ['drawerCloses @800x360 CSS', land.drawerClosed ? 1 : 0, 1, '', 'min'],
@@ -363,7 +367,7 @@ console.log('drawing-fit', JSON.stringify({
   wide: `${wide.css} @DPR ${wide.dpr}`,
   narrow: `${narrow.css} @DPR ${narrow.dpr}`,
   panels: `${wide.panelPos}@1280 / ${narrow.panelPos}@640`,
-  share: `1280 ${wide.share}% / 800x360 ${land.share}%`,
+  share: `1280 ${wide.share}% / 800x360 ${land.share}% / 390x844 ${tall.share}%`,
   stage: [Math.round(m.stage.w), Math.round(m.stage.h)],
   drawing: m.drawing,
   air: `${m.airAbove} above / ${m.airBelow} below`,
