@@ -548,6 +548,10 @@ export function cornerOpen(room: Vec[], u: CornerUnit, opt: { blocks?: (poly: Ve
       // The pair turns about the carcass hinge as ONE piece, at one angle: the fold is already in the folded leaf.
       const turnedFixed = fixed ? bestTurn(fixed, hinge, 1, [swing]) : null;
       if (fixed && !turnedFixed) continue;
+      // The fixed leaf's turn was never put to the room: `bestTurn` picks the turn that LOOKS most like an open door,
+      // and only the folding leaf was ever checked against what stands in the way. A corner leaf drawn across the door
+      // beside it came from exactly here (his kitchen, 31 Dec).
+      if (turnedFixed && !fits(turnedFixed.pts)) continue;
       const deg = turnedFixed?.deg ?? -swing;
       const turnedFolded = foldTurn ? { pts: foldTurn.pts.map((p) => rot(p, hinge, deg)), deg } : null;
       if (turnedFolded && (!turnedFolded.pts.every((p) => insideOrOn(p, room)) || !fits(turnedFolded.pts))) continue;

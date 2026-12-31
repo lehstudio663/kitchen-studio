@@ -45,8 +45,54 @@ const COLOURS: Record<string, { ink: string; bg: string; word: string }> = {
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** How wide a line of this face is, in this file's units: the face is proportional, 0.52 em a character on average. */
-const textW = (s: string, size = WORD): number => s.length * size * 0.52;
+/**
+ * How wide a run of this face is, in this file's units - the FALLBACK, for the places with no canvas to measure with.
+ *
+ * It is deliberately generous: an advance per character that is wider than the face really is, so a line laid out with
+ * it has gaps rather than overlaps. It is never used where the sheet is actually drawn - the export runs in a browser
+ * and measures every run with `canvas.measureText` - so what it costs is a little air on the test pages, and what it
+ * buys is that no two runs can ever be printed on top of each other by a renderer that lays text out differently.
+ *
+ * Nothing is stretched to fit: no `textLength`, no `lengthAdjust`. That pair was tried twice and both times it printed
+ * wrong on the paper - squeezing the glyphs took «صفحة» from 2.286 mm of ink to 1.40 mm, under the owner's 2.00 mm floor,
+ * and the app's PDF path ignored the attribute entirely and collapsed the words into each other (31 Dec).
+ */
+/**
+ * The width of a run: MEASURED where the sheet is drawn, estimated only where there is no canvas.
+ *
+ * The export runs in the browser, so the sheet that reaches the PDF is laid out with the real advance of every run in
+ * the real face. Node (the tests and the gate) has no canvas: it lays the line out with a deliberately generous
+ * estimate, which leaves gaps rather than overlaps. Nothing is ever stretched to fit - no `textLength`, no
+ * `lengthAdjust` - because both were measured on paper and both printed wrong.
+ */
+const measuredWidths = new Map<string, number>();
+function runWidth(s: string, size: number): { w: number; exact: boolean } {
+  const key = `${size}|${s}`;
+  const hit = measuredWidths.get(key);
+  if (hit !== undefined) return { w: hit, exact: true };
+  if (typeof document !== 'undefined') {
+    try {
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (ctx) {
+        ctx.font = `${size}px Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif`;
+        const w = ctx.measureText(s).width;
+        if (Number.isFinite(w) && w > 0) { measuredWidths.set(key, w); return { w, exact: true }; }
+      }
+    } catch { /* no canvas: the estimate below lays the line out */ }
+  }
+  return { w: textW(s, size), exact: false };
+}
+
+const textW = (s: string, size = WORD): number => {
+  let w = 0;
+  for (const ch of s) {
+    if (ch === ' ') w += 0.30 * size;
+    else if (/[0-9\u0660-\u0669]/.test(ch)) w += 0.62 * size;
+    else if (/[\u0600-\u06FF]/.test(ch)) w += 0.68 * size;
+    else w += 0.58 * size;
+  }
+  return w;
+};
 
 /**
  * Break a long line into as many lines as it needs: a message cut off is a message not printed.
@@ -99,13 +145,42 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
   }
   pages.push(page);
   const title = 'تقرير الفحص قبل التصدير';
-  const sub = `${p.name} · ${date.toLocaleDateString('en-GB')} · ${fails} يمنع التصدير · ${warns} تحذير · ${results.length} قاعدة`;
+  // The subtitle is one `<text>` per field, each at an explicit `x`, each drawn at its NATURAL width.
+  //
+  // Three versions of this line were printed and measured, and each one taught the same lesson from a different side:
+  //  - one plain run: the digits swapped places in the bidi algorithm;
+  //  - a `<text>` per field with `textLength` + `lengthAdjust`: no swap, but the glyphs were squeezed - «صفحة» fell from
+  //    2.286 mm of ink to 1.40 mm, under the owner's 2.00 mm floor - and the app's own PDF path ignored the attribute
+  //    and printed the words on top of each other («قاعدةصفحة»);
+  //  - this: every number pinned in its own bidi isolate, every field its own `<text>` at an explicit x. The layout is
+  //    arithmetic done here, not a decision handed to the renderer, and nothing is stretched.
+  const SUB_FS = 48;
+  const L = '\u2066', P = '\u2069';
+  const pin = (v: string | number): string => `${L}${v}${P}`;
+  const subFields: string[] = [
+    bidi(p.name),
+    pin(date.toLocaleDateString('en-GB')),
+    `${pin(fails)} يمنع التصدير`,
+    `${pin(warns)} تحذير`,
+    `${pin(results.length)} قاعدة`,
+  ];
   return pages.map((rowsOnPage, index) => {
     const out: string[] = [];
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
     out.push(`<text x="${W - PAD}" y="${PAD + 70}" text-anchor="end" font-size="88" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${esc(title)}</text>`);
-    const of = pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : '';
-    out.push(`<text x="${W - PAD}" y="${PAD + 150}" text-anchor="end" font-size="48" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(bidi(sub + of))}</text>`);
+    // Right to left, one field at a time, each placed by the width of the fields already on the line.
+    const fields = pages.length > 1 ? [...subFields, `صفحة ${pin(index + 1)} من ${pin(pages.length)}`] : subFields;
+    let cursor = W - PAD;
+    fields.forEach((field, k) => {
+      if (k > 0) {
+        cursor -= SUB_FS * 0.42;
+        out.push(`<text x="${(cursor - SUB_FS * 0.15).toFixed(1)}" y="${PAD + 150}" text-anchor="middle" font-size="${SUB_FS}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#888">·</text>`);
+        cursor -= SUB_FS * 0.3;
+      }
+      const { w } = runWidth(field, SUB_FS);
+      out.push(`<text x="${cursor.toFixed(1)}" y="${PAD + 150}" text-anchor="end" font-size="${SUB_FS}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(field)}</text>`);
+      cursor -= w;
+    });
     let y = top;
     for (const { r, c, lines, rowH } of rowsOnPage) {
       out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${rowH}" rx="10" fill="${c.bg}" stroke="${c.ink}" stroke-width="3"/>`);

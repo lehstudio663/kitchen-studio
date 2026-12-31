@@ -14,6 +14,7 @@ import { unitFootprint } from '../src/core/units';
 import { addUnit } from '../src/model/commands';
 import { createProject } from '../src/model/project';
 import { buildScene } from '../src/render3d/scene';
+import { overlaps } from '../src/core/leafSwing';
 import { exportScene } from '../src/render3d/sceneExport';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { planSvg } from '../src/render2d/planSvg';
@@ -113,7 +114,10 @@ test('a door that would swing into a cabinet stays shut, and the model says so',
     rot: 0, width: 300, depth: 300, height: 900, elevation: 0,
   };
   const body = unitFootprint(p.room, blocker);
-  const open = cornerOpen(p.room, u, { blocks: (poly) => poly.some((q) => pointInPolygon(q, body)) });
+  // The blocker is tested by OVERLAP, not by "is one of the leaf's corners inside the cabinet". A leaf whose edge
+  // crosses the cabinet with none of its four corners inside it is a leaf cut in half, and the corner version of this
+  // question said «no collision» to it (review, 31 Dec: the test was weaker than its own name).
+  const open = cornerOpen(p.room, u, { blocks: (poly) => overlaps(poly, body, 0) });
   const clear = cornerOpen(p.room, u);
   assert.ok(clear.leaves[0]!.turned >= 75, 'with nothing in the way it opens wide');
   assert.ok(open.blocked || open.leaves[0]!.turned < clear.leaves[0]!.turned, 'a cabinet in the way stops it earlier, never through it');

@@ -16,6 +16,7 @@ import {
 } from '../core/corner';
 import { finishesOf } from '../core/finish';
 import { carcassShelves, frameColourOf, glassCarcassParts, glassFrontParts, shelfParts, underUnitLedParts } from '../core/glassFront';
+import { resolveSwings, type LeafSpec, type SwingDecision, type SwingObstacle } from '../core/leafSwing';
 
 /**
  * Where the grip sits on a leaf, in plan mm: `alongMm` from the leaf's hinge end along its LENGTH, whichever pair of
@@ -135,7 +136,7 @@ const DOOR_OPEN = (75 * Math.PI) / 180;
 const DOOR_ANGLES = [DOOR_OPEN, (45 * Math.PI) / 180, (20 * Math.PI) / 180];
 
 /** Do two convex plan polygons overlap? Separating axes, which is exact for the quads and rectangles here. */
-function overlaps(a: Vec[], b: Vec[]): boolean {
+function overlaps(a: Vec[], b: Vec[], tol = 25): boolean {
   for (const poly of [a, b]) {
     for (let i = 0; i < poly.length; i += 1) {
       const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
@@ -146,7 +147,7 @@ function overlaps(a: Vec[], b: Vec[]): boolean {
       // A shared edge is not a collision: two units standing side by side touch along their whole length.
       // The tolerance is the thickness of a door plate: a leaf swings from the front face, so its own 20 mm of
       // board grazes the carcass it hangs on and every door would be reported as a collision.
-      if (aMax <= bMin + 25 || bMax <= aMin + 25) return false;
+      if (aMax <= bMin + tol || bMax <= aMin + tol) return false;
     }
   }
   return true;
@@ -260,6 +261,82 @@ export function buildScene(
     if (fp && fp.length >= 3) obstacles.push({ id: q.id, wall: q.shape === 'straight' ? q.wall : null, poly: fp });
   }
   const openLeaves: Vec[][] = [];
+
+  /**
+   * Every leaf in the room decided in one pass, before a single front is drawn (`core/leafSwing`).
+   *
+   * Deciding a leaf as it is built made the picture depend on the order the units happen to be in. The whole room is
+   * seen at once here: every leaf, every carcass, every separator, every pulled drawer.
+   */
+  const leafPlan = new Map<string, SwingDecision>();
+  const cornerPlan = new Map<string, CornerOpenLeaf[]>();
+  if (opt.swing && opt.swing.mode !== 'closed') {
+    const leaves: LeafSpec[] = [];
+    const keys: string[] = [];
+    const swingObstacles: SwingObstacle[] = obstacles.map((o) => {
+      const q = p.units.find((x) => x.id === o.id);
+      // A body that stands IN the run blocks a leaf even on its own wall: a separator, a panel, a tall appliance.
+      // A cabinet beside the leaf does not - it shares the leaf's hinge line by construction.
+      // A separator stands in the run. So does an appliance that draws no leaves of its own - a fridge, a tall unit. A
+      // sink base is categorised as an appliance but draws a fixed front over two doors, and it is a neighbour like any
+      // other: counting it as a body in the run shut the doors of the units beside it.
+      let inRun = false;
+      if (q) {
+        let drawsFronts = false;
+        try { drawsFronts = frontsAreDrawn(q); } catch { drawsFronts = false; }
+        inRun = !!q.panel || (q.category === 'appliance' && !drawsFronts);
+      }
+      return { unitId: o.id, wall: o.wall, inRun, poly: o.poly };
+    });
+    for (const u of p.units) {
+      if (u.shape !== 'straight' || !frontsAreDrawn(u)) continue;
+      const openThis = opt.swing.mode === 'all' || (opt.swing.mode === 'one' && opt.swing.unitId === u.id);
+      if (!openThis) continue;
+      const f = frames[u.wall];
+      if (!f) continue;
+      const atP = (x: number, y: number): Vec => frameToWorld(f, u.along + x, y);
+      frontsOf(u).forEach((fr, i) => {
+        if (fr.face === 'glass') return;
+        const J = 2;
+        const jx0 = fr.width > 3 * J ? fr.x + J : fr.x;
+        const jx1 = fr.width > 3 * J ? fr.x + fr.width - J : fr.x + fr.width;
+        // A drawer is NOT an obstacle for a door. A pulled drawer is the app's own choice; a door that cannot open
+        // because a drawer was drawn in front of it is the app closing a door to show a drawer. The drawer gives way
+        // below: it is pulled only as far as the doors around it allow.
+        if (fr.kind === 'drawer') return;
+        if (fr.kind === 'panel') {
+          // A fixed panel is a plate in the leaf plane that never moves: a door beside it that swings across it is a door
+          // through a panel. It was not an obstacle at all, and the pair it produced was the last straight-leaf crossing
+          // on his kitchen (u_us18sj5f-front0 × u_66t8rqz4-front0, 31 Dec).
+          swingObstacles.push({ unitId: u.id, wall: u.wall, leaf: true, poly: [atP(jx0, u.depth), atP(jx1, u.depth), atP(jx1, u.depth + 20), atP(jx0, u.depth + 20)] });
+          return;
+        }
+        if (fr.hinge === 'top') return;
+        const hingeRight = fr.hinge ? fr.hinge === 'right' : i % 2 === 1;
+        leaves.push({
+          unitId: u.id, wall: u.wall,
+          closed: [atP(jx0, u.depth), atP(jx1, u.depth), atP(jx1, u.depth + 20), atP(jx0, u.depth + 20)],
+          hinge: atP(hingeRight ? fr.x + fr.width : fr.x, u.depth),
+          side: hingeRight ? -1 : 1,
+        });
+        keys.push(`${u.id}:${i}`);
+      });
+    }
+    const decisions = resolveSwings(leaves, swingObstacles);
+    decisions.forEach((d, k) => leafPlan.set(keys[k]!, d));
+    for (const d of decisions) if (d.open) swingObstacles.push({ unitId: leaves[d.index]!.unitId, wall: null, leaf: true, poly: d.quad });
+    // The corners last: their own mechanism tries every angle and side, and it is told what the run already took.
+    for (const cu of p.units) {
+      if (cu.shape !== 'corner') continue;
+      const openCorner = opt.swing.mode === 'all' || (opt.swing.mode === 'one' && opt.swing.unitId === cu.id);
+      if (!openCorner) continue;
+      cornerPlan.set(cu.id, cornerOpen(p.room, cu, {
+        // A corner leaf is held to the same millimetre a straight leaf is: the 25 mm the carcass test allows is the
+        // thickness of a door, and a corner leaf allowed 25 mm into a cabinet is a leaf cut 25 mm into it.
+        blocks: (poly) => swingObstacles.some((o) => o.unitId !== cu.id && overlaps(poly, o.poly, 1)),
+      }).leaves);
+    }
+  }
 
   for (const u of p.units) {
     let hollowCorner = false;
@@ -526,7 +603,17 @@ export function buildScene(
               // A drawer front comes straight out: the same plate, further into the room. Each drawer in the bank
               // comes out a little less than the one above it: pulled the same distance, the front above hides the
               // inside of the drawer below and the bank reads as a stack of planks with one open drawer in it.
-              const pull = Math.min(420, u.depth * 0.7) * (1 - 0.22 * Math.min(i, 3));
+              // As far as the doors allow, and no further: a drawer with no room stays shut.
+              const wanted = Math.min(420, u.depth * 0.7) * (1 - 0.22 * Math.min(i, 3));
+              // Every leaf that is open, corner leaves included: a drawer that stops for a straight run's door and
+              // then runs into a corner's is a drawer through a door.
+              const openNow = [...leafPlan.values()].filter((d) => d.open).map((d) => d.quad)
+                .concat([...cornerPlan.values()].flat().filter((p) => p.open).map((p) => p.points));
+              let pull = 0;
+              for (let p = wanted; p >= 0; p -= 30) {
+                const quad = pts.map((q) => ({ x: q.x + f.n.x * p, y: q.y + f.n.y * p }));
+                if (!openNow.some((o) => overlaps(quad, o, 1))) { pull = p; break; }
+              }
               pts = pts.map((q) => ({ x: q.x + f.n.x * pull, y: q.y + f.n.y * pull }));
               // A pulled drawer is a box, not a plate: the bottom and the two sides come out with the front, or the
               // eye reads a row of thin boards stacked like a ladder instead of a drawer with something inside it.
@@ -542,29 +629,9 @@ export function buildScene(
               // A front with no hinge recorded still has to open somewhere: alternate down the bank, so a pair of
               // doors opens away from each other instead of into each other. Where the model does record the hinge,
               // the model wins.
-              const hingeRight = fr.hinge ? fr.hinge === 'right' : i % 2 === 1;
-              const hingeAt = hingeRight ? fr.x + fr.width : fr.x;
-              const h = at(hingeAt, u.depth);
-              const sign = hingeRight ? -1 : 1;
-              const closed = pts;
-              const turn = (a: number): Vec[] => {
-                const cos = Math.cos(sign * a), sin = Math.sin(sign * a);
-                return closed.map((q) => {
-                  const dx = q.x - h.x, dy = q.y - h.y;
-                  return { x: h.x + dx * cos - dy * sin, y: h.y + dx * sin + dy * cos };
-                });
-              };
-              // A leaf opens as far as it can without going through a unit beside it or another leaf. The widest
-              // angle that fits wins, and if none fits it stays shut — an open door drawn through a cabinet is a
-              // drawing that lies about the kitchen.
-              let chosen: Vec[] | null = null;
-              for (const a of DOOR_ANGLES) {
-                const quad = turn(a);
-                const hits = obstacles.some((o) => o.id !== u.id && o.wall !== u.wall && overlaps(quad, o.poly))
-                  || openLeaves.some((other) => overlaps(quad, other));
-                if (!hits) { chosen = quad; break; }
-              }
-              if (chosen) { pts = chosen; openLeaves.push(chosen); }
+              // Where this leaf goes was decided for the whole room before any front was drawn.
+              const planned = leafPlan.get(`${u.id}:${i}`);
+              if (planned?.open) { pts = planned.quad; openLeaves.push(planned.quad); }
             }
           }
           polygons.push({
