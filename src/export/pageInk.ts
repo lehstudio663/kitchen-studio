@@ -153,6 +153,43 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure
       if (grow > 0) { take(px - grow, py - grow); take(px + grow, py + grow); }
       take(px, py);
     };
+    /**
+     * Walk a path's commands and hand every point it reaches to `put`.
+     *
+     * Reading every pair of numbers as an absolute coordinate is wrong three ways: a relative `m`/`l` was placed at the
+     * origin, `H`/`V` collapsed the box onto its start point (the regex wanted two numbers in a row), and a curve's
+     * control points were read as the curve. A tap's face - `M 100 200 V 323 h 76 v 38` - came out as one point, and
+     * ink that prints was missing from the box.
+     */
+    const walk = (d: string): void => {
+      const toks = d.match(/[MmLlHhVvCcSsQqTtAaZz]|-?\d*\.?\d+(?:e[-+]?\d+)?/g) ?? [];
+      let i = 0;
+      let cmd = '';
+      let cx = 0, cy = 0, sx = 0, sy = 0;
+      const num = (): number => Number(toks[i++] ?? 0);
+      const isCmd = (t: string | undefined): boolean => !!t && /^[A-Za-z]$/.test(t);
+      while (i < toks.length) {
+        if (isCmd(toks[i])) cmd = toks[i++]!;
+        else if (!cmd) { i += 1; continue; }
+        const rel = cmd === cmd.toLowerCase();
+        const C = cmd.toUpperCase();
+        if (C === 'Z') { cx = sx; cy = sy; put(cx, cy); continue; }
+        if (C === 'H') { const v = num(); cx = rel ? cx + v : v; put(cx, cy); continue; }
+        if (C === 'V') { const v = num(); cy = rel ? cy + v : v; put(cx, cy); continue; }
+        if (C === 'A') { i += 5; const ex = num(), ey = num(); cx = rel ? cx + ex : ex; cy = rel ? cy + ey : ey; put(cx, cy); continue; }
+        let first = true;
+        while (i < toks.length && !isCmd(toks[i])) {
+          const ax = num(), ay = num();
+          if (!Number.isFinite(ax) || !Number.isFinite(ay)) break;
+          const nx = rel ? cx + ax : ax;
+          const ny = rel ? cy + ay : ay;
+          if (C === 'M' && first) { sx = nx; sy = ny; }
+          cx = nx; cy = ny;
+          put(cx, cy);
+          first = false;
+        }
+      }
+    };
     if (lower === 'text') {
       const x = num('x'), y = num('y');
       if (x === null || y === null) continue;
@@ -182,18 +219,21 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure
       if (x2 !== null && y2 !== null) put(x2, y2);
       continue;
     }
-    if (lower === 'rect') {
+    // A rect, an image and a `<use>` all draw a box: the image its own width and height, the `use` its symbol's.
+    if (lower === 'rect' || lower === 'image' || lower === 'use') {
       const x = num('x') ?? 0, y = num('y') ?? 0, w = num('width') ?? 0, h = num('height') ?? 0;
       put(x, y); put(x + w, y + h);
       continue;
     }
-    if (lower === 'circle') {
-      const cx = num('cx') ?? 0, cy = num('cy') ?? 0, r = num('r') ?? 0;
-      put(cx - r, cy - r); put(cx + r, cy + r);
+    if (lower === 'circle' || lower === 'ellipse') {
+      const cx = num('cx') ?? 0, cy = num('cy') ?? 0;
+      const rx = lower === 'circle' ? num('r') ?? 0 : num('rx') ?? 0;
+      const ry = lower === 'circle' ? num('r') ?? 0 : num('ry') ?? 0;
+      put(cx - rx, cy - ry); put(cx + rx, cy + ry);
       continue;
     }
     const d = /\bd="([^"]*)"/.exec(attrs);
-    if (d) for (const p of d[1]!.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)) put(Number(p[1]), Number(p[2]));
+    if (d) walk(d[1]!);
     const pts = /\bpoints="([^"]*)"/.exec(attrs);
     if (pts) for (const p of pts[1]!.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)) put(Number(p[1]), Number(p[2]));
   }
