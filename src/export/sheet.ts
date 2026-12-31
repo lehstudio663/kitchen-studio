@@ -418,6 +418,10 @@ export async function fitPage(
   // dropped here is a line the paper never sees: the first canvas build put the line in the page and this function
   // rebuilt the page without it, and the report printed with no header at all (owner, 31 Dec).
   const lineAttr = / data-line="[^"]*"/.exec(svg)?.[0] ?? '';
+  // The page's own foot note: a line the drawing had no room for and the workshop still needs. It travels as an
+  // attribute because this function rebuilds the root tag, and it is printed in the band at the foot of the page,
+  // under the scale note, where nothing else on the sheet can be squeezed on top of it.
+  const pageNote = / data-page-note="([^"]*)"/.exec(svg)?.[1] ?? '';
   // One title per page. The frame prints the heading, so a drawing that also carries that same line prints it twice —
   // and the page that did showed «تفصيل ركنة ١٣٥°» over «تفصيل وحدة — ركنة ١٣٥° (900×820)» with no way to tell which
   // one the workshop should read. The duplicate is dropped BEFORE the ink is measured, so the empty band it left does
@@ -788,7 +792,10 @@ export async function fitPage(
   const paperFloorUnits = textFloor * 10;
   const paperLegible = (svg: string): string =>
     svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= paperFloorUnits ? m : `font-size="${paperFloorUnits.toFixed(1)}"`));
-  const furniture = paperLegible(heading + headerLine + overrideSvg + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar));
+  const pageNoteSvg = pageNote
+    ? `<text x="${(paperW - pad - 20).toFixed(1)}" y="${(paperH - pad + 10).toFixed(1)}" text-anchor="end" font-size="44" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="page-note">${pageNote}</text>`
+    : '';
+  const furniture = paperLegible(heading + headerLine + overrideSvg + keySvg + scaleNote + printNote + pageNoteSvg + viewLabels + (noScale ? '' : scaleBar));
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10"${lineAttr} data-kind="page">`
     + white
     + fontFaces()

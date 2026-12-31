@@ -207,6 +207,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // that runs off the sheet is a level that does not exist on the printed page, which is the whole point of it.
   let extraLeft = 0;
   const out: string[] = [];
+  /** Lines the page's own foot band prints: the ones a drawing has no room for and a workshop still needs. */
+  const pageNotes: string[] = [];
   /**
    * Parts of the sheet that must NOT be mirrored.
    *
@@ -240,7 +242,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   out.push(
     // The sheet says how big it is and how big the wall inside it is, so the screen can fit the WALL into the panel
     // instead of the sheet. On a phone the sheet is mostly dimension margin, and 1:1 put the drawing at half width.
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" data-wall-w="${L.toFixed(1)}" data-wall-h="${H.toFixed(1)}" data-sheet-w="${vb.w.toFixed(1)}" data-sheet-h="${vb.h.toFixed(1)}" data-sheet-x="${vb.x.toFixed(1)}" data-sheet-y="${vb.y.toFixed(1)}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}" width="${vb.w / 4}" height="${vb.h / 4}" data-wall-w="${L.toFixed(1)}" data-wall-h="${H.toFixed(1)}" data-sheet-w="${vb.w.toFixed(1)}" data-sheet-h="${vb.h.toFixed(1)}" data-sheet-x="${vb.x.toFixed(1)}" data-sheet-y="${vb.y.toFixed(1)}"${pageNotes.length ? ` data-page-note="${esc(pageNotes.join(' · '))}"` : ''} font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`,
   );
   out.push(`<defs><style>.wall{fill:#FBF9F5;stroke:#222;stroke-width:14}.unit{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.wallu{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.nameb{fill:#fff}.leaf{fill:none;stroke:#222;stroke-width:7}.bar{fill:#E7EAEC;stroke:#1f2933;stroke-width:5}.grip{fill:#6b7280;stroke:#1f2933;stroke-width:3}.glass{fill:#CFE8F5;fill-opacity:.55;stroke:#1565C0;stroke-width:5}.drawer{fill:#fff;stroke:#222;stroke-width:6}.app{fill:#DCE3E6;stroke:#35444c;stroke-width:9}.open{fill:#fff;stroke:#1565C0;stroke-width:6}.dim{fill:#1565C0;font-size:70px}.name{fill:#222}.corner{fill:${fin.base.colour};stroke:#1f2933;stroke-width:9}.corneru{fill:#EDE7DA;stroke:#1f2933;stroke-width:9}.sep{fill:${fin.base.colour};stroke:#1f2933;stroke-width:6}.work{fill:${fin.worktop.colour};stroke:#1f2933;stroke-width:8}.chip{fill:#ffffff;stroke:#B4552A;stroke-width:3}.curve{fill:#00000014;stroke:#B4552A;stroke-width:6;stroke-dasharray:24 16}.void{fill:url(#hatchVoid);stroke:#7A7164;stroke-width:6;stroke-dasharray:40 24}.clear{fill:url(#hatchClear);stroke:#B4552A;stroke-width:6}.gap{fill:#6b7280}</style><pattern id="hatchUpper" width="90" height="90" patternUnits="userSpaceOnUse"><rect width="90" height="90" fill="${fin.wall.colour}"/><line x1="0" y1="90" x2="90" y2="0" stroke="#c9c2b4" stroke-width="7"/></pattern><pattern id="hatchVoid" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#9a8f7d" stroke-width="10"/></pattern><pattern id="hatchClear" width="70" height="70" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="70" stroke="#B4552A" stroke-width="10"/></pattern></defs>`,
   );
@@ -676,11 +678,22 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // reads that as a finished detail while the drawing was asked for 250 (owner, 31 Dec). So when the number that
     // prints is the bare gap and the gap is short, the requirement goes to the page's own schedule: the label stays
     // where the drawing can hold it, and the page still says what was asked for.
-    if (shortOf && label === `خلوص ${fmtMm(gapWidest)}`) {
-      schedule.push(`خلوص الشباك · ${fmtMm(gapWidest)} مم والمطلوب ${fmtMm(wantClear)} مم — «المطلوب» مش على الرسمة، هو السطر ده`);
-    }
+    // The requirement rides WITH the label, as a second line of the same `<text>` - the way the hinge label carries its
+    // own second line. Two things made the first attempt vanish: a line pushed into `schedule` is inside the group
+    // `elevation-unit-schedule`, which the wall page drops on purpose (the unit table lives on the cut list), and a
+    // second note placed under the first landed on a cabinet and was not drawn at all. One label with two lines is
+    // drawn wherever the label is drawn, and the wall page keeps it (lab, 31 Dec: page 6 had «خلوص 50» and zero
+    // «المطلوب»).
+    const twoLine = shortOf && label === `خلوص ${fmtMm(gapWidest)}`;
+    // And whatever the label manages to print, the page carries the requirement in its own foot band. The label lives
+    // in a space that is shared with shelves, chains and cabinet faces; the foot of the page is not. This is the one
+    // place the number cannot be squeezed out of (lab, 31 Dec: «المطلوب» zero times on page 6).
+    if (shortOf) pageNotes.push(`خلوص الشباك ${fmtMm(gapWidest)} مم — المطلوب ${fmtMm(wantClear)} مم`);
     const box = pick?.b ?? labelBox(cx, ly, label, fs * fontScale);
     if (label && !overlapsFace(box) && ly + fs * fontScale < H) {
+      // The label stays one line, where the drawing has room for one line. The requirement is on the page's own foot
+      // band (`pageNotes` below): printed here as a second line it landed on the cabinet faces and the two lines ran
+      // through each other, which is not a number anybody can read.
       noteOut.push(note(cx, ly, label, fs, '#B4552A'));
       for (const b of marked) {
         const yMid = Math.min(Math.max(ly - fs * 0.95, b.y0 + 20), b.y1 - 20);
@@ -1303,7 +1316,12 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (x === undefined) return m;
     return `<text ${attrs} transform="translate(${(2 * Number(x)).toFixed(1)} 0) scale(-1 1)">`;
   });
-  const sheet = `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${secOut.join('')}${titleLines.join('')}</svg>`;
+  // The page note is known only after the openings have been walked, and the root tag was written before that: it is
+  // attached here, once, where every line has been collected.
+  const openWithNote = pageNotes.length
+    ? open.replace('font-family=', `data-page-note="${esc(pageNotes.join(' · '))}" font-family=`)
+    : open;
+  const sheet = `${openWithNote}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${secOut.join('')}${titleLines.join('')}</svg>`;
   return legibleOnPaper(sheet, scale);
 }
 
