@@ -125,6 +125,7 @@ const digits = (s: string): number => Number(s.replace(/[٠-٩]/g, (d) => String
 type Measured = {
   id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
   margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
+  numTotal: number; numOdd: number;
   noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minDimInk: number | null; coverage: number; coverLong: number; rawW: number; rawH: number; availW: number; availH: number; biggest: number | null; largestFitting: boolean | null; problems: string[];
 };
 
