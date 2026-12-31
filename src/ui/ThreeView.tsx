@@ -3051,7 +3051,12 @@ export function ThreeView({
         if (!mat || !mat.map) return;
         if (technical) m.visible = false;
       });
+      // «سُمك خطين»: a workshop sheet is read by weight before anything else - the outline of the thing is the heaviest
+      // line and what sits inside it is lighter. WebGL draws a line one pixel wide and no wider, so the second weight is
+      // carried by value: the carcass, the sides and the walls keep the black line, and the leaves, the drawers, the
+      // shelves and the plinths - everything that lives inside a body - are drawn in grey.
       const edge = new THREE.LineBasicMaterial({ color: 0x111111 });
+      const edgeLight = new THREE.LineBasicMaterial({ color: 0x9a9a9a });
       for (const [, m] of meshes.current) {
         const surface = (m.userData.tech ?? 'solid') as TechnicalSurface;
         if (surface === 'keep') continue;
@@ -3083,7 +3088,8 @@ export function ThreeView({
             eg = new THREE.EdgesGeometry(geo, 25);
             edgeCache.current.set(key, eg);
           }
-          const lines = new THREE.LineSegments(eg, edge);
+          const inside = /front|drawer|shelf|plinth|internal/i.test(m.name);
+          const lines = new THREE.LineSegments(eg, inside ? edgeLight : edge);
           lines.name = `${m.name}-edges`;
           m.add(lines);
         }
