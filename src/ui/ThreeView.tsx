@@ -675,11 +675,24 @@ export function ThreeView({
   const data = useMemo(
     () => buildScene(project, {
       internals: showsInside,
-      swing: { mode: swingModeFor(swing, isDrawingMode(mode)), unitId: selected },
+      // The swing is the owner's and no display mode has an opinion about it: `swingModeFor` ignores its second
+      // argument and returns the swing it was given (he answered «auto» twice with «أنا عايز الوحدات تتقفل وتتفتح زي
+      // ما أنا عايز»). Passing the mode in here made the scene's DATA depend on the display mode, so every switch
+      // rebuilt the whole kitchen: measured, `dataRev` went 1 -> 10 over six switches, and the meshes that live on a
+      // wall (the splashback, its trim, the LED strip) came back as NEW objects each time - their `uuid` changed on
+      // every switch. With the mode out of this list `dataRev` holds at 1 across the same six switches.
+      //
+      // This does NOT by itself fix the visibility drift measured on the same run (`splash-0` and `splash-trim-0-0`
+      // still end visible after six switches): that has a second cause, and it is open.
+      //
+      // WHY the mode is out of the list, stated plainly so nobody puts it back by accident: it is out because
+      // `swingModeFor` IGNORES its drawing argument today and returns the swing it was given. If that intent is ever
+      // implemented - «auto opens in a drawing and shuts in a render» - the swing must be resolved AFTER the build,
+      // by turning the doors on meshes that already exist, and NOT inside `buildScene`: a mode in this list is a
+      // rebuild on every switch, which is what this patch removes.
+      swing: { mode: swing, unitId: selected },
     }),
-    // `mode` too: the swing is resolved against the mode now (`auto` opens in a drawing and shuts in a render), so a
-    // switch between the two has to rebuild the fronts in the state the new mode asks for.
-    [project, showsInside, swing, selected, mode],
+    [project, showsInside, swing, selected],
   );
   // Any change in where the kitchen stands re-frames the camera; nothing else does, so a rotation he set
   // himself survives an edit that does not move a unit.
