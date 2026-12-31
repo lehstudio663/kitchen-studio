@@ -184,7 +184,17 @@ function listingOf(map: Map<string, THREE.Object3D>): SceneEntry[] {
   return out;
 }
 
-const PAPER_PX = { w: 1600, h: 1200 };
+/**
+ * The page's own pixels: what the sheet's perspective page is a picture OF.
+ *
+ * The page prints on A4 landscape inside a 22 pt margin, so the picture lands 551 pt tall and 735 pt wide - 10.2
+ * inches across. At 1600 px that printed at 157 ppi while every other page in the same PDF came out of `raster()` at
+ * 300, so the one page with the kitchen on it was the soft one. 3064 px across 10.2 inches is 300 ppi, and the height
+ * keeps the 4:3 the camera draws: a different aspect would change the fit, and the page would print at a size the
+ * resolution was not chosen for. Measured with `pdfimages -list` on a PDF built by `src/export/pdf.ts`: 1600x1200 is
+ * 157 ppi, 3064x2298 is 300 ppi.
+ */
+const PAPER_PX = { w: 3064, h: 2298 };
 let lastPaperAt = 0;
 /**
  * Is the page being captured right now? The live view captures a paper frame only while this is on, because a capture
