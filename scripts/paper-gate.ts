@@ -186,6 +186,18 @@ async function main(): Promise<void> {
       fail(saysNoScale, 'the page declares no scale but does not say «بلا مقياس»');
     } else fail(STANDARD_SCALES.includes(printed as never), `scale 1:${printed} is off the ladder`);
     fail(Math.abs(upmAttr - upm) <= 0.001, `the page declares ${upmAttr} units per mm and its own box is ${upm}`);
+    // Every number printed on the paper, and how many of them a fitter cannot set a tape to. A workshop measures in
+    // half millimetres; a number like 361.3 comes from a rounding step that exposed an arithmetic quarter, and it was
+    // found once by hand in one table - counting it here means the next patch cannot reintroduce it silently.
+    let numTotal = 0, numOdd = 0;
+    for (const t of T) for (const tok of t.t.replace(/[\u2066-\u2069\u200e\u200f]/g, '').split(/[^\d.]+/)) {
+      if (!/^\d+(\.\d+)?$/.test(tok)) continue;
+      const v = Number(tok);
+      if (!Number.isFinite(v) || v < 1) continue;
+      numTotal += 1;
+      const f = Math.round((v % 1) * 100) / 100;
+      if (f !== 0 && f !== 0.5) numOdd += 1;
+    }
     const titleOk = T.some((t) => t.fs >= 5.5 && t.y1 <= 34 && t.t.length >= 4);
     fail(titleOk, 'no page title');
     // The owner's reference is the printed FONT SIZE, not the ink's bounding box: a letter with no ascender measures
@@ -353,7 +365,7 @@ async function main(): Promise<void> {
       if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
       if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
     }
-    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, coverage: pageCoverage, coverLong, rawW, rawH, availW, availH, biggest: biggest ?? null, largestFitting, problems });
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, numTotal, numOdd, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, coverage: pageCoverage, coverLong, rawW, rawH, availW, availH, biggest: biggest ?? null, largestFitting, problems });
   }
   await browser.close();
   writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
@@ -391,6 +403,7 @@ async function main(): Promise<void> {
   // gate has no app. Every count in this run is one page short of the sheet the owner exports.
   console.log(`ورق: pages=${projPages} (+1 perspective page the app exports and this gate cannot build)`);
   console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · barLabelOverlap=${barOver} · minInkWall=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
+  console.log(`numbers printed (all fixtures): ${out.reduce((a, r) => a + r.numTotal, 0)} · not a multiple of 0.5 mm: ${out.reduce((a, r) => a + r.numOdd, 0)} · by kind: ${[...new Set(out.map((r) => r.kind))].map((k) => `${k}=${out.filter((r) => r.kind === k).reduce((a, r) => a + r.numOdd, 0)}`).filter((x) => !x.endsWith('=0')).join(' ') || 'none'}`);
   console.log(`coverLong (longest side ÷ printable box's longest side, the acceptance gate's definition): plan/el/detail=${covL('plan')}/${covL('wall')}/${covL('detail')} · drawing pages n=${allCovL.length} min=${allCovL[0]?.toFixed(1)}% median=${medL.toFixed(1)}% max=${allCovL.at(-1)?.toFixed(1)}% · ≥75%: ${allCovL.filter((v) => v >= 75).length}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
   console.log(`UNMEASURED: the perspective page (the 3D camera renders it at export time; it is not built here)`);
