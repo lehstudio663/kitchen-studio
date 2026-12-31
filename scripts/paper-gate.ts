@@ -152,9 +152,13 @@ async function main(): Promise<void> {
     // Every limit this page is held to, counted - a page count and an assertion count are two different numbers.
     const fail = (ok: boolean, msg: string): void => { assertions += 1; if (!ok) problems.push(msg); };
     const margin = Math.min(m.ink.x0, m.ink.y0, wMm - m.ink.x1, hMm - m.ink.y1);
+    // Ink that is not the page frame. The frame prints on the paper's edge by design, so counting it made the check
+    // blind rather than strict. The raw margin is kept and printed beside it.
+    const inkC = (m as { inkContent?: { x0: number; y0: number; x1: number; y1: number } | null }).inkContent;
+    const marginContent = inkC ? Math.min(inkC.x0, inkC.y0, wMm - inkC.x1, hMm - inkC.y1) : margin;
     const fill = ((m.ink.x1 - m.ink.x0) * (m.ink.y1 - m.ink.y0)) / (wMm * hMm);
     fail(!(hMm > wMm), `portrait ${wMm.toFixed(0)}x${hMm.toFixed(0)} mm`);
-    fail(margin >= LIMITS.marginMm - 0.05, `ink ${margin.toFixed(2)} mm from the edge (needs ${LIMITS.marginMm})`);
+    fail(marginContent >= LIMITS.marginMm - 0.05, `content ink ${marginContent.toFixed(2)} mm from the edge (raw ${margin.toFixed(2)} mm, needs ${LIMITS.marginMm} not counting the frame)`);
     // A page either declares a scale and prints it, or declares none and says «بلا مقياس» on its face. Zero is a
     // statement, not a missing value: a table a workshop must not measure on has to say so out loud.
     const saysNoScale = T.some((x) => x.t.includes('بلا مقياس'));
@@ -217,15 +221,29 @@ async function main(): Promise<void> {
     }
     // Two numbers on top of each other is a page nobody can measure from, whatever their size.
     const dimsAll = T.filter((t) => /^[\d٠-٩][\d.,٠-٩]{1,}\s*(مم)?$/.test(t.t));
+    // A number on the scale bar is not a dimension, and counting the two together made «zero overlaps» a target no
+    // drawing could reach for a reason that has nothing to do with the drawing: every page carried one pair of bar
+    // labels on top of each other (the bar was drawn 5.7 mm instead of 57, so «0», «100», «200» printed at 2.85 mm
+    // apart). The bar is its own defect with its own cause; a workshop measuring from the drawing needs the two
+    // separated, so the gate reports them apart and only the dimension pair is called what it is.
+    const isBarLabel = (t: { y0: number }) => t.y0 > hMm - (LIMITS.marginMm + 40);
     let overlaps = 0;
+    let barOverlaps = 0;
     const overlapPairs: string[] = [];
+    const barPairs: string[] = [];
     for (let i = 0; i < dimsAll.length; i++) for (let j = i + 1; j < dimsAll.length; j++) {
       const a = dimsAll[i]!, b = dimsAll[j]!;
       const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
       const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-      if (w > 0 && h > 0 && w * h > 1) { overlaps += 1; if (overlapPairs.length < 3) overlapPairs.push(`${a.t}×${b.t} ${(w * h).toFixed(1)}mm²`); }
+      if (w > 0 && h > 0 && w * h > 1) {
+        if (isBarLabel(a) && isBarLabel(b)) { barOverlaps += 1; if (barPairs.length < 3) barPairs.push(`${a.t}×${b.t} ${(w * h).toFixed(1)}mm²`); }
+        else { overlaps += 1; if (overlapPairs.length < 3) overlapPairs.push(`${a.t}×${b.t} ${(w * h).toFixed(1)}mm²`); }
+      }
     }
-    if (DRAWING_KINDS.has(pg.kind)) fail(overlaps <= LIMITS.dimOverlapMm2, `${overlaps} dimension numbers overlap (${overlapPairs.join('; ')})`);
+    if (DRAWING_KINDS.has(pg.kind)) {
+      fail(overlaps <= LIMITS.dimOverlapMm2, `${overlaps} dimension numbers overlap (${overlapPairs.join('; ')})`);
+      fail(barOverlaps <= LIMITS.dimOverlapMm2, `${barOverlaps} scale-bar labels overlap (${barPairs.join('; ')})`);
+    }
     // The notes column of an elevation: readable size and lines that do not sit on each other.
     if (pg.kind === 'wall') {
       const notes = T.filter((t) => !/^[\d٠-٩][\d.,٠-٩\s]*مم?$/.test(t.t) && t.fs < 5.5 && !/^1:\s*[\d.]+$/.test(t.t) && !/^[\d٠-٩]+$/.test(t.t));
@@ -319,9 +337,10 @@ async function main(): Promise<void> {
   const projPages = out.filter((r) => r.id.includes('user-kitchen-4100x3600')).length;
   const cov = (k: string): string => { const rows = out.filter((r) => r.kind === k); return rows.length ? `${Math.min(...rows.map((r) => r.coverage)).toFixed(0)}%` : '-'; };
   const dimOver = out.reduce((n, r) => n + r.problems.filter((x) => x.includes('dimension numbers overlap')).length, 0);
+  const barOver = out.reduce((n, r) => n + r.problems.filter((x) => x.includes('scale-bar labels overlap')).length, 0);
   const gar = garbledAll.length;
   const noteInks = out.filter((r) => r.kind === 'wall').map((r) => r.minInk);
-  console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · notesInk=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
+  console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · barLabelOverlap=${barOver} · notesInk=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
   console.log(`UNMEASURED: the perspective page (the 3D camera renders it at export time; it is not built here)`);
   console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);

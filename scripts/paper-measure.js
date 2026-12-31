@@ -57,6 +57,12 @@ async () => {
   // Two fills, because they answer two questions. `box` is how much of the paper the drawing occupies (the fit);
   // `px` is how much of the paper carries printed ink (any pixel that is not pure paper white).
   let minX = W, minY = H, maxX = -1, maxY = -1, inked = 0;
+  // The page frame is furniture, and it is drawn ON the paper's edge by design. Measuring it as ink made the margin
+  // check blind: it could only ever report 0.00 mm, so a real drawing pushed to the edge and a frame sitting where it
+  // belongs read the same. The content box ignores the outer ring the frame occupies; the raw box is kept beside it,
+  // because a frame that itself runs off the paper still has to be caught.
+  const FRAME_MM = 2.5;
+  let kx0 = W, ky0 = H, kx1 = -1, ky1 = -1;
   // The paper's body: what is left between the title band and the footer. A drawing that fills the sheet is measured
   // here, because the title and the scale bar are furniture and made the old number look like 85% on a page that was
   // two thirds white.
@@ -72,8 +78,13 @@ async () => {
       }
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (x / U > FRAME_MM && x / U < wMm - FRAME_MM && y / U > FRAME_MM && y / U < hMm - FRAME_MM) {
+        if (x < kx0) kx0 = x; if (x > kx1) kx1 = x;
+        if (y < ky0) ky0 = y; if (y > ky1) ky1 = y;
+      }
     }
   }
   return { texts, marks, inked: inked / (W * H), ink: { x0: minX / U, y0: minY / U, x1: (maxX + 1) / U, y1: (maxY + 1) / U },
+    inkContent: kx1 >= 0 ? { x0: kx0 / U, y0: ky0 / U, x1: (kx1 + 1) / U, y1: (ky1 + 1) / U } : null,
     body: bx1 >= 0 ? { x0: bx0 / U, y0: by0 / U, x1: (bx1 + 1) / U, y1: (by1 + 1) / U } : null };
 }

@@ -394,7 +394,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // handle: nothing a workshop could read as a cabinet door.
       const mid = u.along + u.width / 2;
       out.push(`<line x1="${mid.toFixed(1)}" y1="${y(u.elevation + 40).toFixed(1)}" x2="${mid.toFixed(1)}" y2="${y(u.elevation + u.height - 40).toFixed(1)}" stroke="#35444c" stroke-width="6" data-kind="appliance-split" data-id="${esc(u.id)}"/>`);
-      out.push(note(u.along + u.width / 2, u.elevation + u.height / 2, u.name || 'جهاز', 44, '#24303a'));
+      // The appliance's name is not written on the drawing. It used to run across the face, and at the size the paper
+      // needs (2.8 mm of em) it reached the cabinets on either side - a fridge's name landed on the uppers above it.
+      // A face carries geometry only; the number in its circle finds the row in the schedule, and that row is where the
+      // name, the size and «جهاز — مش خزانة» are printed at a size a bench can read.
     }
     // An appliance niche has no front: the opening is what the workshop builds, so no leaf is drawn over it.
     for (const [frontIndex, s] of (isAppliance || !frontsAreDrawn(u) ? [] : fronts).entries()) {
@@ -743,16 +746,18 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         const cx = (seg.x0 + seg.x1) / 2;
         const halfW = (label.length * size * fontScale * 0.6) / 2;
         const collides = (r: number): boolean => placed.some((q) => q.row === r && cx - halfW - CLEAR < q.lx1 && q.lx0 - CLEAR < cx + halfW);
-        // A filler or a reveal never sits in the row with the furniture: it starts one row out, in a smaller
-        // face, so a 20 mm separator cannot be read as a 900 mm run.
-        let row = small ? 1 : 0;
+        // A 20 mm spacer is a piece of the chain like any other: it sits IN the row, not on a second line under it.
+        // On a wall with three spacers the row read 400+640+600+900+1000 = 3540 with a 20+20+20 = 60 underneath, and
+        // whoever added the row got 3540 on a 3600 wall (workshop review, 31 Dec). Its number is short, and the
+        // collision check below still moves it out when it would actually land on a neighbour's number.
+        let row = 0;
         while (collides(row) && row < 4) row++;
         maxRow = Math.max(maxRow, row);
         placed.push({ row, lx0: cx - halfW, lx1: cx + halfW });
         const bare = seg.kind === 'gap';
         const stroke = bare ? '#6b7280' : '#1565C0';
-        if (small) {
-          // The arrow is what says which sliver the number belongs to when the sliver is too narrow to hold it.
+        if (small && row > 0) {
+          // The arrow is what says which sliver the number belongs to when the number had to leave the row.
           const tip = wallLayer ? baseY + 20 : baseY - 20;
           const tail = wallLayer ? baseY + 62 : baseY - 62;
           const from = wallLayer ? rowY(row) + 70 : rowY(row) - 70;
@@ -933,8 +938,13 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     for (const m of marks) byZ.set(m.z, [...new Set([...(byZ.get(m.z) ?? []), m.label])]);
     const marksList: Array<{ z: number; label: string }> = [...byZ.entries()].map(([z, labels]) => ({ z, label: labels.join(' · ') }));
     const marksSorted = marksList.sort((a, b) => a.z - b.z);
-    // In drawing coordinates x > L is the sheet's left side (the drawing is mirrored), which is the side the title
-    // block does not use. Drawn at -pad the column landed on top of the title block.
+    // The datums stand on the wall's own edge, and the NAMES sit in one strip under the drawing.
+    //
+    // They used to be a vertical column beside the wall, with a caption beside every datum: on a 3600 wall that column
+    // made the page's ink 11309 units wide against a 3600 unit wall, so the whole sheet was fitted to the column and
+    // every wall printed one scale step smaller than the paper allowed (measured: 1:50 where 1:40 fits). A level is a
+    // height, and a height is read off a strip as well as out of a column - and the strip costs the page 150 units of
+    // height instead of 4000 units of width.
     const colX = L + 1250;
     // One printed line per level: the value and its name on the same row, so nine levels still fit the wall height.
     const rowPitch = 175 * fontScale;
@@ -960,8 +970,6 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         out.push(`<line x1="${colX + 55}" y1="${y(r.z) + 26}" x2="${tx - 20}" y2="${ty}" stroke="#7c3aed" stroke-width="3"/>`);
       }
       out.push(`<text x="${tx}" y="${ty}" font-size="${66 * fontScale}" fill="#4c1d95" text-anchor="end" direction="ltr" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${esc(`+${fmtMm(r.z)}`)}</text>`);
-      // The caption starts at the column and runs left. Anchored from its own measured width, so a long caption
-      // stays in the margin instead of printing back over the cabinets.
       const capFs = 58 * fontScale;
       const capW = Math.max(capFs, r.label.length * capFs * 0.66);
       const numW = Math.max(capFs, (`+${fmtMm(r.z)}`).length * 58 * fontScale * 0.66);
@@ -1231,11 +1239,22 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
  * unreadable in a hand. Every font on the finished drawing is lifted to its floor here — 1.6 mm for a label, 2.5 mm for a
  * dimension number, the numbers the owner set. The scale is already known at this point, so there is no second pass.
  */
+/**
+ * The floors, in millimetres of em on paper.
+ *
+ * The 600 dpi gate showed that an em is not the ink: this face prints about 0.67 of its em, so the old 1.6 mm floor was
+ * 1.07 mm of ink on an elevation — a word a joiner cannot read. The owner's floor is 1.75 mm of printed ink with a
+ * 1.90 target; 2.80 mm of em is 1.88 mm of ink, and the dimension figures get 3.00 mm (2.01 mm of ink) because they are
+ * the numbers he measures with.
+ */
+export const TEXT_FLOOR_MM = 2.8;
+export const DIM_FLOOR_MM = 3.0;
+
 export function legibleOnPaper(svg: string, scale: number): string {
   const floor = (mm: number): number => mm * scale;
-  let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(1.6) ? m : `font-size="${floor(1.6).toFixed(1)}"`));
+  let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(TEXT_FLOOR_MM) ? m : `font-size="${floor(TEXT_FLOOR_MM).toFixed(1)}"`));
   // the dimension figures are styled, not written inline: one rule in the sheet's own style block
-  out = out.replace(/\.dim\{fill:#1565C0;font-size:70px\}/, `.dim{fill:#1565C0;font-size:${Math.max(70, floor(2.5)).toFixed(1)}px}`);
+  out = out.replace(/\.dim\{fill:#1565C0;font-size:70px\}/, `.dim{fill:#1565C0;font-size:${Math.max(70, floor(DIM_FLOOR_MM)).toFixed(1)}px}`);
   return out;
 }
 

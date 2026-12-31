@@ -13,7 +13,8 @@ import { planSvg } from '../render2d/planSvg';
 import { pickPrintedScale, STANDARD_SCALES } from '../render2d/paperScale';
 import { legendSvg } from '../render2d/legendSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
-import { elevationSvg, pickScale } from '../render2d/elevationSvg';
+import { DIM_FLOOR_MM, elevationSvg, pickScale, TEXT_FLOOR_MM } from '../render2d/elevationSvg';
+import { pageInkBox } from './pageInk';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { detailPageTitle, unitDetailSvg } from '../render2d/unitDetailSvg';
 import { doorSchedulePages, doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
@@ -338,7 +339,63 @@ export function wallPageSvg(svg: string): string {
   for (const kind of ['elevation-facing', 'sheet-band', 'points-note']) {
     out = out.replace(new RegExp(`<text[^>]*data-kind="${kind}"[^>]*>[^<]*<\\/text>`, 'g'), '');
   }
-  return out;
+  // The box now hugs what is left. The elevation reserves 2700 units to the right for the title block and lays the
+  // profile section out below the drawing; this page carries neither, so the box it declared was 2.2 times taller and
+  // 1.4 times wider than its own ink. Every wall page was then fitted to that empty box and printed at 1:100 with room
+  // for 1:40 on the sheet - a 4100 mm wall 41 mm long on a 297 mm page (workshop review, 31 Dec, item 10).
+  return tightenBox(out, 220);
+}
+
+/**
+ * Replace a sheet's viewBox with the box its own drawn content actually occupies.
+ *
+ * Read from the coordinates in the markup, not from a raster: this runs where there is no canvas, and a box that is
+ * only right in the browser is a box that is wrong in the export. Text is wider than its `x`, so the box is padded by
+ * `pad` units - a label that runs past the edge is a clipped word, which is what the title and the scale bar were
+ * already doing.
+ */
+export function tightenBox(svg: string, pad = 200): string {
+  const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) return svg;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const take = (x: number, y: number): void => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (y < y0) y0 = y; if (y > y1) y1 = y;
+  };
+  // The elevation body is drawn inside `<g transform="translate(L 0) scale(-1 1)">`, so a coordinate in the markup lands
+  // at L - x on the page. Both ends are taken: a box that only reads the written coordinates puts the notes column on
+  // the wrong side of the sheet.
+  const bodyAt = svg.search(/<g transform="translate\(([-\d.]+) 0\) scale\(-1 1\)">/);
+  const Lm = bodyAt >= 0 ? Number(/translate\(([-\d.]+) 0\) scale\(-1 1\)/.exec(svg.slice(bodyAt))![1]) : null;
+  // Only the elements INSIDE the mirrored group are mirrored. Taking both ends of every element put the box twice as
+  // wide as the sheet and held every wall at the next scale down.
+  const fix = (x: number, at: number): number[] => (Lm === null || at < bodyAt ? [x] : [x, Lm - x]);
+  for (const tag of svg.matchAll(/<(?:text|line|rect|circle|path|polygon|polyline)\b[^>]*>/g)) {
+    const t = tag[0];
+    const at = tag.index ?? 0;
+    const nums = (name: string): number | null => {
+      const v = new RegExp(`\\b${name}="(-?[\\d.]+)"`).exec(t);
+      return v ? Number(v[1]) : null;
+    };
+    const pts: Array<[number, number]> = [];
+    const pairs: Array<[string, string]> = [['x', 'y'], ['x1', 'y1'], ['x2', 'y2'], ['cx', 'cy']];
+    for (const [nx, ny] of pairs) {
+      const a = nums(nx), b = nums(ny);
+      if (a !== null && b !== null) for (const xx of fix(a, at)) pts.push([xx, b]);
+    }
+    const rx = nums('x'), ry = nums('y'), rw = nums('width'), rh = nums('height');
+    if (rx !== null && ry !== null && rw !== null && rh !== null) for (const xx of fix(rx, at)) { pts.push([xx, ry]); pts.push([xx + rw, ry + rh]); }
+    const d = /\bd="([^"]+)"/.exec(t);
+    if (d) {
+      for (const pair of d[1]!.matchAll(/(-?[\d.]+)[ ,](-?[\d.]+)/g)) for (const xx of fix(Number(pair[1]), at)) pts.push([xx, Number(pair[2])]);
+    }
+    for (const [xx, yy] of pts) take(xx, yy);
+  }
+  if (!(x1 > x0) || !(y1 > y0)) return svg;
+  const nx = x0 - pad, ny = y0 - pad;
+  const nw = Math.max(1, x1 - x0 + pad * 2), nh = Math.max(1, y1 - y0 + pad * 2);
+  return svg.replace(`viewBox="${m[1]} ${m[2]} ${m[3]} ${m[4]}"`, `viewBox="${nx.toFixed(1)} ${ny.toFixed(1)} ${nw.toFixed(1)} ${nh.toFixed(1)}"`);
 }
 
 export async function fitPage(
@@ -426,6 +483,23 @@ export async function fitPage(
   } catch {
     // No canvas (a test, or a device that refuses): the declared box is the ink.
   }
+  // The raster misses what it cannot see: a 2.8 mm label antialiases to near-white at 1000 px, and a hairline falls
+  // between two pixels. The markup knows where every drawn point lands, so the two are UNIONED and the drawing is
+  // fitted to both. Measured on the finished page, walls 2 and 4 printed ink at -28.9 mm - off the left edge - because
+  // the raster box started to the right of the chain-band labels at x = -260 and the drawing was shifted under them.
+  {
+    const structural = pageInkBox(src, (tag) => /fill="#ffffff"/.test(tag));
+    if (structural) {
+      // A stroke is drawn half its width either side of the path, and a mitre can stick out further; 12 units (1.2 mm
+      // of drawing) covers the heaviest line on a sheet and keeps a coordinate box from being tighter than the ink.
+      const PAD = 12;
+      // The COORDINATE box decides, alone. A union with the raster was worse than either on its own: the raster is a
+      // coarse instrument (1000 and 2400 px, and a hairline falls between two of them), and unioning a box that is too
+      // BIG does not add safety - it adds error, and the error turns into a smaller drawing. The raster stays in the
+      // gate as a cross-check, where a disagreement is reported instead of being averaged into the page.
+      ink = { x0: structural.x0 - PAD, y0: structural.y0 - PAD, x1: structural.x1 + PAD, y1: structural.y1 + PAD };
+    }
+  }
   const inkW = Math.max(1, ink.x1 - ink.x0);
   const inkH = Math.max(1, ink.y1 - ink.y0);
   // Paper in tenths of a millimetre, so the viewBox and the printed page are the same numbers over ten.
@@ -495,10 +569,19 @@ export async function fitPage(
   // The bar is the thing a workshop actually measures, so it has to be long enough to measure and short enough to sit
   // on the paper: a round length drawn between 40 and 70 mm. It used to be picked from the drawing's fit and ran
   // 283 mm across a 297 mm sheet with its last number off the edge.
+  // The bar plus its own «مم» label has to END inside the margin: the label was drawn past the paper's edge and printed
+  // cut in half on every page («مم» on wall 2, «%» on the print note). A bar is 40-70 mm of paper, and the label after
+  // it needs ~10 mm, so the bar is chosen against the room that is actually left.
+  const barRoom = Math.max(0, availW - 140);
+  // The bar's length is chosen in MILLIMETRES of paper; the room it has to fit in is in page units (tenths of a
+  // millimetre). Multiplying by 10 before the test compared 571 page units against a 40-70 millimetre window, so at
+  // 1:35 the search rejected 2000 (57.1 mm), 1000 (28.6) and 500 (14.3) and took 200: a bar 5.7 mm long whose three
+  // numbers sit 2.85 mm apart and print on top of each other as «010800 مم» on every page of the set - and the bar is
+  // what he measures with (review, 31 Dec). The test is in millimetres; only the room is in page units.
   const barMm = [2000, 1000, 500, 200, 100].find((v) => {
-    const drawn = v / printedScale;
-    return drawn <= 70 && drawn >= 40 && drawn * 10 <= availW;
-  }) ?? [2000, 1000, 500, 200, 100].find((v) => (v / printedScale) * 10 <= availW) ?? 100;
+    const drawnMm = v / printedScale;
+    return drawnMm <= 70 && drawnMm >= 40 && drawnMm * 10 <= barRoom;
+  }) ?? [2000, 1000, 500, 200, 100].find((v) => (v / printedScale) * 10 <= barRoom) ?? 100;
   const barU = barMm * (10 / printedScale);
   const barX = pad + 60;
   const bandTop = paperH - pad - foot;
@@ -591,10 +674,18 @@ export async function fitPage(
   // another - so the floor is applied where the placement is known, to every page, once.
   const unitsPerPaperMm = 10 / perMm;
   const floorUnits = (mm: number): number => mm * unitsPerPaperMm;
+  // The floors are the OWNER's, in millimetres of em on paper: 2.80 for a word, 3.00 for a number. They used to be
+  // 1.6 and 2.5, and 1.6 mm of em is 1.07 mm of ink once the face is printed - a word a joiner reads twice and guesses.
+  // The floor belongs here, where the placement is known: the drawing's own `legibleOnPaper` works from the scale the
+  // drawing THINKS it is printed at, and when the page picked another scale the floor was applied at the wrong one and
+  // every elevation printed at 1.07 mm of ink while the code looked right (gate, 31 Dec).
+  // A table is read cell by cell at a bench, in a hurry, at arm's length: it takes the NUMBER floor, not the word floor.
+  // The door schedule came out at 1.70 mm of ink against a 1.75 floor on the whole sheet - the only page under it.
+  const textFloor = tableUnits > 0 ? DIM_FLOOR_MM : TEXT_FLOOR_MM;
   const legible = (svg: string): string => {
-    let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floorUnits(1.6) ? m : `font-size="${floorUnits(1.6).toFixed(1)}"`));
-    // the dimension figures are a style rule, not an attribute: 2.5 mm on the paper, the owner's floor for a number
-    out = out.replace(/(\.dim\{[^}]*?)font-size:[\d.]+px/, `$1font-size:${Math.max(0, floorUnits(2.5)).toFixed(1)}px`);
+    let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floorUnits(textFloor) ? m : `font-size="${floorUnits(textFloor).toFixed(1)}"`));
+    // the dimension figures are a style rule, not an attribute: the number floor, the same one the elevations use
+    out = out.replace(/(\.dim\{[^}]*?)font-size:[\d.]+px/, `$1font-size:${Math.max(0, floorUnits(DIM_FLOOR_MM)).toFixed(1)}px`);
     return out;
   };
   const opened = legible(body.replace(/<svg[^>]*>/, ''));

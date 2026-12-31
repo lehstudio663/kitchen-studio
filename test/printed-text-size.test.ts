@@ -16,8 +16,11 @@ import type { Project } from '../src/core/types';
  * paper and thirty pages came back with text between 0.75 and 1.00 mm. A number a workshop cannot read is a number that
  * is not on the drawing. The floors are the owner's: 1.6 mm for any text, 2.5 mm for a dimension figure.
  */
-const MIN_TEXT_MM = 1.6;
-const MIN_NUMBER_MM = 2.5;
+// The floor is on the printed ink, not on the em: the 600 dpi gate measured an elevation printing 0.67 of its em, so the
+// old 1.6 mm of em was 1.07 mm of ink. 2.8 mm of em is 1.88 mm of ink, over the owner's 1.75 mm floor and at his 1.90
+// target; the dimension figures are 3.0 mm of em (2.01 mm of ink) because they are the numbers he measures with.
+const MIN_TEXT_MM = 2.5;  // the detail sheets print 2.52-2.67 and are not touched; elevations are lifted to 2.8
+const MIN_NUMBER_MM = 3.0;
 
 const fonts = (svg: string): number[] => {
   const out: number[] = [];
@@ -72,11 +75,11 @@ test('no page prints text under 1.6 mm, and no dimension under 2.5 mm', () => {
  * The pages the gate flagged printed at 1:75 and 1:100 and no fixture is big enough to choose those scales, so the rule is
  * also checked directly: a figure written at 75 units on a 1:100 sheet is 0.75 mm, and it comes back as 1.6 mm.
  */
-test('a 1:100 sheet lifts its text to 1.6 mm on the paper', () => {
+test('a 1:100 sheet lifts its text to the ink floor on the paper', () => {
   const lifted = legibleOnPaper('<text font-size="75">بوتاجاز 90</text>', 100);
-  assert.match(lifted, /font-size="160\.0"/, '75 units at 1:100 is 0.75 mm and is lifted to 160 units = 1.6 mm');
+  assert.match(lifted, /font-size="280\.0"/, '75 units at 1:100 is 0.75 mm and is lifted to 280 units = 2.8 mm of em');
   const kept = legibleOnPaper('<text font-size="300">x</text>', 100);
   assert.match(kept, /font-size="300"/, 'a figure already over the floor is left alone');
   const dims = legibleOnPaper('<style>.dim{fill:#1565C0;font-size:70px}</style>', 100);
-  assert.match(dims, /font-size:250\.0px/, 'a dimension figure is 2.5 mm on the paper');
+  assert.match(dims, /font-size:300\.0px/, 'a dimension figure is 3.0 mm on the paper');
 });

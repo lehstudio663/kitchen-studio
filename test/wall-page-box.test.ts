@@ -41,7 +41,15 @@ test('the wall page keeps the drawing’s own box: the page and the drawing cann
   for (const f of wallFrames(p.room)) {
     const drawing = elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none' });
     const page = wallPageSvg(drawing);
-    assert.deepEqual(viewBoxOf(page), viewBoxOf(drawing), `wall ${f.index}: the page's box is the drawing's box`);
+    // The page's box is now the box of what the page actually carries, not the drawing's declared box: the drawing
+    // reserves 2700 units for a title block and lays a 1:2 profile section under itself, and this page drops both, so
+    // its declared box was 2.2x taller than its own ink and every wall printed at 1:100 with room for 1:50. What has to
+    // hold is that the page never claims more than the drawing and never less than its ink (the next test).
+    const [px, py, pw, ph] = viewBoxOf(page);
+    const [dx, dy, dw, dh] = viewBoxOf(drawing);
+    assert.ok(px >= dx - 1 && py >= dy - 1, `wall ${f.index}: the page starts inside the drawing`);
+    assert.ok(px + pw <= dx + dw + 1 && py + ph <= dy + dh + 1, `wall ${f.index}: the page ends inside the drawing`);
+    assert.ok(pw <= dw && ph <= dh, `wall ${f.index}: the page is not larger than the drawing`);
   }
 });
 
