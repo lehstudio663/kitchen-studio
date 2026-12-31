@@ -751,11 +751,20 @@ export async function fitPage(
       return '';
     }
   };
+  // The furniture is NOT in drawing units. The heading, the header line, the key, the notes and the scale bar are
+  // written in paper units - tenths of a millimetre - so a millimetre of paper is 10 units there, and the drawing's
+  // floor (a millimetre of paper is 10/perMm drawing units) applied to them grew them by 10/perMm/10: on a 1:20 sheet
+  // the bar's own numbers went from 32 to 94.2 units, three times their size, and they landed on each other and on
+  // the page's edge (gate, 31 Dec: 81 pages at 7.75 mm of margin, «مم» on top of «2000»). Two spaces, two floors.
+  const paperFloorUnits = textFloor * 10;
+  const paperLegible = (svg: string): string =>
+    svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= paperFloorUnits ? m : `font-size="${paperFloorUnits.toFixed(1)}"`));
+  const furniture = paperLegible(heading + headerLine + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar));
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10" data-kind="page">`
     + white
     + fontFaces()
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
-    + heading + headerLine + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar) + '</svg>';
+    + furniture + '</svg>';
   // The page asked for `Cairo` first - a font that is not in this product and not on the machine - then two fallbacks.
   // The app's own face is «Noto Sans Arabic», the one the page is measured in, and it is the one the page SVG now names.
   const pageType = page.replace(/Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif/g, "'Noto Sans Arabic', sans-serif");
@@ -763,7 +772,7 @@ export async function fitPage(
   // the header line, the footer and the key were appended after it - so the frame's own words were the only text on the
   // sheet that could print under the floor, and one of them did: the header line on the index page printed at 2.36 mm of
   // em, 1.42 mm of ink, the smallest thing on any page of the file.
-  return westernDigits(legible(pageType));
+  return westernDigits(pageType);
 }
 
 /**
