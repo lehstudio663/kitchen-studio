@@ -74,5 +74,9 @@ const fail = (m) => { console.error('CULL FAIL: ' + m); process.exit(1); };
 const shown = (s) => s.drawn ?? s.visible;
 if (shown(end) !== shown(start)) fail(`a full turn comes back to ${shown(end)} units where it left with ${shown(start)}`);
 if (end.units !== start.units) fail(`the view knows ${start.units} units and later knew ${end.units}`);
-if (sawHidden === 0) fail('nothing is ever culled: the count never dropped, so this test cannot see the bug it is for');
-console.log('CULL OK: ' + shown(start) + ' of ' + start.units + ' units before and after three full turns, ' + sawHidden + ' culled at half turn');
+// The owner's rule, 31 Dec: no rule hides a unit, in any view. The test used to require a drop - it was written to
+// prove the culling worked - and the drop was the bug: 21 of 48 units were out of the picture at half a turn. It now
+// requires every unit on every angle.
+if (sawHidden !== 0) fail(sawHidden + ' units were not drawn at some angle: every unit stays in the picture');
+if (shown(start) !== start.units) fail(shown(start) + ' of ' + start.units + ' units drawn at the starting camera');
+console.log('CULL OK: ' + shown(start) + ' of ' + start.units + ' units drawn at every angle, nothing culled');

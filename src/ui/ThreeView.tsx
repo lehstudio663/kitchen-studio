@@ -1043,14 +1043,13 @@ export function ThreeView({
     // dot changed side, and the mesh stayed invisible for the rest of the session — «في وحدات ممسوحة». He is right,
     // and it was one-way culling that did it. A mesh hidden here is remembered, and put back the moment the rule stops
     // naming it; inside the room nothing is culled at all, which is what `insideRoom` was added for.
-    for (const [, m] of meshes.current) {
-      const uid = m.userData.unitId as string | undefined;
-      if (!uid) continue;
-      const u = unitCull.current.get(uid);
-      if (!u) continue;
-      const culled = unitCulled(u, c.position, insideRoom);
-      if (culled) { m.visible = false; culledMeshes.current.add(m); }
-      else if (culledMeshes.current.delete(m)) m.visible = true;
+    // «العلب بتختفي»: no rule hides a unit any more, in any view. This one hid a unit whose outward plane faced away
+    // from the camera - the classic "the far run is not drawn" - and the measured count was 36 of 48 drawn with it in
+    // place. Nothing here needs it: a unit behind a wall is hidden by the wall itself, and a wall that is cut is not
+    // there at all. Everything this rule ever hid comes back, once.
+    if (culledMeshes.current.size) {
+      for (const m of culledMeshes.current) m.visible = true;
+      culledMeshes.current.clear();
     }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
     // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
@@ -2059,7 +2058,10 @@ export function ThreeView({
           mesh = new THREE.Mesh(geo, mat);
         }
         mesh.name = id;
-        mesh.userData.tech = technicalSurface(b.kind, isAppliance);
+        // «الوحدات ما تختفيش»: the ceiling is not drawn in the drawing - the reference is open-topped - but a part of
+        // a UNIT is not the room's ceiling, and hiding it took four units out of the picture (44 of 48 drawn in the
+        // drawing view against 48 of 48 in the flat one). A unit's own part is always drawn.
+        mesh.userData.tech = b.unitId && b.kind === 'ceiling' ? 'solid' : technicalSurface(b.kind, isAppliance);
         // A wall casts. Without it the key light passes straight through the masonry and lights the whole floor: the
         // opening is the only hole in the room, and the patch of sun on a kitchen floor is the shape of that hole.
         mesh.castShadow = b.kind === 'unit' || b.kind === 'wall';
