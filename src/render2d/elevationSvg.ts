@@ -61,16 +61,25 @@ export const SHEET_SCALES = [10, 15, 20, 25, 30, 40, 50, 75, 100] as const;
  */
 export const SHEET_BOX_MM = { w: 400, h: 287 };
 
-/** The sheet's scale. His decision: 1:50, so 1000 mm on the floor is 20 mm on the paper. */
+/** The DRAWING's scale (not the printed page scale - see `pickScale`). His decision: 1:50, so 1000 mm on the floor is 20 mm on the paper. */
 export const SHEET_SCALE = 50;
 
 /**
- * The scale a sheet of this size prints at: 1:50, always, unless the drawing is too big for A3 at that scale.
+ * The scale the DRAWING is laid out at: 1:50, always, unless the drawing is too big for A3 at that scale.
+ *
+ * This is not the number the page prints. It decides how big the drawing is inside its own box - the offsets a label
+ * stands off a section, the width of a dimension chain - and it returns 50, 75 or 100 and nothing else.
+ *
+ * The number on the paper is chosen later, by the frame (`fitPage` in `src/export/sheet.ts`), from the ink the page
+ * actually carries and from a different ladder (`STANDARD_SCALES` in `src/render2d/paperScale.ts`, which holds 30, 35
+ * and 40). Since 31 Dec the wall page tightens its box to its own ink (`wallPageSvg` -> `tightenBox`), so the same
+ * walls now print at 1:30-1:40 - larger than 1:50, and stated on the page with a bar under it. A reader who took this
+ * constant for the printed scale would be reading the wrong number, which is what happened in review on 31 Dec.
  *
  * The sheet used to pick the largest standard scale that fit the page, so the same kitchen printed at 1:40 on one
  * sheet and 1:50 on the next and a workshop measuring with a rule had to read the number off every page. 1:50 is the
- * sheet's scale now; the empty band round the drawing is the price of that and it is paid on purpose. A drawing that
- * genuinely does not fit A3 at 1:50 steps down to the next standard scale rather than being cropped.
+ * drawing's own scale now; the empty band round the drawing is the price of that and it is paid on purpose. A drawing
+ * that genuinely does not fit A3 at 1:50 steps down to the next standard scale rather than being cropped.
  */
 export function pickScale(wMm: number, hMm: number): number {
   const fits = (s: number): boolean => wMm / s <= SHEET_BOX_MM.w && hMm / s <= SHEET_BOX_MM.h;
