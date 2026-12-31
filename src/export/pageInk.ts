@@ -22,6 +22,16 @@ const mul = (m: Mat, n: Mat): Mat => [
 ];
 const apply = (m: Mat, x: number, y: number): [number, number] => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
+/**
+ * The width of a word, and how far it reaches above and below its baseline, in the element's own units.
+ *
+ * A character count times 0.6 em is not a width. Arabic is set narrower than Latin, a digit is wider than a letter, and
+ * a long level caption came out 40% too wide: 2772 units for a 66-character label that Chrome measures at ~2000, which
+ * put 78.9 mm of phantom ink on walls 1 and 3 and cost every wall a step of scale (review, 31 Dec). The page is
+ * rendered by a browser, so the browser is asked.
+ */
+export type TextMeasure = (text: string, fs: number, family: string, weight: string) => { w: number; asc: number; desc: number } | null;
+
 /** `translate(a b) scale(s) rotate(r) matrix(a b c d e f)`, in the order SVG applies them. */
 export function parseTransform(t: string): Mat {
   let m: Mat = IDENTITY;
@@ -55,12 +65,14 @@ export function parseTransform(t: string): Mat {
  */
 const DRAWN = new Set(['text', 'line', 'rect', 'circle', 'ellipse', 'path', 'polygon', 'polyline', 'image', 'use']);
 
-export function pageInkBox(svg: string, skip?: (tag: string) => boolean): InkBox | null {
+export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure?: TextMeasure): InkBox | null {
   let box: InkBox | null = null;
   const take = (x: number, y: number): void => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     box = box ? { x0: Math.min(box.x0, x), y0: Math.min(box.y0, y), x1: Math.max(box.x1, x), y1: Math.max(box.y1, y) } : { x0: x, y0: y, x1: x, y1: y };
   };
+  // Text inherits the family the drawing declares on its root; a text that names its own overrides it.
+  const rootFamily = /<svg[^>]*\bfont-family="([^"]*)"/.exec(svg)?.[1] ?? '';
   const stack: Mat[] = [IDENTITY];
   // Anything that is not drawn is not ink: a definition, a clip path, a mask, a symbol, a marker, a pattern, a
   // gradient, a filter - and anything switched off. Counting them made the box of a 2.8 m wall 13-14 m long, and the
@@ -105,11 +117,17 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean): InkBox
       const x = num('x'), y = num('y');
       if (x === null || y === null) continue;
       const fs = num('font-size') ?? 40;
-      const len = (/<text[^>]*>([\s\S]*?)<\/text>/.exec(svg.slice(m.index ?? 0, (m.index ?? 0) + 4000))?.[1] ?? '').replace(/<[^>]*>/g, '').length || 1;
-      const half = (len * fs * 0.6) / 2;
+      const content = (/<text[^>]*>([\s\S]*?)<\/text>/.exec(svg.slice(m.index ?? 0, (m.index ?? 0) + 4000))?.[1] ?? '').replace(/<[^>]*>/g, '');
+      const family = /\bfont-family="([^"]*)"/.exec(attrs)?.[1] ?? rootFamily;
+      const weight = /\bfont-weight="([^"]*)"/.exec(attrs)?.[1] ?? '400';
+      const real = measure?.(content, fs, family, weight) ?? null;
+      const width = real && real.w > 0 ? real.w : (content.length || 1) * fs * 0.6;
+      const asc = real ? real.asc : fs * 0.9;
+      const desc = real ? real.desc : fs * 0.25;
+      const half = width / 2;
       const anchor = /text-anchor="(\w+)"/.exec(attrs)?.[1] ?? 'start';
       const x0 = anchor === 'middle' ? x - half : anchor === 'end' ? x - half * 2 : x;
-      put(x0, y - fs * 0.9); put(x0 + half * 2, y + fs * 0.25);
+      put(x0, y - asc); put(x0 + width, y + desc);
       continue;
     }
     if (lower === 'line') {
@@ -137,11 +155,11 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean): InkBox
 }
 
 /** The smallest distance, in millimetres, from the ink to any edge of the page. Negative means ink is off the page. */
-export function marginMm(svg: string, skip?: (tag: string) => boolean): number {
+export function marginMm(svg: string, skip?: (tag: string) => boolean, measure?: TextMeasure): number {
   const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
   if (!vb) return Number.NaN;
   const [, vx, vy, vw, vh] = vb.map(Number) as unknown as [string, number, number, number, number];
-  const box = pageInkBox(svg, skip);
+  const box = pageInkBox(svg, skip, measure);
   if (!box) return Number.NaN;
   const m = Math.min(box.x0 - vx, box.y0 - vy, vx + vw - box.x1, vy + vh - box.y1);
   return m / 10;

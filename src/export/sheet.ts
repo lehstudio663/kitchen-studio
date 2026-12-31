@@ -14,7 +14,7 @@ import { pickPrintedScale, STANDARD_SCALES } from '../render2d/paperScale';
 import { legendSvg } from '../render2d/legendSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { DIM_FLOOR_MM, elevationSvg, pickScale, TEXT_FLOOR_MM } from '../render2d/elevationSvg';
-import { pageInkBox } from './pageInk';
+import { pageInkBox, type TextMeasure } from './pageInk';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { detailPageTitle, unitDetailSvg } from '../render2d/unitDetailSvg';
 import { doorSchedulePages, doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
@@ -488,7 +488,25 @@ export async function fitPage(
   // fitted to both. Measured on the finished page, walls 2 and 4 printed ink at -28.9 mm - off the left edge - because
   // the raster box started to the right of the chain-band labels at x = -260 and the drawing was shifted under them.
   {
-    const structural = pageInkBox(src, (tag) => /fill="#ffffff"/.test(tag));
+    // The browser draws the page, so the browser measures the words on it: `measureText` gives the width and the real
+    // ascent and descent of the text in this document's own fonts. No canvas (a test, or a device that refuses) falls
+    // back to the drawing's declared box, as before.
+    let measure: TextMeasure | undefined;
+    try {
+      const mctx = document.createElement('canvas').getContext('2d');
+      if (mctx) {
+        measure = (str, fs, family, weight) => {
+          mctx.font = `${weight} ${fs}px ${family || 'sans-serif'}`;
+          const met = mctx.measureText(str);
+          const asc = Number.isFinite(met.actualBoundingBoxAscent) ? met.actualBoundingBoxAscent : fs * 0.9;
+          const desc = Number.isFinite(met.actualBoundingBoxDescent) ? met.actualBoundingBoxDescent : fs * 0.25;
+          return { w: met.width, asc, desc };
+        };
+      }
+    } catch {
+      measure = undefined;
+    }
+    const structural = pageInkBox(src, (tag) => /fill="#ffffff"/.test(tag), measure);
     if (structural) {
       // A stroke is drawn half its width either side of the path, and a mitre can stick out further; 12 units (1.2 mm
       // of drawing) covers the heaviest line on a sheet and keeps a coordinate box from being tighter than the ink.
