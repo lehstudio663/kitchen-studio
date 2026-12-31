@@ -14,7 +14,9 @@ const project = (...units: Unit[]) => ({ ...createProject({ name: 'Takeoff', wid
 const corner: CornerUnit = { shape: 'corner', cornerKind: 'lFold', id: 'corner', name: 'ركنة', category: 'base', vertex: 0, legA: 1000, legB: 950, depthA: 600, depthB: 550, height: 900, elevation: 0 };
 
 test('uses the exact dimensions of explicit fronts and sums their nominal outside perimeters', () => {
-  const p = project(unit({ fronts: [
+  // `noPlinth` on purpose: the subject is the takeoff arithmetic on EXPLICIT fronts. With the 80 default the same
+  // fronts are scaled by 820/900 (the plinth rule) and the perimeters move - a true number about a different question.
+  const p = project(unit({ noPlinth: true, fronts: [
     { kind: 'drawer', x: 2, y: 2, width: 596, height: 180.25 },
     { kind: 'leaf', x: 2, y: 185, width: 298, height: 710, face: 'glass' },
   ] }));
@@ -26,10 +28,14 @@ test('uses the exact dimensions of explicit fronts and sums their nominal outsid
 });
 
 test('curved ends use the flat-front design span, no assumed fabrication deduction', () => {
-  const result = designTakeoff(project(unit({ endRadius: { end: 150 }, doors: 1 })));
-  assert.equal(result.rows[0]?.width, 446);
-  assert.equal(result.rows[0]?.height, 896);
-  assert.equal(result.totalNominalMm, 2684);
+  // `noPlinth` on purpose, as in test 1: the subject is the curved-end span, not the plinth scaling of the front bank.
+  // The span moved 446 -> 445 because FRONT_GAP is one constant now: 600 - 2.5 - 2.5 - 150 = 445 (it was 2 here and 3
+  // in fronts.ts, so the same leaf carried two numbers). 445 is exact, not rounded.
+  const result = designTakeoff(project(unit({ noPlinth: true, endRadius: { end: 150 }, doors: 1 })));
+  assert.equal(result.rows[0]?.width, 445);
+  // 895, not 896: the same single gap applies top and bottom (900 - 2.5 - 2.5).
+  assert.equal(result.rows[0]?.height, 895);
+  assert.equal(result.totalNominalMm, 2680);
 });
 
 test('takes separator thickness from its model and excludes appliances and worktops', () => {
@@ -64,13 +70,15 @@ test('CSV is UTF-8 with the warning, traceable parts, formula-safe names and the
     omitted: t.takeoffOmitted, band: t.takeoffBand, usage: t.takeoffUsage,
     kinds: { leaf: t.takeoffLeaf, drawer: t.takeoffDrawer, panel: t.takeoffPanel, separator: t.takeoffSeparator },
   };
-  const p = project(unit({ name: ' =1+2', endRadius: { end: 150 }, doors: 1 }));
+  // `noPlinth` on purpose: this test is about the CSV, and the plinth rule scales the front bank (a true number about a
+  // different question). 446 -> 445 is FRONT_GAP 2 -> 2.5 on a 600 unit with a 150 curved end.
+  const p = project(unit({ noPlinth: true, name: ' =1+2', endRadius: { end: 150 }, doors: 1 }));
   const csv = designTakeoffCsv(p, labels);
   assert.equal(csv.charCodeAt(0), 0xfeff);
   assert.ok(csv.includes(`"${t.takeoffDisclaimer}"`));
-  assert.ok(csv.includes(`"' =1+2","1","ضلفة","446","896","","2684"`));
+  assert.ok(csv.includes(`"' =1+2","1","ضلفة","445","895","","2680"`));
   // The mark is a column of its own now, so the total is no longer the last cell of the file.
-  assert.ok(csv.endsWith(`"2684","${t.takeoffBand}"\r\n`));
+  assert.ok(csv.endsWith(`"2680","${t.takeoffBand}"\r\n`));
 });
 
 test('release UI has neither placeholder text nor a production-cut promise', () => {

@@ -26,7 +26,8 @@ test('a flap upper is one leaf across the whole front, hinged at the top', () =>
   assert.equal(f[0]!.hinge, 'top');
   assert.equal(f[0]!.face, 'glass', 'the flap keeps the door face he chose');
   assert.equal(f[0]!.width, frontSpan(upper({ flap: true })), 'one leaf, never split by the width rule');
-  assert.equal(f[0]!.height, 800 - 4);
+  // One FRONT_GAP at the top and one at the bottom, 2.5 each (795, was 796 under the old 2).
+  assert.equal(f[0]!.height, 800 - 2.5 * 2);
 });
 
 test('a flap is uppers only: on a base unit the field is ignored, not half-applied', () => {
@@ -111,7 +112,7 @@ test('a bi-fold flap is two leaves and a double stay', () => {
   const u = { shape: 'straight' as const, id: 'f', name: 'قلاب', category: 'wall' as const, wall: 0, along: 0, width: 700, depth: 350, height: 450, elevation: 1500, flap: true, flapMechanism: 'biFold' as const };
   const fronts = frontsOf(u);
   assert.equal(fronts.length, 2, 'two leaves');
-  assert.equal(fronts[0]!.height + fronts[1]!.height, 450 - 4, 'they fill the front between the gaps');
+  assert.equal(fronts[0]!.height + fronts[1]!.height, 450 - 2.5 * 2, 'they fill the front between the gaps');
   const rows = hardwareRows(fronts.map((f) => ({ kind: 'leaf' as const, height: f.height, elevation: 1500, flap: true, flapMechanism: 'biFold' as const })));
   assert.ok(rows.some((r) => r.item === 'مسند قلاب مزدوج'));
 });

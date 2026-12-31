@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { unitFootprint, unitZ } from '../src/core/units';
+import { plinthHeight } from '../src/core/baseDetails';
 import { migrateProject } from '../src/model/project';
 import { buildScene, unitBoxMetres } from '../src/render3d/scene';
 import { mm } from '../src/render3d/units';
@@ -25,10 +26,19 @@ test('every unit in his kitchen appears in the scene with its own footprint and 
     const minY = Math.min(...pts.map((q) => q.y));
     const maxY = Math.max(...pts.map((q) => q.y));
     assert.ok(box || poly, `${u.name} is in the scene`);
-    const zr = boxes.length
-      ? [Math.min(...boxes.map((b) => b.min.z)), Math.max(...boxes.map((b) => b.max.z))]
-      : [poly!.z0, poly!.z1];
-    assert.ok(Math.abs(zr[0]! - z0) < 0.5 && Math.abs(zr[1]! - z1) < 0.5, `${u.name} height`);
+    // The plinth is a part of its own (id `plinth-run-...`, cue `plinth`) and, in a run, it is drawn once with the first
+    // unit: with the 80 default a base unit's carcass starts at 80 and the 80 below it is drawn as the plinth. So the top
+    // of the unit is the model's own top, and the bottom is the model's floor plus the plinth when this unit is not the
+    // one that draws it.
+    // Only the body (id === u.id) and the plinth: a sink's tap parts also carry the unit's id and stand 381 mm above its
+    // top, and they are not the unit's height.
+    const parts = scene.polygons.filter((pg) => pg.id === u.id || (pg.unitId === u.id && pg.cue === 'plinth'));
+    const bottom = Math.min(...boxes.map((b) => b.min.z), ...parts.map((pg) => pg.z0));
+    const top = Math.max(...boxes.map((b) => b.max.z), ...parts.map((pg) => pg.z1));
+    const h = plinthHeight(u);
+    const drawsPlinth = parts.some((pg) => pg.cue === 'plinth');
+    const expectedBottom = h > 0 && !drawsPlinth ? z0 + h : z0;
+    assert.ok(Math.abs(bottom - expectedBottom) < 0.5 && Math.abs(top - z1) < 0.5, `${u.name} height`);
     if (box) {
       assert.ok(Math.abs(box.min.x - minX) < 0.5 && Math.abs(box.max.x - maxX) < 0.5, `${u.name} x`);
       assert.ok(Math.abs(box.min.y - minY) < 0.5 && Math.abs(box.max.y - maxY) < 0.5, `${u.name} y`);

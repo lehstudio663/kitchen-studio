@@ -18,9 +18,13 @@ test('a 600 base with two doors gets two leaves that fill the opening', () => {
 });
 
 test('a drawer unit stacks its drawers from the bottom and fills the height', () => {
-  const u = base({ drawers: 3, drawerHeights: [200, 296, 400] });
+  // 200 + 295 + 400 = 895 = 900 - 2 x FRONT_GAP at the owner's 2.5. The old [200, 296, 400] summed to 896, which was
+  // exactly a 2 mm front, and it now reads as a 1 mm HEIGHT problem: the fixture was written for the old gap.
+  const u = base({ drawers: 3, drawerHeights: [200, 295, 400] });
   const fronts = defaultFronts(u);
-  assert.deepEqual(fronts.map((f) => f.y), [2, 202, 498]);
+  // The offsets are the gap and the drawer heights, so they are written from FRONT_GAP: at 2.5 this is
+  // [2.5, 202.5, 498.5] where it used to be [2, 202, 498] at a 2 mm gap (owner's gap, 31 Dec).
+  assert.deepEqual(fronts.map((f) => f.y), [FRONT_GAP, FRONT_GAP + 200, FRONT_GAP + 200 + 295]);
   assert.deepEqual(frontProblems(u), []);
 });
 
@@ -32,11 +36,15 @@ test('a leaf wider than its opening is reported with the exact millimetres', () 
   const problems = frontProblems(u);
   const width = problems.find((p) => p.code === 'WIDTH');
   assert.ok(width, 'a width problem is reported');
-  assert.equal(width!.value, 204, '800 mm of leaves for a 596 mm opening');
+  // 800 mm of leaves in a 595 mm opening: 205, not the 204 of a 2 mm gap. The opening is width - 2 x FRONT_GAP and
+  // the owner's gap is 2.5 (31 Dec).
+  assert.equal(width!.value, 205, '800 mm of leaves for a 595 mm opening');
 });
 
 test('two fronts on top of each other are reported as an overlap', () => {
-  const u = base({ fronts: [
+  // `noPlinth` on purpose: the subject here is the overlap rule. With a plinth the same leaf is scaled by 820/900 and
+  // the overlap reads 273.33 - a true number about a different question, measured in test/plinth-default.test.ts.
+  const u = base({ noPlinth: true, fronts: [
     { kind: 'leaf', x: 2, y: 2, width: 596, height: 896 },
     { kind: 'drawer', x: 2, y: 400, width: 596, height: 300 },
   ] });

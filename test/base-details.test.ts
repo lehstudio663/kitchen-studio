@@ -102,14 +102,20 @@ test('an older «حوض» keeps its own symbol and carcass, and still gets a bow
   const old={...p,units:[legacy]};
   // The plan keeps the approved appliance symbol; the bowl belongs to the elevation, the 3D and the export.
   assert.match(planSvg(old),/data-appliance="sink"/);
-  assert.doesNotMatch(planSvg(old),/dedicated-sink|plinth-plan/);
+  assert.doesNotMatch(planSvg(old),/dedicated-sink/);
+  // The plinth is no longer conditional on a record: an older sink gets the 80 like every base unit, because its fixed
+  // front sits ABOVE the plinth and not instead of it (owner's correction, 31 Dec). So `plinth-plan` is expected here
+  // where it used to be absent.
+  assert.match(planSvg(old),/plinth-plan/);
   // Build 88: a hole in his counter is the app's fault, whichever catalogue row the sink came from.
   assert.equal(worktopSlabs(old)[0]?.holes?.length,1,'the worktop is cut for the older sink too');
   const scene=buildScene(old);
   assert.ok(scene.polygons.some(g=>(g.cue??'').startsWith('sink-rim')),'the rim is in the model');
   assert.ok(scene.polygons.some(g=>g.cue==='sink-water'),'and the water under it');
   assert.ok(scene.boxes.some(b=>b.unitId===legacy.id),'the carcass is still drawn, so the unit cannot vanish');
-  assert.ok(!scene.polygons.some(g=>g.cue==='plinth'));
+  // The plinth is drawn for this unit now: the absence of a record means 80 (owner's correction, 31 Dec), and the
+  // fixed front sits above it rather than in its place.
+  assert.ok(scene.polygons.some(g=>g.cue==='plinth'), 'the plinth is drawn like every base unit');
 });
 
 test('base and upper names and curve notes go into the separate elevation schedule', () => {

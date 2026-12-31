@@ -65,7 +65,8 @@ test('the doors stop where the curve begins', () => {
   const curved = unit({ endRadius: { end: 150 } });
   assert.equal(frontsOf(square).reduce((a, f) => a + f.width, 0), frontSpan(square));
   const flat = frontSpan(curved);
-  assert.equal(flat, 600 - 4 - 150, 'the opening is the flat face, not the whole width');
+  // One gap at each edge, and FRONT_GAP is one constant now: 2.5, not 2 here and 3 in fronts.ts (445, was 446).
+  assert.equal(flat, 600 - 2.5 * 2 - 150, 'the opening is the flat face, not the whole width');
   const right = Math.max(...frontsOf(curved).map((f) => f.x + f.width));
   assert.ok(right <= 600 - 150 + 0.001, `the fronts end at ${right.toFixed(1)} mm, past the arc at 450`);
 });

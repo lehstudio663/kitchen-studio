@@ -25,7 +25,8 @@ test('every unit under a worktop has a rail closing the slot above its leaves', 
     assert.ok(rail, `${u.name} has a top rail`);
     const top = u.elevation + u.height;
     assert.equal(Math.round(rail!.z1), Math.round(top), `${u.name}: the rail reaches the underside of the top`);
-    assert.equal(Math.round(top - rail!.z0), FRONT_GAP, `${u.name}: and fills exactly the reveal`);
+    // FRONT_GAP is 2.5, so the reveal is compared as a measurement, not through Math.round (which turned 2.5 into 3).
+    assert.ok(Math.abs((top - rail!.z0) - FRONT_GAP) < 0.5, `${u.name}: and fills exactly the reveal`);
   }
 });
 

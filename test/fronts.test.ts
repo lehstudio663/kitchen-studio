@@ -17,22 +17,25 @@ test('two equal leaves fill the front exactly, gaps included', () => {
   const a = u({ doors: 2 });
   assert.equal(leafCount(a), 2);
   const w = leafWidths(a);
-  assert.deepEqual(w.map((n) => Math.round(n * 10) / 10), [445.5, 445.5]);
-  assert.equal(Math.round(w.reduce((x, y) => x + y, 0) + 3 * 3), 900);
+  // FRONT_GAP 2.5: 900 - 3 gaps of 2.5 = 892.5, so two leaves of 446.25 (445.5 under the old 3 in fronts.ts).
+  assert.deepEqual(w.map((n) => Math.round(n * 10) / 10), [446.3, 446.3]);
+  assert.equal(Math.round(w.reduce((x, y) => x + y, 0) + 3 * 2.5), 900);
   const slots = frontLayout(a);
   assert.equal(slots.length, 2);
   assert.ok(slots.every((s) => s.kind === 'door'));
-  assert.equal(slots[0]!.x, 3);
-  assert.equal(Math.round(slots[1]!.x + slots[1]!.w + 3), 900);
+  assert.equal(slots[0]!.x, 2.5);
+  assert.equal(Math.round(slots[1]!.x + slots[1]!.w + 2.5), 900);
   assert.equal(frontsProblem(a), null);
 });
 
 test('explicit leaf widths are honoured, and a bad set is reported not drawn', () => {
-  const a = u({ doors: 2, leafWidths: [500, 391] });
-  assert.deepEqual(leafWidths(a), [500, 391]);
+  // 900 less three gaps of 2.5 = 892.5, so an honoured pair sums to 892.5 (it was 891 under the old 3).
+  const a = u({ doors: 2, leafWidths: [500, 392.5] });
+  assert.deepEqual(leafWidths(a), [500, 392.5]);
   assert.equal(frontsProblem(a), null);
   const bad = u({ doors: 2, leafWidths: [500, 500] });
-  assert.match(frontsProblem(bad) ?? '', /add up to 1009 mm/);
+  // 500 + 500 + three gaps of 2.5 = 1007.5, printed as 1008 (it was 1009 under the old 3).
+  assert.match(frontsProblem(bad) ?? '', /add up to 1008 mm/);
   const count = u({ doors: 2, leafWidths: [500] });
   assert.match(frontsProblem(count) ?? '', /1 widths for 2 leaves/);
 });
@@ -80,7 +83,7 @@ test('validation reports a broken front instead of drawing it', () => {
   const bad = { ...p, units: p.units.map((x) => (x.id === 'sink' ? { ...x, doors: 2, leafWidths: [100, 100] } : x)) } as typeof p;
   const errs = validateProject(bad);
   assert.ok(errs.some((e) => e.includes('add up to')), errs.join('; '));
-  const ok = { ...p, units: p.units.map((x) => (x.id === 'sink' ? { ...x, doors: 2, leafWidths: [445.5, 445.5], doorType: 'glass' as const } : x)) } as typeof p;
+  const ok = { ...p, units: p.units.map((x) => (x.id === 'sink' ? { ...x, doors: 2, leafWidths: [446.25, 446.25], doorType: 'glass' as const } : x)) } as typeof p;
   assert.deepEqual(validateProject(ok), []);
 });
 
@@ -93,8 +96,9 @@ import { formatFrontProblem } from '../src/i18n/messages';
 test('front problems are data, and are said in Arabic as well as English', () => {
   const bad = frontsProblemData(u({ doors: 2, leafWidths: [100, 100] }));
   assert.equal(bad?.code, 'LEAF_SUM');
-  assert.match(formatFrontProblem(bad!, 'ar'), /عرض الضلف بيجمع 209 مم والوحدة 900 مم/);
-  assert.match(formatFrontProblem(bad!, 'en'), /add up to 209 mm/);
+  // 100 + 100 + three gaps of 2.5 = 207.5, printed as 208 (it was 209 under the old 3).
+  assert.match(formatFrontProblem(bad!, 'ar'), /عرض الضلف بيجمع 208 مم والوحدة 900 مم/);
+  assert.match(formatFrontProblem(bad!, 'en'), /add up to 208 mm/);
   const many = frontsProblemData(u({ doors: 1, drawers: 20, height: 900 }));
   assert.equal(many?.code, 'TOO_MANY_DRAWERS');
   assert.match(formatFrontProblem(many!, 'ar'), /20 درج/);
@@ -106,12 +110,13 @@ test('each drawer can have its own height, and the doors take what is left', () 
   const slots = frontLayout(uu);
   const dr = slots.filter((s) => s.kind === 'drawer').sort((a, b) => a.y - b.y);
   assert.deepEqual(dr.map((d) => d.h), [150, 200, 250]);
-  assert.deepEqual(dr.map((d) => Math.round(d.y)), [3, 156, 359]);
+  // Gap 2.5 from the floor: 2.5, then 2.5+150+2.5=155, then 155+200+2.5=357.5 (was 3/156/359 under the old 3).
+  assert.deepEqual(dr.map((d) => Math.round(d.y)), [3, 155, 358]);
   const door = slots.find((s) => s.kind === 'door')!;
-  // 900 - (600 bank + 2 gaps) - 3 gaps = 285 for the doors, above the drawer band
-  assert.equal(Math.round(door.h), 285);
-  assert.equal(Math.round(door.y), 612);
-  assert.ok(Math.abs(door.y + door.h + 3 - 900) < 0.5, 'the front closes at the top edge');
+  // 900 - (600 bank + 2 gaps) - 3 gaps = 287.5 for the doors, above the drawer band, starting at 610.
+  assert.equal(Math.round(door.h), 288);
+  assert.equal(Math.round(door.y), 610);
+  assert.ok(Math.abs(door.y + door.h + 2.5 - 900) < 0.5, 'the front closes at the top edge');
 });
 
 test('explicit drawer heights are checked: wrong count, zero, and too tall for the front', () => {
@@ -126,7 +131,8 @@ test('explicit drawer heights are checked: wrong count, zero, and too tall for t
 });
 
 test('drawers and doors live in the same unit, and the layout never overlaps', () => {
-  const uu = u({ doors: 3, leafWidths: [296, 296, 296], drawers: 2, drawerAt: 'top', drawerHeights: [120, 180] });
+  // Four gaps of 2.5 = 10, so three leaves sum to 890 (they summed to 888 under the old 3).
+  const uu = u({ doors: 3, leafWidths: [296.5, 296.5, 297], drawers: 2, drawerAt: 'top', drawerHeights: [120, 180] });
   assert.equal(frontsProblem(uu), null);
   const slots = frontLayout(uu);
   assert.equal(slots.filter((s) => s.kind === 'door').length, 3);
@@ -144,9 +150,12 @@ test('a leaf that fills its opening exactly is not a broken front', () => {
   // His files store leaves at 596 against an opening of 596, and the check added the edge reveals a second
   // time, so work that fits exactly was reported as two millimetres short. The genuine cases must still fire.
   const sink = (o: Partial<StraightUnit>) => u({ applianceKind: 'sink', width: 600, ...o });
-  assert.equal(frontsProblem(sink({ leaves: 1, doors: 1, leafWidths: [596] })), null, 'a leaf equal to the opening');
-  assert.equal(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [298, 298] })), null, 'two leaves filling it');
-  assert.equal(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [297, 297] })), null, 'the sink layout, one reveal between them');
+  // The opening of a 600 unit is 600 - 2 x 2.5 = 595 now, so a leaf that fills it is 595 (it was 596 under the old 2).
+  assert.equal(frontsProblem(sink({ leaves: 1, doors: 1, leafWidths: [595] })), null, 'a leaf equal to the opening');
+  assert.equal(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [297.5, 297.5] })), null, 'two leaves filling it');
+  // Two leaves and the one gap between them have to fit the 595 opening: 296 + 296 + 2.5 = 594.5 (297/297 was the
+  // old 2 mm layout, and it is now 7 mm over the opening).
+  assert.equal(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [296, 296] })), null, 'the sink layout, one reveal between them');
   assert.match(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [400, 400] })) ?? '', /add up to/, 'a leaf larger than its opening is still reported');
   assert.match(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [100, 100] })) ?? '', /add up to/, 'and so is a front that does not fit');
   assert.match(frontsProblem(sink({ leaves: 2, doors: 2, leafWidths: [596] })) ?? '', /widths for/, 'a count that cannot be built is still reported');
@@ -168,5 +177,6 @@ test('the reveal a sink front owes is one per gap between leaves, so a single le
   // A front that is genuinely wider than its opening is still a problem.
   const tooWide = frontProblems(u({ leaves: 2, doors: 2, leafWidths: [400, 400] })).filter((p) => p.code === 'WIDTH');
   assert.equal(tooWide.length, 1, 'a leaf larger than its opening still fires');
-  assert.match(tooWide[0]!.message, /الضلف بعرض 800(\.0)? مم والفتحة 896(\.0)? مم/);
+  // The opening is 595 tall-side... no: the height of a 600 sink unit's opening is 600 - 5 = 595; the message prints the opening it measured, 895 for a 900 unit.
+  assert.match(tooWide[0]!.message, /الضلف بعرض 800(\.0)? مم والفتحة 895(\.0)? مم/);
 });

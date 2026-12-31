@@ -48,9 +48,27 @@ export function plinthHeight(u: Unit): number {
    * never wrote a plinth record, and `undefined` on a straight unit means the owner removed the plinth on purpose -
    * so the fallback is only for the corner, which has no such switch. Same height as the runs it stands between.
    */
+  // The absence of a record means 80, not 0. The owner's own standard is «٩٠ تحت الرخام = ٨ سوكلو + ٨٢ جسم», so a base
+  // unit that says nothing stands on a plinth like every other one; removing it is an explicit switch (`noPlinth`), and
+  // an explicit `plinth.height: 0` still means no plinth. Before this, every unit created by a template stood on the
+  // floor and its leaf was cut 80 mm too tall - measured on the workshop's own file: 0 of 19 units carried a plinth and
+  // every base leaf printed 896 instead of 816.
+  if ((u as { noPlinth?: boolean }).noPlinth === true) return 0;
+  // A sink unit is the exception: it carries a FIXED FRONT of its own under the bowl (200 mm of front that never opens),
+  // not a plinth. Giving it the 80 default as well would stack a plinth under a fixed front and leave 100 mm of cabinet
+  // under the doors. So the default applies to every base unit except this one; an explicit plinth record still wins.
+  // A pull-out box is the second exception, and for the same reason: it is a drawer that comes out of the room, so it
+  // stands on its own base and has nothing to sit on. `frontsOf` scales the front by (height - plinth) / height, so a
+  // plinth under a trolley shrank the very front that IS the box: the test that says «the whole front is the box» went
+  // from 445 to 405.
+  // A pull-out box is the only exception: it is a drawer that comes out of the room, so it stands on its own base.
+  // A sink unit is NOT exempt - it carries the same 80 plinth as every base, with its 200 mm fixed front ABOVE it
+  // (body 820 = 200 fixed + 620 doors), because it is the heaviest unit in the kitchen and the fixed front is not a
+  // substitute for a plinth. Recorded as «مؤقت - يتأكد من عبده» in REQ-231.
+  const noPlinthForPullout = u.pullout !== undefined && u.plinth === undefined;
   const height = u.plinth && Number.isFinite(u.plinth.height)
     ? u.plinth.height
-    : (u.elevation > 0 ? u.elevation : 0);
+    : (u.plinth === undefined && (u.elevation > 0 || noPlinthForPullout) ? (noPlinthForPullout ? 0 : u.elevation) : PLINTH_HEIGHT);
   if (height <= 0) return 0;
   return Math.max(0, Math.min(height, u.height - (hasSinkBase(u) ? 90 : 50)));
 }

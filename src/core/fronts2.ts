@@ -2,7 +2,9 @@ import type { Front, Unit } from './types';
 import { hasSinkBase, isSinkUnit, plinthHeight, sinkFronts } from './baseDetails';
 
 /** Gap between fronts and at the edges, mm. Aluminium doors sit on a small reveal. */
-export const FRONT_GAP = 2;
+// 2.5, the owner's decision (31 Dec, 04:18): not 2 and not 3. There were TWO constants for this - 2 here and 3 in
+// fronts.ts - so one leaf measured 896 on one path and 894 on the other and the sheet carried both numbers.
+export const FRONT_GAP = 2.5;
 /** Tolerance for the front-layout checks, mm. */
 export const FRONT_TOL = 0.5;
 

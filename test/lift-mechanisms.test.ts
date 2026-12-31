@@ -41,7 +41,7 @@ test('an HK flap is two leaves, and the list orders one HK per flap with its cat
   const u = flapUnit(900, { flapMechanism: 'HK' });
   const fronts = frontsOf(u);
   assert.equal(fronts.length, 2, 'a bi-fold flap is two leaves');
-  assert.equal(fronts[0]!.height + fronts[1]!.height, 450 - 4);
+  assert.equal(fronts[0]!.height + fronts[1]!.height, 450 - 2.5 * 2);
   const rows = hardwareRows(fronts.map((f) => ({ kind: 'leaf' as const, height: f.height, elevation: 1500, flap: true, flapMechanism: 'HK' as const })));
   const row = rows.find((r) => r.item === LIFT_MECHANISMS.HK.ar);
   assert.ok(row, 'the mechanism is on the list');

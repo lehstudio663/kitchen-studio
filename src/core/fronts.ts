@@ -1,5 +1,5 @@
 import type { Unit } from './types';
-import { frontSpan } from './fronts2';
+import { FRONT_GAP, frontSpan } from './fronts2';
 import { PANEL_GAP } from './baseDetails';
 
 /**
@@ -21,7 +21,10 @@ export interface FrontSlot {
   h: number;
 }
 
-export const FRONT_GAP = 3;
+// ONE gap, and it is `fronts2`'s: `frontsOf()` there is the path every elevation, every 3D front, the takeoff, the
+// checks and the preflight read, so this file is the corner's exception. It used to declare its own 3 while `fronts2`
+// declared 2. Re-exported so the existing importers of `FRONT_GAP` keep working.
+export { FRONT_GAP };
 
 /**
  * Drop a front list that no longer matches the count it belongs to. The editor used to keep the old

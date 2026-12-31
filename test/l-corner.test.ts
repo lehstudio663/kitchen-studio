@@ -61,9 +61,10 @@ test('the two leaves: one on each leg, joined at the corner, one handle', () => 
   const f = cornerFronts(lCorner());
   assert.equal(f.length, 2);
   assert.deepEqual(f.map((x) => x.side), ['A', 'B']);
-  assert.equal(f[0]!.width, 900 - 600 - 3);
-  assert.equal(f[1]!.width, 900 - 600 - 3);
-  assert.equal(f[0]!.height, 900 - 6);
+  // The leg less the other leg's front, less one FRONT_GAP: 2.5 now, so 297.5 not 297.
+  assert.equal(f[0]!.width, 900 - 600 - 2.5);
+  assert.equal(f[1]!.width, 900 - 600 - 2.5);
+  assert.equal(f[0]!.height, 900 - 2.5 * 2);
   // The 135° corner has ONE door across the diagonal, and it is a front like any other: it reaches the cut list.
   const chamferLeaves = cornerFronts(lCorner({ cornerKind: undefined }));
   assert.equal(chamferLeaves.length, 1, 'the 135 has one chamfer door');
