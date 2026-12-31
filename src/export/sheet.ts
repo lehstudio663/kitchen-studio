@@ -140,6 +140,18 @@ export function withHeading(svg: string, text: string): string {
 // the page empty. The ladder reaches down to 1:2 so a small unit fills its sheet, and the 15% rule decides.
 // 100 and up are there for the long elevations: a 13 m wall needs 1:78, and a ladder that stops at 75 printed it
 // past the edge of its own box.
+/**
+ * The sheet's paper, in tenths of a millimetre: landscape, every page, whatever the drawing's own shape.
+ *
+ * It followed the ink's aspect until five pages came back portrait - a 700x1800 fridge, an 800x2100 tall unit, a 250x800
+ * wall unit, a 400x2220 side. He turns pages on the bench with one hand; a sheet he has to turn sideways is a sheet he
+ * reads upside down. A tall drawing is the same landscape page at a bigger scale (1:15, 1:20), which is also the only
+ * version a workshop can measure on. Kept as a function so the guard can read the same number the page is built from.
+ */
+export function pagePaper(): { w: number; h: number } {
+  return { w: 2970, h: 2100 };
+}
+
 export const STANDARD_SCALES = [2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75, 100, 125, 150, 200] as const;
 
 /**
@@ -408,9 +420,11 @@ export async function fitPage(
   const inkW = Math.max(1, ink.x1 - ink.x0);
   const inkH = Math.max(1, ink.y1 - ink.y0);
   // Paper in tenths of a millimetre, so the viewBox and the printed page are the same numbers over ten.
-  const landscape = inkW > inkH;
-  const paperW = landscape ? 2970 : 2100;
-  const paperH = landscape ? 2100 : 2970;
+  // The page is landscape, always. It used to follow the ink's own aspect, and five pages came back portrait: a 700x1800
+  // fridge, an 800x2100 tall unit, a 250x800 wall unit, a 400x2220 side. He turns pages on the bench with one hand - a
+  // sheet he has to turn sideways is a sheet he reads upside down. A tall drawing is not a portrait drawing: it is the
+  // same landscape page at a bigger scale (1:15, 1:20), which is also the only version a workshop can measure on.
+  const { w: paperW, h: paperH } = pagePaper();
   const pad = marginMm * 10;
   const head = 150; // the heading's own band, 15 mm, inside the margin
   const foot = 170; // the footer's own band, 17 mm: the scale and the print note, the bar, and the bar's numbers

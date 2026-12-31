@@ -6,7 +6,7 @@ import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { planSvg } from '../src/render2d/planSvg';
 import { elevationSvg, allElevations } from '../src/render2d/elevationSvg';
 import { cutListSvg } from '../src/render2d/cutListSvg';
-import { STANDARD_SCALES } from '../src/export/sheet';
+import { STANDARD_SCALES, pagePaper } from '../src/export/sheet';
 import { paperFor, PAGE } from '../src/render2d/pageFill';
 import type { Project } from '../src/core/types';
 
@@ -95,4 +95,17 @@ test('every page is landscape: one orientation for the whole sheet', () => {
       assert.ok(paper.w > paper.h, `a ${w}x${h} drawing got a portrait sheet`);
     }
   }
+});
+
+/**
+ * The page is landscape, every page.
+ *
+ * Five pages came back portrait because the paper followed the ink's own aspect. He turns pages on the bench with one
+ * hand; a sheet he has to turn sideways is a sheet he reads upside down.
+ */
+test('the sheet is printed landscape, whatever the unit looks like', () => {
+  const paper = pagePaper();
+  assert.ok(paper.w > paper.h, `the paper is ${paper.w / 10}x${paper.h / 10} mm - portrait`);
+  assert.equal(paper.w, 2970, 'A4 landscape is 297 mm wide');
+  assert.equal(paper.h, 2100, 'and 210 mm tall');
 });
