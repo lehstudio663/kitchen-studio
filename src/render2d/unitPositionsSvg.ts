@@ -142,17 +142,22 @@ const COL_HEADERS = ['الرقم', 'الوحدة', 'الكود', 'الحيطة',
 // Each column is as wide as the longest thing that goes in it at the cell size: «من أول الحيطة» is 13 characters at
 // 52 units and needs 370, a corner's name needs 520. Measured by rendering the page and comparing the text boxes; the
 // table stays 250 mm wide at 1:1, inside the 281 mm a landscape page has.
-const COL_W = [100, 520, 170, 110, 140, 370, 370, 160, 200, 200];
-const ROW_H = 110;
+// Each column is as wide as the widest thing that goes in it - its header OR its data - measured in this face and
+// then held 24 units apart. The old widths were set from the data alone, so «الحيطة» (206 units of ink) was given 110
+// and printed on top of «الكود», and a corner's «ركنة L بضلفتين · رجل A» (568) was given 520 and ran into the wall
+// number. That is what read as «الكود الحخخخخخلى» on the sheet (review, 31 Dec).
+const COL_W = [205, 634, 283, 246, 246, 507, 497, 235, 271, 340];
+const ROW_H = 118;
 /**
  * The cell text, in the sheet's own units (20 to the millimetre): 52 units is 2.60 mm of em, and this face prints 0.72
  * of its em as ink (the gate measured 1.90 mm of em at 1.37 mm of ink), so a cell is 1.87 mm of ink on paper - over the
  * 1.75 mm the bench needs. It used to be 42 and 38 units: 2.10 and 1.90 mm of em, 1.51 and 1.37 mm of ink.
  */
-const CELL_FONT = 56;
-const HEAD_FONT = 60;
+const CELL_FONT = 60;
+const HEAD_FONT = 64;
 const HEAD_Y = 470;
 const BLOCK_W = COL_W.reduce((a, b) => a + b, 0) + 80;
+const COL_TOTAL = COL_W.reduce((a, b) => a + b, 0);
 
 function colOffsets(rightEdge: number): number[] {
   const out: number[] = [];
@@ -208,7 +213,8 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
  * held 2% inside by `fitPage`, is 3175 units; `test/table-pages.test.ts` recomputes it from the page that is produced.
  */
 const PAGE_H_AT_ONE_TO_ONE = 3175;
-const ROWS_PER_PAGE = Math.max(1, Math.floor((PAGE_H_AT_ONE_TO_ONE - HEAD_Y - 200) / ROW_H) * 2);
+// One block to a page, so the page holds what the height allows once - not twice.
+const ROWS_PER_PAGE = Math.max(1, Math.floor((PAGE_H_AT_ONE_TO_ONE - HEAD_Y - 200) / ROW_H));
 
 /** The positions, one SVG per printed page. Two blocks to a page, and every block carries its own header row. */
 export function unitPositionsPages(p: Project, opt: { date?: Date } = {}): string[] {
@@ -216,25 +222,24 @@ export function unitPositionsPages(p: Project, opt: { date?: Date } = {}): strin
   if (!rows.length) return [];
   const today = opt.date ?? new Date();
   void today;
-  const W = BLOCK_W * 2 + 160;
-  const perBlock = ROWS_PER_PAGE / 2;
+  // ONE block to a page. Ten columns of readable Arabic headers need 3464 units (173 mm) and the page has 281 mm, so
+  // two blocks would need 346 mm and the table would have to print at 1:1.4 with a 1.6 mm cell - under the 1.75 mm the
+  // bench needs. A row on a third page costs paper once; a column printed at 1.6 mm costs the workshop every time.
+  const W = BLOCK_W + 160;
   const total = Math.ceil(rows.length / ROWS_PER_PAGE);
   const out: string[] = [];
   for (let page = 0; page < total; page++) {
     const slice = rows.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE);
-    const first = slice.slice(0, perBlock);
-    const second = slice.slice(perBlock);
-    const bodyRows = Math.max(first.length, second.length);
+    const bodyRows = slice.length;
     const H = HEAD_Y + bodyRows * ROW_H + 200;
-    const rightBlock = blockSvg(first, W - 120, HEAD_Y);
-    // The second block's right edge is its own width plus a margin: any further left and its last column runs off the page.
-    const leftBlock = second.length ? blockSvg(second, COL_W.reduce((a, b) => a + b, 0) + 40, HEAD_Y) : '';
+    const rightBlock = blockSvg(slice, W - 120, HEAD_Y);
+    const leftBlock = '';
     const count = total > 1 ? `${rows.length} صف · صفحة ${page + 1} من ${total}` : `${rows.length} صف`;
     out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="unit-positions" data-rows="${slice.length}" data-page="${page + 1}" data-pages="${total}">`
       + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
       + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
       + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" fill="#3b4652">${esc(bidi(count))}</text>`
-      + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة. الجدول متقسّم على عمودين: النص الأول يمين.</text>`
+      + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة.</text>`
       + rightBlock + leftBlock
       + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
       + `</svg>`);

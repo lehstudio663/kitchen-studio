@@ -508,14 +508,14 @@ export async function fitPage(
     }
     const structural = pageInkBox(src, (tag) => /fill="#ffffff"/.test(tag), measure);
     if (structural) {
-      // A stroke is drawn half its width either side of the path, and a mitre can stick out further; 12 units (1.2 mm
-      // of drawing) covers the heaviest line on a sheet and keeps a coordinate box from being tighter than the ink.
-      const PAD = 12;
       // The COORDINATE box decides, alone. A union with the raster was worse than either on its own: the raster is a
       // coarse instrument (1000 and 2400 px, and a hairline falls between two of them), and unioning a box that is too
       // BIG does not add safety - it adds error, and the error turns into a smaller drawing. The raster stays in the
       // gate as a cross-check, where a disagreement is reported instead of being averaged into the page.
-      ink = { x0: structural.x0 - PAD, y0: structural.y0 - PAD, x1: structural.x1 + PAD, y1: structural.y1 + PAD };
+      // No blanket padding. The stroke's own half-width is in the box already, per element and per class; 12 units on
+      // top of it made `marginMm` report 1.2 mm of air that is not on the paper, and a pad added after the box is a
+      // guess standing where a measurement should be (review, 31 Dec).
+      ink = structural;
     }
   }
   const inkW = Math.max(1, ink.x1 - ink.x0);

@@ -65,6 +65,25 @@ export function parseTransform(t: string): Mat {
  */
 const DRAWN = new Set(['text', 'line', 'rect', 'circle', 'ellipse', 'path', 'polygon', 'polyline', 'image', 'use']);
 
+/**
+ * `stroke-width` per class, read out of the page's own `<style>` block.
+ *
+ * The sheet draws its walls, leaves and glass with classes (`.wall{stroke-width:14}`), not with a `stroke-width`
+ * attribute: on one wall page 205 elements carry a class and 138 stroke widths live only in the stylesheet. A stroke is
+ * drawn half its width either side of the path and that half prints, so reading the attribute alone made every one of
+ * those elements a zero-width hairline and the box 0.7 mm of paper tighter on each side than the ink (review, 31 Dec).
+ */
+function styleWidths(svg: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const block of svg.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+    for (const rule of block[1]!.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)) {
+      const w = /stroke-width\s*:\s*([\d.]+)/.exec(rule[2]!);
+      if (w) out.set(rule[1]!, Number(w[1]));
+    }
+  }
+  return out;
+}
+
 export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure?: TextMeasure): InkBox | null {
   let box: InkBox | null = null;
   const take = (x: number, y: number): void => {
@@ -73,6 +92,7 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure
   };
   // Text inherits the family the drawing declares on its root; a text that names its own overrides it.
   const rootFamily = /<svg[^>]*\bfont-family="([^"]*)"/.exec(svg)?.[1] ?? '';
+  const widths = styleWidths(svg);
   const stack: Mat[] = [IDENTITY];
   // Anything that is not drawn is not ink: a definition, a clip path, a mask, a symbol, a marker, a pattern, a
   // gradient, a filter - and anything switched off. Counting them made the box of a 2.8 m wall 13-14 m long, and the
@@ -112,7 +132,27 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure
       const v = new RegExp(`\\b${n}="(-?[\\d.]+)"`).exec(attrs);
       return v ? Number(v[1]) : null;
     };
-    const put = (x: number, y: number): void => { const [px, py] = apply(mat, x, y); take(px, py); };
+    // A stroke is drawn half its width either side of the path, and that half is ink: a 56-unit line on the sheet's
+    // edge printed from -28 to 1028 while the box said 0..1000. The width an element is actually drawn with comes from
+    // its attribute, its inline style, or the class the stylesheet gives it - and a shape with `stroke="none"` has no
+    // stroke to add. A round cap reaches a further half width past the end of the line, which this covers.
+    const styleDecl = /\bstyle="([^"]*)"/.exec(attrs)?.[1] ?? '';
+    const cls = /\bclass="([^"]*)"/.exec(attrs)?.[1] ?? '';
+    const clsW = cls.split(/\s+/).reduce((best, c) => (widths.has(c) ? widths.get(c)! : best), 0);
+    const strokeNone = /\bstroke="none"/.test(attrs) || /stroke\s*:\s*none/.test(styleDecl);
+    const sw = strokeNone
+      ? 0
+      : Number(
+          /\bstroke-width="([\d.]+)"/.exec(attrs)?.[1] ??
+            /stroke-width\s*:\s*([\d.]+)/.exec(styleDecl)?.[1] ??
+            clsW,
+        );
+    const grow = sw > 0 ? (sw / 2) * Math.hypot(mat[0], mat[1]) : 0;
+    const put = (x: number, y: number): void => {
+      const [px, py] = apply(mat, x, y);
+      if (grow > 0) { take(px - grow, py - grow); take(px + grow, py + grow); }
+      take(px, py);
+    };
     if (lower === 'text') {
       const x = num('x'), y = num('y');
       if (x === null || y === null) continue;
@@ -126,7 +166,13 @@ export function pageInkBox(svg: string, skip?: (tag: string) => boolean, measure
       const desc = real ? real.desc : fs * 0.25;
       const half = width / 2;
       const anchor = /text-anchor="(\w+)"/.exec(attrs)?.[1] ?? 'start';
-      const x0 = anchor === 'middle' ? x - half : anchor === 'end' ? x - half * 2 : x;
+      // In right-to-left text `start` is the RIGHT edge: the word runs leftwards from its anchor, and `end` is its left
+      // edge. Reading both as left-to-right put every right-aligned label's width on the wrong side of its anchor. On
+      // the positions table the intro line alone invented 3562 units (178 mm) of ink past the paper's right edge, the
+      // page was fitted to ink that never prints, and the table slid off the paper's left edge - measured on the PDF:
+      // 3.56 mm from the paper edge, 8.36 mm after this line (review, 31 Dec).
+      const rtl = /\bdirection="rtl"/.test(attrs) || /direction\s*:\s*rtl/.test(styleDecl);
+      const x0 = anchor === 'middle' ? x - half : (anchor === 'end') !== rtl ? x - width : x;
       put(x0, y - asc); put(x0 + width, y + desc);
       continue;
     }

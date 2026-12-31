@@ -231,6 +231,13 @@ label.f input.txt{direction:inherit;text-align:start}
     background:#fffdf8;border-top:2px solid #1f2933;border-radius:16px 16px 0 0;box-shadow:0 -10px 30px #00000026;
     padding-top:22px}
   .app.sheet-open .panel{transform:translateY(0);pointer-events:auto}
+  /* On the 3D tab the panel was capped at 28dvh by the rule that shares the screen between the stage and the panel in
+     the wide grid - and that cap followed it onto the phone, where the panel is an overlay with the whole screen under
+     it. At 360x800 the sheet came up 224 px tall holding 737 px of controls, so «ألوان مسطحة» sat 390 px inside it and
+     the owner could not reach the second display mode he asked for without scrolling a sheet he could not see the end
+     of. The overlay takes the same height as every other tab's sheet; the 28dvh cap stays where it belongs, in the
+     wide layout. */
+  .stage.three-mode + .panel{max-height:calc(64dvh - 54px)}
   /* The tab bar is above the sheet, so a tap on a tab is a tap on a tab whatever the sheet is doing. */
   .tabs{position:relative;z-index:70}
   /* The stage gives the sheet its room instead of being covered by it: the drawing and the picked cabinet's card never
