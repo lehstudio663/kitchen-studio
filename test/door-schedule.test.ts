@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
-import { doorRows, doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
+import { doorRows, doorSchedulePages, doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
 import { applianceKindOf } from '../src/core/applianceNames';
 import { isSinkUnit } from '../src/core/baseDetails';
 
@@ -21,10 +21,16 @@ test('every leaf in his kitchen has a row, with its size and its handle', () => 
     assert.ok(['بانل', 'زجاج'].includes(r.face));
     assert.ok(r.handle.length > 0);
   }
-  const svg = doorScheduleSvg(p)!;
-  assert.ok(svg.includes('data-kind="door-schedule"'));
-  assert.ok(svg.includes(`data-rows="${rows.length}"`), 'the page states how many leaves it lists');
-  assert.ok(svg.includes('جدول الضلف'));
+  // The schedule is as many pages as the rows need at 1:1, so the count is stated per page and the pages together
+  // carry every leaf (test/table-pages.test.ts owns the page count and the print size).
+  const pages = doorSchedulePages(p);
+  assert.ok(pages.length >= 1);
+  const listed = pages.reduce((a, x) => a + Number(/data-rows="(\d+)"/.exec(x)![1]), 0);
+  assert.equal(listed, rows.length, 'the pages together state how many leaves are listed');
+  for (const svg of pages) {
+    assert.ok(svg.includes('data-kind="door-schedule"'));
+    assert.ok(svg.includes('جدول الضلف'));
+  }
 });
 
 test('the handle column follows the unit, and a corner leaf is listed by its side', () => {

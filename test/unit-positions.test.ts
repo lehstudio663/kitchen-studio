@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
 import { wallFrames } from '../src/core/room';
-import { unitPositionRows, unitPositionsSvg } from '../src/render2d/unitPositionsSvg';
+import { unitPositionRows, unitPositionsPages, unitPositionsSvg } from '../src/render2d/unitPositionsSvg';
 
 /**
  * Where every unit stands: one page with the wall, the offset from each end, the width, the height and the height off
@@ -60,19 +60,29 @@ test('a free body has no wall, and the page says so instead of inventing a dista
   assert.equal(row.widthMm, Math.round(u.width));
 });
 
-test('the page declares its scale and one row per unit leg', () => {
+test('every page declares its scale and lists one row per unit leg', () => {
   const p = kitchen();
-  const svg = unitPositionsSvg(p)!;
-  assert.match(svg, /data-kind="unit-positions"/);
-  assert.match(svg, /data-scale="20"/);
-  assert.equal((svg.match(/data-kind="position-name"/g) ?? []).length, unitPositionRows(p).length);
-  assert.ok(svg.includes('موقع كل وحدة'));
+  const pages = unitPositionsPages(p);
+  assert.ok(pages.length >= 1);
+  let names = 0;
+  for (const svg of pages) {
+    assert.match(svg, /data-kind="unit-positions"/);
+    assert.match(svg, /data-scale="20"/);
+    assert.ok(svg.includes('موقع كل وحدة'));
+    names += (svg.match(/data-kind="position-name"/g) ?? []).length;
+  }
+  // The table is as many pages as the rows need at 1:1; the pages together carry every leg.
+  assert.equal(names, unitPositionRows(p).length);
 });
 
-test('the table is two blocks on one sheet, each with its own header row', () => {
+test('every block on every page carries its own header row', () => {
   const p = kitchen();
-  const svg = unitPositionsSvg(p)!;
-  const headers = (svg.match(/الوحدة<\/text>/g) ?? []).length;
-  assert.equal(headers, 2, 'a header row per block');
-  assert.equal((svg.match(/data-kind="position-name"/g) ?? []).length, unitPositionRows(p).length);
+  for (const svg of unitPositionsPages(p)) {
+    const rows = Number(/data-rows="(\d+)"/.exec(svg)![1]);
+    assert.ok(rows > 0);
+    // Two blocks to a page, and a block that carries rows carries its own header row: the last page can have one.
+    const headers = (svg.match(/الوحدة<\/text>/g) ?? []).length;
+    assert.ok(headers === 1 || headers === 2, `a header row per block, got ${headers}`);
+    if (headers === 1) assert.ok(rows <= 22, 'a single block only when the rest of the rows fit in one');
+  }
 });

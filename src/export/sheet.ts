@@ -16,9 +16,9 @@ import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
 import { detailPageTitle, unitDetailSvg } from '../render2d/unitDetailSvg';
-import { doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
+import { doorSchedulePages, doorScheduleSvg, doorRows } from '../render2d/doorScheduleSvg';
 import { pointsScheduleSvg, pointRows } from '../render2d/pointsScheduleSvg';
-import { unitPositionsSvg, unitPositionRows } from '../render2d/unitPositionsSvg';
+import { unitPositionsPages, unitPositionsSvg, unitPositionRows } from '../render2d/unitPositionsSvg';
 import { separatorsSvg, separatorRows } from '../render2d/separatorsSvg';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
@@ -304,8 +304,30 @@ export function dropGroup(svg: string, kind: string): string {
  * dropped, and the page fits what is left. The wall's page and the wall's drawing cannot disagree about the box
  * because there is one box.
  */
+
+/**
+ * No text prints smaller than a workshop can read, measured where the placement is known.
+ *
+ * A drawing carries its own idea of its scale and the frame places it by another, so a floor written into the drawing came
+ * out 0.30 mm on the paper: twenty elevation pages, three door schedules and a points page were under 1.6 mm, some at
+ * 0.75. The page knows `scale(k)` and therefore knows that a millimetre of paper is 10/k drawing units; the floor is
+ * applied there, to the finished drawing, once.
+ */
+export function legibleOnPage(svg: string): string {
+  const placed = /scale\(([\d.]+)\)/.exec(svg);
+  const declared = /data-scale="([\d.]+)"/.exec(svg);
+  // a page that has not been placed yet states its own scale; the units per paper millimetre are the scale itself
+  const unitsPerPaperMm = placed ? 10 / Number(placed[1]) : declared ? Number(declared[1]) : 0;
+  if (!unitsPerPaperMm) return svg;
+  const floor = (mm: number): number => mm * unitsPerPaperMm;
+  let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(1.6) ? m : `font-size="${floor(1.6).toFixed(1)}"`));
+  out = out.replace(/(\.[\w-]+\{[^}]*?)font-size:[\d.]+px/g, (_m, head: string) => `${head}font-size:${floor(1.6).toFixed(1)}px`);
+  out = out.replace(/(\.dim\{[^}]*?)font-size:[\d.]+px/, (_m, head: string) => `${head}font-size:${floor(2.5).toFixed(1)}px`);
+  return out;
+}
+
 export function wallPageSvg(svg: string): string {
-  let out = svg;
+  let out = legibleOnPage(svg);
   // The unit table is on the cut list, the hardware list has its own page, the 1:2 section is a detail of a profile,
   // and the title block belongs to the plan, which carries the project, the client, the date and the finishes.
   // The key lives in the page's heading band, drawn by the frame from the same classes, so the drawing's own key row
@@ -425,7 +447,12 @@ export async function fitPage(
   // printed 1:10 over a drawing at 1:7.5 — the page told the workshop to measure the drawing with a bar that was right
   // and a number that was 1.33x wrong. The drawing declares its own units per millimetre, and the printed scale is
   // computed from it: one fit, one place, no second path.
-  const unitPerMm = Number(/data-unit-per-mm="([\d.]+)"/.exec(src)?.[1] ?? '1') || 1;
+  // A table is not a drawing. `data-no-scale` says the sheet prints at the size it declares, and `data-scale` on those
+  // two sheets is their own units per millimetre (20 units to the millimetre), not a drawing scale. Read as 1 unit = 1 mm
+  // they were fitted like a 2.9 m drawing and printed at 1:66: the door schedule's text came out 0.70 mm on paper and the
+  // unit positions 1.08 mm, which is a table nobody reads at a bench.
+  const tableUnits = /data-no-scale="1"/.test(src) ? Number(/data-scale="([\d.]+)"/.exec(src)?.[1] ?? '0') : 0;
+  const unitPerMm = Number(/data-unit-per-mm="([\d.]+)"/.exec(src)?.[1] ?? '1') || tableUnits || 1;
   // The scale is picked from the fit, and the fit is measured from ink — so a thin line the measurement missed, or a
   // text halo it read as white, leaves the drawing larger than the box it was fitted to. It then prints off the paper:
   // a dimension chain reached the top edge of page 9 and the levels column reached the left edge of page 6. The guard
@@ -558,7 +585,19 @@ export async function fitPage(
       return `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`${name}1:${String(Number(l.ratio.toFixed(2)))}`)}</text>`;
     }).join('');
   const body = src.replace(/<\/svg>\s*$/, '');
-  const opened = body.replace(/<svg[^>]*>/, '');
+  // No text on the page prints smaller than a workshop can read, and this is the only place that knows how big a
+  // drawing unit is on the paper: `perMm` is paper tenths per unit, so a millimetre of paper is 10/perMm units. The
+  // drawings tried to enforce their own floor and got it wrong twice - the drawing assumes a scale and the sheet picks
+  // another - so the floor is applied where the placement is known, to every page, once.
+  const unitsPerPaperMm = 10 / perMm;
+  const floorUnits = (mm: number): number => mm * unitsPerPaperMm;
+  const legible = (svg: string): string => {
+    let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floorUnits(1.6) ? m : `font-size="${floorUnits(1.6).toFixed(1)}"`));
+    // the dimension figures are a style rule, not an attribute: 2.5 mm on the paper, the owner's floor for a number
+    out = out.replace(/(\.dim\{[^}]*?)font-size:[\d.]+px/, `$1font-size:${Math.max(0, floorUnits(2.5)).toFixed(1)}px`);
+    return out;
+  };
+  const opened = legible(body.replace(/<svg[^>]*>/, ''));
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
   lastPageFrames.push({
     scale: noScale ? 0 : printedScale,
@@ -790,8 +829,8 @@ export function sheetPageTotal(p: Project, opts?: { shot?: boolean }): number {
   if (opts?.shot) n += 1;
   n += wallFrames(p.room).length;
   n += p.units.filter((u) => !u.panel).length;
-  if (doorScheduleSvg(p)) n += 1;
-  if (unitPositionsSvg(p)) n += 1;
+  n += doorSchedulePages(p).length;
+  n += unitPositionsPages(p).length;
   if (separatorsSvg(p)) n += 1;
   if (pointsScheduleSvg(p)) n += 1;
   if (cutListRows(p).length) n += cutListPages(p).length;
@@ -929,19 +968,23 @@ export async function sheetPdf(
     await addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
-  const doorsRaw = doorScheduleSvg(p);
-  if (doorsRaw) {
-    const doors = await fitPage(doorsRaw, 'جدول الضلف');
+  // The schedule is as many pages as the rows need at 1:1: the table is text, and text is printed at the size it was
+  // written at, not fitted to the page like a drawing. One page per 23 rows, headings on every one.
+  const doorPages = doorSchedulePages(p);
+  for (const [i, raw] of doorPages.entries()) {
+    const doors = await fitPage(raw, 'جدول الضلف');
     const d = await raster(doors, 2400, 'image/jpeg');
-    await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف (${doorRows(p).length} ضلفة)`);
+    const tail = doorPages.length > 1 ? ` (${i + 1}/${doorPages.length})` : '';
+    await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف${tail} (${doorRows(p).length} ضلفة)`);
   }
   // Where every unit stands: the wall, the offset from each end, the width and the height off the floor, one page.
   // A reader who has to find one cabinet otherwise walks three pages to do it.
-  const positionsRaw = unitPositionsSvg(p);
-  if (positionsRaw) {
-    const positions = await fitPage(positionsRaw, 'موقع كل وحدة');
+  const posPages = unitPositionsPages(p);
+  for (const [i, raw] of posPages.entries()) {
+    const positions = await fitPage(raw, 'موقع كل وحدة');
     const pos = await raster(positions, 2400, 'image/jpeg');
-    await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة (${unitPositionRows(p).length} صف)`);
+    const tail = posPages.length > 1 ? ` (${i + 1}/${posPages.length})` : '';
+    await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة${tail} (${unitPositionRows(p).length} صف)`);
   }
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
   const sepsRaw = separatorsSvg(p);

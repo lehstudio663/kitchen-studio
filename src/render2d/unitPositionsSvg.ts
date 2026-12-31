@@ -185,25 +185,49 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
   return head + rule + body;
 }
 
-export function unitPositionsSvg(p: Project, opt: { date?: Date } = {}): string | null {
+/**
+ * The rows one page holds at 1:1.
+ *
+ * Same rule as the door schedule: the table prints at the size it is drawn (20 units to the millimetre), so the text
+ * keeps its 1.9 mm, and the page holds what fits instead of the table shrinking to fit the page. 162 mm of ink box,
+ * held 2% inside by `fitPage`, is 3175 units; `test/table-pages.test.ts` recomputes it from the page that is produced.
+ */
+const PAGE_H_AT_ONE_TO_ONE = 3175;
+const ROWS_PER_PAGE = Math.max(1, Math.floor((PAGE_H_AT_ONE_TO_ONE - HEAD_Y - 200) / ROW_H) * 2);
+
+/** The positions, one SVG per printed page. Two blocks to a page, and every block carries its own header row. */
+export function unitPositionsPages(p: Project, opt: { date?: Date } = {}): string[] {
   const rows = unitPositionRows(p);
-  if (!rows.length) return null;
+  if (!rows.length) return [];
   const today = opt.date ?? new Date();
-  const half = Math.ceil(rows.length / 2);
-  const first = rows.slice(0, half);
-  const second = rows.slice(half);
+  void today;
   const W = BLOCK_W * 2 + 160;
-  const bodyRows = Math.max(first.length, second.length);
-  const H = HEAD_Y + bodyRows * ROW_H + 200;
-  const rightBlock = blockSvg(first, W - 120, HEAD_Y);
-  // The second block's right edge is its own width plus a margin: any further left and its last column runs off the page.
-  const leftBlock = second.length ? blockSvg(second, COL_W.reduce((a, b) => a + b, 0) + 40, HEAD_Y) : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="unit-positions" data-rows="${rows.length}">`
-    + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
-    + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${rows.length} صف`))}</text>`
-    + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة. الجدول متقسّم على عمودين: النص الأول يمين.</text>`
-    + rightBlock + leftBlock
-    + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
-    + `</svg>`;
+  const perBlock = ROWS_PER_PAGE / 2;
+  const total = Math.ceil(rows.length / ROWS_PER_PAGE);
+  const out: string[] = [];
+  for (let page = 0; page < total; page++) {
+    const slice = rows.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE);
+    const first = slice.slice(0, perBlock);
+    const second = slice.slice(perBlock);
+    const bodyRows = Math.max(first.length, second.length);
+    const H = HEAD_Y + bodyRows * ROW_H + 200;
+    const rightBlock = blockSvg(first, W - 120, HEAD_Y);
+    // The second block's right edge is its own width plus a margin: any further left and its last column runs off the page.
+    const leftBlock = second.length ? blockSvg(second, COL_W.reduce((a, b) => a + b, 0) + 40, HEAD_Y) : '';
+    const count = total > 1 ? `${rows.length} صف · صفحة ${page + 1} من ${total}` : `${rows.length} صف`;
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="unit-positions" data-rows="${slice.length}" data-page="${page + 1}" data-pages="${total}">`
+      + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
+      + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
+      + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(count))}</text>`
+      + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة. الجدول متقسّم على عمودين: النص الأول يمين.</text>`
+      + rightBlock + leftBlock
+      + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
+      + `</svg>`);
+  }
+  return out;
+}
+
+/** The first page, for the callers that draw one sheet. The export walks `unitPositionsPages`. */
+export function unitPositionsSvg(p: Project, opt: { date?: Date } = {}): string | null {
+  return unitPositionsPages(p, opt)[0] ?? null;
 }

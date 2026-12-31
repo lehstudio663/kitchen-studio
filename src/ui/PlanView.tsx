@@ -8,6 +8,8 @@ import type { Project, StraightUnit } from '../core/types';
 import { layerOf, unitFootprint } from '../core/units';
 import { updateUnit } from '../model/commands';
 import { planSvg } from '../render2d/planSvg';
+import { clampView, fitToStage, zoomAt, type Box } from '../render2d/viewport';
+import { nearestWall } from '../render2d/wallPick';
 import { snapAlong } from './logic';
 import type { Store } from './store';
 
@@ -20,27 +22,28 @@ function viewBoxOf(svg: string): VB {
 }
 
 /**
- * Fit the plan into the stage, then give it air: the zoom buttons, the legend and the issue button sit on
- * top of the stage, and the panel below it covers the bottom edge, so the drawing is pulled in far enough
- * that no overlay lands on a dimension chain.
+ * The stage a drawing is fitted into, and the drawing's own bounds: the whole answer is in `render2d/viewport`, where
+ * the numbers can be checked without a screen. This file only feeds it what it measured.
  */
-function fit(vb: VB, aspect: number): VB {
-  let { w, h } = vb;
-  if (w / h < aspect) w = h * aspect; else h = w / aspect;
-  const mx = w * 0.07;
-  const my = h * 0.09;
-  return { x: vb.x + vb.w / 2 - w / 2 - mx, y: vb.y + vb.h / 2 - h / 2 - my * 0.6, w: w + mx * 2, h: h + my * 2 };
-}
+const stageOf = (el: HTMLDivElement | null): { w: number; h: number } => {
+  const r = el?.getBoundingClientRect();
+  return { w: r?.width ?? 390, h: r?.height ?? 390 };
+};
 
 const poly = (pts: Vec[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-export function PlanView({ store, project, fitSignal }: { store: Store; project: Project; fitSignal: number }) {
+export function PlanView({ store, project, fitSignal, onAspect }: { store: Store; project: Project; fitSignal: number; onAspect?: (a: number | null) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLDivElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
   const [vb, setVb] = useState<VB | null>(null);
+  /** What is actually drawn, chains included. Every fit and every clamp is measured against this. */
+  const content = useRef<Box | null>(null);
+  /** The user has zoomed or panned: a resize must not throw his view away. */
+  const touched = useRef(false);
   const [px, setPx] = useState(390);
-  const svgText = useMemo(() => planSvg(project, { fontScale: 2.4 }), [project]);
+  const selWall = store.ui.selWall;
+  const svgText = useMemo(() => planSvg(project, { fontScale: 2.4, selectedWall: selWall }), [project, selWall]);
   /**
    * The red outline on the plan is for a unit that is WRONG — a corner that cannot be built, a unit outside its wall.
    * A warning is not wrong: «باقي 140 مم» is a note about the wall, not a fault in the cabinet, and drawing the whole run
@@ -56,9 +59,16 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     const r = box.current?.getBoundingClientRect();
     if (!r || !r.width) return;
     setPx(r.width);
-    const aspect = r.width / r.height;
+    const fitTo = (c: Box): void => {
+      content.current = c;
+      touched.current = false; // a fit is the one view the user has not chosen
+      onAspect?.(c.w / c.h);
+      // Centred, not pinned to the top: the stage now has a band of its own at the foot, so the paper above and below
+      // the drawing is split evenly - a drawing glued to the top of an empty strip reads as a broken screen, not a big one.
+      setVb(fitToStage(c, { w: r.width, h: r.height }, undefined, 'center'));
+    };
     const fromViewBox = (): void => {
-      setVb(fit(viewBoxOf(planSvg(store.history.present, { fontScale: 2.4 })), aspect));
+      fitTo(viewBoxOf(planSvg(store.history.present, { fontScale: 2.4 })));
     };
     // The SVG's own viewBox is the room, not the drawing: the dimension chains sit outside it, and on a phone the
     // top band was cut off - the window's 1200 was not on screen at all. The drawn content's real bounds include
@@ -69,7 +79,7 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
       try {
         const b = el?.getBBox();
         if (b && b.width > 0 && b.height > 0) {
-          setVb(fit({ x: b.x, y: b.y, w: b.width, h: b.height }, aspect));
+          fitTo({ x: b.x, y: b.y, w: b.width, h: b.height });
           return;
         }
       } catch { /* not laid out yet: fall back to the viewBox */ }
@@ -78,6 +88,36 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
+
+  /**
+   * The container's size at the moment of the fit is not its size a frame later.
+   *
+   * The fit ran once, off the width the stage had while the phone's bottom sheet was still settling: measured at 600 and
+   * laid out at 720, the drawing came out at 83% of the screen instead of the 92% it was fitted to, and nothing put it
+   * right until the user tapped «ملاءمة». So the stage is watched: whenever its size changes and the user has not moved
+   * the view himself, the drawing is fitted again to the box it actually has.
+   */
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const last = { w: 0, h: 0 };
+    const ro = new ResizeObserver((entries) => {
+      const r = entries[entries.length - 1]?.contentRect;
+      if (!r || !r.width || !r.height || !content.current) return;
+      if (Math.abs(r.width - last.w) < 0.5 && Math.abs(r.height - last.h) < 0.5) return; // the same box: nothing to do
+      // The phone turned. A zoom is a share of the frame it was made in, and that frame is gone: the view is refitted
+      // and the user's zoom is dropped, because keeping it would show him a piece of the kitchen he did not choose.
+      const turned = last.w > 0 && Math.abs(r.width / r.height - last.w / last.h) > 0.02;
+      last.w = r.width;
+      last.h = r.height;
+      if (turned) touched.current = false;
+      else if (touched.current) return; // a width change alone keeps the view he set
+      setPx(r.width);
+      setVb(fitToStage(content.current, { w: r.width, h: r.height }, undefined, 'center'));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const svg = baseRef.current?.querySelector('svg');
@@ -125,7 +165,7 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     }
     const h = hit(w);
     if (h.unit) {
-      store.setUi({ selUnit: h.unit, selOpening: null });
+      store.setUi({ selUnit: h.unit, selOpening: null, selWall: null });
       const u = store.project.units.find((x) => x.id === h.unit);
       if (u && u.shape === 'straight') {
         const f = wallFrames(store.project.room)[u.wall]!;
@@ -140,7 +180,10 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     } else if (h.opening) {
       store.setUi({ selOpening: h.opening, selUnit: null });
     } else {
-      store.setUi({ selUnit: null, selOpening: null });
+      // Nothing under the finger but the room: the nearest wall within a thumb, or no wall at all. A plan is read wall
+      // by wall - «الحيطة دي كام؟» - and the tap used to clear everything and say nothing.
+      const wallHit = nearestWall(store.project, w, 300 * (vb!.w / (box.current?.clientWidth || 390)));
+      store.setUi({ selUnit: null, selOpening: null, selWall: wallHit ? wallHit.wall : null });
     }
     gesture.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, vb };
   };
@@ -152,6 +195,7 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
     const r = box.current!.getBoundingClientRect();
     if (!g) return;
     if (g.kind === 'pinch' && ptrs.current.size >= 2) {
+      touched.current = true;
       const [a, b] = [...ptrs.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       const v0 = g.vb as VB;
@@ -159,10 +203,11 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
       const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       const cx = v0.x + ((mx - r.left) / r.width) * v0.w, cy = v0.y + ((my - r.top) / r.height) * v0.h;
       const w = v0.w * f, h = v0.h * f;
-      setVb({ x: cx - ((mx - r.left) / r.width) * w, y: cy - ((my - r.top) / r.height) * h, w, h });
+      setVb(clampView({ x: cx - ((mx - r.left) / r.width) * w, y: cy - ((my - r.top) / r.height) * h, w, h }, content.current ?? { x: cx, y: cy, w, h }));
     } else if (g.kind === 'pan') {
+      touched.current = true;
       const v0 = g.vb as VB, k = v0.w / r.width;
-      setVb({ ...v0, x: v0.x - (e.clientX - (g.sx as number)) * k, y: v0.y - (e.clientY - (g.sy as number)) * k });
+      setVb(clampView({ ...v0, x: v0.x - (e.clientX - (g.sx as number)) * k, y: v0.y - (e.clientY - (g.sy as number)) * k }, content.current ?? v0));
     } else if (g.kind === 'freedrag') {
       if (!g.moved && Math.hypot(e.clientX - (g.sx as number), e.clientY - (g.sy as number)) < 6) return;
       g.moved = true;
@@ -197,10 +242,17 @@ export function PlanView({ store, project, fitSignal }: { store: Store; project:
 
   const zoom = (f: number) => {
     if (!vb) return;
-    const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2;
-    setVb({ x: cx - (vb.w * f) / 2, y: cy - (vb.h * f) / 2, w: vb.w * f, h: vb.h * f });
+    // Zoom about the middle of what is on screen, then hold the drawing in view: five taps used to take the whole
+    // kitchen out of the frame and leave a blank screen.
+    const focus = { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 };
+    touched.current = true;
+    setVb(zoomAt(vb, f, focus, content.current ?? undefined));
   };
-  const onWheel = (e: React.WheelEvent) => zoom(e.deltaY > 0 ? 1.15 : 0.87);
+  const onWheel = (e: React.WheelEvent) => {
+    if (!vb) return;
+    touched.current = true;
+    setVb(zoomAt(vb, e.deltaY > 0 ? 1.15 : 0.87, toWorld(e.clientX, e.clientY), content.current ?? undefined));
+  };
 
   const selU = project.units.find((u) => u.id === store.ui.selUnit);
   const selO = project.openings.find((o) => o.id === store.ui.selOpening);

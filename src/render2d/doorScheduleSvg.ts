@@ -63,26 +63,54 @@ export function doorRows(p: Project): DoorRow[] {
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function doorScheduleSvg(p: Project, opt: { date?: Date } = {}): string | null {
+/**
+ * A page of a table holds what fits at 1:1 and no more.
+ *
+ * The tables are printed at the size they are drawn: 20 units to the millimetre, so the text keeps the size the design
+ * gave it (2.3 mm here). They used to be fitted to the page like a drawing, and the door schedule came out at 1:66 with
+ * 0.70 mm text - a table nobody reads at a bench. The height below is the page's ink box at that size: A4 landscape,
+ * 8 mm margins, a 15 mm heading band and a 17 mm footer band leave 162 mm, and `fitPage` holds the fit 2% inside its
+ * box, so 162 mm x 0.98 = 158.8 mm = 3175 units is what still prints at 1:1. `test/table-pages.test.ts` recomputes that
+ * from the produced page and fails if a page ever needs shrinking.
+ */
+const PAGE_H_AT_ONE_TO_ONE = 3175;
+const W = 2900, ROW_H = 110, HEAD = 420, TAIL = 200;
+const ROWS_PER_PAGE = Math.max(1, Math.floor((PAGE_H_AT_ONE_TO_ONE - HEAD - TAIL) / ROW_H));
+
+/** The schedule, one SVG per printed page. Each page repeats the column headings: a page of numbers with no headings
+ *  above them is a page the workshop cannot read, and «٢/٣» in the title is how he knows there is more. */
+export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string[] {
   const rows = doorRows(p);
-  if (!rows.length) return null;
+  if (!rows.length) return [];
   const today = opt.date ?? new Date();
-  const W = 2900, rowH = 110, head = 420;
-  const H = head + rows.length * rowH + 200;
+  void today;
   // Wide enough apart that «شمال» and «بروفايل مدمج» do not read as one line: the last two columns were 240 apart
   // and the two words ran together.
   const cols = [W - 200, W - 640, W - 1010, W - 1310, W - 1560, W - 1760, W - 2010];
   const titles = ['الوحدة', 'الموضع', 'العرض', 'الارتفاع', 'الوش', 'المفصلة', 'المقبض'];
-  const cells = rows.map((r, i) => {
-    const y = head + (i + 1) * rowH;
-    const vals = [r.unit, r.where, fmtMm(r.widthMm), fmtMm(r.heightMm), r.face, r.hinge, r.handle];
-    return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
-  }).join('');
-  const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${head}" text-anchor="start" direction="rtl" font-size="50" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="door-schedule" data-rows="${rows.length}">`
-    + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
-    + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
-    + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${rows.length} ضلفة`))}</text>`
-    + headRow + cells
-    + `</svg>`;
+  const total = Math.ceil(rows.length / ROWS_PER_PAGE);
+  const out: string[] = [];
+  for (let page = 0; page < total; page++) {
+    const slice = rows.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE);
+    const H = HEAD + slice.length * ROW_H + TAIL;
+    const cells = slice.map((r, i) => {
+      const y = HEAD + (i + 1) * ROW_H;
+      const vals = [r.unit, r.where, fmtMm(r.widthMm), fmtMm(r.heightMm), r.face, r.hinge, r.handle];
+      return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="46" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
+    }).join('');
+    const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${HEAD}" text-anchor="start" direction="rtl" font-size="50" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
+    const count = total > 1 ? `${rows.length} ضلفة · صفحة ${page + 1} من ${total}` : `${rows.length} ضلفة`;
+    out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="door-schedule" data-rows="${slice.length}" data-page="${page + 1}" data-pages="${total}">`
+      + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
+      + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
+      + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(count))}</text>`
+      + headRow + cells
+      + `</svg>`);
+  }
+  return out;
+}
+
+/** The first page of the schedule, for the callers that draw one sheet. The export walks `doorSchedulePages`. */
+export function doorScheduleSvg(p: Project, opt: { date?: Date } = {}): string | null {
+  return doorSchedulePages(p, opt)[0] ?? null;
 }
