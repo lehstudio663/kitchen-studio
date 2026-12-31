@@ -487,6 +487,14 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
 function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Unit; t: Strings; lang: 'ar' | 'en' }) {
   const [armedKey, confirmTap] = useConfirm();
   const up = (patch: Partial<Unit>) => store.apply(updateUnit(u.id, patch));
+  // The separator command hands the project back unchanged when it cannot pay for the panel. A button that does
+  // nothing and says nothing is the worst answer, so the app says why instead.
+  const addSep = (side: 'before' | 'after') => {
+    const now = store.project;
+    const next = addSeparator(u.id, side, newId('u'))(now);
+    if (next === now) { store.note(t.sepNoRoom); return; }
+    store.apply(() => next);
+  };
   const optNum = (label: string, key: 'doors' | 'drawers' | 'shelves', testId?: string) => (
     <NumField label={label} testId={testId} value={u[key] ?? 0} min={0} onCommit={(n) => up({ [key]: Math.round(n) } as Partial<Unit>)} />
   );
@@ -529,8 +537,8 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
       {u.shape === 'straight' && u.category === 'appliance' && !u.panel && (
         <div data-testid="separator-buttons" style={{ marginTop: 8 }}>
           <div className="grid2">
-            <button className="btn sm" data-testid="sep-before" onClick={() => store.apply(addSeparator(u.id, 'before', newId('u')))}>{t.sepBefore}</button>
-            <button className="btn sm" data-testid="sep-after" onClick={() => store.apply(addSeparator(u.id, 'after', newId('u')))}>{t.sepAfter}</button>
+            <button className="btn sm" data-testid="sep-before" onClick={() => addSep('before')}>{t.sepBefore}</button>
+            <button className="btn sm" data-testid="sep-after" onClick={() => addSep('after')}>{t.sepAfter}</button>
           </div>
           <div className="muted" style={{ marginTop: 4 }}>{t.sepHint}</div>
         </div>

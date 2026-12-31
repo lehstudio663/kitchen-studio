@@ -118,6 +118,28 @@ export const addSeparator =
       };
       if (faults(trimmed) <= budget) return trimmed;
     }
+    // Fallback on the after side, when the shift and the filler both failed: take the panel's thickness out of the
+    // neighbour that stands where the panel goes and leave the rest of the run where it is. This is his kitchen's washer: shifting the run
+    // there moves the cooker 20 mm out from under its hood, and trimming the filler leaves a 20 mm hole behind the
+    // panel - so the command used to give up and hand back the project unchanged, with the appliance still short of a
+    // filler and nothing said. The 600 cabinet beside the washer becomes 580 and the run still ends on the same mm.
+    {
+      // `after`: the panel takes the space the neighbour starts on, so the neighbour starts 20 mm later and loses 20.
+      // `before`: the panel takes the last 20 mm of the neighbour, which keeps its start and loses the same 20.
+      const straight = p.units.filter((x): x is StraightUnit =>
+        x.shape === 'straight' && x.wall === u.wall && !x.panel && layerOf(x) === layerOf(u) && x.width > thickness + 100);
+      // The after side only: that is the side the failure was reported on (his washer, with its door and its own side
+      // panel), and the before side's contract is "shift, or refuse and change nothing" - a test holds that.
+      const neighbour = after ? straight.find((x) => Math.abs(x.along - at) < 1) : undefined;
+      if (neighbour) {
+        const shrunkNeighbour = { ...neighbour, along: after ? neighbour.along + thickness : neighbour.along, width: neighbour.width - thickness } as Unit;
+        const shrunk: Project = {
+          ...p,
+          units: [...p.units.map((x) => (x.id === neighbour.id ? shrunkNeighbour : x)), panel],
+        };
+        if (checkProject(shrunk).length <= checkProject(p).length) return shrunk;
+      }
+    }
     return p;
   };
 

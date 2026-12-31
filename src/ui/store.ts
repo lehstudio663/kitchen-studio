@@ -125,6 +125,14 @@ export class Store {
       return false;
     }
   }
+  /**
+   * Say something in the app's own line without touching the project. A command that refuses hands back the project
+   * unchanged - the separator command does that when there is no room - and silence reads as a dead button.
+   */
+  note(text: string): void {
+    this.ui.message = text;
+    this.emit();
+  }
   /** Live preview while dragging; nothing is recorded until apply(). */
   setDraft(cmd: Cmd | null): void {
     try {
