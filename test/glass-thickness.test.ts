@@ -90,3 +90,23 @@ test('the cut list carries the thickness the label prints, for glass and for a b
   const eight = cutListRows({ ...p, units: p.units.map((x) => (x.id === u.id ? { ...x, glassThickness: 8 } : x)) });
   assert.ok(eight.some((r) => r.bar === 'زجاج' && r.thicknessMm === 8), 'the cut list ignored the unit thickness');
 });
+
+test('the detail page and the cut list read the same FIELD, not the same number', () => {
+  // Two outputs of one unit: the page a fitter reads and the list a glazier cuts from. If one of them starts reading a
+  // constant of its own - a 4 written in a label, a 6 written into a row - they part company only when the unit's own
+  // thickness differs from that constant, which is the case this holds: 6, then 8, on the same kitchen.
+  const p = reference();
+  const u = glazedUnit(p);
+  // The unit is renamed for the test: «علوي» is the name of a dozen units in this kitchen, and a row found by that
+  // name could belong to any of them - a test that reads someone else's glass proves nothing about this one.
+  const named = { ...u, name: 'علوي تجربة الزجاج' };
+  const base = { ...p, units: p.units.map((x) => (x.id === u.id ? named : x)) };
+  for (const mm of [GLASS_MM, 8]) {
+    const one = { ...base, units: base.units.map((x) => (x.id === u.id ? { ...named, glassThickness: mm } : x)) };
+    const printed = printedThickness(unitDetailSvg(one, u.id)!);
+    const rows = cutListRows(one).filter((r) => r.bar === 'زجاج' && r.units.some((n) => n.includes(named.name)));
+    assert.ok(rows.length > 0, `no glass row for ${u.name}`);
+    assert.ok(rows.every((r) => r.thicknessMm === mm), `the cut list says ${rows[0]!.thicknessMm} while the page says ${printed}`);
+    assert.equal(printed, mm, `the page says ${printed} while the unit is glazed with ${mm}`);
+  }
+});

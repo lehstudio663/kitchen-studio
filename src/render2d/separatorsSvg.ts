@@ -47,6 +47,19 @@ export function separatorRows(p: Project): SeparatorRow[] {
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const dash = (v: number | null): string => (v === null ? '—' : fmtMm(v));
+/**
+ * The line under the title: the thickness when the page has only one, and no number when it has several.
+ *
+ * It said «الفاصل لوح ٢٠ مم» whatever the rows were, and `addSeparator` takes a thickness of its own - so a page of
+ * 40 mm spacers described itself as 20 mm and the only number on it was wrong. A page that cannot state one number
+ * states none and sends the reader to the table, which has a «السمك» column for every row: a page that is silent is
+ * better than a page that lies (owner, 31 Dec).
+ */
+function thicknessNote(rows: SeparatorRow[]): string {
+  const one = [...new Set(rows.map((r) => r.thicknessMm))];
+  const head = one.length === 1 ? `الفاصل لوح ${fmtMm(one[0]!)} مم` : 'الفاصل لوح بسُمك الوحدة، وكل فاصل بسُمكه';
+  return `${head} واقف جنب الجهاز، مش خزانة: مالوش أبواب ولا أدراج.${one.length === 1 ? '' : ' التفصيل في الجدول.'}`;
+}
 
 export function separatorsSvg(p: Project, opt: { date?: Date } = {}): string | null {
   const rows = separatorRows(p);
@@ -88,7 +101,7 @@ export function separatorsSvg(p: Project, opt: { date?: Date } = {}): string | n
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 160}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">الفواصل</text>`
     + `<text x="${W - 160}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(`${rows.length} فاصل`))}</text>`
-    + `<text x="${W - 160}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">الفاصل لوح ٢٠ مم واقف جنب الجهاز، مش خزانة: مالوش أبواب ولا أدراج.</text>`
+    + `<text x="${W - 160}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">${esc(bidi(thicknessNote(rows)))}</text>`
     + headRow
     + body
     + `<text x="${W - 160}" y="${H - 60}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`

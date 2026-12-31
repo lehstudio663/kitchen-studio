@@ -1,4 +1,5 @@
-import { bidi } from '../core/format';
+import { bidi, fmtMm } from '../core/format';
+import { SEPARATOR_MM } from '../model/commands';
 import type { Project } from '../core/types';
 import { pointsOf } from '../core/points';
 import { createProject } from '../model/project';
@@ -78,11 +79,13 @@ export function legendSvg(p: Project): string {
     cell: unitCell((mini) => { mini.units = [{ shape: 'corner', id: 'k', name: 'ركنة', category: 'base', vertex: 0, legA: 900, legB: 900, cornerKind: 'lFold', depthA: 580, depthB: 580, height: 850, elevation: 0 } as never]; }),
   });
   rows.push({
-    label: 'فاصل ٢٠ مم — لوح بين وحدتين، بلون الوحدة وحدّه الخاص',
+    // The key names the thickness a separator is ADDED at, from the one constant that decides it: `addSeparator`
+    // takes a custom thickness, and a key that wrote «٢٠» would describe a 40 mm spacer as a 20 mm one.
+    label: `فاصل ${fmtMm(SEPARATOR_MM)} مم — لوح بين وحدتين، بلون الوحدة وحدّه الخاص`,
     cell: unitCell((mini) => {
       mini.units = [
-        { shape: 'straight', id: 'f', name: 'فاصل', category: 'base', panel: true, wall: 0, along: 0, width: 20, depth: 580, height: 850, elevation: 0 } as never,
-        { shape: 'straight', id: 'n', name: 'قاعدة', category: 'base', wall: 0, along: 20, width: 600, depth: 580, height: 850, elevation: 0 },
+        { shape: 'straight', id: 'f', name: 'فاصل', category: 'base', panel: true, wall: 0, along: 0, width: SEPARATOR_MM, depth: 580, height: 850, elevation: 0 } as never,
+        { shape: 'straight', id: 'n', name: 'قاعدة', category: 'base', wall: 0, along: SEPARATOR_MM, width: 600, depth: 580, height: 850, elevation: 0 },
       ];
     }),
   });

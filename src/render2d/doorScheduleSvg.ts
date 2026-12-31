@@ -6,6 +6,7 @@ import { isSinkUnit } from '../core/baseDetails';
 import type { Project } from '../core/types';
 import { unitRefs } from '../core/unitRef';
 import { roundHalfMm, roundRowToHalf } from '../core/format';
+import { FRONT_GAP } from '../core/frontMath';
 
 /**
  * The door schedule.
@@ -132,7 +133,7 @@ export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string
       // The reveal is not on the sheet anywhere: a workshop searched all 63 pages for «2.5» and found only the 20 mm
       // spacer, so the only number that explains why a row of leaves does not add up to its cabinet was missing from
       // the page. One line under the table, not a column: 69 rows of «٢٫٥» is noise, one line is the rule.
-      + `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 130}" text-anchor="start" direction="rtl" font-size="56" fill="#3b4652" data-kind="door-gap-note">${esc(bidi('الفاصل الأمامي 2.5 مم بين كل ضلفتين — الضلفة الأخيرة بالطرح'))}</text>`
+      + `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 130}" text-anchor="start" direction="rtl" font-size="56" fill="#3b4652" data-kind="door-gap-note">${esc(bidi(`الفاصل الأمامي ${fmtMm(FRONT_GAP)} مم بين كل ضلفتين — الضلفة الأخيرة بالطرح`))}</text>`
       + `</svg>`);
   }
   return out;
