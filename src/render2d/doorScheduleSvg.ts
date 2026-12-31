@@ -42,7 +42,7 @@ export function doorRows(p: Project): DoorRow[] {
       for (const leaf of cornerFronts(u)) {
         out.push({
           unit: named(u), where: `ضلفة ${leaf.side}`,
-          widthMm: Math.round(leaf.width), heightMm: Math.round(leaf.height),
+          widthMm: Math.round(leaf.width * 10) / 10, heightMm: Math.round(leaf.height * 10) / 10,
           face: (leaf.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
           hinge: u.doorSide === 'B' ? 'ناحية B' : 'ناحية A',
           handle: handleName(u.handleStyle),
@@ -55,8 +55,8 @@ export function doorRows(p: Project): DoorRow[] {
       out.push({
         unit: named(u),
         where: `${fr.kind === 'drawer' ? 'درج' : 'ضلفة'} ${i + 1}`,
-        widthMm: Math.round(fr.width),
-        heightMm: Math.round(fr.height),
+        widthMm: Math.round(fr.width * 10) / 10,
+        heightMm: Math.round(fr.height * 10) / 10,
         face: (fr.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
         hinge: fr.hinge === 'top' ? 'فوق' : fr.hinge === 'right' ? 'يمين' : fr.hinge === 'left' ? 'شمال' : '—',
         handle: handleName(u.handleStyle),
