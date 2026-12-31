@@ -21,7 +21,7 @@ const FIXTURE = process.env.DRAWING_FIXTURE
 const LIMIT = Number(process.env.DRAWING_FIT_LIMIT ?? 91);
 const BLOCKING = process.env.DRAWING_FIT_BLOCKING === '1';
 /** The owner's numbers. A check without one is not a check. */
-const LIMITS = { gapStageNav: 8, underTabs: 8, stageShare: 0.95, drawing: LIMIT, wallLabelTexts: 1, panelWidth: 360, toolbarOverStage: 0, drawingCentered: 24, cardOverStage: 0, bandHeight: 120, drawingArea: 45, bandOverDrawing: 0, cardOverPanel: 0, drawerOverTabs: 0 };
+const LIMITS = { drawingShare: 90, gapStageNav: 8, underTabs: 8, stageShare: 0.95, drawing: LIMIT, wallLabelTexts: 1, panelWidth: 360, toolbarOverStage: 0, drawingCentered: 24, cardOverStage: 0, bandHeight: 120, drawingArea: 45, bandOverDrawing: 0, cardOverPanel: 0, drawerOverTabs: 0 };
 
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: true, protocolTimeout: 300000,
@@ -267,18 +267,45 @@ const pass = async (cssW, cssH, dpr) => {
       const h = Math.min(zoom.y + zoom.h, tight[3]) - Math.max(zoom.y, tight[1]);
       overlap = w > 0 && h > 0 ? Math.round(w * h) : 0;
     }
+    const st = R('.stage');
+    // The owner's rule: the drawing is as large as it can be, so the GOVERNING side is the one measured. A wide plan on
+    // a tall stage can never fill both sides, and averaging them hid a stage that was 83% tall but 49% filled.
+    const share = tight && st ? Math.round(Math.max((tight[2] - tight[0]) / st.w, (tight[3] - tight[1]) / st.h) * 1000) / 10 : 0;
+    // A dead black column beside the stage is not a layout, it is a hole. Sampled where nothing can be a control.
+    let blankHits = 0, blankTotal = 0;
+    if (st && st.x > 20) {
+      for (let x = 4; x < st.x - 4; x += 20) for (let y = st.y + 4; y < st.b - 4; y += 20) {
+        blankTotal += 1;
+        const e = document.elementFromPoint(x, y);
+        if (!e || e === document.body || e === document.documentElement || (e.classList && e.classList.contains('app'))) blankHits += 1;
+      }
+    }
     return {
       panelPos: panel ? getComputedStyle(panel).position : null,
       panelW: panel ? Math.round(panel.getBoundingClientRect().width) : 0,
       zoomOverlap: overlap,
       drawArea: tight ? Math.round(((tight[2] - tight[0]) / innerWidth) * 1000) / 10 : 0,
+      share,
+      panelBlank: blankTotal > 0 ? blankHits / blankTotal > 0.8 : false,
     };
   });
+  const toggle = await p3.evaluate(() => { const e = document.querySelector('[data-testid="panel-toggle"]'); if (!e) return null; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { x: r.x + r.width / 2, y: r.y + r.height / 2, self: !!hit && (hit === e || e.contains(hit)) }; });
+  let drawerOpened = null, drawerClosed = null;
+  if (toggle) {
+    await p3.touchscreen.tap(toggle.x, toggle.y);
+    await new Promise((r) => setTimeout(r, 700));
+    drawerOpened = await p3.evaluate(() => document.querySelector('.panel').getBoundingClientRect().y < innerHeight - 120);
+    const t2 = await p3.evaluate(() => { const e = document.querySelector('[data-testid="panel-toggle"]'); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await p3.touchscreen.tap(t2.x, t2.y);
+    await new Promise((r) => setTimeout(r, 700));
+    drawerClosed = await p3.evaluate(() => document.querySelector('.panel').getBoundingClientRect().y >= innerHeight - 120);
+  }
   await p3.close();
-  return { css: `${cssW}x${cssH}`, dpr, ...out };
+  return { css: `${cssW}x${cssH}`, dpr, toggle: !!toggle, drawerOpened, drawerClosed, ...out };
 };
 const wide = await pass(1280, 800, 1);   // a real desktop/tablet CSS width: the panel is a column
-const narrow = await pass(640, 400, 1);  // a phone held sideways: the panel is a drawer
+const land = await pass(800, 360, 2);    // a phone held sideways, the size his screenshot showed broken
+const narrow = await pass(640, 400, 1);  // the same phone at CSS scale
 await browser.close();
 
 if (!m) {
@@ -310,6 +337,11 @@ const rows = [
   ['unreachableControls', blocked.length, 0, '', 'max'],
   ['cardOverStage', pick?.cardOverStage ?? 0, LIMITS.cardOverStage, ' CSS px²', 'max'],
   ['cardOverPanel', pick?.cardOverPanel ?? 0, LIMITS.cardOverPanel, ' CSS px²', 'max'],
+  ['drawingShare @1280 CSS', wide.share, LIMITS.drawingShare, '%', 'min'],
+  ['drawingShare @800x360 CSS', land.share, LIMITS.drawingShare, '%', 'min'],
+  ['panelBlank @800x360 CSS', land.panelBlank ? 1 : 0, 0, '', 'max'],
+  ['drawerOpens @800x360 CSS', land.drawerOpened ? 1 : 0, 1, '', 'min'],
+  ['drawerCloses @800x360 CSS', land.drawerClosed ? 1 : 0, 1, '', 'min'],
   ['panelWidth @1280 CSS', wide.panelW, LIMITS.panelWidth, ' CSS px', 'min'],
   ['drawingArea @1280 CSS', wide.drawArea, LIMITS.drawingArea, '%', 'min'],
   ['toolbarOverStage @1280 CSS', wide.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
@@ -331,6 +363,7 @@ console.log('drawing-fit', JSON.stringify({
   wide: `${wide.css} @DPR ${wide.dpr}`,
   narrow: `${narrow.css} @DPR ${narrow.dpr}`,
   panels: `${wide.panelPos}@1280 / ${narrow.panelPos}@640`,
+  share: `1280 ${wide.share}% / 800x360 ${land.share}%`,
   stage: [Math.round(m.stage.w), Math.round(m.stage.h)],
   drawing: m.drawing,
   air: `${m.airAbove} above / ${m.airBelow} below`,
