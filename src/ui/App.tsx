@@ -1138,7 +1138,28 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
   return (
     <>
       <h3>{t.threeD}</h3>
-      <div className="grid2" data-testid="three-presets">
+      {/* The two display modes come first, and they are the only thing on this tab the owner changes every time: «الـ3D
+          يفتح على الرسم الهندسي، ومود تاني ملوّن مسطّح». They were below the eight camera buttons and the PNG button,
+          inside a sheet that the 3D stage leaves 224 px of, so «ألوان مسطّحة» sat 390 px past the bottom of the phone
+          (measured on 360x800: y 912 in an 800 px screen). A control that decides what the drawing IS does not belong
+          under the controls that decide where the camera stands. */}
+      <div className="grid2" data-testid="three-modes">
+        <button
+          className={'btn' + (view.technical ? ' pri' : '')}
+          data-testid="toggle-technical"
+          // The two display modes are exclusive: a drawing and a colouring of the same geometry, not two switches
+          // that can both be on.
+          onClick={() => setView(withTechnical(view, !view.technical))}
+        >{t.technicalView}</button>
+        {/* The second mode: the same geometry in flat colour, with no light at all. «عندي بس الرسم الهندسي، والرسم
+            الهندسي بس ملوّن» - the lit render is not built on his phone; a real render is made from the export. */}
+        <button
+          className={'btn' + (view.flat ? ' pri' : '')}
+          data-testid="toggle-flat"
+          onClick={() => setView(withFlat(view, !view.flat))}
+        >{t.flatView}</button>
+      </div>
+      <div className="grid2" data-testid="three-presets" style={{ marginTop: 8 }}>
         {/* «لقطة كاملة»: the fit, from anywhere. He can orbit, pan and pinch the drawing away from the frame, and the
             presets are the only way back — and none of them was the fit he opened on. This is that way back, and it
             is first in the list because it is the one a thumb reaches for after a wrong drag. */}
@@ -1174,21 +1195,6 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
           aria-disabled={view.preset === 'top' || view.technical}
           onClick={() => setView({ ...view, ceiling: !view.ceiling })}
         >{t.ceilingOn}</button>
-        {/* A display mode, not a replacement: the coloured view stays and this is switched on beside it. */}
-        <button
-          className={'btn' + (view.technical ? ' pri' : '')}
-          data-testid="toggle-technical"
-          // The two display modes are exclusive: a drawing and a colouring of the same geometry, not two switches
-          // that can both be on.
-          onClick={() => setView(withTechnical(view, !view.technical))}
-        >{t.technicalView}</button>
-        {/* The second mode: the same geometry in flat colour, with no light at all. «عندي بس الرسم الهندسي، والرسم
-            الهندسي بس ملوّن» - the lit render is not built on his phone; a real render is made from the export. */}
-        <button
-          className={'btn' + (view.flat ? ' pri' : '')}
-          data-testid="toggle-flat"
-          onClick={() => setView(withFlat(view, !view.flat))}
-        >{t.flatView}</button>
         <button className={'btn' + (view.walls ? ' pri' : '')} data-testid="toggle-walls" onClick={() => setView({ ...view, walls: !view.walls })}>{t.wallsOn}</button>
       </div>
       {/* How the fronts stand. A workshop asks for a particular shape of the same kitchen: all shut, all open, or

@@ -237,7 +237,14 @@ label.f input.txt{direction:inherit;text-align:start}
      the owner could not reach the second display mode he asked for without scrolling a sheet he could not see the end
      of. The overlay takes the same height as every other tab's sheet; the 28dvh cap stays where it belongs, in the
      wide layout. */
-  .stage.three-mode + .panel{max-height:calc(64dvh - 54px)}
+  /* 35dvh, not the full sheet: the 3D stage is what he opened the app for. At 64dvh the sheet took 458 px and left the
+     kitchen 202 px; at 35dvh it takes 280 and the stage keeps 466. The two display-mode buttons are at the top of the
+     sheet now, so the mode he asked for is on the screen without scrolling. */
+  .stage.three-mode + .panel{max-height:35dvh}
+  /* The stage gives the sheet its room, and on this tab the sheet is 35dvh, so the stage takes what is left: 800 - 54
+     (tab bar) - 280 = 466 px on the owner's phone. It was pinned to 36dvh - 38 = 250 px by the rule written for a
+     64dvh sheet, so opening the panel to reach a button took half the kitchen off the screen. */
+  .app.sheet-open .stage.three-mode{height:calc(100dvh - 54px - 35dvh)}
   /* The tab bar is above the sheet, so a tap on a tab is a tap on a tab whatever the sheet is doing. */
   .tabs{position:relative;z-index:70}
   /* The stage gives the sheet its room instead of being covered by it: the drawing and the picked cabinet's card never

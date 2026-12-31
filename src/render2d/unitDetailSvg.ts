@@ -265,7 +265,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // GAP is the callout column: every label that names something inside the section stands in it, 8 mm off the section's
   // edge, and the widest of them («مفصلة 103 من الأرض», 35 mm at the page's own font) must clear the face drawing too.
   // At 42 mm the hinge label ran 1.4 mm into the face's edge - measured, not guessed.
-  const LEFT = 320, RIGHT = 240, TOP = 340, BOTTOM = 340, GAP = 560;
+  const LEFT = 320, RIGHT = 240, TOP = 340, BOTTOM = 340, GAP = 860;
   const secX = faceX + fw + GAP;
   const secY = faceY;
   const out: string[] = [];
@@ -330,6 +330,9 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     out.push(`<rect x="${secLeft}" y="${y}" width="${secW - tb}" height="${t}" fill="#e6dfd0" stroke="#5b6670" stroke-width="3" data-kind="detail-shelf" data-index="${i + 1}"/>`);
     // Above the shelf, not on it: the label's own line sat level with the board and the gate read the two as text over
     // a line. The words move, the shelf stays where the cabinet has it.
+    // The shelf's own height is named from the callout column with a leader onto the board: a label with no line is a
+    // number the fitter has to guess the owner of («رف ١ على ٤١٠ مم» sat 4 mm from the shelf and pointed at nothing).
+    out.push(`<line x1="${secLeft}" y1="${y.toFixed(1)}" x2="${callLeft + 6}" y2="${(y - 76).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="shelf-leader"/>`);
     out.push(`<text x="${callLeft}" y="${y - 90}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label">${esc(bidi(`رف ${i + 1} على ${fmtMm(h)} مم`))}</text>`);
   });
   // The glass in section: 4 mm at the face, over the height the glazed leaf covers. Without it the section was a
@@ -354,7 +357,16 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     const lo = secY + 80;
     const hi = secY + fh - t - 80;
     const spots = [g0 + gh2 / 2, Math.min(hi, g0 + 40), Math.max(lo, g0 + gh2 - 24)].filter((y) => y >= lo && y <= hi);
-    const glassY = spots.length ? spots.reduce((best, y) => (clearOf(y) > clearOf(best) ? y : best), spots[0]!) : (lo + hi) / 2;
+    let glassY = spots.length ? spots.reduce((best, y) => (clearOf(y) > clearOf(best) ? y : best), spots[0]!) : (lo + hi) / 2;
+    // «رف 1 على 250 مم» printed over «زجاج ٤ مم» on every 500 upper: the three candidate spots were all within 2 mm of a
+    // shelf label, and the best of three bad spots is still a collision. If none of them clears the labels by 4 mm, the
+    // glass words step out of the column's shared line and take the room below them.
+    const needed = mm(4.2);
+    if (clearOf(glassY) < needed) {
+      const down = Math.min(hi, glassY + needed);
+      const up = Math.max(lo, glassY - needed);
+      glassY = clearOf(down) >= clearOf(up) ? down : up;
+    }
     out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft + 6}" y2="${(glassY - 14).toFixed(1)}" stroke="#3b7d96" stroke-width="3" data-kind="glass-leader"/>`);
     out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi('زجاج ٤ مم'))}</text>`);
   }
@@ -377,7 +389,10 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft + 6}" y2="${(hy - 14).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="hinge-leader"/>`);
     out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من قاع الوحدة`))}</text>`);
   }
-  out.push(`<text x="${secRight - tb / 2}" y="${secY + fh + 100}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  // The back is named with a leader onto the board it measures: it was a number floating under the section, and the
+  // gate found it with no ink within 1 mm of it on 9 pages - a label that points at nothing («ظهر ١٨»).
+  out.push(`<line x1="${secRight - tb / 2}" y1="${(secY + fh + 60).toFixed(1)}" x2="${secRight - tb / 2}" y2="${(secY + fh + 20).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
+  out.push(`<text x="${secRight - tb / 2}" y="${secY + fh + 100}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
   out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft + 6}" y2="${(secY + t + 32).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
