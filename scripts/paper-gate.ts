@@ -54,10 +54,17 @@ const PX_PER_MM = 4;
  * machine had installed - two different faces, and a gate that measures something the paper does not do. The same
  * bytes, read straight from the source files, so the gate and the export cannot drift apart.
  */
-const FONT_CSS = ['400', '700'].map((w) => {
-  const b = readFileSync(new URL(`../src/ui/fonts/noto-sans-arabic-arabic-${w}-normal.woff2`, import.meta.url)).toString('base64');
-  return `@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:${w};src:url(data:font/woff2;base64,${b}) format('woff2')}`;
-}).join('');
+const FONT_BYTES = ['400', '700'].map((w) => readFileSync(new URL(`../src/ui/fonts/noto-sans-arabic-arabic-${w}-normal.woff2`, import.meta.url)).toString('base64'));
+const FONT_CSS = FONT_BYTES.map((b, i) => `@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:${['400', '700'][i]};src:url(data:font/woff2;base64,${b}) format('woff2')}`).join('');
+// `src/export/paperFont.ts` cannot be imported here: it reaches the .woff2 through Vite's `?inline`, which tsx has no
+// loader for. So the same bytes are read directly - and then held against the built module, so this copy cannot drift
+// from the one the app ships without the run failing.
+{
+  const dir = new URL('../dist/assets/', import.meta.url);
+  let built: string | null = null;
+  try { const f = readdirSync(dir).find((x) => x.startsWith('paperFont-') && x.endsWith('.js')); if (f) built = readFileSync(new URL(f, dir), 'utf8'); } catch { built = null; }
+  if (built) for (const b of FONT_BYTES) if (!built.includes(b)) throw new Error('the gate font bytes are not the ones in dist/assets/paperFont - the page is not being drawn in the paper face');
+}
 const withFont = (svg: string): string => svg.replace(/<svg([^>]*)>/, `<svg$1><defs><style>${FONT_CSS}</style></defs>`);
 const MEASURE = readFileSync(new URL('./paper-measure.js', import.meta.url), 'utf8');
 // The words the app itself can print. A word on paper that the app never says is either data (a unit name) or a
@@ -211,7 +218,10 @@ async function main(): Promise<void> {
     const rawW = body ? (body.x1 - body.x0) * (printed || 1) : 0;
     const rawH = body ? (body.y1 - body.y0) * (printed || 1) : 0;
     // The printable box: side margins, the header band, the footer band, and the bottom margin - each counted once.
-    const HEADER_MM = 34, FOOTER_MM = 22;
+    // `sheet.ts:532` - the page's own bands, read from the code that lays the page out: head 150 and foot 170 in tenths
+    // of a millimetre (15 mm and 17 mm), pad = marginMm. The gate used 34 and 22, which made its printable box 16 mm
+    // shorter than the box `fitPage` fits into: a gate stricter than the app reports a bigger drawing as impossible.
+    const HEADER_MM = 15, FOOTER_MM = 17;
     const availW = wMm - LIMITS.marginMm * 2;
     const availH = hMm - HEADER_MM - FOOTER_MM - LIMITS.marginMm;
     // The SAME page under the acceptance gate's definition, so two gates can be compared: its longest side against
@@ -267,10 +277,24 @@ async function main(): Promise<void> {
       const notes = T.filter((t) => !/^[\d٠-٩][\d.,٠-٩\s]*مم?$/.test(t.t) && t.fs < 5.5 && !/^1:\s*[\d.]+$/.test(t.t) && !/^[\d٠-٩]+$/.test(t.t));
       const nInks = notes.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
       if (nInks.length) fail(Math.min(...nInks) >= LIMITS.noteInkMm - 0.005, `notes ink ${Math.min(...nInks).toFixed(2)} mm (needs ${LIMITS.noteInkMm})`);
-      const ys = [...new Set(notes.map((t) => Math.round(t.y0 * 2) / 2))].sort((a, b) => a - b);
+      // Two lines only collide if they share a column. Comparing every y on the page reported 0.5 mm on eight
+      // elevations whose pairs were a dimension chain at x=94 and a note at x=47: the same height, different columns,
+      // nothing printed on anything. A column is a run of lines sharing a left edge, and the gap is measured inside it.
+      const cols: Array<Array<(typeof notes)[number]>> = [];
+      for (const t of [...notes].sort((a, b) => a.x0 - b.x0)) {
+        const col = cols.find((c) => Math.abs(c[0]!.x0 - t.x0) <= 5);
+        if (col) col.push(t); else cols.push([t]);
+      }
       let minGap = Infinity;
-      for (let i = 1; i < ys.length; i++) minGap = Math.min(minGap, ys[i]! - ys[i - 1]!);
-      if (isFinite(minGap) && ys.length > 1) fail(minGap >= LIMITS.noteLineMm, `notes lines ${minGap.toFixed(1)} mm apart (needs ${LIMITS.noteLineMm})`);
+      let pair: [number, number] | null = null;
+      for (const c of cols) {
+        const ys = [...new Set(c.map((t) => Math.round(t.y0 * 2) / 2))].sort((a, b) => a - b);
+        for (let i = 1; i < ys.length; i++) {
+          const d = ys[i]! - ys[i - 1]!;
+          if (d < minGap) { minGap = d; pair = [ys[i - 1]!, ys[i]!]; }
+        }
+      }
+      if (isFinite(minGap)) fail(minGap >= LIMITS.noteLineMm, `notes lines ${minGap.toFixed(1)} mm apart${pair ? ` (y ${pair[0]}/${pair[1]})` : ''} (needs ${LIMITS.noteLineMm})`);
     }
     // A word with a Latin letter inside Arabic, or a number glued into a word: the shapes a broken bidi run makes.
     const garbled = T.filter((t) => {
@@ -363,6 +387,9 @@ async function main(): Promise<void> {
   // Named for what it is: the smallest ink on a wall page, not the notes column. A field called `notesInk` that reports
   // the scale bar's numbers sends the next reader to the wrong block of the drawing.
   const noteInks = out.filter((r) => r.kind === 'wall').map((r) => r.minInk);
+  // The perspective page is not built here: it is a capture of the live 3D canvas (`paperFrameFor` in the app), and this
+  // gate has no app. Every count in this run is one page short of the sheet the owner exports.
+  console.log(`ورق: pages=${projPages} (+1 perspective page the app exports and this gate cannot build)`);
   console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · barLabelOverlap=${barOver} · minInkWall=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
   console.log(`coverLong (longest side ÷ printable box's longest side, the acceptance gate's definition): plan/el/detail=${covL('plan')}/${covL('wall')}/${covL('detail')} · drawing pages n=${allCovL.length} min=${allCovL[0]?.toFixed(1)}% median=${medL.toFixed(1)}% max=${allCovL.at(-1)?.toFixed(1)}% · ≥75%: ${allCovL.filter((v) => v >= 75).length}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
