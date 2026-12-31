@@ -1141,3 +1141,16 @@ Each entry stays open until a test proves it works, not until it is coded.
   name and its own bounding radius: 2682 ms. A phone that blocks for 21 s on a tap is an app that is «معلق».
 - **WebGL draws a line one pixel wide.** Two line weights on the technical drawing are carried by value — black for
   the body and the walls, grey for what lives inside them — not by `linewidth`, which the driver ignores.
+
+## Reference, 31 Dec 2026 — the aluminium study, and where his numbers live
+- **`docs/aluminium-kitchens-reference.md` is the working reference: 25 sections, 85 rules.** It replaces the 22-section
+  / 79-rule version. Section 24 is «أرقام عبده — قايمة القرارات»: twelve numbers, each with the date and his own
+  words, because a number that is a decision is not a standard and must not drift. Section 25 is how the sheet checks
+  every one of the 85.
+- **`docs/user-numbers.md` is the one place those twelve numbers live** — soklo 80, body 820, base level 900, worktop
+  30 above it (930 finished), the 600 gap including the worktop, 570 clear above it, upper 800 × 350 from 1500 to
+  2300, base depth 600, kitchen 2300, fridge box 350–500 tall, and the 2 cm gap between an appliance and the unit
+  beside it. Today they are scattered across `standards.ts`, `baseDetails.ts` and comments: a number changed in one
+  place stays wrong in the other nine. Reading them from one file is a code change and belongs to whoever writes 009.
+- **The soklo is 8 mm and that is against the published Egyptian trade figure of 10–15.** It is his decision, it is
+  applied as written, and no number here was promoted to a general standard.

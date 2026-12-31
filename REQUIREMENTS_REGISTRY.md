@@ -1596,3 +1596,15 @@ hood, a duct, and a basin with a tap for the sink. Code: `ApplianceGlyph` in `sr
 - Rule: `flapMechanism` is `lift` by default (his own: a lift-up flap on a pair of stays), with `stay` (one Lift-Up
   Stay per leaf) and `biFold` (two leaves) beside it. The hardware line names what is ordered.
 - Verification: `test/flap.test.ts` (3 new).
+
+## Reference update — 31 Dec 2026 (aluminium study, 25 sections, 85 rules)
+
+- `docs/aluminium-kitchens-reference.md` is the current study: **25 sections, 85 rules** (was 22 and 79). Section 24
+  «أرقام عبده — قايمة القرارات» carries twelve of the owner's own numbers with their date and his words; section 25
+  is how the sheet verifies each of the 85.
+- `docs/user-numbers.md` records the twelve numbers in one place — soklo 80, base body 820, base level 900, worktop
+  30 above it (930 finished), 600 between upper and lower including the worktop, 570 clear above the worktop, upper
+  800 high × 350 deep from 1500 to 2300, base depth 600, kitchen height 2300, fridge box 350–500 tall, and the 2 cm
+  appliance gap. Every one is the owner's decision, dated, with the words it came from.
+- No requirement row changes and no code changes here: the study is documentation, and making the code read the one
+  file is a separate change.
