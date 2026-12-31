@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { designTakeoff, designTakeoffCsv, type TakeoffLabels } from '../src/core/takeoff';
+import { designTakeoff, designTakeoffCsv, FIXED_PANEL_SECTION_AR, FIXED_PANEL_NOTE_AR, type TakeoffLabels } from '../src/core/takeoff';
 import { createProject } from '../src/model/project';
 import type { CornerUnit, StraightUnit, Unit } from '../src/core/types';
 import { strings } from '../src/ui/strings';
@@ -87,4 +87,26 @@ test('release UI has neither placeholder text nor a production-cut promise', () 
     const source = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /لسه متعملتش|not built yet|قايمة تقطيع|قايمة التقطيع|جاهز للقص/i);
   }
+});
+
+test('a fixed front gets its own table, not a row among the doors', () => {
+  const labels: TakeoffLabels = {
+    title: 't', disclaimer: 'd', unit: 'u', part: 'p', kind: 'k', width: 'w', height: 'h', thickness: 'th', nominal: 'n',
+    total: 'T', omitted: 'o', band: 'B', usage: 'use',
+    kinds: { leaf: 'ضلفة', drawer: 'درج', panel: 'وش', separator: 'فاصل' },
+  };
+  // The owner's sink: a 65 mm fixed strip above two doors.
+  const sink = unit({ id: 'sink', name: 'حوض', applianceKind: 'sink', leaves: 2, doors: 2, sinkTop: { present: true, height: 65 } });
+  const p = project(sink);
+  const { rows, totalNominalMm } = designTakeoff(p);
+  assert.equal(rows.filter((r) => r.kind === 'panel').length, 1, 'the strip is a panel row');
+  const csv = designTakeoffCsv(p, labels);
+  assert.ok(csv.includes(FIXED_PANEL_SECTION_AR), 'the fixed fronts have their own table');
+  assert.ok(csv.includes(FIXED_PANEL_NOTE_AR), 'and the strip says what it is');
+  // The table is split, not duplicated: the doors are above the section, the strip below it.
+  const doorsAt = csv.indexOf('ضلفة');
+  const sectionAt = csv.indexOf(FIXED_PANEL_SECTION_AR);
+  const stripAt = csv.indexOf(`وش - ${FIXED_PANEL_NOTE_AR}`);
+  assert.ok(doorsAt > 0 && sectionAt > doorsAt && stripAt > sectionAt, 'doors, then the section, then the strip');
+  assert.ok(csv.includes(`"${totalNominalMm}"`), 'the total is still the whole takeoff');
 });

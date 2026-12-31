@@ -73,9 +73,20 @@ export interface TakeoffLabels {
   kinds: Record<TakeoffKind, string>;
 }
 
+/**
+ * The fixed fronts get their own table. A `kind: panel` row is a piece the workshop cuts, but it is not a door: it has
+ * no hinge, no handle and no reveal, and the owner's sink carries one above its doors. Printed in the same table as the
+ * leaves it reads like a door with no hinge column filled in, and a fitter makes it as a door.
+ */
+export const FIXED_PANEL_SECTION_AR = 'أوشاش ثابتة';
+export const FIXED_PANEL_NOTE_AR = 'وش ثابت فوق الحوض';
+
 /** Include the warning in the file too. Neutralize spreadsheet formulas in user-entered names. */
 export function designTakeoffCsv(p: Project, labels: TakeoffLabels): string {
   const { rows, omittedUnitNames, totalNominalMm } = designTakeoff(p);
+  // A fixed front is not a leaf: it is cut, but it has no hinge and no reveal, so it goes in its own table.
+  const panels = rows.filter((r) => r.kind === 'panel');
+  const fronts = rows.filter((r) => r.kind !== 'panel');
   const csv = (fields: string[]) => fields.map((value) => {
     const safe = /^[\s\u200b-\u200f\ufeff]*[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
     return `"${safe.replace(/"/g, '""')}"`;
@@ -89,8 +100,16 @@ export function designTakeoffCsv(p: Project, labels: TakeoffLabels): string {
     ...omittedUnitNames.map((name) => csv([labels.omitted, name, '', '', '', '', '', ''])),
     csv([labels.unit, labels.part, labels.kind, labels.width, labels.height, labels.thickness, labels.nominal, labels.usage]),
     // Every row carries the mark too: one copied row, on its own in another sheet, still says what it is.
-    ...rows.map((r) => csv([r.unitName, r.part, labels.kinds[r.kind], takeoffMm(r.width), takeoffMm(r.height),
+    ...fronts.map((r) => csv([r.unitName, r.part, labels.kinds[r.kind], takeoffMm(r.width), takeoffMm(r.height),
       r.thickness === null ? '' : takeoffMm(r.thickness), r.nominalProfileMm === null ? '' : takeoffMm(r.nominalProfileMm), labels.band])),
     csv([labels.total, '', '', '', '', '', takeoffMm(totalNominalMm), labels.band]),
+    // The fixed fronts, in their own table: a piece to cut that is not a door.
+    ...(panels.length ? [
+      csv(['', '', '', '', '', '', '', '']),
+      csv([FIXED_PANEL_SECTION_AR, '', '', '', '', '', '', '']),
+      csv([labels.unit, labels.part, labels.kind, labels.width, labels.height, labels.thickness, labels.nominal, labels.usage]),
+      ...panels.map((r) => csv([r.unitName, r.part, `${labels.kinds[r.kind]} - ${FIXED_PANEL_NOTE_AR}`, takeoffMm(r.width), takeoffMm(r.height),
+        r.thickness === null ? '' : takeoffMm(r.thickness), r.nominalProfileMm === null ? '' : takeoffMm(r.nominalProfileMm), labels.band])),
+    ] : []),
   ].join('\r\n') + '\r\n';
 }
