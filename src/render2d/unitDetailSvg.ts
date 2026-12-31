@@ -1,6 +1,7 @@
 import { bidi, fmtMm } from '../core/format';
 import { frontsOf } from '../core/fronts2';
 import { CORNER_LEAF_GAP, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
+import { fillShare } from './pageFill';
 import { plinthHeight } from '../core/baseDetails';
 import type { Project, Unit } from '../core/types';
 
@@ -218,11 +219,15 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
   const secW = n.depthMm * scale;
   // The section sits beside the face, not at a fixed x = 1900: a 424 mm face on a 1900 grid left 1200 units of nothing
   // between the two, and that dead space was most of the paper the drawing did not use.
-  // A wide, short unit (a 900 x 200 hood) beside its section makes a 2.6:1 strip that can only fill half an A4. Under
-  // the face it is nearly square and fills the paper. Tall units keep the section beside them.
-  const wideUnit = fw > fh;
-  const secX = wideUnit ? faceX : faceX + fw + 420;
-  const secY = wideUnit ? faceY + fh + 420 : faceY;
+  // Which way round the page fills the paper: the section beside the face, or under it. Measured, not guessed - a wide
+  // short unit beside its section is a 2.6:1 strip on a 1.4:1 sheet, and the same unit with the section under it is
+  // nearly square. Both are measured with the frame's own page box and the better one wins.
+  const LEFT = 320, RIGHT = 240, TOP = 340, BOTTOM = 340, GAP = 420;
+  const beside = fillShare({ w: LEFT + fw + GAP + secW + RIGHT, h: TOP + fh + BOTTOM });
+  const below = fillShare({ w: LEFT + Math.max(fw, secW) + RIGHT, h: TOP + fh + GAP + fh + BOTTOM });
+  const wideUnit = below > beside;
+  const secX = wideUnit ? faceX : faceX + fw + GAP;
+  const secY = wideUnit ? faceY + fh + GAP : faceY;
   const out: string[] = [];
   // The face.
   out.push(`<rect x="${faceX}" y="${faceY}" width="${fw}" height="${fh}" fill="#f6f3ec" stroke="#24303a" stroke-width="8" data-kind="detail-face"/>`);
