@@ -2468,6 +2468,8 @@ export function App({ store }: { store: Store }) {
   const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
   /** The picked unit's card starts open and stays as he left it: it is the numbers he just tapped the cabinet for. */
   const [cardOpen, setCardOpen] = useState(false);
+  /** The plan's zoom, driven from the band: the buttons are outside the drawing's box. */
+  const zoomApi = useRef<{ zoom: (f: number) => void } | null>(null);
   const lang = store.ui.lang;
   const t = strings(lang);
   const issues = checkProject(p);
@@ -2677,7 +2679,7 @@ export function App({ store }: { store: Store }) {
           ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} technical={view3d.technical} flat={view3d.flat} swing={view3d.swing} transparent={view3d.transparent} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
-            : <PlanView store={store} project={p} fitSignal={fitSignal} onAspect={setPlanAspect} />}
+            : <PlanView store={store} project={p} fitSignal={fitSignal} onAspect={setPlanAspect} zoomApi={(a) => { zoomApi.current = a; }} />}
         {!(wide && store.ui.tab === 'elev') && (
           <button
             className="fitbtn"
@@ -2686,24 +2688,31 @@ export function App({ store }: { store: Store }) {
             onClick={() => (store.ui.tab === '3d' ? setView3d({ ...view3d, signal: view3d.signal + 1 }) : setFit((n) => n + 1))}
           >{t.fit}</button>
         )}
-        {store.ui.tab === '3d' && (
+        {wide && store.ui.tab === '3d' && (
           <button
             className="fitbtn"
             style={{ left: 'auto', right: 8, insetInlineStart: 'auto', insetInlineEnd: 'auto' }}
-            data-testid="panel-toggle"
+            data-testid="panel-column-toggle"
             onClick={() => setPanelClosed((v: boolean) => !v)}
           >{panelClosed ? '☰' : '⌄'}</button>
         )}
         {!wide && (
+          // The phone's panel handle. It is in the DOM in both states - the drawer is an overlay, so this button is the
+          // only way in and the only way out, and a test that cannot find it when it is closed cannot measure the open.
           <button
             className="sheetbtn"
-            data-testid="sheet-toggle"
+            data-testid="panel-toggle"
+            aria-expanded={sheetOpen}
             onClick={() => setSheetOpen((v: boolean) => !v)}
           >{sheetOpen ? t.closePanel : t.openPanel}</button>
         )}
         {/* The band under the drawing is the drawing's own shape, not a fault: a 4100x3600 room on a 720x1461 stage
             fits at 662x612 and the rest is paper. It holds what he asks next - which wall, which cabinet, and the three
             things he does most - instead of grey space. */}
+        <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
+          {issues.length ? `⚠ ${arCount(issues.length, { one: t.issueOne, two: t.issueTwo, few: t.issues })}` : `✓ ${t.issuesOk}`}
+        </button>
+      </section>
         {store.ui.tab === 'room' && (
           <div className="plan-info" data-testid="plan-info">
             {wallFrames(p.room).map((f) => (
@@ -2726,14 +2735,19 @@ export function App({ store }: { store: Store }) {
               </button>
             )}
             <button className="pi-btn pri" data-testid="quick-fit" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>
+            {/* The zoom and the tape live in the band with the rest: inside the drawing's box they covered a line he reads. */}
+            <button
+              className={'pi-btn' + (store.ui.measure.on ? ' pri' : '')}
+              data-testid="measure-toggle"
+              aria-label="measure"
+              onClick={() => store.setUi({ measure: { on: !store.ui.measure.on, a: null, b: null } })}
+            >متر</button>
+            <button className="pi-btn" aria-label="zoom in" onClick={() => zoomApi.current?.zoom(0.7)}>＋</button>
+            <button className="pi-btn" aria-label="zoom out" onClick={() => zoomApi.current?.zoom(1.4)}>－</button>
             <button className="pi-btn" data-testid="quick-add" onClick={quickAdd}>{bandL.add}</button>
             <button className="pi-btn" data-testid="quick-elev" onClick={() => store.setUi({ tab: 'elev' })}>{bandL.elev}</button>
           </div>
         )}
-        <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
-          {issues.length ? `⚠ ${arCount(issues.length, { one: t.issueOne, two: t.issueTwo, few: t.issues })}` : `✓ ${t.issuesOk}`}
-        </button>
-      </section>
       <main className={'panel' + (sel ? ' has-card' : '')}>
         {!wide && (
           <div

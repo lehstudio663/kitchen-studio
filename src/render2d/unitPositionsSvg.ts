@@ -134,8 +134,18 @@ const dash = (v: number | null): string => (v === null ? '—' : fmtMm(v));
 const COL_HEADERS = ['الرقم', 'الوحدة', 'الكود', 'الحيطة', 'الطبقة', 'من أول الحيطة', 'من آخر الحيطة', 'العرض', 'الارتفاع', 'من الأرض'];
 // Each column's own width, from the right edge leftwards. A fixed step put «من أول الحيطة» on top of «من آخر الحيطة»
 // and let a corner's «ركنة L بضلفتين · رجل A» run into the wall number: a column is as wide as the longest thing in it.
-const COL_W = [110, 470, 180, 120, 150, 300, 300, 160, 190, 210];
+// Each column is as wide as the longest thing that goes in it at the cell size: «من أول الحيطة» is 13 characters at
+// 52 units and needs 370, a corner's name needs 520. Measured by rendering the page and comparing the text boxes; the
+// table stays 250 mm wide at 1:1, inside the 281 mm a landscape page has.
+const COL_W = [100, 520, 170, 110, 140, 370, 370, 160, 200, 200];
 const ROW_H = 110;
+/**
+ * The cell text, in the sheet's own units (20 to the millimetre): 52 units is 2.60 mm of em, and this face prints 0.72
+ * of its em as ink (the gate measured 1.90 mm of em at 1.37 mm of ink), so a cell is 1.87 mm of ink on paper - over the
+ * 1.75 mm the bench needs. It used to be 42 and 38 units: 2.10 and 1.90 mm of em, 1.51 and 1.37 mm of ink.
+ */
+const CELL_FONT = 56;
+const HEAD_FONT = 60;
 const HEAD_Y = 470;
 const BLOCK_W = COL_W.reduce((a, b) => a + b, 0) + 80;
 
@@ -153,7 +163,7 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
   const colX = colOffsets(rightEdge);
   const head = COL_HEADERS.map(
     (t, c) =>
-      `<text x="${colX[c]}" y="${topY}" text-anchor="start" direction="rtl" font-size="38" font-weight="700" fill="#24303a">${esc(t)}</text>`,
+      `<text x="${colX[c]}" y="${topY}" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" font-weight="700" fill="#24303a">${esc(t)}</text>`,
   ).join('');
   const body = rows
     .map((r, i) => {
@@ -174,7 +184,7 @@ function blockSvg(rows: UnitPositionRow[], rightEdge: number, topY: number): str
       return vals
         .map(
           (v, c) =>
-            `<text x="${colX[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="${c === 1 ? 38 : 42}" fill="#24303a"${c === 1 ? ' data-kind="position-name"' : ''}${c === 0 ? ' data-kind="position-number"' : ''}>${esc(bidi(String(v)))}</text>`,
+            `<text x="${colX[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#24303a"${c === 1 ? ' data-kind="position-name"' : ''}${c === 0 ? ' data-kind="position-number"' : ''}>${esc(bidi(String(v)))}</text>`,
         )
         .join('');
     })
@@ -218,10 +228,10 @@ export function unitPositionsPages(p: Project, opt: { date?: Date } = {}): strin
     out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="unit-positions" data-rows="${slice.length}" data-page="${page + 1}" data-pages="${total}">`
       + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
       + `<text x="${W - 120}" y="170" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">موقع كل وحدة</text>`
-      + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="50" fill="#3b4652">${esc(bidi(count))}</text>`
-      + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة. الجدول متقسّم على عمودين: النص الأول يمين.</text>`
+      + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" fill="#3b4652">${esc(bidi(count))}</text>`
+      + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة. الجدول متقسّم على عمودين: النص الأول يمين.</text>`
       + rightBlock + leftBlock
-      + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
+      + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
       + `</svg>`);
   }
   return out;

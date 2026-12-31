@@ -32,7 +32,38 @@ const stageOf = (el: HTMLDivElement | null): { w: number; h: number } => {
 
 const poly = (pts: Vec[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-export function PlanView({ store, project, fitSignal, onAspect }: { store: Store; project: Project; fitSignal: number; onAspect?: (a: number | null) => void }) {
+
+/**
+ * What is actually drawn, the paper excluded.
+ *
+ * `getBBox()` on the svg returned the sheet's own white rectangle as if it were ink, so the fit framed the padded box
+ * instead of the kitchen: measured by pixels on an 800x360 phone the drawing was 123.5 of 182 px of stage (67.9%) while
+ * the fit believed it was 92%. The paper is a background, not a line.
+ */
+function inkBox(svg: SVGSVGElement): Box | null {
+  let box: Box | null = null;
+  const add = (r: { x: number; y: number; width: number; height: number }): void => {
+    if (!(r.width > 0) || !(r.height > 0)) return;
+    box = box
+      ? { x: Math.min(box.x, r.x), y: Math.min(box.y, r.y), w: Math.max(box.x + box.w, r.x + r.width) - Math.min(box.x, r.x), h: Math.max(box.y + box.h, r.y + r.height) - Math.min(box.y, r.y) }
+      : { x: r.x, y: r.y, w: r.width, h: r.height };
+  };
+  for (const el of Array.from(svg.querySelectorAll('*'))) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'defs' || tag === 'pattern' || tag === 'clippath' || tag === 'style') continue;
+    if ((el as Element).getAttribute('data-kind') === 'paper') continue;
+    const cs = (el as Element).getAttribute('display');
+    if (cs === 'none') continue;
+    try { add((el as SVGGraphicsElement).getBBox()); } catch { /* not rendered */ }
+  }
+  return box;
+}
+
+export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
+  store: Store; project: Project; fitSignal: number; onAspect?: (a: number | null) => void;
+  /** The zoom controls live in the band, outside the drawing's box: a control inside it covers a line he reads. */
+  zoomApi?: (api: { zoom: (f: number) => void }) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLDivElement>(null);
   const overlay = useRef<SVGSVGElement>(null);
@@ -76,13 +107,8 @@ export function PlanView({ store, project, fitSignal, onAspect }: { store: Store
     // happen after the svg is in the DOM to be measured.
     const raf = requestAnimationFrame(() => {
       const el = baseRef.current?.querySelector('svg') as SVGSVGElement | null;
-      try {
-        const b = el?.getBBox();
-        if (b && b.width > 0 && b.height > 0) {
-          fitTo({ x: b.x, y: b.y, w: b.width, h: b.height });
-          return;
-        }
-      } catch { /* not laid out yet: fall back to the viewBox */ }
+      const b = el ? inkBox(el) : null;
+      if (b) { fitTo(b); return; }
       fromViewBox();
     });
     return () => cancelAnimationFrame(raf);
@@ -104,6 +130,13 @@ export function PlanView({ store, project, fitSignal, onAspect }: { store: Store
     const ro = new ResizeObserver((entries) => {
       const r = entries[entries.length - 1]?.contentRect;
       if (!r || !r.width || !r.height || !content.current) return;
+      // Measure the ink again, not only the box it was fitted to. The first fit can land before the svg has been laid
+      // out, and `getBBox()` then returns the whole declared box - a 6.3 x 5.8 m frame round a 4.1 x 3.6 m room. Fitted
+      // to that, the kitchen came out 85 px wide in a 217 px stage on a landscape phone, and a resize that reused the
+      // stale box kept it there for ever: a small drawing in a big empty stage is exactly what he called «الرسمة صغيرة».
+      const el = baseRef.current?.querySelector('svg');
+      const ink = el ? inkBox(el) : null;
+      if (ink) content.current = ink;
       if (Math.abs(r.width - last.w) < 0.5 && Math.abs(r.height - last.h) < 0.5) return; // the same box: nothing to do
       // The phone turned. A zoom is a share of the frame it was made in, and that frame is gone: the view is refitted
       // and the user's zoom is dropped, because keeping it would show him a piece of the kitchen he did not choose.
@@ -248,6 +281,15 @@ export function PlanView({ store, project, fitSignal, onAspect }: { store: Store
     touched.current = true;
     setVb(zoomAt(vb, f, focus, content.current ?? undefined));
   };
+
+  // The band owns the zoom buttons, so the plan hands it the handle. A ref keeps the published api stable while the
+  // function behind it is the latest one.
+  const zoomFn = useRef(zoom);
+  zoomFn.current = zoom;
+  useEffect(() => {
+    zoomApi?.({ zoom: (f: number) => zoomFn.current(f) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onWheel = (e: React.WheelEvent) => {
     if (!vb) return;
     touched.current = true;
@@ -306,19 +348,6 @@ export function PlanView({ store, project, fitSignal, onAspect }: { store: Store
       <div className="plan-legend" data-testid="plan-legend">
         <span><i className="lg-b" />سفلي</span>
         <span><i className="lg-u" />علوي</span>
-      </div>
-      <div className="zoom">
-        <button
-          className={store.ui.measure.on ? 'pri' : ''}
-          data-testid="measure-toggle"
-          onClick={() => store.setUi({ measure: { on: !store.ui.measure.on, a: null, b: null } })}
-          aria-label="measure"
-        >متر</button>
-        {store.ui.measure.a && (
-          <button data-testid="measure-clear" onClick={() => store.setUi({ measure: { on: true, a: null, b: null } })} aria-label="clear measure">×</button>
-        )}
-        <button onClick={() => zoom(0.7)} aria-label="zoom in">＋</button>
-        <button onClick={() => zoom(1.4)} aria-label="zoom out">－</button>
       </div>
     </div>
   );

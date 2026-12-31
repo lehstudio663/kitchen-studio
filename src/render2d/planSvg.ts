@@ -118,7 +118,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     `<defs><pattern id="hatch" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="60" stroke="#6b6b6b" stroke-width="7"/></pattern>` +
       `<pattern id="ghostHatch" width="90" height="90" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="90" stroke="#7A7164" stroke-width="7" stroke-opacity="0.5"/></pattern></defs>`,
   );
-  out.push(`<rect x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#ffffff"/>`);
+  out.push(`<rect data-kind="paper" x="${vb.x}" y="${vb.y}" width="${vb.w}" height="${vb.h}" fill="#ffffff"/>`);
 
   // Floor and walls (wall body = outer polygon minus clear interior, even-odd).
   out.push(`<polygon points="${pts(p.room)}" fill="#FBF9F5"/>`);

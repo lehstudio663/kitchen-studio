@@ -15,7 +15,16 @@ import type { Project } from '../src/core/types';
  * a bench. The fix is pages: this test recomputes, from every page that is actually produced, the scale `fitPage` would
  * have to choose for it, and fails if that is anything but 1:1.
  */
-const MIN_TEXT_MM = 1.6;
+/**
+ * The floor is on the INK, not on the em.
+ *
+ * A printed word is smaller than its font size: the 600 dpi gate measured 2.30 mm of em printing 1.61 mm of ink on the
+ * door schedule (0.70) and 1.90 mm printing 1.37 mm on the unit positions (0.72). A floor of 1.6 mm of em therefore let
+ * both tables through at 1.37 mm of ink. The owner's floor is 1.75 mm of printed ink, and these ratios are the gate's
+ * own numbers.
+ */
+const MIN_INK_MM = 1.75;
+const INK_RATIO = 0.70;
 const AVAIL_W = 2810; // A4 landscape, 8 mm margins, in paper tenths of a millimetre
 const AVAIL_H = 1620; // the same box minus the 15 mm heading band and the 17 mm footer band
 
@@ -35,8 +44,9 @@ function checkPages(name: string, pages: string[], headers: string[]): void {
     const required = 10 / (fit * 0.98 * upm);
     assert.ok(required <= 1.0001, `${name} page ${i + 1}: needs 1:${required.toFixed(2)}, so it would print smaller than 1:1`);
     const smallest = Math.min(...fonts(svg));
-    const mm = smallest / upm;
-    assert.ok(mm >= MIN_TEXT_MM - 0.01, `${name} page ${i + 1}: smallest text is ${mm.toFixed(2)} mm, needs ${MIN_TEXT_MM}`);
+    const em = smallest / upm;
+    const ink = em * INK_RATIO;
+    assert.ok(ink >= MIN_INK_MM - 0.01, `${name} page ${i + 1}: smallest text is ${em.toFixed(2)} mm of em, ${ink.toFixed(2)} mm of ink, needs ${MIN_INK_MM} of ink`);
     for (const hd of headers) assert.ok(svg.includes(hd), `${name} page ${i + 1}: column heading «${hd}» is missing`);
   }
 }
