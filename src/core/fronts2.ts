@@ -92,19 +92,23 @@ export function defaultFronts(u: Unit): Front[] {
     // drawer band and the doors, and the gaps between the drawers, come out of it.
     const top = plinthHeight(u) + FRONT_GAP + height;
     const bandH = Math.max(0, (height - (shares + 1) * FRONT_GAP) / shares);
-    const explicit = u.drawerHeights && u.drawerHeights.length === drawers ? u.drawerHeights : null;
+    const roomForBank = Math.max(0, height - FRONT_GAP);
+    const explicit = u.drawerHeights && u.drawerHeights.length === drawers && drawerHeightsFit(u, u.drawerHeights, roomForBank)
+      ? u.drawerHeights
+      : null;
     const drawerTop = (u.drawerAt ?? 'top') === 'top';
     const drawerBand = explicit
       ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * FRONT_GAP
       : drawers * bandH + Math.max(0, drawers - 1) * FRONT_GAP;
     const doorH = Math.max(0, height - drawerBand - FRONT_GAP);
     const doorY = drawerTop ? base : base + drawerBand + FRONT_GAP;
-    const widths = u.leafWidths && u.leafWidths.length === leafCount ? u.leafWidths : Array.from({ length: leafCount }, () => span / leafCount);
+    // The same rule as a bank of leaves on its own: the gap between two leaves comes out of the opening.
+    const widths = leafWidthsFor(u, leafCount);
     let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
       out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), handle: 'none' });
-      x += w;
+      x += w + FRONT_GAP;
     }
     const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
     if (drawerTop) {
@@ -127,7 +131,7 @@ export function defaultFronts(u: Unit): Front[] {
     // A drawer front takes the same gap as a leaf, between it and the one below it: the owner's 2.5 is about the gap,
     // not about a kind of front, and two drawer fronts stacked flush have no reveal to open on. It used to stack them
     // flush and only mixed banks had gaps.
-    const heights = u.drawerHeights && u.drawerHeights.length === drawers
+    const heights = u.drawerHeights && u.drawerHeights.length === drawers && drawerHeightsFit(u, u.drawerHeights, height)
       ? u.drawerHeights
       : Array.from({ length: drawers }, () => (height - (drawers - 1) * FRONT_GAP) / drawers);
     let y = base;
@@ -139,9 +143,11 @@ export function defaultFronts(u: Unit): Front[] {
     return out;
   }
   if (leafCount > 0) {
-    const widths = u.leafWidths && u.leafWidths.length === leafCount
-      ? u.leafWidths
-      : Array.from({ length: leafCount }, () => span / leafCount);
+    // Two leaves need a gap BETWEEN them as well as at each edge: the opening is `span` and the leaves plus their gaps
+    // have to add up to it. Dividing `span` by the count left the two leaves of a 730 unit at 362.5 each, which on the
+    // paper printed as 363+363 = 726 in a 725 opening - the doors met in the middle with no reveal and would not shut.
+    // The corner leaves were always right (802.5 - 2.5x3 = 795, over two = 397.5); the straight units were not.
+    const widths = leafWidthsFor(u, leafCount);
     let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
@@ -149,11 +155,40 @@ export function defaultFronts(u: Unit): Front[] {
         kind: 'leaf', x, y: base, width: w, height,
         face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), handle: 'none',
       });
-      x += w;
+      x += w + FRONT_GAP;
     }
     return out;
   }
   return [{ kind: 'panel', x: frontLeft(u), y: FRONT_GAP, width: span, height, face }];
+}
+
+/**
+ * The clear width of each door leaf. ONE function: n leaves and the n-1 reveals between them fill the front span,
+ * and the two edge reveals are already outside it. The sheet used to divide the span by the count, which gave a 730
+ * unit two 362.5 leaves that met in the middle with no reveal (printed 363 + 363 = 726 in a 725 opening) and cut every
+ * leaf 1.25 mm long. `fronts.ts` had the right arithmetic; now both read this.
+ */
+export function leafWidthsFor(u: Unit, count: number, gap = FRONT_GAP): number[] {
+  if (count <= 0) return [];
+  const span = frontSpan(u);
+  const each = (span - Math.max(0, count - 1) * gap) / count;
+  const given = u.leafWidths;
+  // A stored array is only used when it adds up on THIS unit: a list written for the old 3 mm gap, or for another
+  // leaf count, would draw a front the workshop cannot hang. `sum + reveals = span`, or it is ignored.
+  if (given && given.length === count && given.every((w) => w > 0) && Math.abs(given.reduce((a, b) => a + b, 0) + (count - 1) * gap - span) <= 0.5) {
+    return given.slice();
+  }
+  return Array.from({ length: count }, () => each);
+}
+
+/**
+ * A stored drawer bank is used only when it fits the room it has. `[300,300,300]` in an 815 opening drew a door of
+ * height 0 and `Math.max(0, …)` hid the overrun; the unit then dropped out of the takeoff instead of being reported.
+ */
+export function drawerHeightsFit(u: Unit, heights: number[], room: number, gap = FRONT_GAP): boolean {
+  if (!heights.length || heights.some((h) => !(h > 0))) return false;
+  const bank = heights.reduce((a, b) => a + b, 0) + Math.max(0, heights.length - 1) * gap;
+  return bank <= room + 0.5;
 }
 
 /** The fronts the model should be read from: the explicit layout if there is one, otherwise the defaults. */
@@ -230,9 +265,18 @@ export function frontProblems(u: Unit): FrontProblem[] {
     // A sink unit's leaves are separated by one reveal each and take none at the edges, so the reveal owed is
     // one per gap between leaves — zero for a single leaf. Charging a flat FRONT_GAP accused a one-leaf sink of
     // being 2 mm wide of an opening it fills exactly. A leaf larger than its opening still fails.
-    const owed = isSinkUnit(u) ? FRONT_GAP * Math.max(0, columns.size - 1) : 0;
-    if (Math.abs(leafTotal - span + owed) > FRONT_TOL) {
-      out.push({ code: 'WIDTH', message: `الضلف بعرض ${leafTotal.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: leafTotal - span });
+    // Every row of leaves owes one reveal per gap between them, sink or not: with the split fixed, n leaves take the
+    // span less n-1 reveals. Charging only the sink unit's rows accused every ordinary two-door cabinet of being
+    // 2.5 mm narrow of an opening it fills exactly.
+    const owed = FRONT_GAP * Math.max(0, columns.size - 1);
+    // A stored width list that does not add up is not drawn (the computed split is), but it is still WRONG and the
+    // workshop has to hear it: the check reads the stored array, not the fallback.
+    const stored = u.leafWidths;
+    const storedSum = stored && stored.length === columns.size ? stored.reduce((a, b) => a + b, 0) : null;
+    const reported = storedSum ?? leafTotal;
+    const reportedOwed = storedSum === null ? owed : FRONT_GAP * Math.max(0, stored!.length - 1);
+    if (Math.abs(reported - span + reportedOwed) > FRONT_TOL) {
+      out.push({ code: 'WIDTH', message: `الضلف بعرض ${reported.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: reported - span });
     }
   }
   const drawerFronts = fronts.filter((f) => f.kind === 'drawer');

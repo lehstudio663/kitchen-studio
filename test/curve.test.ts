@@ -63,7 +63,8 @@ test('the radius is capped at half the width', () => {
 test('the doors stop where the curve begins', () => {
   const square = unit();
   const curved = unit({ endRadius: { end: 150 } });
-  assert.equal(frontsOf(square).reduce((a, f) => a + f.width, 0), frontSpan(square));
+  // Two leaves on a 600 unit: the span less the one reveal BETWEEN them (600 - 2x2.5 = 595, less 2.5 = 592.5).
+  assert.equal(frontsOf(square).reduce((a, f) => a + f.width, 0), frontSpan(square) - 2.5);
   const flat = frontSpan(curved);
   // One gap at each edge, and FRONT_GAP is one constant now: 2.5, not 2 here and 3 in fronts.ts (445, was 446).
   assert.equal(flat, 600 - 2.5 * 2 - 150, 'the opening is the flat face, not the whole width');

@@ -1,5 +1,5 @@
 import type { Unit } from './types';
-import { FRONT_GAP, frontOpening, frontSpan } from './fronts2';
+import { FRONT_GAP, frontOpening, frontSpan, leafWidthsFor } from './fronts2';
 import { PANEL_GAP, plinthHeight } from './baseDetails';
 import { cornerLeaves } from './corner';
 
@@ -57,11 +57,8 @@ export function doorFace(u: Unit): 'glass' | 'panel' {
 export function leafWidths(u: Unit, gap = FRONT_GAP): number[] {
   const n = leafCount(u);
   if (n === 0 || u.shape === 'corner') return [];
-  const clear = u.width - (n + 1) * gap;
-  const given = u.leafWidths;
-  if (given && given.length === n) return given.slice();
-  const each = clear / n;
-  return Array.from({ length: n }, () => each);
+  // ONE width function, in `fronts2`, so the editor field and the printed leaf cannot disagree again.
+  return leafWidthsFor(u, n, gap);
 }
 
 /** A broken front, as data so it can be said in either language. */

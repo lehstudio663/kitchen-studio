@@ -54,12 +54,15 @@ test('rotated and vertical-wall appliances preserve original footprints and move
 
 test('measured unequal leaves are drawn after fill; one leaf and L-corner marks stay visible', () => {
   const one = u({ id:'one', name:'باب واحد', category:'base', width:400, leaves:1 });
-  const two = u({ id:'two', name:'بابين', category:'wall', width:600, leafWidths:[246,350], elevation:1440 });
+  // A stored width list is drawn as measured only when it adds up on the unit: 240 + 352.5 + the one reveal between
+  // them = 595 = the span of a 600 unit. [246, 350] was written for the old 2 mm gap and no longer fits, so the unit
+  // falls back to the computed split (defect 1, workshop review 31 Dec).
+  const two = u({ id:'two', name:'بابين', category:'wall', width:600, leafWidths:[240,352.5], elevation:1440 });
   const corner: CornerUnit = { shape:'corner', cornerKind:'lFold', id:'corner', name:'ركنة', category:'base', vertex:0, legA:1000, legB:1000, depthA:500, depthB:500, height:900, elevation:0 };
   const s = planSvg(room(one,two,corner));
   const marks = (id: string) => s.split(`data-kind="cabinet-fronts" data-id="${id}"`)[1]?.split('</g>')[0] ?? '';
   assert.equal([...marks('one').matchAll(/data-kind="cabinet-leaf"/g)].length, 1);
-  assert.deepEqual([...marks('two').matchAll(/data-width="([\d.]+)"/g)].map(x => Number(x[1])), [246,350]);
+  assert.deepEqual([...marks('two').matchAll(/data-width="([\d.]+)"/g)].map(x => Number(x[1])), [240,352.5]);
   assert.equal([...marks('corner').matchAll(/data-kind="cabinet-leaf"/g)].length, 2);
   assert.ok(s.indexOf(`points="${fp(two)}"`) < s.indexOf('data-kind="cabinet-fronts" data-id="one"'));
 });

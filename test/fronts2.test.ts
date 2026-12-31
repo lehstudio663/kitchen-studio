@@ -13,7 +13,12 @@ test('a 600 base with two doors gets two leaves that fill the opening', () => {
   const u = base({ doors: 2 });
   const fronts = defaultFronts(u);
   assert.equal(fronts.length, 2);
-  const total = fronts.reduce((s, f) => s + f.width, 0);
+  // The leaves plus the ONE reveal between them fill the span (600 - 2 x 2.5 = 595): 296.25 each, not 297.5.
+  // At 297.5 the two leaves met in the middle with no reveal, and the sheet printed 297.5 + 297.5 = 595 in a 595
+  // opening - two doors with nothing between them. Workshop review, 31 Dec, defect 1.
+  assert.equal(fronts[0]!.width, 296.25);
+  assert.equal(fronts[1]!.x, FRONT_GAP + 296.25 + FRONT_GAP);
+  const total = fronts.reduce((s, f) => s + f.width, 0) + FRONT_GAP;
   assert.equal(total, 600 - FRONT_GAP * 2);
   assert.deepEqual(frontProblems(u), []);
 });
