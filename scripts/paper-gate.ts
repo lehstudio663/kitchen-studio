@@ -17,7 +17,7 @@ import { planSvg } from '../src/render2d/planSvg';
 import { legendSvg } from '../src/render2d/legendSvg';
 import { elevationSvg, pickScale } from '../src/render2d/elevationSvg';
 import { unitDetailSvg, detailPageTitle } from '../src/render2d/unitDetailSvg';
-import { doorSchedulePages } from '../src/render2d/doorScheduleSvg';
+import { doorSchedulePages, doorRows } from '../src/render2d/doorScheduleSvg';
 import { unitPositionsPages } from '../src/render2d/unitPositionsSvg';
 import { separatorsSvg } from '../src/render2d/separatorsSvg';
 import { pointsScheduleSvg } from '../src/render2d/pointsScheduleSvg';
@@ -133,6 +133,32 @@ type Measured = {
 const DRAWING_KINDS = new Set(['plan', 'wall', 'detail', 'free', 'seps', 'points']);
 let assertions = 0;
 const garbledAll: string[] = [];
+
+/**
+ * Every row of the door schedule must add up to the opening it fills: the leaves plus a 2.5 mm gap either side of each
+ * one is the cabinet's own width, to the millimetre. Rounding a leaf on its own fixes the printed number and breaks the
+ * sum - 28 of 39 units on his kitchen came out at +0.1 or -0.5 mm while every individual number looked reasonable.
+ */
+function doorSums(): { units: number; bad: number; worst: number } {
+  let units = 0, bad = 0, worst = 0;
+  for (const f of readdirSync('test/fixtures').filter((x) => x.endsWith('.kcad.json'))) {
+    const p = JSON.parse(readFileSync(join('test/fixtures', f), 'utf8')) as Project;
+    const by = new Map<string, number[]>();
+    for (const r of doorRows(p)) {
+      const code = r.unit.split(' · ')[0]!;
+      const arr = by.get(code) ?? [];
+      arr.push(Number(r.widthMm));
+      by.set(code, arr);
+    }
+    for (const [, ws] of by) {
+      const opening = ws.reduce((a, b) => a + b, 0) + 2.5 * (ws.length + 1);
+      const d = Math.abs(opening - Math.round(opening));
+      units += 1;
+      if (d > 0.05) { bad += 1; worst = Math.max(worst, d); }
+    }
+  }
+  return { units, bad, worst: Math.round(worst * 100) / 100 };
+}
 
 async function main(): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
@@ -404,6 +430,7 @@ async function main(): Promise<void> {
   // gate has no app. Every count in this run is one page short of the sheet the owner exports.
   console.log(`ورق: pages=${projPages} (+1 perspective page the app exports and this gate cannot build)`);
   console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · barLabelOverlap=${barOver} · minInkWall=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
+  { const d = doorSums(); console.log(`door schedule: ${d.units} unit rows · rows that do not add up to the opening: ${d.bad} · worst ${d.worst} mm`); }
   console.log(`numbers printed (all fixtures): ${out.reduce((a, r) => a + r.numTotal, 0)} · not a multiple of 0.5 mm: ${out.reduce((a, r) => a + r.numOdd, 0)} · by kind: ${[...new Set(out.map((r) => r.kind))].map((k) => `${k}=${out.filter((r) => r.kind === k).reduce((a, r) => a + r.numOdd, 0)}`).filter((x) => !x.endsWith('=0')).join(' ') || 'none'}`);
   console.log(`coverLong (longest side ÷ printable box's longest side, the acceptance gate's definition): plan/el/detail=${covL('plan')}/${covL('wall')}/${covL('detail')} · drawing pages n=${allCovL.length} min=${allCovL[0]?.toFixed(1)}% median=${medL.toFixed(1)}% max=${allCovL.at(-1)?.toFixed(1)}% · ≥75%: ${allCovL.filter((v) => v >= 75).length}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
