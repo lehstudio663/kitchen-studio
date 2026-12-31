@@ -162,5 +162,9 @@ test('the hinge label states the hinge\'s own height on the leaf', () => {
   const printed = Math.round(n.hinges[0]!.fromBottomMm);
   // The label goes through bidi(), which puts invisible marks round the number: strip them before comparing.
   const plain = svg.replace(/[\u200e\u200f\u2066-\u2069]/g, '');
-  assert.ok(plain.includes(`مفصلة ${printed} من قاع الوحدة`), `the label says ${printed}, not the 100 it was placed at`);
+  // Two lines since 0052: the words were 35 mm wide in the callout column, and the column that had to hold them was
+  // the widest thing on the page - it held every detail page a scale step below what the drawing needed. The hinge is
+  // still named with its own height and still says which bottom it is measured from; the sentence is just set on two.
+  assert.ok(plain.includes(`مفصلة ${printed}`), `the label says ${printed}, not the 100 it was placed at`);
+  assert.ok(plain.includes('من قاع الوحدة'), 'and says which bottom the height is measured from');
 });

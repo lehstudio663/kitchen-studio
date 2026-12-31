@@ -265,7 +265,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // GAP is the callout column: every label that names something inside the section stands in it, 8 mm off the section's
   // edge, and the widest of them («مفصلة 103 من الأرض», 35 mm at the page's own font) must clear the face drawing too.
   // At 42 mm the hinge label ran 1.4 mm into the face's edge - measured, not guessed.
-  const LEFT = 320, RIGHT = 240, TOP = 340, BOTTOM = 340, GAP = 860;
+  const LEFT = 320, RIGHT = 240, TOP = 340, BOTTOM = 340, GAP = 620;
   const secX = faceX + fw + GAP;
   const secY = faceY;
   const out: string[] = [];
@@ -333,7 +333,8 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     // The shelf's own height is named from the callout column with a leader onto the board: a label with no line is a
     // number the fitter has to guess the owner of («رف ١ على ٤١٠ مم» sat 4 mm from the shelf and pointed at nothing).
     out.push(`<line x1="${secLeft}" y1="${y.toFixed(1)}" x2="${callLeft + 6}" y2="${(y - 76).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="shelf-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${y - 90}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label">${esc(bidi(`رف ${i + 1} على ${fmtMm(h)} مم`))}</text>`);
+    out.push(`<text x="${callLeft}" y="${y - 90}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label">${esc(bidi(`رف ${i + 1}`))}</text>`);
+    out.push(`<text x="${callLeft}" y="${(y - 90 + mm(4.2) * 1.15).toFixed(1)}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label-2">${esc(bidi(`على ${fmtMm(h)} مم`))}</text>`);
   });
   // The glass in section: 4 mm at the face, over the height the glazed leaf covers. Without it the section was a
   // carcass with no front at all, and the one thing the page exists to tell a workshop — this cabinet has glass in
@@ -352,7 +353,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     const boardYs = n.shelfHeightsMm.map((h) => secY + fh - h * scale);
     // Boards, the bottom panel, and the shelf labels already in the callout column: the glass words were landing 9 mm
     // under «رف 1», two lines of text one above the other with nothing between them.
-    const shelfYs = [...boardYs, secY + fh - t, ...boardYs.map((y) => y - 90)];
+    const shelfYs = [...boardYs, secY + fh - t, ...boardYs.map((y) => y - 90), ...boardYs.map((y) => y - 90 + mm(4.2) * 1.15)];
     const clearOf = (y: number): number => (shelfYs.length ? Math.min(...shelfYs.map((sy) => Math.abs(sy - y))) : 1e9);
     const lo = secY + 80;
     const hi = secY + fh - t - 80;
@@ -385,9 +386,16 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     // 1500 mm away from where the cup goes. Workshop review, 31 Dec, defect 2.
     // Clear of the hinge marker itself: the label sat on the circle, so the workshop saw a number with a ring through
     // it. The circle is where the cup is; the words move, the marker stays where it was placed.
-    const hy = secY + fh - hg.fromBottomMm * scale - 44;
+    let hy = secY + fh - hg.fromBottomMm * scale - 44;
+    // Two lines of hinge words on a short upper meet the panel label at the top of the section: the block steps down
+    // clear of it rather than printing two labels through each other (u_fiaz7m7k, the one page that clashed before).
+    const hingeLineH = mm(4.0) * 1.15;
+    const panelLineY = secY + t + 46;
+    const panelBottom = panelLineY + hingeLineH + mm(4.0) * 0.25;
+    if (hy - mm(4.0) * 0.6 < panelBottom + mm(1)) hy = panelBottom + mm(4.0) * 0.6 + mm(1.5);
     out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft + 6}" y2="${(hy - 14).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="hinge-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من قاع الوحدة`))}</text>`);
+    out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))}`))}</text>`);
+    out.push(`<text x="${callLeft}" y="${(hy + mm(4.0) * 1.15).toFixed(1)}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label-2">${esc(bidi('من قاع الوحدة'))}</text>`);
   }
   // The back is named with a leader onto the board it measures: it was a number floating under the section, and the
   // gate found it with no ink within 1 mm of it on 9 pages - a label that points at nothing («ظهر ١٨»).
@@ -396,7 +404,8 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
   out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft + 6}" y2="${(secY + t + 32).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
-  out.push(`<text x="${callLeft}" y="${secY + t + 46}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi(`سمك البانل ${fmtMm(n.panelMm)} مم`))}</text>`);
+  out.push(`<text x="${callLeft}" y="${secY + t + 46}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi('سمك البانل'))}</text>`);
+  out.push(`<text x="${callLeft}" y="${(secY + t + 46 + mm(4.0) * 1.15).toFixed(1)}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label-2">${esc(bidi(`${fmtMm(n.panelMm)} مم`))}</text>`);
   out.push(`<text x="${secX + secW / 2}" y="${secY - 60}" text-anchor="middle" font-size="${mm(6.4)}" fill="#24303a">القطاع</text>`);
   // Below the back label, not on it: both were printed at secY + fh + 100 and the page read «18عمقفي» where two
   // labels met. The depth is the outer dimension, so it goes under the section.
