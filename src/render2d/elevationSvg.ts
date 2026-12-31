@@ -81,6 +81,12 @@ export function pickScale(wMm: number, hMm: number): number {
 /** A gap narrower than this beside a window is a reveal, not free wall. */
 const REVEAL_MIN = 150;
 
+/**
+ * The bands whose narrow pieces were summed into one number on the chain, filled by the last elevation drawn. A report
+ * needs to say how many, and a test needs to see it without reading the drawing's text back.
+ */
+export let lastChainMerges: Array<{ wall: number; band: string; pieces: number; total: number }> = [];
+
 /** One piece of the dimension chain under the floor layer, or over the wall layer. */
 export interface ChainSegment {
   x0: number;
@@ -721,6 +727,8 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // number sitting across it.
   let wallRows = 0;
   let wallSlot = 0;
+  const chainMerges: Array<{ wall: number; band: string; pieces: number; total: number }> = [];
+  lastChainMerges = chainMerges;
   if (showDimensions) {
     // Labels that do not fit their own segment step out to a second row with a leader, so two narrow
     // pieces side by side can never print on top of each other.
@@ -751,15 +759,38 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       out.push(`<text x="${(-260).toFixed(1)}" y="${y(rowY(0) + (wallLayer ? 20 : -60)).toFixed(1)}" font-size="${54 * fontScale}" fill="#5b6470" text-anchor="middle" direction="rtl" data-kind="chain-band">${esc(wallLayer ? `علوي ${fmtMm(band.tier)}` : 'قاعدة')}</text>`);
       out.push(`<line x1="0" y1="${y(baseY).toFixed(1)}" x2="${L.toFixed(1)}" y2="${y(baseY).toFixed(1)}" stroke="#1565C0" stroke-width="5"/>`);
       let maxRow = 0;
+      // A piece narrower than 1.5 mm on the paper cannot carry its own number in the row, and a wall with three 20 mm
+      // spacers printed three slivers whose numbers had to leave the row: the row then read 400+640+600+900+1000 =
+      // 3540 on a 3600 wall, with «20 20 20» underneath (workshop review, 31 Dec). Main's rule: those pieces are summed
+      // into ONE number on the row - the numbers still add up to the wall exactly - while every tick stays where its
+      // piece really is. Two or more of them in a band, or nothing changes.
+      const smallOnes = band.segs.filter((x) => x.x1 - x.x0 >= 0.5 && x.x1 - x.x0 < SMALL_SEG);
+      const mergedTotal = smallOnes.reduce((a, x) => a + (x.x1 - x.x0), 0);
+      const mergeSmall = smallOnes.length >= 2;
+      const labels: Array<{ x0: number; x1: number; kind: 'unit' | 'corner' | 'gap'; text: string; at: number }> = [];
+      if (mergeSmall) {
+        labels.push({ x0: smallOnes[0]!.x0, x1: smallOnes[0]!.x0, kind: 'gap', text: fmtMm(mergedTotal), at: (smallOnes[0]!.x0 + smallOnes[smallOnes.length - 1]!.x1) / 2 });
+        chainMerges.push({ wall, band: `${band.layer}:${band.tier}`, pieces: smallOnes.length, total: mergedTotal });
+      }
       for (const seg of band.segs) {
         const width = seg.x1 - seg.x0;
         if (width < 0.5) continue;
+        // The ticks of a piece that was summed in are still drawn: the chain has to show where the pieces are.
+        if (mergeSmall && width < SMALL_SEG) {
+          out.push(`<line x1="${seg.x0.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x0.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="#6b7280" stroke-width="4"/>`);
+          out.push(`<line x1="${seg.x1.toFixed(1)}" y1="${y(baseY - 45).toFixed(1)}" x2="${seg.x1.toFixed(1)}" y2="${y(baseY + 45).toFixed(1)}" stroke="#6b7280" stroke-width="4"/>`);
+          continue;
+        }
+        labels.push({ x0: seg.x0, x1: seg.x1, kind: seg.kind, text: fmtMm(width), at: (seg.x0 + seg.x1) / 2 });
+      }
+      for (const seg of labels) {
+        const width = seg.x1 - seg.x0;
         const small = width < SMALL_SEG;
+        const label = seg.text;
+        const cx = seg.at;
         // One face for every number in the chain. A 20 mm reveal in a smaller face reads as a footnote, and the
         // blind read on the printed sheet called exactly that out; it gets its own row and an arrow instead.
         const size = 66;
-        const label = fmtMm(width);
-        const cx = (seg.x0 + seg.x1) / 2;
         const halfW = (label.length * size * fontScale * 0.6) / 2;
         const collides = (r: number): boolean => placed.some((q) => q.row === r && cx - halfW - CLEAR < q.lx1 && q.lx0 - CLEAR < cx + halfW);
         // A 20 mm spacer is a piece of the chain like any other: it sits IN the row, not on a second line under it.

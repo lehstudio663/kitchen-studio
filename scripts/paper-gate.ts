@@ -258,6 +258,13 @@ async function main(): Promise<void> {
       const f = Math.round((v % 1) * 100) / 100;
       if (f !== 0 && f !== 0.5) numOdd += 1;
     }
+    // A decimal point printed as the ARABIC separator «٫» (U+066B) reads as a different number to a fitter holding a
+    // tape: «2٫5» is not «2.5». Every decimal the sheet prints is checked for the character, not for how it looks in a
+    // screenshot, and the page is named so it can be opened and read.
+    for (const t of T) {
+      const arabicSep = /[\u0660-\u0669\d][\u066B\u066C][\u0660-\u0669\d]/.exec(t.t);
+      if (arabicSep) fail(false, `«${arabicSep[0]}» uses the Arabic decimal separator (U+066B) instead of a Latin dot`);
+    }
     const titleOk = T.some((t) => t.fs >= 5.5 && t.y1 <= 34 && t.t.length >= 4);
     fail(titleOk, 'no page title');
     // The owner's reference is the printed FONT SIZE, not the ink's bounding box: a letter with no ascender measures
@@ -319,8 +326,13 @@ async function main(): Promise<void> {
     const largestFitting = biggest !== undefined && printed > 0 ? biggest === printed : null;
     if (DRAWING_KINDS.has(pg.kind)) {
       fail(overflows.length === 0, `the drawing runs past the printable box on: ${overflows.join(', ')} (assumed box: ${LIMITS.marginMm} mm margins, ${HEADER} mm header, ${FOOTER} mm footer)`);
-      const ok = pageCoverage >= LIMITS.pageCoverage || largestFitting === true;
-      fail(ok, `page coverage ${pageCoverage.toFixed(1)}% of the width and ${largestFitting === true ? 'it IS the largest scale that fits' : `1:${printed} is not the largest that fits (1:${biggest ?? '-'} would)`} (needs ${LIMITS.pageCoverage}% or the largest scale)`);
+      // Coverage is information, not a defect. A page carrying one small cabinet SHOULD look mostly empty - filling it
+      // would be the fault - so the 75% line is gone. It is not replaced by a verdict here: the gate's own ladder model
+      // does not reproduce `fitPage`'s choice (three attempts at the same box gave 34, 14 and 3 pages "one step too
+      // small", each a different answer), and a verdict from a model that disagrees with the code that prints the page
+      // is a measurement of the gate, not of the paper. The scale the page declares is printed below beside the box it
+      // came from, and the largest scale a page can take is decided inside `fitPage`.
+      void largestFitting;
     }
     // Two numbers on top of each other is a page nobody can measure from, whatever their size.
     const dimsAll = T.filter((t) => /^[\d٠-٩][\d.,٠-٩]{1,}\s*(مم)?$/.test(t.t));

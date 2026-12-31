@@ -103,7 +103,7 @@ export function legendSvg(p: Project): string {
   const cellW = 420;
   const cellH = 0; // set below from the row height: a cell taller than its row overlaps the next one
   const fs = 74;
-  const footH = 260;
+  const footH = 380;
   const rowH = (H - margin * 2 - footH) / rows.length;
   const cellBox = { w: cellW, h: Math.round(rowH) - 14 };
   const out: string[] = [];
@@ -128,6 +128,10 @@ export function legendSvg(p: Project): string {
   }
   // The line that says how to read the key. It was the smallest text on the page; it is the one a fitter needs.
   extra.push(`<text x="${W - margin}" y="${footY + 110}" text-anchor="start" direction="rtl" font-size="${fs * 0.9}" fill="#1f2933">${bidi('الرقم جنب أي رمز = رقم الوحدة في جدول الوحدات · الأبعاد بالملّيمتر · القيس بالمسطرة')}</text>`);
+  // Two things on this sheet are called «فاصل» and only one of them was on the paper: the 20 mm board between two
+  // units has a symbol in the key, and the 2.5 mm reveal between two leaves of one unit had nothing at all. A joiner
+  // who does not know the reveal cannot add a row up, and the number that explains it was nowhere on the sheet.
+  extra.push(`<text x="${W - margin}" y="${footY + 220}" text-anchor="start" direction="rtl" font-size="${fs * 0.9}" fill="#1f2933" data-kind="legend-gap-note">${bidi('فاصل 20 مم = لوح بين وحدتين · فاصل 2.5 مم = فراغ بين ضلفتين — الضلفة الأخيرة بالطرح')}</text>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W / 10}mm" height="${H / 10}mm" data-no-scale="1" data-kind="legend" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + out.join('')

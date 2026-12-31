@@ -129,6 +129,10 @@ export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string
       + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
       + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" fill="#3b4652">${esc(bidi(count))}</text>`
       + headRow + cells
+      // The reveal is not on the sheet anywhere: a workshop searched all 63 pages for «2.5» and found only the 20 mm
+      // spacer, so the only number that explains why a row of leaves does not add up to its cabinet was missing from
+      // the page. One line under the table, not a column: 69 rows of «٢٫٥» is noise, one line is the rule.
+      + `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 130}" text-anchor="start" direction="rtl" font-size="56" fill="#3b4652" data-kind="door-gap-note">${esc(bidi('الفاصل الأمامي 2.5 مم بين كل ضلفتين — الضلفة الأخيرة بالطرح'))}</text>`
       + `</svg>`);
   }
   return out;
