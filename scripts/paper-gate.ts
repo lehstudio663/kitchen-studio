@@ -187,12 +187,25 @@ async function main(): Promise<void> {
     // fill an A4 and shrinking the page to force it would be the bug, not the cure.
     const rawW = body ? (body.x1 - body.x0) * (printed || 1) : 0;
     const rawH = body ? (body.y1 - body.y0) * (printed || 1) : 0;
+    // The printable box: side margins, the header band, the footer band, and the bottom margin - each counted once.
+    const HEADER_MM = 34, FOOTER_MM = 22;
     const availW = wMm - LIMITS.marginMm * 2;
-    const availH = hMm - LIMITS.marginMm * 2 - 56; // the header band and the footer band
+    const availH = hMm - HEADER_MM - FOOTER_MM - LIMITS.marginMm;
     const ladder = [...STANDARD_SCALES].filter((x) => x > 0).sort((a, b) => a - b);
     const biggest = rawW > 0 ? ladder.find((sc) => rawW / sc <= availW && rawH / sc <= availH) : undefined;
+    // The one thing that must never happen: the drawing's own box running past the printable area. Everything else
+    // about the scale is a preference; this is a page with ink where the paper ends.
+    const HEADER = HEADER_MM, FOOTER = FOOTER_MM;
+    const overflow = body ? {
+      left: body.x0 < LIMITS.marginMm - 0.05,
+      right: body.x1 > wMm - LIMITS.marginMm + 0.05,
+      top: body.y0 < HEADER - 0.05,
+      bottom: body.y1 > hMm - FOOTER + 0.05,
+    } : null;
+    const overflows = overflow ? Object.entries(overflow).filter(([, v]) => v).map(([k]) => k) : [];
     const largestFitting = biggest !== undefined && printed > 0 ? biggest === printed : null;
     if (DRAWING_KINDS.has(pg.kind)) {
+      fail(overflows.length === 0, `the drawing runs past the printable box on: ${overflows.join(', ')} (assumed box: ${LIMITS.marginMm} mm margins, ${HEADER} mm header, ${FOOTER} mm footer)`);
       const ok = pageCoverage >= LIMITS.pageCoverage || largestFitting === true;
       fail(ok, `page coverage ${pageCoverage.toFixed(1)}% of the width and ${largestFitting === true ? 'it IS the largest scale that fits' : `1:${printed} is not the largest that fits (1:${biggest ?? '-'} would)`} (needs ${LIMITS.pageCoverage}% or the largest scale)`);
     }
