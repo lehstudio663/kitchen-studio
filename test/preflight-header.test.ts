@@ -6,83 +6,88 @@ import { preflight } from '../src/core/preflight';
 import type { Project } from '../src/core/types';
 
 /**
- * The report's header line is laid out by the app, not by the renderer: each field is its own `<text>` with an
- * explicit x, and the numbers are isolated so bidi cannot reorder them. Two things went wrong on paper in one day and
- * neither was caught by a picture:
+ * The report's header line has one job that was broken three times in one day: every field must print in its own
+ * place, and each number must stay with the words it belongs to.
  *
- *  - the numbers swapped places inside one Arabic run (the «1» of «1 يمنع التصدير» printed in the slot of the total);
- *  - the runs were placed by an estimated width that was narrower than the printed one, so the fields printed on top
- *    of each other while the SVG looked fine in a browser.
+ *  - in one Arabic run, bidi swapped the two numbers (the «1» of «1 يمنع التصدير» printed in the total's slot);
+ *  - laid out as `<text>` runs by an estimated width, the fields printed on top of each other in the export, because
+ *    the page is rasterised as an isolated image that cannot see the document's fonts - the arithmetic and the glyphs
+ *    were two different layouts;
+ *  - squeezed with `textLength`/`lengthAdjust`, the glyphs came out compressed.
  *
- * This is the arithmetic check the paper cannot do: every run starts before the one to its right by at least its own
- * width. It is not a substitute for measuring the PDF - it checks the sum, not the glyphs - but a sum that does not
- * add up is the first half of the fault.
+ * The line is now a request on the page (`data-line`) that the canvas that paints the page draws itself, so the engine
+ * that measures and the engine that prints are the same one. This test owns what can be checked before the paper:
+ * the fields are all there, in the sheet's order, and every number is pinned in its own isolate.
+ *
+ * It does NOT check the geometry any more - the canvas owns that, and the printed PDF owns the verdict.
  */
 const fixture = (): Project => JSON.parse(
   readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8'),
 ) as Project;
 
-type Run = { x: number; text: string };
+type Run = { t: string; c: string; g: number };
+type Line = { fs: number; y: number; right: number; runs: Run[] };
 
-const headerRuns = (svg: string): Run[] => {
-  const out: Run[] = [];
-  for (const m of svg.matchAll(/<text x="([\d.]+)"[^>]*font-size="48"[^>]*>([\s\S]*?)<\/text>/g)) {
-    const text = m[2]!.replace(/[\u2066-\u2069\u200e\u200f]/g, '').trim();
-    if (text) out.push({ x: Number(m[1]), text });
-  }
-  return out;
+const lineOf = (svg: string): Line => {
+  const m = / data-line="([^"]*)"/.exec(svg);
+  assert.ok(m, 'the report page carries no data-line: the header line is not on the page at all');
+  return JSON.parse(decodeURIComponent(m[1]!)) as Line;
 };
 
-/** A deliberately crude width: 0.45 em per character is narrower than the sheet's own estimate, so a run that passes
- *  this test has room to spare even if the printed face is wider than the estimate. */
-const crudeWidth = (text: string, fs = 48): number => text.length * fs * 0.45;
+const plain = (s: string): string => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '');
 
-test('the report header places every field before the one on its right', () => {
+test('the report header carries every field, in the order the sheet reads', () => {
   const p = fixture();
-  const pages = preflightPages(p, preflight(p), new Date('2026-12-31T00:00:00Z'));
-  assert.ok(pages.length > 1, 'this fixture must print the report on more than one page, or the page label is absent');
+  const results = preflight(p);
+  const pages = preflightPages(p, results, new Date('2026-12-31T00:00:00Z'));
+  const fails = results.filter((r) => r.status === 'fail').length;
+  const warns = results.filter((r) => r.status === 'warn').length;
+
   for (const [i, svg] of pages.entries()) {
-    const runs = headerRuns(svg);
-    assert.ok(runs.length >= 8, `page ${i + 1}: the header line has ${runs.length} runs, expected at least 8`);
-    // Right to left: each run's x is further left than the previous one.
-    for (let k = 1; k < runs.length; k += 1) {
-      assert.ok(runs[k]!.x < runs[k - 1]!.x, `page ${i + 1}: run «${runs[k]!.text}» is not left of the one before it`);
-    }
-    // And the room between two runs is at least the width of the left-hand run: that is what "not on top of each
-    // other" means on a line that is laid out run by run.
-    for (let k = 0; k < runs.length - 1; k += 1) {
-      const run = runs[k]!;
-      const next = runs[k + 1]!;
-      if (run.text === '·') continue;      // a separator is drawn in the gap, not a word that owns one
-      const room = run.x - next.x;
-      assert.ok(room >= crudeWidth(run.text),
-        `page ${i + 1}: «${run.text}» has ${room.toFixed(1)} units before the next run, its own width is at least ${crudeWidth(run.text).toFixed(1)} - the fields overlap`);
+    const line = lineOf(svg);
+    assert.ok(line.fs >= 40, `page ${i + 1}: the header type is ${line.fs} units`);
+    const words = line.runs.filter((r) => r.t !== '·').map((r) => plain(r.t));
+    assert.ok(words.length >= 5, `page ${i + 1}: only ${words.length} fields on the header line`);
+
+    assert.equal(words[0], p.name, `page ${i + 1}: the header does not start with the project's name`);
+    assert.ok(words.some((w) => w.endsWith('يمنع التصدير')), `page ${i + 1}: no blocking count`);
+    assert.ok(words.some((w) => w.endsWith('تحذير')), `page ${i + 1}: no warning count`);
+    assert.ok(words.some((w) => w.endsWith('قاعدة')), `page ${i + 1}: no rule count`);
+    assert.ok(words.some((w) => w.includes(String(results.length))), `page ${i + 1}: the rule count is wrong`);
+    assert.ok(words.some((w) => w.startsWith(String(fails))), `page ${i + 1}: the blocking count is wrong`);
+    assert.ok(words.some((w) => w.startsWith(String(warns))), `page ${i + 1}: the warning count is wrong`);
+
+    if (pages.length > 1) {
+      const label = words.find((w) => w.startsWith('صفحة'));
+      assert.ok(label, `page ${i + 1}: no page label on a report that has ${pages.length} pages`);
+      assert.equal(label, `صفحة ${i + 1} من ${pages.length}`, `page ${i + 1}: the page label reads «${label}»`);
     }
   }
 });
 
-test('the report header prints the page label and the three counts, each as its own run', () => {
+test('every number on the header line is pinned in its own isolate', () => {
   const p = fixture();
   const pages = preflightPages(p, preflight(p), new Date('2026-12-31T00:00:00Z'));
-  const results = preflight(p);
-  const fails = results.filter((r) => r.status === 'fail').length;
-  const warns = results.filter((r) => r.status === 'warn').length;
   for (const [i, svg] of pages.entries()) {
-    const texts = headerRuns(svg).map((r) => r.text);
-    // The whole page's text, not only the runs this test parses: a field is one `<text>` and the geometry test above
-    // already proved where each one sits. This one asks that the words are on the page at all.
-    const joined = svg.replace(/<[^>]*>/g, ' ').replace(/[\u2066-\u2069\u200e\u200f]/g, ' ').replace(/\s+/g, ' ');
-    assert.ok(joined.includes(String(results.length)), `page ${i + 1}: the rule count is not printed`);
-    assert.ok(joined.includes(String(fails)), `page ${i + 1}: the blocking count is not printed`);
-    assert.ok(joined.includes(String(warns)), `page ${i + 1}: the warning count is not printed`);
-    if (pages.length > 1) {
-      assert.ok(joined.includes('صفحة'), `page ${i + 1}: the page label is missing`);
-      assert.ok(joined.includes('من'), `page ${i + 1}: the page label has no «من»`);
-      assert.ok(joined.includes(String(i + 1)), `page ${i + 1}: the page number is not printed`);
-      assert.ok(joined.includes(String(pages.length)), `page ${i + 1}: the page total is not printed`);
+    const line = lineOf(svg);
+    for (const run of line.runs) {
+      const digits = /\d/.test(run.t);
+      if (!digits) continue;
+      // A run that carries a number is wrapped in isolates: the renderer is told the run is a unit, so the bidi
+      // algorithm cannot move a digit out of the field it belongs to.
+      assert.ok(/^\u2066/.test(run.t) || /[\u2066][^]*[\u2069]/.test(run.t),
+        `page ${i + 1}: «${plain(run.t)}» carries a number with no isolate around it`);
     }
-    // The counts sit in their own runs, in the order the sheet reads: blocking, warning, rules, page.
-    assert.ok(joined.includes('يمنع التصدير'), `page ${i + 1}: the blocking label is missing`);
-    assert.ok(texts.length >= 8, `page ${i + 1}: only ${texts.length} runs parsed from the header line`);
+  }
+});
+
+test('the header line is not printed as SVG text any more', () => {
+  const p = fixture();
+  const pages = preflightPages(p, preflight(p), new Date('2026-12-31T00:00:00Z'));
+  for (const [i, svg] of pages.entries()) {
+    // The title keeps its <text>; the subtitle must not: a page rasterised as an isolated image lays out its own
+    // <text> with a font it can see, which is how the fields ended up on top of each other on paper.
+    const subtitle = [...svg.matchAll(/<text[^>]*font-size="48"[^>]*>([\s\S]*?)<\/text>/g)];
+    assert.equal(subtitle.length, 0, `page ${i + 1}: the subtitle is still ${subtitle.length} SVG text run(s)`);
   }
 });
