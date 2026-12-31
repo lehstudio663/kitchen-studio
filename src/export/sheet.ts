@@ -867,7 +867,11 @@ export async function bakeHeaderLine(svg: string): Promise<string> {
     const vb = /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(parsed.svg);
     const pageW = Number(vb?.[1] ?? 2970);
     const right = pageW - 80;
-    const lineY = 230;
+    // Its OWN line, under the page's stamp. The frame prints the stamp with its baseline at `pad + head - 16` (214 on a
+    // standard page), its descenders at ~225 and a hairline under it at 224; this line sat at 230 and printed on top of
+    // it - «31/ligh…ting-room/12/2026» on the real PDF (office, 31 Dec). 285 puts its ink at 248..296: 2.3 mm of white
+    // under the stamp's own ink and 45 mm above the first row of the table. The line moves; nothing else on the page.
+    const lineY = 285;
     let cursor = right;
     let left = right;
     const placed: { t: string; c: string; x: number; w: number }[] = [];
