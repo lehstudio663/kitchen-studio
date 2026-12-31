@@ -653,7 +653,14 @@ export async function fitPage(
     // 1.80 mm against a 1.75 mm floor - five hundredths of a millimetre of margin on every page, and the same 1.80 at
     // every scale because the figure does not change size. 32 prints about 1.92 mm and costs no page a scale step.
     + [0, 0.5, 1].map((f) => `<text x="${(barX + barU * f).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="middle" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111" data-kind="bar-label">${bidi(String(Math.round(barMm * f)))}</text>`).join('')
-    + `<text x="${(barX + barU + 44).toFixed(1)}" y="${(barY + tick + 40).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652" data-kind="bar-unit">${bidi('مم')}</text>`;
+    // «مم» is not a fourth number in the row, and at the row's size it was the smallest word in the whole set: two
+    // meems carry 0.55 em of ink where a digit carries 0.68, so 32 units printed 1.76 mm of ink while the numbers beside
+    // it printed 2.18 (workshop review, 31 Dec: 1.80 mm on the 49 pages that carry a bar, and the bar's own «مم» was
+    // the word named). It moves off the row to sit above the bar's right end, centred on it so it never reaches the key row
+    // that starts to its right, where it labels the bar instead of reading as a number after «2000», and it takes the size its ink needs - 2.00 / 0.55 = 36.4 units, rounded up to
+    // 37 for 2.04 mm. The numbers stay at 32: nothing in the row grows toward its neighbour, so the row keeps its
+    // clearance and the bar keeps its length.
+    + `<text x="${(barX + barU).toFixed(1)}" y="${(barY - tick - 14).toFixed(1)}" text-anchor="middle" font-size="37" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652" data-kind="bar-unit">${bidi('مم')}</text>`;
   // The footer is three rows in its own band: the scale on the right and the print note on the left, the bar under
   // them, the bar's numbers under the bar. On one line the caption ran into the bar's last tick and read as a number.
   // A table is not a drawing: no scale, no bar, nothing that says "measure me".
@@ -671,7 +678,12 @@ export async function fitPage(
   const scaleNote = noteText
     ? `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 42).toFixed(1)}" text-anchor="end" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${noteText === 'بلا مقياس' ? '#3b4652' : '#111'}">${bidi(noteText)}</text>`
     : '';
-  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 40).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
+  // «اطبع 100%» stands over the bar's left end, and the bar is the one piece of furniture that is measured with a
+  // ruler: the note keeps the corner but takes its own line above the bar's path, 22 units off the band's top instead
+  // of 40, so the bar's ticks, its numbers and the label above its right end can grow without ever reaching the words
+  // that say how to print the sheet (owner's rule: the note stays - a set printed "fit to page" makes every scale on
+  // it a lie).
+  const printNote = `<text x="${(pad + 40).toFixed(1)}" y="${(bandTop + 22).toFixed(1)}" text-anchor="start" font-size="32" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#3b4652">${bidi('اطبع 100%')}</text>`;
   // The scale printed on the sheet is rewritten to the one the fit produced: the drawing keeps saying 1:50 while it
   // is being printed at 1:63, and the workshop measures off the number, not the geometry.
   // No scale number is read out of the drawing. The frame prints the scale it computed, and a view drawn at a scale

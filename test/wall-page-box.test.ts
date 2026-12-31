@@ -195,6 +195,25 @@ test('the bar on the paper is the bar value over the printed scale, within 1%', 
   }
 });
 
+test('the bar’s «مم» labels the bar from its own line, and prints at the owner’s 2.00 mm of ink', async () => {
+  // Two requirements fight over the bar: the smallest word on the page has to print 2.00 mm of ink, and the bar's row
+  // has to stay a row of numbers. Two meems carry 0.55 em of ink where a digit carries 0.68, so the size the ink needs
+  // (36.4 units) is a size that would print the label on top of «2000» if it stayed in the row - which is what broke
+  // five pages when the floor was raised without moving anything (review, 31 Dec). The label is given its own line.
+  const page = await fitPage(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4000 3000"><rect x="0" y="0" width="4000" height="3000" fill="#eee"/></svg>',
+    'صفحة',
+  );
+  const unit = /<text x="[\d.]+" y="([\d.]+)"[^>]*font-size="([\d.]+)"[^>]*data-kind="bar-unit"/.exec(page);
+  assert.ok(unit, 'the page labels the bar’s unit');
+  const numbers = [...page.matchAll(/<text x="[\d.]+" y="([\d.]+)"[^>]*data-kind="bar-label"/g)].map((m) => Number(m[1]));
+  assert.ok(numbers.length >= 2, 'the bar carries its numbers');
+  assert.ok(Number(unit![1]) < Math.min(...numbers), `the unit label is at y ${unit![1]}, the numbers at ${numbers.join(', ')} - the label belongs above the row`);
+  // 0.55 em of ink for «مم», measured on the paper face with canvas measureText.
+  const inkMm = (Number(unit![2]) * 0.55) / 10;
+  assert.ok(inkMm >= 2.0, `the unit label prints ${inkMm.toFixed(2)} mm of ink (the owner reads at 2.00)`);
+});
+
 test('the drawing is laid out at the number the page prints, within 0.2%', async () => {
   // The bar and the number can both be right while the drawing between them is wrong: p33 printed 1:6.5 over a
   // drawing the gate measured at 1:6.42. The page's own transform is the geometry, so the invariant is checked there:

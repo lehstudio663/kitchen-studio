@@ -35,7 +35,11 @@ export const LIMITS = {
   marginMm: 8,        // no ink closer than this to the paper edge
   labelClearMm: 8,    // a callout stands this far off the thing it names
   fillMin: 0.40,      // share of the paper the drawing covers; long table pages are held to the same floor
-  textMinMm: 1.75,    // smallest printed INK height (a 1.90 mm em prints 1.37 mm of ink)
+  // The owner's number, not the author's: 2.00 mm of printed ink is what the workshop reads at. It was 1.75, and the
+  // bar's own «مم» printed 1.80 mm on 49 pages - under the owner's floor and over the gate's, so the gate passed a sheet
+  // the workshop failed (review, 31 Dec). A gate set below the rule it exists to keep is not a stricter gate, it is a
+  // blind one.
+  textMinMm: 2.0,     // smallest printed INK height (a 1.90 mm em prints 1.37 mm of ink)
   numberMinMm: 2.5,   // smallest dimension number, em
   detailInkMm: 2.0,    // the detail page's own text floor
   dimensionInkMm: 2.0,
