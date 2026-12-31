@@ -144,9 +144,17 @@ try {
       if (tab) tab.click();
     });
     await new Promise((r) => setTimeout(r, 1200));
-    const exportBtn = await sheetPage.$('[data-testid="export-pdf"]');
-    if (!exportBtn) fail('the export tab has no PDF button');
-    await exportBtn.click();
+    // Through the element's own handler: on a 390 px phone viewport the button sits below the fold and puppeteer's
+    // hit test refuses it («Node is either not clickable»), which took the site's deploy down twice while the app
+    // itself exported fine. A finger scrolls to it; this clicks it where it is.
+    const exported = await sheetPage.evaluate(() => {
+      const b = document.querySelector('[data-testid="export-pdf"]');
+      if (!b) return false;
+      b.scrollIntoView({ block: 'center' });
+      b.click();
+      return true;
+    });
+    if (!exported) fail('the export tab has no PDF button');
     const sheet = await new Promise((resolve) => {
       const started = Date.now();
       const tick = () => {
