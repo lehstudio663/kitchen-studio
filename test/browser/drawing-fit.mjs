@@ -102,12 +102,12 @@ let pick = null;
   await p2.close();
 }
 
-// Landscape: the panel is a column beside the stage, not a drawer over it.
-let land = null;
-{
+// The panel has two shapes, and which one is right depends on the CSS width, not on the device's: the media query
+// switches at 899 CSS px. A 1280x800 DEVICE at DPR 2 is 640 CSS px wide, so a drawer is correct there; the column
+// only exists at a real CSS width of a thousand or more. Every number below is CSS px, and the DPR is printed beside it.
+const pass = async (cssW, cssH, dpr) => {
   const p3 = await browser.newPage();
-  // 1280x800 is a DEVICE size: 640x400 CSS pixels at twice the density, the same protocol as the phone pass.
-  await p3.setViewport({ width: 640, height: 400, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await p3.setViewport({ width: cssW, height: cssH, deviceScaleFactor: dpr, isMobile: true, hasTouch: true });
   await p3.goto(BASE, { waitUntil: 'networkidle0', timeout: 30000 });
   const ok3 = await p3.$('[data-testid="notice-ok"]'); if (ok3) await ok3.click();
   await p3.locator('[data-testid="projects-btn"]').click();
@@ -116,10 +116,9 @@ let land = null;
   await new Promise((r) => setTimeout(r, 4000));
   await p3.evaluate(() => { const el = document.querySelector('[data-testid="tab-room"]'); if (el) el.click(); });
   await new Promise((r) => setTimeout(r, 2500));
-  land = await p3.evaluate(() => {
+  const out = await p3.evaluate(() => {
     const R = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom, right: r.right }; };
     const panel = document.querySelector('.panel');
-    const stage = R('.stage');
     const zoom = R('.zoom');
     const svg = document.querySelector('.plan-base svg');
     let tight = null;
@@ -134,10 +133,17 @@ let land = null;
       const h = Math.min(zoom.y + zoom.h, tight[3]) - Math.max(zoom.y, tight[1]);
       overlap = w > 0 && h > 0 ? Math.round(w * h) : 0;
     }
-    return { panelPos: panel ? getComputedStyle(panel).position : null, panelW: panel ? Math.round(panel.getBoundingClientRect().width) : 0, stage, zoomOverlap: overlap };
+    return {
+      panelPos: panel ? getComputedStyle(panel).position : null,
+      panelW: panel ? Math.round(panel.getBoundingClientRect().width) : 0,
+      zoomOverlap: overlap,
+    };
   });
   await p3.close();
-}
+  return { css: `${cssW}x${cssH}`, dpr, ...out };
+};
+const wide = await pass(1280, 800, 1);   // a real desktop/tablet CSS width: the panel is a column
+const narrow = await pass(640, 400, 1);  // a phone held sideways: the panel is a drawer
 await browser.close();
 
 if (!m) {
@@ -158,17 +164,26 @@ const rows = [
   ['underTabs', underTabs, LIMITS.underTabs, 'px', 'max'],
   ['stageShare', stageShare * 100, LIMITS.stageShare * 100, '%', 'min'],
   ['wallLabelTexts', pick?.texts ?? 0, LIMITS.wallLabelTexts, '', 'min'],
-  ['panelWidth', land?.panelW ?? 0, LIMITS.panelWidth, 'px', 'min'],
-  ['toolbarOverStage', land?.zoomOverlap ?? 0, LIMITS.toolbarOverStage, 'px²', 'max'],
+  ['panelWidth @1280 CSS', wide.panelW, LIMITS.panelWidth, ' CSS px', 'min'],
+  ['toolbarOverStage @1280 CSS', wide.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
+  ['toolbarOverStage @640 CSS', narrow.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
 ];
 const bad = rows.filter(([, v, lim, , dir]) => (dir === 'max' ? v > lim : dir === 'min' ? v < lim : false));
-if (land && land.panelPos !== 'static') {
-  bad.push(['panelPosition', 0, 0, '', 'max']);
-  console.warn('DRAWING FIT WARNING: the panel is ' + land.panelPos + ' in landscape, not static');
+// The two shapes, each judged against the width it belongs to: a column at 1280 CSS, a drawer at 640 CSS.
+const shapes = [
+  ['panelPosition @1280 CSS', wide.panelPos, 'static'],
+  ['panelPosition @640 CSS', narrow.panelPos, 'fixed'],
+];
+const shapeBad = shapes.filter(([, got, want]) => got !== want);
+if (shapeBad.length) {
+  if (BLOCKING) { console.error('DRAWING FIT FAIL:', shapeBad.map(([n, g, w]) => `${n} is ${g}, expected ${w}`).join('; ')); process.exit(1); }
+  console.warn('DRAWING FIT WARNING:', shapeBad.map(([n, g, w]) => `${n} is ${g}, expected ${w}`).join('; '));
 }
 console.log('drawing-fit', JSON.stringify({
-  viewport: `${m.vh} tall`,
-  landscape: land ? { panelPos: land.panelPos, panelW: land.panelW, zoomOverlap: land.zoomOverlap } : null,
+  phone: `${m.vh} CSS tall @DPR 2`,
+  wide: `${wide.css} @DPR ${wide.dpr}`,
+  narrow: `${narrow.css} @DPR ${narrow.dpr}`,
+  panels: `${wide.panelPos}@1280 / ${narrow.panelPos}@640`,
   stage: [Math.round(m.stage.w), Math.round(m.stage.h)],
   drawing: m.drawing,
   rows: rows.map(([n, v, l, u, d]) => `${n} ${v.toFixed(1)}${u}${d === 'report' ? '' : ` (limit ${d === 'max' ? '≤' : '≥'}${l}${u})`}`),
