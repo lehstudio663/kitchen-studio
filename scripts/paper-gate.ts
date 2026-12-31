@@ -46,6 +46,19 @@ export const LIMITS = {
   portrait: 0,        // pages taller than they are wide
 };
 const PX_PER_MM = 4;
+/**
+ * The face the sheet prints in, carried inside the page.
+ *
+ * Since 0056 the export injects `PAPER_FONT_CSS` into every page before rasterising it (`sheet.ts` fontFaces()), so the
+ * paper is drawn in the app's own font. The gate was still rendering the page without it and drawing with whatever the
+ * machine had installed - two different faces, and a gate that measures something the paper does not do. The same
+ * bytes, read straight from the source files, so the gate and the export cannot drift apart.
+ */
+const FONT_CSS = ['400', '700'].map((w) => {
+  const b = readFileSync(new URL(`../src/ui/fonts/noto-sans-arabic-arabic-${w}-normal.woff2`, import.meta.url)).toString('base64');
+  return `@font-face{font-family:'Noto Sans Arabic';font-style:normal;font-weight:${w};src:url(data:font/woff2;base64,${b}) format('woff2')}`;
+}).join('');
+const withFont = (svg: string): string => svg.replace(/<svg([^>]*)>/, `<svg$1><defs><style>${FONT_CSS}</style></defs>`);
 const MEASURE = readFileSync(new URL('./paper-measure.js', import.meta.url), 'utf8');
 // The words the app itself can print. A word on paper that the app never says is either data (a unit name) or a
 // broken run: this list is how a text that was generated wrong gets caught instead of shipped.
@@ -127,7 +140,7 @@ async function main(): Promise<void> {
     const wMm = Number(vb[1]) / 10, hMm = Number(vb[2]) / 10;
     const wantW = Math.round(wMm * PX_PER_MM), wantH = Math.round(hMm * PX_PER_MM);
     await tab.setViewport({ width: wantW, height: wantH, deviceScaleFactor: 1 });
-    await tab.setContent('<style>html,body{margin:0;padding:0}svg{display:block;width:100%;height:auto}</style>' + pg.svg, { waitUntil: 'load' });
+    await tab.setContent('<style>html,body{margin:0;padding:0}svg{display:block;width:100%;height:auto}</style>' + withFont(pg.svg), { waitUntil: 'load' });
     const shot = `${SHOTS}/${pg.id}.png`;
     await tab.screenshot({ path: shot });
     const head = readFileSync(shot).subarray(16, 24);
