@@ -2073,6 +2073,12 @@ export function ThreeView({
     // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
     // they were disposed and rebuilt on every update, including a plain selection change.
     const keep = sceneKeepIds(data, project);
+    // The splashback band and its trim are built here, not in `data.polygons`, so `sceneKeepIds` does not know them:
+    // they were in neither `wanted` nor `keep`, so the sweep below disposed them on EVERY run of this effect - a
+    // display switch included - and the next run built them again. Measured with a creation counter on `splash-0` and
+    // `splash-trim-0-0`: 1 -> 5 over four switches before this line, 1 -> 1 after it. A part this effect builds is a
+    // part this effect keeps. (This does NOT by itself fix the visibility drift measured on the same switches: that
+    // is a separate cause and it is open.)
     // EVERY MESH GOES BACK TO ITS OWN LIT MATERIAL BEFORE THE BUILD WRITES TO IT. The build sets colours, textures
     // and PBR fields on `mesh.material`; a shared white `MeshBasicMaterial` from a paint pass would be repainted for
     // the whole scene at once, and a `MeshBasicMaterial` has no `normalMap` uniform, so three used to throw inside
@@ -2080,6 +2086,7 @@ export function ThreeView({
     // that is rebuilt does not collect a second set.
     unpaint(meshes.current);
     // remove what is gone
+    for (const id of meshes.current.keys()) if (id.startsWith('splash-')) keep.add(id);
     for (const [id, mesh] of meshes.current) {
       if (!wanted.has(id) && !keep.has(id)) {
         s.remove(mesh);
