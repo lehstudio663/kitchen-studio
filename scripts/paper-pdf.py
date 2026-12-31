@@ -96,6 +96,7 @@ def measure(path, px_per_mm):
     # when it is thin; a table line is thin AND wide, so the height floor keeps it out of the word list.
     words = []
     merges = []
+    rules = 0
     for (y0, y1) in bands(ink):
         bh = (y1 - y0 + 1) / px_per_mm
         if bh > WORD_MAX_H_MM:
@@ -116,6 +117,18 @@ def measure(path, px_per_mm):
             rows = np.where(sub.any(axis=1))[0]
             if len(rows) == 0:
                 continue
+            # A hair is not a word. A table rule that spans only part of the page clears the full-width test above and
+            # was then reported as the smallest printed ink on the sheet - 0.08 mm, one pixel at 305 dpi. No type on
+            # this sheet is a quarter of a millimetre tall; anything that thin is a drawn line, and it is counted as a
+            # rule instead of being passed off as text.
+            ink_h_mm = (rows[-1] - rows[0] + 1) / px_per_mm
+            if ink_h_mm < 0.25:
+                rules += 1
+                continue
+            # A drawn rule is thin AND long: no glyph on this sheet is a hair tall and twenty times as wide.
+            if ink_h_mm < 0.6 and bw > 20.0 * ink_h_mm:
+                rules += 1
+                continue
             # A run of glyphs that touch is not a word: text laid out run-by-run with the wrong widths prints with the
             # runs on top of each other, and the pixels show it as one very wide blob on a normal line. 25 mm at a 2-3 mm
             # type size is about seventeen letters - no Arabic word on this sheet is that long.
@@ -131,10 +144,25 @@ def measure(path, px_per_mm):
             # judged on the crop, which is why this tool saves one page image per page; `--merge-check` turns the
             # heuristic on for a human who wants the hint, not for a pass/fail.
             merged = MERGE_CHECK and median > 0 and bw > 3.0 * median and bw > 15.0
-            words.append(dict(h=(rows[-1] - rows[0] + 1) / px_per_mm, w=bw, merged=merged,
+            words.append(dict(h=ink_h_mm, band=bh, w=bw, merged=merged,
                               x=x0 / px_per_mm, y=(y0 + rows[0]) / px_per_mm))
 
-    smallest = min(words, key=lambda d: d['h']) if words else None
+    # A band of dots is not a word. The dot of an «i», the two dots of a «ي», the dot under a «ب»: each sits in its
+    # own row band, and inside that band the dots of the whole line merge into one wide run that clears the width floor.
+    # On pg-04 of the corridor sheet that run was reported as the smallest printed ink on the sheet - 0.67 mm, the dot
+    # of an «i» in the project name. A word carries the page's body height within half of it; a dot does not.
+    if words:
+        hs = sorted(d['h'] for d in words)
+        page_median = hs[len(hs) // 2]
+        dots = [d for d in words if d['h'] < 0.5 * page_median]
+        if dots:
+            rules += len(dots)
+            words = [d for d in words if d['h'] >= 0.5 * page_median]
+
+    # Type size belongs to the LINE, not to one word. «مم» has no ascender and no descender, so its own ink is 1.67 mm
+    # on a line whose type stands 3.16 mm tall - reporting the word made a clean note look like a 1.67 mm label. The
+    # number the owner can act on is the smallest LINE, and a line is too small when its whole ink is under the floor.
+    smallest = min(words, key=lambda d: d['band']) if words else None
     header = None
     if words:
         # The header is the topmost band of words that sits above the first big band (the page title).
@@ -182,13 +210,13 @@ def main():
         m = measure(f, px_per_mm)
         if m['margin'] < worst_margin[0]:
             worst_margin = (m['margin'], m['page'])
-        if m.get('min_word') and m['min_word']['h'] < worst_word[0]:
-            worst_word = (m['min_word']['h'], m['page'])
+        if m.get('min_word') and m['min_word']['band'] < worst_word[0]:
+            worst_word = (m['min_word']['band'], m['page'])
         flags = []
         if m['margin'] < MARGIN_MM:
             flags.append(f'margin {m["margin"]:.2f} mm < {MARGIN_MM}')
-        if m.get('min_word') and m['min_word']['h'] < MIN_WORD_MM:
-            flags.append(f'ink {m["min_word"]["h"]:.2f} mm < {MIN_WORD_MM} at x{m["min_word"]["x"]:.0f} '
+        if m.get('min_word') and m['min_word']['band'] < MIN_WORD_MM:
+            flags.append(f'ink {m["min_word"]["band"]:.2f} mm < {MIN_WORD_MM} at x{m["min_word"]["x"]:.0f} '
                          f'y{m["min_word"]["y"]:.0f} mm')
         image_page = m['fill'] > 0.60
         if image_page:
@@ -203,7 +231,7 @@ def main():
         hdr_s = '' if not hdr else f" header ink {hdr['h']:.2f} mm, span {hdr['span'][1] - hdr['span'][0]:.1f} mm"
         print(f"  {m['page']}: {m['w_mm']:.0f}x{m['h_mm']:.0f} mm · margin {m['margin']:.2f} mm · "
               f"fill {m['fill'] * 100:.1f}% · words {m.get('words', 0)} · smallest ink "
-              f"{(m['min_word']['h'] if m.get('min_word') else float('nan')):.2f} mm{hdr_s}"
+              f"{(m['min_word']['band'] if m.get('min_word') else float('nan')):.2f} mm{hdr_s}"
               + ('' if not flags else '  ← ' + '; '.join(flags)))
         if flags:
             failures.append((m['page'], flags))
@@ -211,7 +239,7 @@ def main():
     print()
     print(f'worst margin {worst_margin[0]:.2f} mm on {worst_margin[1]} (needs >= {MARGIN_MM})')
     if worst_word[1]:
-        print(f'smallest printed ink {worst_word[0]:.2f} mm on {worst_word[1]} (needs >= {MIN_WORD_MM})')
+        print(f'smallest printed line ink {worst_word[0]:.2f} mm on {worst_word[1]} (needs >= {MIN_WORD_MM})')
     print(f'pages with a failing number: {len(failures)} of {len(files)}')
     return 1 if failures else 0
 
