@@ -21,7 +21,7 @@ const FIXTURE = process.env.DRAWING_FIXTURE
 const LIMIT = Number(process.env.DRAWING_FIT_LIMIT ?? 91);
 const BLOCKING = process.env.DRAWING_FIT_BLOCKING === '1';
 /** The owner's numbers. A check without one is not a check. */
-const LIMITS = { gapStageNav: 8, underTabs: 8, stageShare: 0.95, drawing: LIMIT, wallLabelTexts: 1, panelWidth: 360, toolbarOverStage: 0 };
+const LIMITS = { gapStageNav: 8, underTabs: 8, stageShare: 0.95, drawing: LIMIT, wallLabelTexts: 1, panelWidth: 360, toolbarOverStage: 0, drawingCentered: 24 };
 
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: true, protocolTimeout: 300000,
@@ -67,6 +67,10 @@ const m = await page.evaluate(() => {
     vh: innerHeight,
     stage, tabs,
     drawing: [Math.round(tight[2] - tight[0]), Math.round(tight[3] - tight[1])],
+    // A drawing pinned to the top of its stage with all the air under it reads as a small picture, even at 92%: the
+    // air above and below has to be the same. Measured in CSS px.
+    airAbove: Math.round(tight[1] - stage.y),
+    airBelow: Math.round(stage.bottom - tight[3]),
   };
 });
 // A wall can be picked from the plan: the selection has to say WHICH wall, so the overlay carries its name. The
@@ -164,6 +168,7 @@ const rows = [
   ['underTabs', underTabs, LIMITS.underTabs, 'px', 'max'],
   ['stageShare', stageShare * 100, LIMITS.stageShare * 100, '%', 'min'],
   ['wallLabelTexts', pick?.texts ?? 0, LIMITS.wallLabelTexts, '', 'min'],
+  ['drawingCentered', Math.abs(m.airAbove - m.airBelow), LIMITS.drawingCentered, ' CSS px', 'max'],
   ['panelWidth @1280 CSS', wide.panelW, LIMITS.panelWidth, ' CSS px', 'min'],
   ['toolbarOverStage @1280 CSS', wide.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
   ['toolbarOverStage @640 CSS', narrow.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
@@ -186,6 +191,7 @@ console.log('drawing-fit', JSON.stringify({
   panels: `${wide.panelPos}@1280 / ${narrow.panelPos}@640`,
   stage: [Math.round(m.stage.w), Math.round(m.stage.h)],
   drawing: m.drawing,
+  air: `${m.airAbove} above / ${m.airBelow} below`,
   rows: rows.map(([n, v, l, u, d]) => `${n} ${v.toFixed(1)}${u}${d === 'report' ? '' : ` (limit ${d === 'max' ? '≤' : '≥'}${l}${u})`}`),
   mode: BLOCKING ? 'blocking' : 'warning',
 }));
