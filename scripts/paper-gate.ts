@@ -25,7 +25,8 @@ import { cutListPages } from '../src/render2d/cutListSvg';
 import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
 import { wallFrames } from '../src/core/room';
 import { wallLabel } from '../src/core/wallLabel';
-import { fitPage, wallPageSvg, setPageHeader, STANDARD_SCALES } from '../src/export/sheet';
+import { fitPage, wallPageSvg, setPageHeader, STANDARD_SCALES, indexSvg, indexEntries } from '../src/export/sheet';
+import { preflightSvg } from '../src/export/preflightSheet';
 import type { Project } from '../src/core/types';
 
 /** The owner's numbers. A check without one of these is not a check. */
@@ -71,6 +72,11 @@ async function buildPages(): Promise<Page[]> {
     setPageHeader(`${p.name} · 2026-12-31`);
     const box = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(planSvg(p, { fontScale: 2, legend: true }))!;
     const scale = pickScale(Number(box[3]), Number(box[4]));
+    // The export writes an index and a preflight report before the plan; a page the gate never builds is a page nobody
+    // measured, and these two carry text the owner reads.
+    const wallNames = wallFrames(p.room).map((fr) => wallLabel(p, fr.index));
+    await add('index', fx, indexSvg(p, indexEntries([`المسقط العام · ${p.name}`, ...wallNames, 'دليل الرموز'])), 'الفهرس');
+    await add('preflight', fx, preflightSvg(p), 'تقرير الفحص');
     await add('plan', fx, planSvg(p, { fontScale: 2, legend: false, scale }), `المسقط العام · ${p.name}`);
     await add('legend', fx, legendSvg(p), 'دليل الرموز');
     await add('free', fx, freeUnitsSvg(p), 'الوحدات الحرة');
@@ -317,6 +323,7 @@ async function main(): Promise<void> {
   const noteInks = out.filter((r) => r.kind === 'wall').map((r) => r.minInk);
   console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · notesInk=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
+  console.log(`UNMEASURED: the perspective page (the 3D camera renders it at export time; it is not built here)`);
   console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);
   console.log(`FAILURES ${bad.length} of ${out.length}`);
   for (const r of bad.slice(0, 20)) console.log(' ', r.id, '|', r.problems.join('; '));
