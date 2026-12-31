@@ -1,3 +1,234 @@
+## REQ-184 — a project does not reproduce itself: the sheet's inputs are not in the file (owner's lab, 31 Dec 2026)
+
+The workshop exported a real project (L 3500x2800, a 900x900 corner at vertex 0) and its `.kcad.json` carries only
+`ceilingHeight, columns, id, name, openings, points, room, schemaVersion, settings, units, wallThickness, worktop`.
+**Absent: the finishes (base #8C7A55, upper #FFFDF6), the skirting (80 mm), the marble edge (rounded), the door type
+(panel), and any colour on any unit.**
+
+`serializeProject` (`src/model/project.ts:128`) is `JSON.stringify(p)` and drops nothing, so a missing key means the
+value was never on the Project: those settings live outside the model and are re-derived from defaults. **A project
+that is saved and opened again is therefore not guaranteed to print the same sheet.** That is worse than any single
+wrong dimension, and it ranks above the corner.
+
+**Fixed here:** `test/fixtures/kitchen-fixture-L3500x2800.kcad.json` (the lab's file, as it came) and
+`test/project-roundtrip.test.ts` (4 tests): open, save, open again is a fixed point; `corner0`'s own numbers; the
+migration of a schemaVersion 1 file is a fixed point; and one test that **records the absence** of `finishes`,
+`skirting`, `colour` and `doorType` so the gap cannot be forgotten - it fails on purpose the day the fields are added.
+
+**Open, and next:** put those fields on the model and in the file, then assert in the same test that the sheet's
+numbers are identical before and after a save and a reopen.
+
+## REQ-185 — two gaps for the same thing, and one leaf of 418.264 (owner's lab, 31 Dec 2026)
+
+`src/core/fronts.ts:24` has `FRONT_GAP = 3`; `src/core/fronts2.ts:5` has `FRONT_GAP = 2`. The same leaf therefore
+measures 894 on one path and 896 on the other, which is the lab's question «ليه ٨٩٦ و٨٩٤». One constant, and the test
+pins the number.
+
+`corner0` from the fixture has no `cornerKind`, so it takes the `chamfer135` body: `cornerFronts` returns ONE leaf,
+`width = hypot(900-600, 900-600) - 2 x 3 = 418.264`, `height = 894`. The CSV's 418.264 and the card's 418 are the same
+leaf, rounded differently. **Located (31 Dec, on `corner0u` of the same fixture):** `legA=legB=600, depthA=depthB=380, height=800`, no
+`cornerKind`, so the `chamfer135` body: `across = hypot(600-380, 600-380) = 311.127`, `width = across - 2 x 3 =
+305.127`, `height = 794` (`src/core/fronts.ts:208-212`). **So 305.127 is the chamfered corner's diagonal door and the
+face it hangs on is 311.127, not 600 - 600 is the leg.** The leaf is smaller than its face: nothing fails to close,
+and the arithmetic is right. `cornerFronts` returns **one** leaf, and both `doorScheduleSvg.ts:37` and
+`unitDetailSvg.ts:50` walk it once, so if page 11 prints 305 twice that is a **duplication in the drawing**, a
+separate fault. Not corrected until page 11 is seen: the fix is pinned by a test that forbids the repeat.
+
+**Unifying `FRONT_GAP` changes numbers on the sheet** (894 -> 896, 305.127 -> 307.127), so it ships with the paper gate
+re-run (60 pages, 44 = 44), never as a blind commit.
+
+
+## REQ-183 — the workshop read a 33-page PDF as the man who cuts from it (owner's lab, 31 Dec 2026)
+
+**A geometry fault first, and it is not a looks problem: two leaves of 305 mm on a 600 mm face.** 305 x 2 = 610 on a
+600 front. That is a piece that will not close.
+
+The two formulas that exist, read from the code:
+
+- `src/core/fronts.ts:53-58` — `leafWidths`: `clear = u.width - (n + 1) * gap`, then `clear / n` each. A 600 face with
+  two leaves and `gap = 2` is **(600 - 3x2) / 2 = 297**, not 305.
+- `src/core/fronts.ts:216-217` — `cornerFronts`, the `lFold` body: `wA = legA - depthB - gap`, `wB = legB - depthA -
+  gap`. Each leaf is measured from its own leg against the opposite depth, so the two widths are not a split of one
+  face at all.
+
+**305 therefore cannot come from either formula on a 600 face** (it is what `leafWidths` returns for a 616 mm width:
+(616 - 6) / 2 = 305). Until the project file and the unit's `id` are in hand, the honest statement is: **the invariant
+`sum(leaves) + (n + 1) * gap <= face width` is not asserted anywhere, and a number 16 mm over the face got onto the
+sheet.** The fix is that assertion as a test on the corner, plus the equation corrected to whichever reference the
+trade uses, with the number before and after.
+
+**High**
+
+1. **No unit number on any sheet.** Cards are titled by type and size («ركنة ٩٠٠×٩٠٠»), and four «علوي ٦٠٠×٣٨٠×٨٠٠»
+   cards are identical — the workshop cannot tell which box. The door table has 35 rows with no number either. The plan
+   and the elevations are numbered 1..19: the same number has to appear on every sheet.
+2. **The cut list is grouped by type and size, not per box**, and carries no material, colour or thickness. The
+   approved decision of 31 Dec is per box: piece name + its size + its count. The printed sheet is not that.
+3. **Two numbers for one leaf:** 418.264 in the CSV and 418 on the card. One consistent rounding, and a whole
+   millimetre. No workshop cuts 0.264 mm.
+4. **No marble drawing at all** - no plan, no sink cut-out, no lengths - and the check report itself records it as
+   «مش متاح». The marble shop cannot work from this.
+5. **No carcass cut list:** the list has uprights, rails and panels only. No sides, no bottom, no top, no shelves, no
+   back. The kitchen cannot be built.
+6. **Wall numbering: the app says 0..3, the PDF says 1..4.** Same finding as the client round. One number in both.
+
+**Medium**
+
+7. The skirting is drawn but neither cut nor measured (no 80 mm, no 50 mm return anywhere on the sheet).
+8. No material, colour or thickness on any piece - the thickness column is empty in every CSV row.
+9. Scales are not standard (1:26, 1:25, 1:7.5, 1:6) and the symbol key says to measure with a ruler. Printed on
+   different paper, every size is wrong.
+10. No page number, no «page n of 33», no client name.
+11. Contradiction: the check report says 13 of 24 rules «مش متاح», while the app writes «محتاج بيانات: ٠» and the export
+    runs «٠ يمنع · ٠ تحذير».
+12. Buttons that do nothing and say nothing - «حذف» and «إضافة جهاز» pressed three times with no response (the client
+    round's delete worked when a unit was selected). The button must say «مفيش حاجة محددة».
+13. Doors and windows are dimensioned on the elevations only, not on the plan.
+14. Two different totals for one kitchen: the takeoff 82,922.782 mm and the cut list 88,222 mm.
+
+**Improvement**
+
+15. Merge identical cards: 19 cards, 6 of them repeats; 33 pages down to about 12 with nothing lost for the workshop.
+16. The «موقع كل وحدة» table is out of order (18, 19, 1, 6, 7, 2...) - sort it.
+17. The plan has no printed scale, so it cannot be measured.
+
+**Three questions to answer from the code, not from opinion:** is the sink unit's fixed front 65 or 200 (the earlier
+request said 200, the CSV says 65) · why is a base leaf 896 and a corner leaf 894 · what are the 2200 and 950 on pages
+6 and 9 that belong to no dimension chain.
+
+
+## REQ-182 — the client-usage round: fourteen faults found by using the app, not reading it (owner's lab, 31 Dec 2026)
+
+Found by hand on 1.0.792 (`126ac9`), on the published app. Orders from main: these do not start before the six items
+of the night, but they are measured while those are measured. **Every one of them, when it is closed, arrives with
+the file and line, the test that pins it, and a before/after picture.** «اتصلح» alone is not a report.
+
+**High - these stop the work or embarrass him in front of a client**
+
+1. **The delete button says «تمسح المشروع ده؟»** and deletes the unit; the project stays. He either fears the button or
+   believes he deleted the kitchen.
+2. **Two numbering systems:** the tabs read «حيطة ٠ / ١ / ٢ / ٣» and the drawing labels «١ / ٢ / ٣ / ٤». One number in
+   both places.
+3. **A column or shoulder is not taken off the wall's free length.** A 100×1000 column on a 4100 wall is drawn, the free
+   run still reads 4100, and nothing warns that a unit stands on the column. That is a wrong design built in a workshop.
+4. **The export passes a failing check without naming it** — «قايمة الفحص فيها ١ قاعدة فاشلة… تصدّر على أي حال؟» and
+   nothing else. It must name the rule.
+
+**Medium**
+
+5. The selected unit's settings sit **1248 px of scroll** below about 45 catalogue buttons: he adds a sink unit, it is
+   selected, and its settings are nowhere in sight.
+6. The check-report page in the PDF: the table runs off the page, the text is cut, there are no column headers.
+7. The empty-wall elevation in the PDF is a box with two rectangles in it, not a drawing.
+8. **«املا الحيطة» puts a wall unit above the fridge (1800) and above the hob, and then the check fails on a 2 cm
+   gap.** The tool creates the fault it exists to prevent.
+9. The 135° corner is drawn on the plan, missing from wall 1's elevation, and came out as a detached block in 3D.
+10. First open: no welcome, no question about the room's size, no order to the steps. The first thing he meets is
+    numbers and trade words (سوكلو، ملاءة، حرف الرخام).
+
+**Low**
+
+11. The plan says «١:٣٠» and «١٠٠%» beside it.
+12. «رندر صورة» and «PNG» download images with no confirmation at all.
+
+**Not a fault:** there is no quotation page. That is phase 3 and the owner knows it.
+
+## REQ-181 — the walls are drawn by hand, any shape, before anything else is built on them (owner, 31 Dec 2026)
+
+His words: «مش كل المطابخ مربعة ولا حرف إل. ممكن ألاقي كتف مطبخ طالع لي في نص الحيطة — أمشي ٥٠ سم، أدخل ١٠ سم،
+أمشي ١٠٠ سم عدل، أطلع ١٠ سم تاني. الرسمة مش هتطلع مظبوطة ومش هعرف أعمل كل المطابخ. عايز أرسم الجدران بإيدي.»
+This closes the question that was open since 26 Dec. It is the first thing after the six items of the night, and
+before the live 3D: half of his kitchens cannot be drawn today, and 3D on a room that cannot be drawn buys nothing.
+
+**The flow, as KitchenDraw documents it (Place | Walls, F5):**
+1. Tap the start point.
+2. Type the wall's **length**, or tap the end point.
+3. **TAB** enters the **inside angle**; **ALT** for a free angle that is not 45/90.
+4. **ENTER** places the wall; the chain continues from its end.
+5. **ESC** ends the chain, then a dialog takes **thickness and height per wall**.
+
+**In the same tool, all of it required:** the angle between two walls when it is unknown (triangulation from the
+measured distances) · curved walls · columns and posts · notches in a wall · openings that are not a catalogue door
+or window.
+
+**What already exists, so nobody rewrites it:** `Project.room` is already **any polygon**, not a rectangle — it is
+normalised and every wall becomes a `WallFrame` with its own length and inward normal (`src/core/room.ts:9`,
+`wallFrames`), and `setWallLength` edits one wall at a time (`src/model/project.ts:50`). `slantedRoom()` and `uRoom()`
+already build shapes with a splayed corner and a notch, and `columns` already exist on the project. **What is missing
+is the editor, not the geometry:** drawing the polygon by hand on the plan, typing a length or an inside angle, the
+thickness and height dialog, curved walls, and openings that are holes rather than catalogue doors and windows.
+
+**Delivered when:** a wall of any shape is drawn by hand and every later feature works on it — the automatic
+dimensions, the run of units, the elevations, the paper. **The L / U / straight / parallel templates stay exactly as
+they are: this is an addition, not a replacement.**
+
+**Measured, not claimed:** the paper stays 60 pages · 44 = 44 units · zero label FAIL, and the interactive view 48 of
+48 in both modes. Before/after pictures on a kitchen with a shoulder in the middle of a wall — his own 50 → 10 in →
+100 straight → 10 out.
+
+## The phase plan, as it stands (31 Dec 2026)
+
+Order, not dates. A phase is done when its last line is measured, not when its code is written.
+
+| Phase | Name | What works at the end of it |
+|---|---|---|
+| 0 | **The six items** | The app does not freeze · the canvas is never taken away · paper 60 pages and 44 = 44 with zero change · interactive 48/48 · `ThreeView` split |
+| 0.5 | **Hand-drawn walls** (REQ-181) | Any room shape drawn by hand: shoulder, notch, free angle, curve, column, opening — and every feature above works on it |
+| 1 | **The live 3D** | A tap on a leaf swings it, the drawer inside opens with it · 10 saved viewpoints · a second permanent perspective window · a live view good enough to send to a client |
+| 2 | **The smart catalogue** | Every new project starts from a block, a size and a finish, not from nothing |
+| 3 | **Pricing** | A price per unit, a total, and a quotation PDF carrying the prices |
+| 4 | **The workshop** | A technical elevation per wall and per unit, a build sheet per box, and the cutting list as an **on-screen list only** |
+| 5 | **The automatic** | Distances that appear by themselves · skirting and cornice in one tap · layers that print on their own |
+| 6 | **Arabic and tile** | Arabic text on the plan · 80/60/45/30/20 tile and ceiling sets |
+| 7 | **The picture** | One lighting window + tone mapping + the hand-drawn style |
+| 8 | **The sale** | A 360 panorama as a link · finish presets · DXF import · project versions |
+
+## REQ-180 — the KitchenDraw gap list goes in whole: 25 items, in the study's priority order (owner, 31 Dec 2026)
+
+His decision, verbatim: «ضيف كل اللي مش عندنا». So this is not a shortlist — all 25 gaps from the study are in, in
+the order the study ranks them for the Egyptian market (§4), and each row says what is delivered, not what is built.
+Nothing here is claimed done: the state column is the state as of build 1.0.791, and a row moves only with a number
+and a test behind it.
+
+| # | البند | عندنا (31/12، 1.0.791) | إيه اللي بيتسلّم | الأولوية |
+|---|---|---|---|---|
+| 1 | كتالوج 4 مستويات (كتالوج/قسم/بلوك/مادة) + بحث بالكود | مش موجود | محرر كتالوج: كل بلوك بمقاساته وتشطيباته ومقابضه، وبحث بالكود يرجّع البلوك في ثانية | ١ |
+| 3 | لغة بناء كتالوجات + SDK (MobiScript) | مش موجود | صيغة كتالوج مقروءة (JSON) مع استيراد وتصدير، بدل لغة سكربت خاصة | ١ |
+| 4 | تسعير كامل (قيمة نقطة، معاملات، هوامش، ضريبة، خصومات) | مش موجود | سعر للوحدة من البلوك + معاملات الخامة والتشطيب والمقاس + هامش + ضريبة + خصم، والمجموع في الشاشة وفي الورق | ٢ |
+| 5 | عرض سعر (Word/PDF) + أمر شراء + فاتورة | عندنا PDF رسم بس | صفحة عرض سعر بالبنود والأسعار، ونسخة أمر شراء للمورد (Word لو عبده طلبه) | ٢ |
+| 6 | تقارير تركيب + واجهة تقنية لكل حيطة/وحدة + رسم رخام | واجهات في الـPDF، مش بالشكل التقني | شوب دراونج: واجهة لكل حيطة ووحدة بمقاسات التركيب، ورسم رخام لوحده للمصنع | ٣ |
+| 7 | تقرير تصنيع لكل علبة + cutting list | مش موجود | صفحة لكل علبة: الألواح ومقاساتها وعددها والضلف والإكسسوار. **والتقطيع: معتمد — قايمة عرض بس** (التفصيل تحت الجدول) | ٣ |
+| 9 | مقاسات أوتوماتيك (Selection\|Dimension) | عندنا مقاسات، مش أوتوماتيك بالشكل ده | اختيار عنصرين ← المسافة تظهر لوحدها على الرسم | ٤ |
+| 10 | عناصر خطية أوتوماتيكية (سوكلو/رخام/بليت/كورنيش) | عندنا الفواصل والسوكلو، مش «بضغطة للكل» | زرار واحد يرسم السوكلو والكورنيش والبليت على كل وحدات الجدار | ٤ |
+| 8 | طبقات (Layers) بطبقات جاهزة | مش موجود | طبقات جاهزة (مسقط، تقني، رخام، أثاث، بلا شيء)، كل واحدة تتطبع لوحدها | ٥ |
+| 21 | عربي كامل: نص عربي على الرسم | الواجهة عربية، النص على الرسم مش متحقق | نص عربي على المسقط + أسماء العلب بمقاساتها بالعربي | ٦ |
+| 11 | تبليط أوتوماتيكي بصفوف وزوايا | مش موجود | تبليط بمقاس البلاطة، بصفوف وزوايا، على الأرض أو الحيطة | ٧ |
+| 23 | أرضيات وسقوف جاهزة بمقاسات بلاط | عندنا بلاط أرضية، مش مجموعات جاهزة | مجموعات 80/60/45/30/20 جاهزة بضغطة | ٧ |
+| 13 | فتح الأبواب واقعي في 3D + الدرج بيفتح لوحده | فتح/غلق اتصحّح 31/12، الفتح الواقعي لأ | كليك على الضلفة ← تفتح بحركة، والدرج اللي جوّاها يفتح لوحده؛ والورق يفضل مقفول دايماً | ٨ |
+| 18 | نافذة تانية دايمة بالمنظور + ١٠ نقاط مراقب | مش موجود | نافذة منظور دايمة جانب الشغل + ١٠ كاميرات محفوظة | ٨ |
+| 24 | الرسم الهندسي (سلكي بدون ألوان) | **موجود** (قرار 30/12) | يفضل زي ما هو، ويتقاس: ٦٠ صفحة، صفر تغيير | ٨ |
+| 15 | نافذة إضاءة + heliodon + tone mapping | مش موجود | نافذة إضاءة: شمس بزمن ومكان، سما، سبوتات، Exposure/Gamma/Saturation | ٩ |
+| 16 | نمط «رسم يدوي» | مش موجود | كونتور بخطوط باهتة، لون واحد، وخلفية بيضا | ٩ |
+| 17 | بانوراما 360 + VR + لينك للعميل | مش موجود | صورة 360 بلينك يفتحها العميل من الموبايل | ١٠ |
+| 22 | بريست للتشطيبات + مفضلة | مش موجود | بريست جاهز لكل تشطيب + مفضلة | ١٠ |
+| 2 | ١٥٠٧ كتالوج مصنّعين | مش موجود | **مستبعد: مرخّصة، مينفعش تتنسخ.** البديل كتالوجاتنا + كتالوج عبده + الاستيراد | — |
+| 12 | ألوان حوائط لكل وش + لصق الارتفاع | عندنا ألوان حوائط، مش التفصيل ده | لون لكل وش حيطة + لصق الارتفاع بين حيطتين | ١١ |
+| 14 | مودّين رندر (Real-time + Final) | المضيء وقت التصدير بس (قرار عبده 30/12) | يتأكد إن القرار مطبّق فعلًا: التطبيق بلا إضاءة، والرندر المضيء في التصدير | ١١ |
+| 19 | Undo ٢٠ مستوى + نسخ المشروع | عندنا Undo/Redo، العدد مش متحقق | ٢٠ خطوة تراجع + نسخ المشروع بتاريخ | ١١ |
+| 20 | استيراد DWG/DXF/SKP/3DS | مش موجود | استيراد DXF كخطوط، وSKP بعدها | ١١ |
+| 25 | شغل على موبايل/تابلت أندرويد | **موجود** — وهو مش عنده | يفضل زي ما هو | — |
+
+**مستبعد لأنه مالوش معنى على تليفون (قرار عبده، 31/12):** مستندات Word 32-بت، EDI، أوامر شراء الموردين، CNC/G-code،
+ساعات الاستخدام. **ومش هنقلّد رندرهم:** هو نفسه بيقول رندرهم مش أقوى من بتاعنا — نقلّد السلوك، والرندر بتاعنا يفضل.
+
+**قايمة التقطيع: معتمدة — قايمة عرض بس** (قرار عبده، 31/12، «ماشي اقتراحك»). الحدود مكتوبة هنا عشان محدش يوسّعها بعدين:
+
+**✅ اللي بيتسلّم:** جدول لكل علبة، كل صف = **اسم القطعة + مقاسها + عددها**.
+**❌ اللي مش بيتسلّم:** خريطة قص · حساب هالك · CNC / G-code / DXF للمصنع · تقرير مشتريات (مفاصل، مقابض، مجاري، أرجل،
+شريط) · أي بيانات مصنع (تخانة الألواح، عرض الشريط، اتجاه العرق، مقاس اللوح).
+
+**ومكانها ما اتغيرش:** المرحلة ٤ جنب تقرير الورشة، مش بتقدّم ولا بتأخّر حاجة قبلها.
+
 ## REQ-179 — the suppliers' catalogue goes in whole, and nothing in it is invented (owner, 29 Dec 2026)
 
 «ضيف كله»: 293 published rows from five Egyptian suppliers — UV lacquer, cladding, aluminium sheet, handles. Four

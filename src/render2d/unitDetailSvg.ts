@@ -57,7 +57,16 @@ function cornerLeavesAcross(u: Unit): Array<{ side: string; along: number; width
 }
 
 export function unitDetailNumbers(p: Project, u: Unit): UnitDetailNumbers {
-  const width = u.shape === 'straight' || u.shape === 'free' ? u.width : u.shape === 'corner' ? Math.max(u.legA, u.legB) : 0;
+  // The face a corner's leaves hang on is NOT its leg. A chamfered corner's door is the diagonal, and the page drew the
+  // leg: «ركنة (600×800)» with one 305x794 leaf on a 600 face, so the sheet showed a door on half a face and read as two
+  // unequal leaves. The width is the span the leaves actually take, gaps included - the diagonal for the 135 corner
+  // (3 + 305.127 + 3 = 311.127 = hypot(220, 220)), the two legs flattened for the folding pair.
+  const cornerFace = (cu: Extract<Unit, { shape: 'corner' }>): number => {
+    const leaves = cornerLeavesAcross(cu);
+    if (!leaves.length) return Math.max(cu.legA, cu.legB);
+    return Math.max(...leaves.map((l) => l.along * 2 + l.width));
+  };
+  const width = u.shape === 'straight' || u.shape === 'free' ? u.width : u.shape === 'corner' ? cornerFace(u) : 0;
   const depth = u.shape === 'straight' || u.shape === 'free' ? u.depth : u.shape === 'corner' ? Math.max(u.depthA, u.depthB) : 0;
   // The shelves, spaced evenly in the clear opening between the bottom panel and the top one. The count is the unit's
   // own; where they land is arithmetic, not a guess, and every height is printed on the section so a bench can set

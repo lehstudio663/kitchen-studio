@@ -5,6 +5,27 @@
 `workflow` scope**، فبوابة `[publish]` في `.github/workflows/build.yml` **مش قابلة للرفع**. فالتحكم كله يدوي،
 والخطوات دي هي اليدوي.
 
+## النشر بقى بإيد — والقاعدة
+
+**النشر مابقاش بيحصل على push.** الـ`Release` (الأبك) والـ`deploy` (الموقع والـPWA) الاتنين عليهم نفس الشرط:
+
+```yaml
+if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+```
+
+يعني: push على فرع **بيبني ويجرّب ومابينشرش**. اللي بينشر: **تاج `v*`** أو **تشغيل بإيد**.
+
+**الخطوتين اللي بيتنشر بيهم:**
+
+1. **شغّل الـworkflow بإيدك:**
+   ```sh
+   gh workflow run build.yml --repo lehstudio663/kitchen-studio --ref build/220
+   gh run list --repo lehstudio663/kitchen-studio --limit 1
+   ```
+2. **ابعت الرقم اللي نزل مع نتيجة القياس** — اسم التاج أو الـsha + الأرقام الأربعة (صفحات، وحدات، UNMEASURED، label FAIL) + التفاعلي ٤٨/٤٨.
+
+**ممنوع** تاج أو deploy من غير قياس ناجح على نفس الكوميت. **مفيش نسخة توصل تليفونه غير بعد ما تتقاس وتبان.**
+
 ## قبل أي نشر — الشروط
 1. البوابة قاست الكوميت: ٦٠ صفحة · صفر UNMEASURED · صفر label FAIL.
 2. `npm test` خضرا على **كلون نضيف** من الـbranch، مش على الـworktree.
