@@ -960,12 +960,14 @@ export function ThreeView({
       stone.current = null;
       brushed.current?.dispose();
       brushed.current = null;
-      r.dispose();
       // `dispose()` frees what the renderer owns; it does NOT give the WebGL CONTEXT back. The export mounts this
       // view a second time while the working one is still alive, and two live contexts on the same page is what
       // killed the tab on a 4100 x 3600 kitchen: the export died 16 s in with no page written, while the same
-      // export with this view skipped finished in 26 s. forceContextLoss is the call that returns the context.
+      // export with this view skipped finished in 26 s. forceContextLoss is the call that returns the context, and
+      // it goes first: the context is what owns the resources, so it is given back before the renderer lets go of
+      // its own bookkeeping.
       try { r.forceContextLoss(); } catch { /* already lost */ }
+      r.dispose();
       if (r.domElement.parentElement === el) el.removeChild(r.domElement);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1926,6 +1928,13 @@ export function ThreeView({
     // Corner extrusions and the marble slabs live in the same map but are not boxes: without their ids here
     // they were disposed and rebuilt on every update, including a plain selection change.
     const keep = sceneKeepIds(data, project);
+    // A mesh that survives a rebuild is still wearing the flat material the last draw put on it, and the build below
+    // writes PBR fields on `mesh.material` - normalMap, roughness, clearcoat. A `MeshBasicMaterial` has no normalMap
+    // uniform, so three threw «Cannot set properties of undefined (setting 'value')» inside refreshUniformsCommon on
+    // the next draw; the error reached the React error boundary and ThreeView unmounted, taking the canvas with it.
+    // That is what the swing button did: 21 door fronts came back wearing a flat material and a normal map.
+    // The lit material goes back on before the build writes to it, and `draw` re-applies flat once the meshes exist.
+    if (flatApplied.current !== null) { applyFlat(meshes.current, false); flatApplied.current = null; }
     // remove what is gone
     for (const [id, mesh] of meshes.current) {
       if (!wanted.has(id) && !keep.has(id)) {

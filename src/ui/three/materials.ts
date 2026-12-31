@@ -60,7 +60,14 @@ export function applyFlat(map: Map<string, THREE.Object3D>, flat: boolean): void
           side: cur.side,
           depthWrite: cur.depthWrite,
         });
-        f.userData = { flat: true };
+        // `shared` as well as `flat`: the cache owns this material, not the mesh that happens to be wearing it.
+        // `meshes.current` is one Map for the life of the view, so a rebuild hands `applyFlat` the SAME cache back
+        // while the teardown of the old scene disposes the materials of the meshes it removes - the cached flat
+        // material was disposed with the mesh and then reused by the next build, and three threw
+        // "Cannot set properties of undefined (setting 'value')" inside refreshUniformsCommon on the first draw.
+        // In the app that was the whole canvas going away: the error reached the React boundary and took ThreeView
+        // with it. Measured on his kitchen: 21 meshes carrying a disposed flat material.
+        f.userData = { flat: true, shared: true };
         cache.set(key, f);
       }
       mesh.userData.litMaterial = cur;
