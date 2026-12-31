@@ -62,9 +62,10 @@ export function plinthHeight(u: Unit): number {
   // plinth under a trolley shrank the very front that IS the box: the test that says «the whole front is the box» went
   // from 445 to 405.
   // A pull-out box is the only exception: it is a drawer that comes out of the room, so it stands on its own base.
-  // A sink unit is NOT exempt - it carries the same 80 plinth as every base, with its 200 mm fixed front ABOVE it
-  // (body 820 = 200 fixed + 620 doors), because it is the heaviest unit in the kitchen and the fixed front is not a
-  // substitute for a plinth. Recorded as «مؤقت - يتأكد من عبده» in REQ-231.
+  // A sink unit is NOT exempt: the owner's own words are «تحت: الطول ٩٠ = ٨٢ علبه + ٨ سوكلو» - the carcass is 820 full
+  // above the 80 plinth, for the sink as for every base. The fixed front he has under the bowl sits INSIDE that 820; it
+  // does not divide it into 200 + 620, and the height of that strip comes from SINK_FIXED_HEIGHT (65, from his own unit)
+  // or from a stored record, never from an assumed 200.
   const noPlinthForPullout = u.pullout !== undefined && u.plinth === undefined;
   const height = u.plinth && Number.isFinite(u.plinth.height)
     ? u.plinth.height

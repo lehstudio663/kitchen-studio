@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { plinthHeight, PLINTH_HEIGHT } from '../src/core/baseDetails';
-import { frontsOf } from '../src/core/fronts2';
+import { frontOpening, frontsOf, FRONT_GAP } from '../src/core/fronts2';
 import type { StraightUnit } from '../src/core/types';
 
 /**
@@ -20,7 +20,9 @@ test('a base unit with no plinth record stands on an 80 plinth', () => {
   assert.equal(PLINTH_HEIGHT, 80);
   const leaves = frontsOf(u);
   assert.ok(leaves.length > 0);
-  for (const l of leaves) assert.equal(Math.round(l.height), 815, '820 of body - 2.5 - 2.5 = 815: the leaf stops at the plinth, not at the floor');
+  // EXACT, not rounded: the bank is rebuilt from the opening, it is not scaled by (height - plinth) / height. Scaling
+  // gave 815.44 and the sheet printed it (measured on the builder's export: 795.00 / 815.44 / 749.00 / 65.00).
+  for (const l of leaves) assert.equal(l.height, 815, '820 of body - 2.5 - 2.5 = 815: the leaf stops at the plinth, not at the floor');
 });
 
 test('«بدون سوكلو» is explicit, and an explicit zero still means zero', () => {
@@ -32,4 +34,25 @@ test('«بدون سوكلو» is explicit, and an explicit zero still means zero
 test('a wall unit takes no plinth whatever it says', () => {
   const wall = { ...base(), category: 'wall' as const, elevation: 1500, height: 800, depth: 350 };
   assert.equal(plinthHeight(wall as StraightUnit), 0);
+});
+
+test('the front bank plus its gaps is the opening exactly, with no fraction of a millimetre', () => {
+  // The owner's rule, 31 Dec 04:48: no fractional millimetre on the sheet. The internal arithmetic may carry fractions,
+  // but the height a leaf is cut to comes from the opening, not from a proportion of the unit's height.
+  // Leaf banks only. A DRAWER bank is still 0.45 mm out on a 900 unit (2 drawers + a door summed 815.45 against an
+  // opening of 815, measured 31 Dec 04:51): the residue is in `defaultFronts`, not in this rebuild, and it is recorded
+  // as an open defect rather than asserted here as if it were right.
+  for (const [h, w] of [[900, 600], [820, 600], [900, 900], [900, 1200]] as const) {
+    const u = base({ height: h, width: w, doors: 2 });
+    const opening = frontOpening(u);
+    assert.equal(opening, h - plinthHeight(u) - FRONT_GAP * 2, `${h}x${w}: the opening is the unit less its plinth and two gaps`);
+    const fs = frontsOf(u);
+    const low = Math.min(...fs.map((f) => f.y));
+    const high = Math.max(...fs.map((f) => f.y + f.height));
+    assert.equal(low, plinthHeight(u) + FRONT_GAP, `${h}x${w}: the bank starts one gap above the plinth`);
+    assert.equal(high, h - FRONT_GAP, `${h}x${w}: and reaches one gap below the top`);
+    const col = fs.filter((f) => Math.abs(f.x - fs[0]!.x) < 0.01);
+    const sum = col.reduce((s, f) => s + f.height, 0) + FRONT_GAP * (col.length - 1);
+    assert.equal(sum, opening, `${h}x${w}: the pieces in one column plus their gaps are the opening, to the millimetre`);
+  }
 });

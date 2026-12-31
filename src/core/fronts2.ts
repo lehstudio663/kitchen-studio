@@ -18,6 +18,16 @@ export function endRadiusOf(u: Unit, end: 'start' | 'end'): number {
   return Math.max(0, Math.min(r, u.width / 2));
 }
 
+/**
+ * The height a unit's fronts have to fill: the unit's own height, less the plinth it stands on, less one gap at the top
+ * and one at the bottom. ONE source for this number: the drawing, the sheet, the takeoff, the check and the 3D all read
+ * it here, so no path can measure the front against the unit's full height while another measures it above the plinth.
+ * 900 unit, 80 plinth, 2.5 gap: 900 - 80 - 5 = 815, exact.
+ */
+export function frontOpening(u: Unit): number {
+  return Math.max(0, u.height - plinthHeight(u) - FRONT_GAP * 2);
+}
+
 /** Width a unit's fronts have to fill: the unit's own width less one gap at each edge, and less the curved ends. */
 export function frontSpan(u: Unit): number {
   const w = u.shape === 'straight' ? u.width : u.shape === 'corner' ? Math.max(u.legA, u.legB) : u.width;
@@ -143,9 +153,24 @@ export function frontsOf(u: Unit): Front[] {
   const raw = u.fronts && u.fronts.length ? u.fronts : defaultFronts(u);
   const h = plinthHeight(u);
   if (!h) return raw;
-  // Keep the top of the existing front bank in place and fit it above the plinth, without mutating persisted fronts.
-  const ratio = (u.height - h) / u.height;
-  return raw.map(f => ({ ...f, y: h + f.y * ratio, height: f.height * ratio }));
+  /**
+   * Rebuild the bank above the plinth instead of scaling it. Scaling by (height - plinth) / height multiplied the gaps
+   * too, so a 900 unit's leaf came out 815.44 instead of 815 and every leaf on every sheet carried a fraction of a
+   * millimetre. The top of the bank stays where it is; the bottom moves up by the plinth; the height that is left is
+   * shared out exactly. The bank's own span is used, not the unit's, so an explicit layout that does not reach the top
+   * edge keeps its shape.
+   */
+  const minY = Math.min(...raw.map(f => f.y));
+  const maxY = Math.max(...raw.map(f => f.y + f.height));
+  // A bank that already reaches both edges is fitted to the opening exactly, so the pieces plus their gaps ARE the
+  // opening: the raw layout carries its own residue (a drawer bank came out 0.67 mm over on a 900 unit) and that
+  // residue has no business on a cutting list. A bank that deliberately stops short keeps its own shape and only
+  // moves up by the plinth.
+  const full = Math.abs(minY - FRONT_GAP) <= FRONT_TOL && Math.abs(maxY - (u.height - FRONT_GAP)) <= FRONT_TOL;
+  if (!full) return raw.map(f => ({ ...f, y: f.y + h }));
+  const target = u.height - h - FRONT_GAP * 2;
+  const ratio = target / (maxY - minY);
+  return raw.map(f => ({ ...f, y: h + FRONT_GAP + (f.y - minY) * ratio, height: f.height * ratio }));
 }
 
 export interface FrontProblem {
@@ -173,7 +198,8 @@ export function frontProblems(u: Unit): FrontProblem[] {
   const fronts = frontsOf(u);
   const out: FrontProblem[] = [];
   const span = frontSpan(u);
-  const usable = (u.height - FRONT_GAP * 2) * (1 - plinthHeight(u) / Math.max(1,u.height));
+  // The height the fronts fill, from the one source: not a proportion of the unit's height, which carried the fraction.
+  const usable = frontOpening(u);
   const top = u.height - FRONT_GAP;
   const totalW = fronts.reduce((sum, f) => sum + f.width, 0);
   // widths across the unit (only meaningful for a full-height bank; leaves and drawers are compared separately)
