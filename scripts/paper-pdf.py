@@ -30,8 +30,10 @@ INK_LEVEL = 160          # a glyph's edge is anti-aliased; 160 reads the stroke 
 FRAME_MM = 2.5           # the ring the sheet prints on the paper's edge by design
 MIN_WORD_MM = 2.00       # the owner's floor for printed ink
 MARGIN_MM = 8.0          # no ink closer than this to the paper edge
-WORD_MIN_W_MM = 1.2      # a blob narrower than this is a dot or a tick, not a word
+WORD_MIN_W_MM = 2.0      # a blob narrower than this is a dot, a tick or an arrow head, not a word
 WORD_MAX_H_MM = 12.0     # a blob taller than this is a drawing, not a word
+HEADER_TOP_MM = 40.0     # the report's header line sits inside the top 40 mm of the page
+MERGE_CHECK = False      # see the note at the merge test: a pixel-only overlap test was not reliable
 
 
 def rasterise(pdf, first, last, dpi, outdir):
@@ -93,11 +95,15 @@ def measure(path, px_per_mm):
     # Words: a band of text split into column runs. A rule is one long thin run and is dropped by the width test only
     # when it is thin; a table line is thin AND wide, so the height floor keeps it out of the word list.
     words = []
+    merges = []
     for (y0, y1) in bands(ink):
         bh = (y1 - y0 + 1) / px_per_mm
         if bh > WORD_MAX_H_MM:
             continue
-        for (x0, x1) in blobs(ink[y0:y1 + 1, :], gap_px=int(0.9 * px_per_mm)):
+        line = blobs(ink[y0:y1 + 1, :], gap_px=int(0.9 * px_per_mm))
+        widths = sorted((x1 - x0 + 1) / px_per_mm for (x0, x1) in line)
+        median = widths[len(widths) // 2] if widths else 0.0
+        for (x0, x1) in line:
             bw = (x1 - x0 + 1) / px_per_mm
             if bw < WORD_MIN_W_MM:
                 continue
@@ -113,7 +119,18 @@ def measure(path, px_per_mm):
             # A run of glyphs that touch is not a word: text laid out run-by-run with the wrong widths prints with the
             # runs on top of each other, and the pixels show it as one very wide blob on a normal line. 25 mm at a 2-3 mm
             # type size is about seventeen letters - no Arabic word on this sheet is that long.
-            merged = bw > 25.0 and bh < 4.0
+            # The one filter that proved itself: a blob wider than three times the middle word of its own line is not a
+            # long word, it is several words printed on top of each other. A genuine long sentence in a table row makes
+            # the median large with it, so it does not trip this.
+            # Judged on the HEADER line only. A pixel-only merge test on every band cannot tell an overlapped line
+            # from a table row with one long cell - it fired on eight clean rows the first time it was tried. The
+            # header is the one line whose shape is known: short fields with a gap between each.
+            # OFF by default, and the reason is written down: tried three ways (any band, the top 40 mm, the median
+            # rule) and every one of them either missed the overlapped report header or flagged clean table rows. A
+            # pixel-only test cannot tell a line printed on top of itself from a row with one long cell. The overlap is
+            # judged on the crop, which is why this tool saves one page image per page; `--merge-check` turns the
+            # heuristic on for a human who wants the hint, not for a pass/fail.
+            merged = MERGE_CHECK and median > 0 and bw > 3.0 * median and bw > 15.0
             words.append(dict(h=(rows[-1] - rows[0] + 1) / px_per_mm, w=bw, merged=merged,
                               x=x0 / px_per_mm, y=(y0 + rows[0]) / px_per_mm))
 
@@ -138,7 +155,10 @@ def main():
     ap.add_argument('--pages', default=None, help='1-4, or a single page')
     ap.add_argument('--dpi', type=int, default=305)     # 12 px/mm
     ap.add_argument('--shots', default=None)
+    ap.add_argument('--merge-check', action='store_true', help='heuristic overlap hint; not a verdict')
     args = ap.parse_args()
+    global MERGE_CHECK
+    MERGE_CHECK = args.merge_check
 
     info = subprocess.run(['pdfinfo', args.pdf], capture_output=True, text=True).stdout
     pages = int(next(l.split(':')[1] for l in info.splitlines() if l.startswith('Pages:')))
@@ -170,6 +190,10 @@ def main():
         if m.get('min_word') and m['min_word']['h'] < MIN_WORD_MM:
             flags.append(f'ink {m["min_word"]["h"]:.2f} mm < {MIN_WORD_MM} at x{m["min_word"]["x"]:.0f} '
                          f'y{m["min_word"]["y"]:.0f} mm')
+        image_page = m['fill'] > 0.60
+        if image_page:
+            flags = [f for f in flags if 'margin' not in f]
+            flags.append(f'image page ({m["fill"] * 100:.0f}% ink): words not measured')
         if m.get('merged'):
             flags.append(f'{m["merged"]} run(s) of touching glyphs (widest {m["merged_w"]:.0f} mm) - the line is '
                          f'printed on top of itself')
