@@ -261,6 +261,21 @@ export function buildScene(
   for (const u of p.units) {
     let hollowCorner = false;
     const [bottom, z1] = unitZ(u);
+    // «الفاصل لوح ألومنيوم حقيقي»: a separator is a 20 mm board standing between two cabinets, and the scene had no
+    // body for it at all - it was a line on the plan and a page of its own in the sheet, and in the 3D view the space
+    // between the two runs stood open, which is «إيه الفتحة دي؟» in a render. It gets a body like any other unit, with
+    // its own id, so the drawing shows it and no rule can hide it.
+    if (u.panel) {
+      const ptsP = unitFootprint(p.room, u);
+      if (ptsP.length >= 3) {
+        polygons.push({
+          id: `${u.id}-body`, kind: 'unit', layer: layerOf(u), points: ptsP,
+          z0: bottom, z1: bottom + u.height, unitId: u.id,
+          ...(u.colour ? { colour: u.colour } : {}),
+        });
+      }
+      continue;
+    }
     // A corner's body already starts on top of its plinth (its elevation is the plinth top), so the plinth is not
     // added again: doing that lifted every corner 80 mm off its own feet.
     const z0 = u.shape === 'corner' ? bottom : bottom + plinthHeight(u);
