@@ -84,12 +84,22 @@ const VOCAB = new Set<string>((VOCAB_SRC.match(/[\u0600-\u06FF][\u0600-\u06FF\s\
 const SHOTS = process.env.PAPER_SHOTS ?? '/tmp/paper-gate';
 
 type Page = { id: string; kind: string; title: string; svg: string };
+/** Pages whose canvas line request did not survive `fitPage`. */
+const droppedLines: string[] = [];
 
 async function buildPages(): Promise<Page[]> {
   const out: Page[] = [];
   const add = async (kind: string, id: string, raw: string | null, title: string): Promise<void> => {
     if (!raw) return;
-    out.push({ id: `${kind}__${id}`, kind, title, svg: await fitPage(raw, title) });
+    const fitted = await fitPage(raw, title);
+    // A page can hand its header line to the canvas that paints it (`data-line`). `fitPage` strips the page's opening
+    // <svg ...> tag and builds its own root, so an attribute that is not copied across is lost between the builder and
+    // the painter - which is how the report's header line vanished from the paper on 31 Dec while every unit test
+    // passed. A request that goes in and does not come out is a fault, not a detail.
+    if (/ data-line="/.test(raw) && !/ data-line="/.test(fitted)) {
+      droppedLines.push(`${kind}__${id}`);
+    }
+    out.push({ id: `${kind}__${id}`, kind, title, svg: fitted });
   };
   for (const f of readdirSync('test/fixtures').filter((x) => x.endsWith('.kcad.json'))) {
     const p = JSON.parse(readFileSync(join('test/fixtures', f), 'utf8')) as Project;
@@ -527,6 +537,17 @@ async function main(): Promise<void> {
   console.log(`coverLong (longest side ÷ printable box's longest side, the acceptance gate's definition): plan/el/detail=${covL('plan')}/${covL('wall')}/${covL('detail')} · drawing pages n=${allCovL.length} min=${allCovL[0]?.toFixed(1)}% median=${medL.toFixed(1)}% max=${allCovL.at(-1)?.toFixed(1)}% · ≥75%: ${allCovL.filter((v) => v >= 75).length}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
   console.log(`UNMEASURED: the perspective page (the 3D camera renders it at export time; it is not built here)`);
+  if (droppedLines.length) {
+    // A page that asks the canvas to draw its header line and does not come out of `fitPage` with that request still
+    // on it prints without a header. Counted as a failing assertion, not a note.
+    console.log(`header lines lost in fitPage: ${droppedLines.length} - ${droppedLines.slice(0, 4).join(', ')}`);
+    assertions += droppedLines.length;
+    bad.push({ id: droppedLines[0]!, kind: 'preflight', title: '', numTotal: 0, numOdd: 0, wMm: 0, hMm: 0, printed: 0,
+      margin: 0, fill: 0, titleOk: true, minText: 0, minNum: null, noteClear: null, drawnErr: null, barErr: null, inked: 0,
+      minInk: 99, minInkWord: '', inkFallback: false, minDimInk: null, coverage: 0, coverLong: 0, rawW: 0, rawH: 0,
+      availW: 0, availH: 0, biggest: null, largestFitting: null,
+      problems: [`the header line request did not survive fitPage on ${droppedLines.length} page(s)`] });
+  }
   console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);
   if (known.length) for (const k of known) console.log(`KNOWN (accepted, not blocking): ${k}`);
   console.log(`FAILURES ${bad.length} of ${out.length}`);
