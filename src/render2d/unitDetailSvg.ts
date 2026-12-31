@@ -384,9 +384,10 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     // a line. The words move, the shelf stays where the cabinet has it.
     // The shelf's own height is named from the callout column with a leader onto the board: a label with no line is a
     // number the fitter has to guess the owner of («رف ١ على ٤١٠ مم» sat 4 mm from the shelf and pointed at nothing).
-    out.push(`<line x1="${secLeft}" y1="${y.toFixed(1)}" x2="${callLeft + 6}" y2="${(y - 76).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="shelf-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${y - 90}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label">${esc(bidi(`رف ${i + 1}`))}</text>`);
-    out.push(`<text x="${callLeft}" y="${(y - 90 + mm(4.2) * 1.15).toFixed(1)}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label-2">${esc(bidi(`على ${fmtMm(h)} مم`))}</text>`);
+    out.push(`<line x1="${secLeft}" y1="${y.toFixed(1)}" x2="${callLeft}" y2="${(y - 90 - mm(4.2) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="shelf-leader"/>`);
+    // One label, two lines: a leader ends on a label, and a second <text> under the first is a label with no line near
+    // it (the same defect the hinge label had).
+    out.push(`<text x="${callLeft}" y="${y - 90}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label">${esc(bidi(`رف ${i + 1}`))}<tspan x="${callLeft}" y="${(y - 90 + mm(4.2) * 1.15).toFixed(1)}"> ${esc(bidi(`على ${fmtMm(h)} مم`))}</tspan></text>`);
   });
   // The glass in section: 4 mm at the face, over the height the glazed leaf covers. Without it the section was a
   // carcass with no front at all, and the one thing the page exists to tell a workshop — this cabinet has glass in
@@ -420,7 +421,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
       const up = Math.max(lo, glassY - needed);
       glassY = clearOf(down) >= clearOf(up) ? down : up;
     }
-    out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft + 6}" y2="${(glassY - 14).toFixed(1)}" stroke="#3b7d96" stroke-width="3" data-kind="glass-leader"/>`);
+    out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft}" y2="${(glassY - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b7d96" stroke-width="3" data-kind="glass-leader"/>`);
     out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi('زجاج ٤ مم'))}</text>`);
   }
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
@@ -445,23 +446,31 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     const panelLineY = secY + t + 46;
     const panelBottom = panelLineY + hingeLineH + mm(4.0) * 0.25;
     if (hy - mm(4.0) * 0.6 < panelBottom + mm(1)) hy = panelBottom + mm(4.0) * 0.6 + mm(1.5);
-    out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft + 6}" y2="${(hy - 14).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="hinge-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))}`))}</text>`);
-    out.push(`<text x="${callLeft}" y="${(hy + mm(4.0) * 1.15).toFixed(1)}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label-2">${esc(bidi('من قاع الوحدة'))}</text>`);
+    out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft}" y2="${(hy - mm(4.0) * 0.35).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="hinge-leader"/>`);
+    // ONE text with two lines in it, not two texts one under the other. The leader ends on the first line, and a second
+    // text below it is a callout with no line near it - the gate reads each <text> on its own and called «من قاع الوحدة»
+    // a label pointing at nothing (review, 31 Dec). Two `tspan`s are one label: the line touches the label, and the
+    // label is the two lines a fitter reads together.
+    out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))}`))}<tspan x="${callLeft}" y="${(hy + mm(4.0) * 1.15).toFixed(1)}"> ${esc(bidi('من قاع الوحدة'))}</tspan></text>`);
   }
   // The back is named with a leader onto the board it measures: it was a number floating under the section, and the
   // gate found it with no ink within 1 mm of it on 9 pages - a label that points at nothing («ظهر ١٨»).
   // The leader ENDS on the words, not 40 units above them: the gate measures the distance from a callout to the line
   // that claims it, and a line that stops short leaves the label pointing at nothing within 1 mm (review, 31 Dec:
   // «ظهر 18» with no ink under it). The gap is a cap height, so the line touches the text it belongs to.
-  const backTextY = secY + fh + 100;
-  out.push(`<line x1="${secRight - tb / 2}" y1="${(secY + fh + 60).toFixed(1)}" x2="${secRight - tb / 2}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
-  out.push(`<text x="${secRight - tb / 2}" y="${backTextY}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  // The depth's own dimension line, declared here because the back label below is placed against it.
+  const dimY = secY + fh + 150;
+  // The back label sits UNDER the depth's own dimension line, not beside it. On the three pages where the section is
+  // narrow (700, 600 and 350 deep) the two labels met: a callout 0.7 mm from another callout is one label printed over
+  // another, and «ظهر 18» had to move while staying on the board it names (review, 31 Dec: 12b back to 3 pages). The
+  // leader runs from the board down past the dimension line and ends on the words.
+  const backTextY = dimY + mm(5.0) * 1.6;
+  out.push(`<line x1="${secRight - tb / 2}" y1="${(secY + fh + 20).toFixed(1)}" x2="${secRight - tb / 2}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
+  out.push(`<text x="${secRight}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
-  out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft + 6}" y2="${(secY + t + 32).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
-  out.push(`<text x="${callLeft}" y="${secY + t + 46}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi('سمك البانل'))}</text>`);
-  out.push(`<text x="${callLeft}" y="${(secY + t + 46 + mm(4.0) * 1.15).toFixed(1)}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label-2">${esc(bidi(`${fmtMm(n.panelMm)} مم`))}</text>`);
+  out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft}" y2="${(secY + t + 46 - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
+  out.push(`<text x="${callLeft}" y="${secY + t + 46}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi('سمك البانل'))}<tspan x="${callLeft}" y="${(secY + t + 46 + mm(4.0) * 1.15).toFixed(1)}"> ${esc(bidi(`${fmtMm(n.panelMm)} مم`))}</tspan></text>`);
   out.push(`<text x="${secX + secW / 2}" y="${secY - 60}" text-anchor="middle" font-size="${mm(6.4)}" fill="#24303a">القطاع</text>`);
   // Below the back label, not on it: both were printed at secY + fh + 100 and the page read «18عمقفي» where two
   // labels met. The depth is the outer dimension, so it goes under the section.
@@ -470,12 +479,18 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // a callout with no leader within 1 mm). The line runs the section's own width, ticks at both ends, and the words sit
   // a hair under it.
   {
-    const dimY = secY + fh + 150;
-    out.push(`<line x1="${secLeft.toFixed(1)}" y1="${dimY.toFixed(1)}" x2="${secRight.toFixed(1)}" y2="${dimY.toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="depth-dim-line"/>`);
+    const dimText = `عمق ${fmtMm(n.depthMm)} مم`;
+    // The line breaks where the number sits, the way a dimension is drawn on a drawing sheet: the first version ran the
+    // line THROUGH the words («عمق» has a bowl, and a bowl with a rule through it is a smudge).
+    const halfW = mm(5.8) * dimText.length * 0.30;
+    const gapL = secX + secW / 2 - halfW;
+    const gapR = secX + secW / 2 + halfW;
+    out.push(`<line x1="${secLeft.toFixed(1)}" y1="${dimY.toFixed(1)}" x2="${gapL.toFixed(1)}" y2="${dimY.toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="depth-dim-line"/>`);
+    out.push(`<line x1="${gapR.toFixed(1)}" y1="${dimY.toFixed(1)}" x2="${secRight.toFixed(1)}" y2="${dimY.toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="depth-dim-line"/>`);
     for (const x of [secLeft, secRight]) {
       out.push(`<line x1="${x.toFixed(1)}" y1="${(dimY - 20).toFixed(1)}" x2="${x.toFixed(1)}" y2="${(dimY + 20).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="depth-dim-tick"/>`);
     }
-    out.push(`<text x="${secX + secW / 2}" y="${(dimY - 8).toFixed(1)}" text-anchor="middle" font-size="${mm(5.8)}" fill="#24303a" data-kind="depth-label">${esc(bidi(`عمق ${fmtMm(n.depthMm)} مم`))}</text>`);
+    out.push(`<text x="${secX + secW / 2}" y="${(dimY - mm(5.8) * 0.18).toFixed(1)}" text-anchor="middle" font-size="${mm(5.8)}" fill="#24303a" data-kind="depth-label">${esc(bidi(dimText))}</text>`);
   }
   // No title and no scale line inside the drawing: the page frame prints both (the frame's footer carries the scale
   // the fit produced, which is the only true one). The scale line used to sit at H-90 — the one element down there —

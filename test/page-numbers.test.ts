@@ -28,8 +28,13 @@ import { indexSvg } from '../src/export/sheet';
  */
 const fixture = () => migrateProject(JSON.parse(readFileSync('test/fixtures/grey-matt.kcad.json', 'utf8')));
 
+// The words the page prints, not its markup. A label that carries its second line in a `<tspan>` is ONE label (a leader
+// ends on a label, and a second `<text>` under the first is a callout with no line near it), so the extraction drops
+// the tags: reading the attributes as text made «y=\"1601.3\"» a loose number in an Arabic line.
 const texts = (svg: string): string[] => [...svg.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)]
-  .map((m) => m[1]!.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+  .map((m) => m[1]!
+    .replace(/<[^>]*>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
 
 function allPages(): Array<{ label: string; texts: string[] }> {
   const p = fixture();
