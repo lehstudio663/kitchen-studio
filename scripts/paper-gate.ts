@@ -33,7 +33,7 @@ export const LIMITS = {
   marginMm: 8,        // no ink closer than this to the paper edge
   labelClearMm: 8,    // a callout stands this far off the thing it names
   fillMin: 0.40,      // share of the paper the drawing covers; long table pages are held to the same floor
-  textMinMm: 1.6,     // smallest printed text
+  textMinMm: 1.75,    // smallest printed INK height (a 1.90 mm em prints 1.37 mm of ink)
   numberMinMm: 2.5,   // smallest dimension number
   printedDrawnMm: 0.5, // the printed scale against the drawn one
   portrait: 0,        // pages taller than they are wide
@@ -139,9 +139,13 @@ async function main(): Promise<void> {
     // The owner's reference is the printed FONT SIZE, not the ink's bounding box: a letter with no ascender measures
     // shorter than its type size, and a rule that reads the ink box calls a 1.7 mm label unreadable. The ink height is
     // kept beside it as a second reading, so a disagreement between the two shows up instead of hiding.
+    // `minText` is the em size, kept as information; the limit is on the INK the reader's eye gets.
     const minText = Math.min(...T.map((t) => t.fs));
-    const minInk = Math.min(...T.map((t) => t.y1 - t.y0));
-    if (minText < LIMITS.textMinMm - 0.005) problems.push(`smallest text ${minText.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
+    // A full stop is ink 0.15 mm tall and says nothing about whether the page can be read: the floor is on WORDS.
+    const wordy = T.filter((t) => /[\p{L}\p{N}]{2,}/u.test(t.t));
+    const inks = wordy.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
+    const minInk = inks.length ? Math.min(...inks) : Math.min(...wordy.map((t) => t.y1 - t.y0));
+    if (minInk < LIMITS.textMinMm - 0.005) problems.push(`smallest ink ${minInk.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
     const nums = T.filter((t) => /^[\d.,\s]+مم$/.test(t.t));
     const minNum = nums.length ? Math.min(...nums.map((t) => t.fs)) : null;
     if (minNum !== null && minNum < LIMITS.numberMinMm - 0.005) problems.push(`smallest number ${minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);

@@ -12,6 +12,18 @@ async () => {
     return { x0: Math.min(...q.map((v) => v[0])), y0: Math.min(...q.map((v) => v[1])),
              x1: Math.max(...q.map((v) => v[0])), y1: Math.max(...q.map((v) => v[1])) };
   };
+  // The ink height of the printed word, not its em box: canvas measureText reports the actual glyph box, and a table
+  // cell printed at 1.90 mm em is 1.37 mm of ink on the paper - the number the reader's eye gets.
+  const cvs = document.createElement('canvas').getContext('2d');
+  const inkMm = (t) => {
+    const cs = getComputedStyle(t);
+    cvs.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const m = cvs.measureText(t.textContent || '');
+    const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+    if (!isFinite(asc) || !isFinite(desc) || asc + desc <= 0) return null;
+    const c = t.getScreenCTM();
+    return (asc + desc) * Math.hypot(c.a, c.b) / U;
+  };
   const texts = [...el.querySelectorAll('text')].map((t) => ({
     // The size the reader sees: the text's OWN size (computed, so an inherited or styled size counts) times the
     // transform that carries it to the page. Computed style alone is in the text's local units - a 40 unit label inside
@@ -21,6 +33,7 @@ async () => {
     // The scale of the transform is hypot(a, b): a text rotated 90 degrees has a = 0 and b = 1, and reading `a` alone
     // measured every rotated label on the plan as 0.00 mm.
     fs: parseFloat(getComputedStyle(t).fontSize) * (() => { const c = t.getScreenCTM(); return Math.hypot(c.a, c.b); })() / U,
+    ink: inkMm(t),
     ...where(t),
   }));
   const marks = {};
