@@ -6,6 +6,7 @@ import { wallFrames } from '../src/core/room';
 import { preflight } from '../src/core/preflight';
 import { westernDigits } from '../src/core/format';
 import { planSvg } from '../src/render2d/planSvg';
+import { unitRefs } from '../src/core/unitRef';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { detailPageTitle, unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
@@ -103,7 +104,10 @@ test('a page has one title, and a detail page keeps it in the page heading', () 
       assert.ok(title.endsWith(size), `${title} should end with ${size}`);
       assert.match(title, /بضلفتين|بأدراج|قطرية|باب مخفي|١٣٥/, title);
     } else {
-      assert.equal(title, `تفصيل وحدة — ${u.name} ${size}`);
+      // The page names the cabinet by its code as well as its name: four units in this kitchen are called
+      // «قاعدة (650×820)», and a title that is only a name belongs to all four of them.
+      const ref = unitRefs(p as never).get(u.id);
+      assert.equal(title, `تفصيل وحدة — ${ref ? `${ref} · ` : ''}${u.name} ${size}`);
     }
   }
 });

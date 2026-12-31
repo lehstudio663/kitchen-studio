@@ -4,6 +4,7 @@ import { cornerFronts } from '../core/fronts';
 import { applianceKindOf } from '../core/applianceNames';
 import { isSinkUnit } from '../core/baseDetails';
 import type { Project } from '../core/types';
+import { unitRefs } from '../core/unitRef';
 
 /**
  * The door schedule.
@@ -27,6 +28,10 @@ const handleName = (style: string | undefined): string =>
 
 export function doorRows(p: Project): DoorRow[] {
   const out: DoorRow[] = [];
+  // «W1-09 · قاعدة»: six rows of the schedule said only «قاعدة», and a fitter holding a leaf had no way to know which
+  // cabinet it belonged to. The ref is the code the plan, the positions table and the unit's own page carry.
+  const refs = unitRefs(p);
+  const named = (u: { id: string; name: string }): string => (refs.has(u.id) ? `${refs.get(u.id)} · ${u.name}` : u.name);
   for (const u of p.units) {
     if (u.panel) continue;
     // An appliance is a space, not a cabinet: the cut list already refuses it, and the schedule asking for two doors
@@ -36,7 +41,7 @@ export function doorRows(p: Project): DoorRow[] {
       // A corner's leaves are its own kind: a side and a face, not a front list.
       for (const leaf of cornerFronts(u)) {
         out.push({
-          unit: u.name, where: `ضلفة ${leaf.side}`,
+          unit: named(u), where: `ضلفة ${leaf.side}`,
           widthMm: Math.round(leaf.width), heightMm: Math.round(leaf.height),
           face: (leaf.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
           hinge: u.doorSide === 'B' ? 'ناحية B' : 'ناحية A',
@@ -48,7 +53,7 @@ export function doorRows(p: Project): DoorRow[] {
     frontsOf(u).forEach((fr, i) => {
       if (fr.kind === 'panel') return;
       out.push({
-        unit: u.name,
+        unit: named(u),
         where: `${fr.kind === 'drawer' ? 'درج' : 'ضلفة'} ${i + 1}`,
         widthMm: Math.round(fr.width),
         heightMm: Math.round(fr.height),

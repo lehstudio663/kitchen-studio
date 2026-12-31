@@ -4,6 +4,7 @@ import { printedScaleFor } from './paperScale';
 import { CORNER_LEAF_GAP, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
 import { plinthHeight } from '../core/baseDetails';
 import type { Project, Unit } from '../core/types';
+import { unitRefs } from '../core/unitRef';
 
 /**
  * One unit, detailed.
@@ -169,7 +170,13 @@ export function detailPageTitle(p: Project, unitId: string): string | null {
   const u = p.units.find((x) => x.id === unitId);
   if (!u) return null;
   const n = unitDetailNumbers(p, u);
-  return `تفصيل وحدة — ${titleName(u)} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`;
+  // The ref, because a name is not an identity: his kitchen has four units called «قاعدة (650×820)», so a page titled
+  // with the name alone belongs to four cabinets and the workshop cannot tell which one it is holding. The ref is
+  // generated from the wall and the order along it («W1-09»), the same code the positions table and the plan carry, so
+  // a leaf in the door schedule, a row in the table and this page can be tied together. The name stays beside it: it
+  // is what the owner calls the cabinet.
+  const ref = unitRefs(p).get(u.id);
+  return `تفصيل وحدة — ${ref ? `${ref} · ` : ''}${titleName(u)} (${fmtMm(n.widthMm)}×${fmtMm(n.heightMm)})`;
 }
 
 /** What a corner's fronts actually are, in the words the page has to use. */

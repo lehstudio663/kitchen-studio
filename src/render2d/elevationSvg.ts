@@ -637,19 +637,35 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     for (const b of marked) noteOut.push(rect(b.x0, b.y0, b.w, b.y1 - b.y0, 'clear', `data-kind="window-clearance" data-id="${esc(o.id)}"`));
     // The words sit on the bare wall above the opening with a leader to each strip: a 50 mm strip cannot hold
     // a readable number, and a number printed across the window would be read as the window's own size.
-    const label = `خلوص ${fmtMm(Math.max(...marked.map((b) => b.w)))}`;
+    // The setting is named «خلوص جنب الشباك (مم)» in the app: it is the clearance he WANTS beside a window. The drawing
+    // used to print the measured gap and stop, so a 50 mm reveal read as a finished detail when the sheet was asked for
+    // 250. Both numbers print now - the gap from the model, the requirement from the setting - and neither meaning moves.
+    const gapWidest = Math.max(...marked.map((b) => b.w));
+    const wantClear = settingsOf(p).windowClearance;
+    const shortOf = wantClear > 0 && gapWidest < wantClear - 0.5;
     const fs = 60;
     const cx = o.along + o.width / 2;
     const ly = o.head + 140;
-    const box = labelBox(cx, ly, label, fs * fontScale);
-    if (!overlapsFace(box) && ly + fs * fontScale < H) {
+    // The longest wording that still has bare wall to stand on: the words are dropped entirely rather than printed over a
+    // cabinet, so the requirement is tried in three lengths and the strip keeps its number either way.
+    const wanted = [
+      shortOf ? `خلوص ${fmtMm(gapWidest)} — المطلوب ${fmtMm(wantClear)}` : '',
+      shortOf ? `خلوص ${fmtMm(gapWidest)} (مطلوب ${fmtMm(wantClear)})` : '',
+      `خلوص ${fmtMm(gapWidest)}`,
+    ].filter(Boolean);
+    const pick = wanted.map((c) => ({ c, b: labelBox(cx, ly, c, fs * fontScale) }))
+      .find((x) => !overlapsFace(x.b) && ly + fs * fontScale < H);
+    const label = pick?.c ?? '';
+    const box = pick?.b ?? labelBox(cx, ly, label, fs * fontScale);
+    if (label && !overlapsFace(box) && ly + fs * fontScale < H) {
       noteOut.push(note(cx, ly, label, fs, '#B4552A'));
       for (const b of marked) {
         const yMid = Math.min(Math.max(ly - fs * 0.95, b.y0 + 20), b.y1 - 20);
         noteOut.push(`<line x1="${(box.x0 < b.x0 ? box.x0 : box.x1).toFixed(1)}" y1="${y(yMid).toFixed(1)}" x2="${(b.x0 + b.w / 2).toFixed(1)}" y2="${y(yMid).toFixed(1)}" stroke="#B4552A" stroke-width="6" data-kind="clear-leader"/>`);
       }
     }
-    for (const b of marked) schedule.push(`خلوص الشباك · ${fmtMm(b.w)} مم · من ${fmtMm(b.y0)} إلى ${fmtMm(b.y1)} مم`);
+    for (const b of marked) schedule.push(`خلوص الشباك · ${fmtMm(b.w)} مم · من ${fmtMm(b.y0)} إلى ${fmtMm(b.y1)} مم`
+      + (shortOf ? ` · أقل من ${fmtMm(wantClear)} المطلوب` : ''));
   }
   out.push(...noteOut);
 

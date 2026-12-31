@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { migrateProject } from '../src/model/project';
+import { unitRefs } from '../src/core/unitRef';
 import { detailPageTitle, unitDetailNumbers, unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { isSinkUnit } from '../src/core/baseDetails';
 import { cornerFronts } from '../src/core/fronts';
@@ -113,7 +114,10 @@ test('the detail page declares its scale, and the page frame is what prints it',
   // the full height of the canvas and the drawing printed in the top half of the paper. The frame prints the scale
   // the fit produced, in its own footer band.
   assert.ok(!svg.includes('مقياس التفصيل'));
-  assert.equal(detailPageTitle(p, p.units[0]!.id), `تفصيل وحدة — ${p.units[0]!.name} (${unitDetailNumbers(p, p.units[0]!).widthMm}×${unitDetailNumbers(p, p.units[0]!).heightMm})`);
+  // The code comes first, then the name: the positions table, the door schedule and this page all carry it.
+  const u0 = p.units[0]!;
+  const ref0 = unitRefs(p).get(u0.id);
+  assert.equal(detailPageTitle(p, u0.id), `تفصيل وحدة — ${ref0 ? `${ref0} · ` : ''}${u0.name} (${unitDetailNumbers(p, u0).widthMm}×${unitDetailNumbers(p, u0).heightMm})`);
 });
 
 test('the section carries the carcass: panel thickness, back, every shelf at its height and the hinges', () => {
