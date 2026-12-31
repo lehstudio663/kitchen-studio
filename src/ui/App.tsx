@@ -2479,6 +2479,8 @@ export function App({ store }: { store: Store }) {
     lang === 'ar'
       ? { w: 'عرض', d: 'عمق', h: 'ارتفاع', e: 'عن الأرض', legA: 'ضلع أ', legB: 'ضلع ب', dA: 'عمق أ', dB: 'عمق ب', along: 'من أول الحيطة', add: '+ وحدة', elev: 'الواجهة' }
       : { w: 'Width', d: 'Depth', h: 'Height', e: 'Above floor', legA: 'Leg A', legB: 'Leg B', dA: 'Depth A', dB: 'Depth B', along: 'From wall start', add: '+ Unit', elev: 'Elevation' };
+  /** The three numbers the band's summary line carries: a corner is legs, everything else is width and depth. */
+  const selTriple: number[] = !sel ? [] : sel.shape === 'corner' ? [sel.legA, sel.legB, sel.height] : [sel.width, sel.depth, sel.height];
   const selDims: Array<[string, number]> = !sel
     ? []
     : sel.shape === 'corner'
@@ -2715,6 +2717,14 @@ export function App({ store }: { store: Store }) {
                 <span>{fmtMm(f.length)}</span>
               </button>
             ))}
+            {/* One line for the picked cabinet, in the band where his thumb already is: the numbers he is editing
+                stay on screen while the panel that holds the fields is closed. The details are one tap away. */}
+            {sel && (
+              <button className="pi-chip pi-sel" data-testid="unit-summary" onClick={() => setSheetOpen(true)}>
+                <b>{sel.name}</b>
+                <span>{selTriple.map((v) => fmtMm(v)).join('×')}</span>
+              </button>
+            )}
             <button className="pi-btn pri" data-testid="quick-fit" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>
             <button className="pi-btn" data-testid="quick-add" onClick={quickAdd}>{bandL.add}</button>
             <button className="pi-btn" data-testid="quick-elev" onClick={() => store.setUi({ tab: 'elev' })}>{bandL.elev}</button>
