@@ -1115,3 +1115,22 @@ Each entry stays open until a test proves it works, not until it is coded.
   the base, from the same texture: at phone scale the strokes aliased. The same fault made a marble vein read as
   speckle on a 12 mm upstand, and a tile chamfer read as a chevron. Any generated texture must be measured in pixels
   on the final screen, never by its `repeat` ratio.
+
+## Build 183 (31 Dec 2026, 02:50) — a test that proves the bug instead of preventing it
+- **The culling test required a drop.** `test/browser/culling.mjs` ended with `if (sawHidden === 0) fail('nothing is
+  ever culled')`: it was written to prove the culling *worked*, so a run where 21 of 48 units were missing passed and
+  a run where all 48 were drawn failed. The bug lived under a green tick for weeks — «علب بتختفي وعلب بتظهر» was in
+  the product the whole time. **A test must assert the behaviour the owner wants, not the mechanism the author built.**
+  The same file now fails on a drop, in both views, and reads 48 of 48 at every angle of three full turns.
+- **Four rules hid a unit, one at a time.** `boxCull` (a unit whose *centre* sat 150 mm outside a cut wall's plane),
+  the wall-adjacent rule (every mesh within 750 mm of a cut wall, units included), the outward-facing rule (the far
+  run when its plane faced away from the camera) and the ceiling rule (any mesh of kind `ceiling`, including a unit's
+  own top). Each was reasonable alone; together they took half the kitchen off the screen. The owner's rule is now the
+  only one: **nothing hides a unit, the wall hides what is behind it by itself.**
+- **A centre is not a measure of a body.** Every one of those rules decided with the unit's centre, and a deep unit
+  whose centre is inside still shows its body outside. The depth buffer already answers this correctly and for free.
+- **The build was 21 s and every door toggle paid it.** `new THREE.EdgesGeometry(...)` for each of ~200 parts, on
+  every scene rebuild, and a swing change rebuilt the scene: 21252 ms of blocked main thread. Cached against the part's
+  name and its own bounding radius: 2682 ms. A phone that blocks for 21 s on a tap is an app that is «معلق».
+- **WebGL draws a line one pixel wide.** Two line weights on the technical drawing are carried by value — black for
+  the body and the walls, grey for what lives inside them — not by `linewidth`, which the driver ignores.
