@@ -624,8 +624,53 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
 
   out.push(`</svg>`);
   const inkPass = placeLabelsByInk(out.join('\n'));
-  const svg = inkPass.svg;
+  const svg = fitBoxToInk(inkPass.svg);
   return opt.scale ? withSheetScale(svg, opt.scale, vb) : svg;
+}
+
+
+/**
+ * The page's box is what the page draws.
+ *
+ * The viewBox was the room plus a pad, and the dimension chains and their numbers sit outside the room: on his own plan
+ * 17 of 25 numbers were drawn past the edge of the box that declares the drawing, so anything measuring the page - the
+ * sheet's fit, a reader's eye - was measuring a box the ink had already left. Every coordinate on the finished drawing
+ * is read here and the box grows to hold it.
+ */
+function fitBoxToInk(svg: string): string {
+  const m = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!m) return svg;
+  const x0 = Number(m[1]), y0 = Number(m[2]), w = Number(m[3]), h = Number(m[4]);
+  let minX = x0, minY = y0, maxX = x0 + w, maxY = y0 + h;
+  for (const hit of svg.matchAll(/\s(x|x1|x2|cx)="(-?[0-9.]+)"/g)) {
+    const v = Number(hit[2]);
+    if (!Number.isFinite(v)) continue;
+    minX = Math.min(minX, v); maxX = Math.max(maxX, v);
+  }
+  for (const hit of svg.matchAll(/\s(y|y1|y2|cy)="(-?[0-9.]+)"/g)) {
+    const v = Number(hit[2]);
+    if (!Number.isFinite(v)) continue;
+    minY = Math.min(minY, v); maxY = Math.max(maxY, v);
+  }
+  // a rectangle's far corner is its own extent, and a text's box is roughly its size: the numbers matter more than the
+  // glyph box, so the pad below covers the letters.
+  for (const hit of svg.matchAll(/<rect[^>]*\sx="(-?[0-9.]+)"[^>]*\sy="(-?[0-9.]+)"[^>]*\swidth="([0-9.]+)"[^>]*\sheight="([0-9.]+)"/g)) {
+    maxX = Math.max(maxX, Number(hit[1]) + Number(hit[3]));
+    maxY = Math.max(maxY, Number(hit[2]) + Number(hit[4]));
+  }
+  const pad = 60;
+  const nx0 = minX - pad, ny0 = minY - pad;
+  const nw = maxX - minX + pad * 2, nh = maxY - minY + pad * 2;
+  if (Math.abs(nx0 - x0) < 0.5 && Math.abs(ny0 - y0) < 0.5 && Math.abs(nw - w) < 0.5 && Math.abs(nh - h) < 0.5) return svg;
+  const before = `viewBox="${m[1]} ${m[2]} ${m[3]} ${m[4]}"`;
+  const after = `viewBox="${nx0.toFixed(1)} ${ny0.toFixed(1)} ${nw.toFixed(1)} ${nh.toFixed(1)}"`;
+  let out = svg.replace(before, after);
+  // and the white sheet behind the drawing covers the same box
+  out = out.replace(
+    `<rect x="${m[1]}" y="${m[2]}" width="${m[3]}" height="${m[4]}" fill="#ffffff"/>`,
+    `<rect x="${nx0.toFixed(1)}" y="${ny0.toFixed(1)}" width="${nw.toFixed(1)}" height="${nh.toFixed(1)}" fill="#ffffff"/>`,
+  );
+  return out;
 }
 
 /**
@@ -635,7 +680,13 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
  * says so. The label goes on after the overlap pass, so the one number that makes the sheet a drawing can never be
  * the one the pass drops.
  */
-function withSheetScale(svg: string, scale: number, vb: { x: number; y: number; w: number; h: number }): string {
+function withSheetScale(svg: string, scale: number, declared: { x: number; y: number; w: number; h: number }): string {
+  // the box the page actually draws, not the room it started from: fitBoxToInk has already widened it, and the printed
+  // width has to be that box divided by the scale or the page's own size contradicts its own label.
+  const box = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
+  const vb = box
+    ? { x: Number(box[1]), y: Number(box[2]), w: Number(box[3]), h: Number(box[4]) }
+    : declared;
   const fs = 170;
   const x = vb.x + vb.w - 120;
   const y = vb.y + vb.h - 160;
@@ -647,7 +698,12 @@ function withSheetScale(svg: string, scale: number, vb: { x: number; y: number; 
     `</g>`;
   return svg
     .replace('</svg>', label + '</svg>')
-    .replace(`width="${vb.w / 4}" height="${vb.h / 4}"`, `width="${(vb.w / scale).toFixed(1)}mm" height="${(vb.h / scale).toFixed(1)}mm" data-scale="${scale}"`);
+    // the svg's own width/height still carry the room box it started from, which is not the box it draws: match the
+    // attributes, not their old values.
+    .replace(
+      /(<svg[^>]*?)width="[\d.]+" height="[\d.]+"/,
+      `$1width="${(vb.w / scale).toFixed(1)}mm" height="${(vb.h / scale).toFixed(1)}mm" data-scale="${scale}"`,
+    );
 }
 
 /**

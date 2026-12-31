@@ -293,7 +293,13 @@ export function unitDetailSvg(p: Project, unitId: string, opt: UnitDetailOptions
     const gh2 = glassLeaf.heightMm * scale;
     const gt = Math.max(3, 4 * scale);
     out.push(`<rect x="${secLeft}" y="${g0}" width="${gt}" height="${gh2}" fill="#9fc3d4" stroke="#3b7d96" stroke-width="3" data-kind="detail-section-glass"/>`);
-    out.push(`<text x="${secLeft + gt + 16}" y="${g0 + gh2 / 2}" font-size="40" fill="#1d4658">${esc(bidi('زجاج ٤ مم'))}</text>`);
+    // The glass label sat at the middle of the pane, which is where a shelf often is: the gate read «زجاج ٤ مم» drawn
+    // through a shelf line. It takes the spot of its three candidates that is furthest from any shelf.
+    const shelfYs = n.shelfHeightsMm.map((h) => secY + fh - h * scale);
+    const spots = [g0 + 40, g0 + gh2 / 2, g0 + gh2 - 24];
+    const clearOf = (y: number): number => (shelfYs.length ? Math.min(...shelfYs.map((sy) => Math.abs(sy - y))) : 1e9);
+    const glassY = spots.reduce((best, y) => (clearOf(y) > clearOf(best) ? y : best), spots[0]!);
+    out.push(`<text x="${secLeft + gt + 16}" y="${glassY}" font-size="40" fill="#1d4658">${esc(bidi('زجاج ٤ مم'))}</text>`);
   }
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
   for (const hg of n.hinges) {

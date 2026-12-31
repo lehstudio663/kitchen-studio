@@ -138,7 +138,9 @@ export function withHeading(svg: string, text: string): string {
  */
 // A workshop's detail is drawn at 1:2.5 and 1:5, not at 1:10: a 200 mm wide unit at 1:5 is 40 mm on the paper, half
 // the page empty. The ladder reaches down to 1:2 so a small unit fills its sheet, and the 15% rule decides.
-export const STANDARD_SCALES = [2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75] as const;
+// 100 and up are there for the long elevations: a 13 m wall needs 1:78, and a ladder that stops at 75 printed it
+// past the edge of its own box.
+export const STANDARD_SCALES = [2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75, 100, 125, 150, 200] as const;
 
 /**
  * The scale a page prints at, from the scale the drawing needs.
@@ -431,8 +433,12 @@ export async function fitPage(
   // then printed at exactly that step. It used to round the required scale up to the nearest half and print that, so
   // four pages carried «1:6» over a drawing at 1:6.07 and the bar read 1013 against 1000: a workshop measuring with
   // that bar is 1.3% out on every piece. A number off the ladder is now impossible: the ladder supplies the number.
-  const required = 10 / (fit * unitPerMm);
-  const printedScale = [...STANDARD_SCALES].reverse().find((x) => x <= required) ?? STANDARD_SCALES[0];
+  // 1:N: a LARGER N is a smaller drawing. The smallest step that still fits is the first one at or above the scale the
+  // fit needs - choosing the step below it drew the page larger than its box and 57 pages of the gate's 117 came back
+  // with ink on the paper edge. The fit is also held 2% inside the box, because the frame measures ink by rasterising
+  // the page and a hairline the rasteriser misses would put the drawing past the edge it was fitted to.
+  const required = 10 / (fit * 0.98 * unitPerMm);
+  const printedScale = STANDARD_SCALES.find((x) => x >= required) ?? STANDARD_SCALES[STANDARD_SCALES.length - 1]!;
   // The drawing prints at exactly the scale it names: the paper millimetres per drawing unit come from that scale, not
   // from the fit, so a page never says one number and measures another.
   const perMm = 10 / (printedScale * unitPerMm);
