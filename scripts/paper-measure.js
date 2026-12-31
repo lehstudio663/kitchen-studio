@@ -1,0 +1,48 @@
+// Runs in the browser on a page already loaded with one sheet page. Plain JS on purpose: a TypeScript file compiled by
+// tsx carries an esbuild name helper into the evaluated function, and the browser has no such helper.
+async () => {
+  const U = 4; // px per paper millimetre - the same resolution as the shot
+  const el = document.querySelector('svg');
+  const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(window.__svg);
+  const wMm = Number(box[1]) / 10, hMm = Number(box[2]) / 10;
+  const where = (n) => {
+    const b = n.getBBox(), c = n.getScreenCTM();
+    const q = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
+      .map(([x, y]) => [(c.a * x + c.c * y + c.e) / U, (c.b * x + c.d * y + c.f) / U]);
+    return { x0: Math.min(...q.map((v) => v[0])), y0: Math.min(...q.map((v) => v[1])),
+             x1: Math.max(...q.map((v) => v[0])), y1: Math.max(...q.map((v) => v[1])) };
+  };
+  const texts = [...el.querySelectorAll('text')].map((t) => ({
+    t: t.textContent || '', fs: Number(t.getAttribute('font-size') || 0) * t.getScreenCTM().a / U, ...where(t),
+  }));
+  const marks = {};
+  for (const n of el.querySelectorAll('[data-kind]')) {
+    const k = n.getAttribute('data-kind');
+    if (k !== 'page' && !(k in marks)) marks[k] = where(n);
+  }
+  const W = Math.round(wMm * U), H = Math.round(hMm * U);
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+  const img = new Image();
+  await new Promise((res, rej) => {
+    img.onload = () => res();
+    img.onerror = () => rej(new Error('svg could not be rendered'));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(window.__svg);
+  });
+  ctx.drawImage(img, 0, 0, W, H);
+  const d = ctx.getImageData(0, 0, W, H).data;
+  // Two fills, because they answer two questions. `box` is how much of the paper the drawing occupies (the fit);
+  // `px` is how much of the paper carries printed ink (any pixel that is not pure paper white).
+  let minX = W, minY = H, maxX = -1, maxY = -1, inked = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (d[i] < 255 || d[i + 1] < 255 || d[i + 2] < 255) {
+      inked += 1;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  return { texts, marks, inked: inked / (W * H), ink: { x0: minX / U, y0: minY / U, x1: (maxX + 1) / U, y1: (maxY + 1) / U } };
+}

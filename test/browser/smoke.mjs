@@ -6,6 +6,7 @@
  * It runs against the built `dist/` on a local static server: the same files the site and the APK ship.
  */
 import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
 
@@ -154,6 +155,23 @@ try {
     if (sheet.size < 200000) fail(`the sheet is ${sheet.size} bytes - a whole PDF is not that small`);
     await sheetPage.close();
   }
+
+  // The measurements, each with a failing limit. A number this file only prints is not a check: the drawing could have
+  // taken a third of the screen and the sheet could have printed with ink on its edge and this run still said OK.
+  const root = new URL('../../', import.meta.url).pathname;
+  const run = (label, cmd, args, extra) => {
+    const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', env: { ...process.env, ...extra } });
+    const tail = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').slice(-4).join(' | ');
+    console.log(label, JSON.stringify({ status: r.status, tail: tail.slice(0, 400) }));
+    return r.status;
+  };
+  // The paper is the blocking one: ink on the edge, a portrait page, a page with no title, a page under 40% covered,
+  // a label closer than 8 mm, or text under 1.6 mm fails the run.
+  const paper = run('paper-gate', 'npx', ['tsx', 'scripts/paper-gate.ts'], {});
+  if (paper !== 0) fail('the paper gate failed - see the items above');
+  // The drawing's share of the stage. A warning until 017 is in, blocking the moment it is (DRAWING_FIT_BLOCKING=1).
+  const fit = run('drawing-fit', process.execPath, ['test/browser/drawing-fit.mjs'], { SMOKE_URL: BASE });
+  if (fit !== 0) fail('the drawing does not fill the stage - see the number above');
 
   if (errors.length) fail(`the page threw: ${errors.slice(0, 3).join(' | ')}`);
   console.log('SMOKE OK: boot, import, plan, 3D canvas, sheet', JSON.stringify(canvas));

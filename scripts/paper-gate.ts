@@ -1,0 +1,204 @@
+/**
+ * The paper gate. Every page the sheet can print, built from the fixtures, rendered AT ITS PAPER SIZE, measured in
+ * millimetres, and failed on a number rather than a look.
+ *
+ * Two lessons are built in:
+ *  - a picture is only a measurement of the page if the picture IS the paper: the shot's size is checked against the
+ *    page's own millimetres at the chosen resolution, and a shot that does not match is refused (a fixed canvas with
+ *    the page in its corner once produced a false "the drawing shrank" report);
+ *  - every number has a threshold, and the thresholds are the owner's, not the author's: a page that prints with ink
+ *    on its edge, a portrait page, a page with no title, a page less than 40% covered, or a label closer than 8 mm to
+ *    the thing it names fails the run.
+ */
+import { readFileSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import puppeteer from 'puppeteer-core';
+import { planSvg } from '../src/render2d/planSvg';
+import { legendSvg } from '../src/render2d/legendSvg';
+import { elevationSvg, pickScale } from '../src/render2d/elevationSvg';
+import { unitDetailSvg, detailPageTitle } from '../src/render2d/unitDetailSvg';
+import { doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
+import { unitPositionsSvg } from '../src/render2d/unitPositionsSvg';
+import { separatorsSvg } from '../src/render2d/separatorsSvg';
+import { pointsScheduleSvg } from '../src/render2d/pointsScheduleSvg';
+import { cutListPages } from '../src/render2d/cutListSvg';
+import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
+import { wallFrames } from '../src/core/room';
+import { wallLabel } from '../src/core/wallLabel';
+import { fitPage, wallPageSvg, setPageHeader, STANDARD_SCALES } from '../src/export/sheet';
+import type { Project } from '../src/core/types';
+
+/** The owner's numbers. A check without one of these is not a check. */
+export const LIMITS = {
+  marginMm: 8,        // no ink closer than this to the paper edge
+  labelClearMm: 8,    // a callout stands this far off the thing it names
+  fillMin: 0.40,      // share of the paper the drawing covers; long table pages are held to the same floor
+  textMinMm: 1.6,     // smallest printed text
+  numberMinMm: 2.5,   // smallest dimension number
+  printedDrawnMm: 0.5, // the printed scale against the drawn one
+  portrait: 0,        // pages taller than they are wide
+};
+const PX_PER_MM = 4;
+const MEASURE = readFileSync(new URL('./paper-measure.js', import.meta.url), 'utf8');
+const SHOTS = process.env.PAPER_SHOTS ?? '/tmp/paper-gate';
+
+type Page = { id: string; kind: string; title: string; svg: string };
+
+async function buildPages(): Promise<Page[]> {
+  const out: Page[] = [];
+  const add = async (kind: string, id: string, raw: string | null, title: string): Promise<void> => {
+    if (!raw) return;
+    out.push({ id: `${kind}__${id}`, kind, title, svg: await fitPage(raw, title) });
+  };
+  for (const f of readdirSync('test/fixtures').filter((x) => x.endsWith('.kcad.json'))) {
+    const p = JSON.parse(readFileSync(join('test/fixtures', f), 'utf8')) as Project;
+    const fx = f.replace('.kcad.json', '');
+    setPageHeader(`${p.name} · 2026-12-31`);
+    const box = /viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/.exec(planSvg(p, { fontScale: 2, legend: true }))!;
+    const scale = pickScale(Number(box[3]), Number(box[4]));
+    await add('plan', fx, planSvg(p, { fontScale: 2, legend: false, scale }), `المسقط العام · ${p.name}`);
+    await add('legend', fx, legendSvg(p), 'دليل الرموز');
+    await add('free', fx, freeUnitsSvg(p), 'الوحدات الحرة');
+    for (const fr of wallFrames(p.room)) {
+      const keyOut: Array<[string, string]> = [];
+      await add('wall', `${fx}-w${fr.index}`, wallPageSvg(elevationSvg(p, fr.index, { fontScale: 2, keyBand: 'none', keyOut })), wallLabel(p, fr.index));
+    }
+    for (const u of p.units) await add('detail', `${fx}-${u.id}`, unitDetailSvg(p, u.id), detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
+    await add('doors', fx, doorScheduleSvg(p), 'جدول الضلف');
+    await add('positions', fx, unitPositionsSvg(p), 'موقع كل وحدة');
+    await add('seps', fx, separatorsSvg(p), 'الفواصل');
+    await add('points', fx, pointsScheduleSvg(p), 'نقاط');
+    let n = 0;
+    for (const raw of cutListPages(p)) { n += 1; await add('cut', `${fx}-${n}`, raw, 'قايمة القص'); }
+  }
+  return out;
+}
+
+const BIDI = /[\u2066\u2067\u2068\u2069\u200e\u200f]/g;
+const clean = (s: string): string => s.replace(BIDI, '').trim();
+const digits = (s: string): number => Number(s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[^\d.]/g, '') || 0);
+
+type Measured = {
+  id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
+  margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
+  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; problems: string[];
+};
+
+async function main(): Promise<void> {
+  mkdirSync(SHOTS, { recursive: true });
+  const pages = await buildPages();
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', headless: true, protocolTimeout: 600000,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+  const tab = await browser.newPage();
+  const out: Measured[] = [];
+  for (const pg of pages) {
+    const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(pg.svg)!;
+    const wMm = Number(vb[1]) / 10, hMm = Number(vb[2]) / 10;
+    const wantW = Math.round(wMm * PX_PER_MM), wantH = Math.round(hMm * PX_PER_MM);
+    await tab.setViewport({ width: wantW, height: wantH, deviceScaleFactor: 1 });
+    await tab.setContent('<style>html,body{margin:0;padding:0}svg{display:block;width:100%;height:auto}</style>' + pg.svg, { waitUntil: 'load' });
+    const shot = `${SHOTS}/${pg.id}.png`;
+    await tab.screenshot({ path: shot });
+    const head = readFileSync(shot).subarray(16, 24);
+    const px = head.readUInt32BE(0), py = head.readUInt32BE(4);
+    if (px !== wantW || py !== wantH) {
+      throw new Error(`${pg.id}: the shot is ${px}x${py}, the paper is ${wantW}x${wantH} - a picture that is not the paper is not a measurement`);
+    }
+    await tab.evaluate('window.__svg = ' + JSON.stringify(pg.svg));
+    const m = (await tab.evaluate('(' + MEASURE + ')()')) as {
+      texts: Array<{ t: string; fs: number; x0: number; y0: number; x1: number; y1: number }>;
+      marks: Record<string, { x0: number; y0: number; x1: number; y1: number }>;
+      inked: number;
+      ink: { x0: number; y0: number; x1: number; y1: number };
+    };
+    // item 13: the scale the page DECLARES, read from the name the page now uses for it, and the page's own
+    // units-per-millimetre derived from its viewBox - not typed here.
+    const printed = Number(/\sdata-scale="([\d.]+)"/.exec(pg.svg)?.[1] ?? 0);
+    const upmAttr = Number(/\sdata-page-units-per-mm="([\d.]+)"/.exec(pg.svg)?.[1] ?? 0);
+    const upm = Number(vb[1]) / wMm;
+    const T = m.texts.map((t) => ({ ...t, t: clean(t.t) })).filter((t) => t.t);
+    const problems: string[] = [];
+    const margin = Math.min(m.ink.x0, m.ink.y0, wMm - m.ink.x1, hMm - m.ink.y1);
+    const fill = ((m.ink.x1 - m.ink.x0) * (m.ink.y1 - m.ink.y0)) / (wMm * hMm);
+    if (hMm > wMm) problems.push(`portrait ${wMm.toFixed(0)}x${hMm.toFixed(0)} mm`);
+    if (margin < LIMITS.marginMm - 0.05) problems.push(`ink ${margin.toFixed(2)} mm from the edge (needs ${LIMITS.marginMm})`);
+    // A page either declares a scale and prints it, or declares none and says «بلا مقياس» on its face. Zero is a
+    // statement, not a missing value: a table a workshop must not measure on has to say so out loud.
+    const saysNoScale = T.some((x) => x.t.includes('بلا مقياس'));
+    if (printed === 0) {
+      if (!saysNoScale) problems.push('the page declares no scale but does not say «بلا مقياس»');
+    } else if (!STANDARD_SCALES.includes(printed as never)) problems.push(`scale 1:${printed} is off the ladder`);
+    if (Math.abs(upmAttr - upm) > 0.001) problems.push(`the page declares ${upmAttr} units per mm and its own box is ${upm}`);
+    const titleOk = T.some((t) => t.fs >= 5.5 && t.y1 <= 34 && t.t.length >= 4);
+    if (!titleOk) problems.push('no page title');
+    const minText = Math.min(...T.map((t) => t.y1 - t.y0));
+    if (minText < LIMITS.textMinMm) problems.push(`smallest text ${minText.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
+    const nums = T.filter((t) => /^[\d.,\s]+مم$/.test(t.t));
+    const minNum = nums.length ? Math.min(...nums.map((t) => t.y1 - t.y0)) : null;
+    if (minNum !== null && minNum < LIMITS.numberMinMm) problems.push(`smallest number ${minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
+    if (fill < LIMITS.fillMin) problems.push(`paper ${(fill * 100).toFixed(1)}% covered (needs ${LIMITS.fillMin * 100})`);
+    // printed = drawn: the face's own width and height labels against the face's paper size
+    let drawnErr: number | null = null;
+    const face = m.marks['detail-face'];
+    if (face && nums.length) {
+      const fw = face.x1 - face.x0, fh = face.y1 - face.y0;
+      const below = nums.filter((t) => t.y0 >= face.y1 && (t.x0 + t.x1) / 2 >= face.x0 - 5 && (t.x0 + t.x1) / 2 <= face.x1 + 5);
+      const left = nums.filter((t) => t.x1 <= face.x0 && (t.y0 + t.y1) / 2 >= face.y0 && (t.y0 + t.y1) / 2 <= face.y1);
+      const errs: number[] = [];
+      if (below.length) errs.push(Math.abs(digits(below.sort((a, b) => a.y0 - b.y0)[0]!.t) - fw * printed));
+      if (left.length) errs.push(Math.abs(digits(left.sort((a, b) => b.x1 - a.x1)[0]!.t) - fh * printed));
+      drawnErr = errs.length ? Math.max(...errs) : null;
+    }
+    if (drawnErr !== null && drawnErr > LIMITS.printedDrawnMm) problems.push(`printed != drawn by ${drawnErr.toFixed(2)} mm`);
+    // item 13: the scale the page declares against the scale it is printed at, measured on the page's own bar.
+    // The bar is the workshop's ruler: its «0» and «500» labels sit under the ticks, so the distance between their
+    // centres is the drawn 500 mm. A page whose bar disagrees with its printed scale is a page that measures wrong.
+    const footerNums = T.filter((x) => /^[\d٠-٩]+$/.test(x.t) && x.y0 > hMm - 30)
+      .map((x) => ({ v: digits(x.t), c: (x.x0 + x.x1) / 2 })).sort((a, b) => a.v - b.v);
+    const scaleText = T.find((x) => /1:\s*[\d.]+/.test(x.t));
+    let barErr: number | null = null;
+    if (scaleText && printed > 0) {
+      const declared = Number(/1:\s*([\d.]+)/.exec(scaleText.t)![1]);
+      if (Math.abs(declared - printed) > 0.01) problems.push(`the footer prints 1:${declared} and the page declares 1:${printed}`);
+      const zero = footerNums.find((x) => x.v === 0);
+      const top = footerNums[footerNums.length - 1];
+      if (zero && top && top.v > 0) {
+        const drawn = Math.abs(top.c - zero.c);
+        barErr = Math.abs(drawn - top.v / printed);
+        if (barErr > LIMITS.printedDrawnMm) problems.push(`the bar draws ${drawn.toFixed(2)} mm for ${top.v} mm at 1:${printed}; the scale says ${(top.v / printed).toFixed(2)} mm`);
+      }
+    }
+    // a callout stands 8 mm off the thing it names
+    let noteClear: number | null = null;
+    const sec = m.marks['detail-section'];
+    const note = T.find((t) => t.t.includes('زجاج') && !t.t.includes('×'));
+    if (sec && note) {
+      const dx = Math.max(sec.x0 - note.x1, note.x0 - sec.x1, 0);
+      const dy = Math.max(sec.y0 - note.y1, note.y0 - sec.y1, 0);
+      noteClear = Math.hypot(dx, dy);
+      const edge = Math.min(note.x0, note.y0, wMm - note.x1, hMm - note.y1);
+      if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
+      if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
+    }
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, problems });
+  }
+  await browser.close();
+  writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
+  const kinds: Record<string, Measured[]> = {};
+  for (const r of out) (kinds[r.kind] ??= []).push(r);
+  for (const [k, v] of Object.entries(kinds).sort()) {
+    const f = v.map((r) => r.fill);
+    console.log(`${k.padEnd(9)} n=${String(v.length).padStart(3)} fill min ${(Math.min(...f) * 100).toFixed(1)}% med ${(f.sort((a, b) => a - b)[Math.floor(f.length / 2)]! * 100).toFixed(1)}%  tightest ${Math.min(...v.map((r) => r.margin)).toFixed(2)} mm  scales ${[...new Set(v.map((r) => r.printed))].sort((a, b) => a - b).join(',')}`);
+  }
+  const notes = out.filter((r) => r.noteClear !== null);
+  if (notes.length) console.log(`glass label: ${notes.length} pages, tightest ${Math.min(...notes.map((r) => r.noteClear!)).toFixed(2)} mm`);
+  console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);
+  const bad = out.filter((r) => r.problems.length);
+  console.log(`FAILURES ${bad.length} of ${out.length}`);
+  for (const r of bad.slice(0, 20)) console.log(' ', r.id, '|', r.problems.join('; '));
+  if (bad.length) process.exit(1);
+}
+
+await main();
