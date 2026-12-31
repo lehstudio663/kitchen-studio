@@ -20,7 +20,11 @@ export const HOOD_ELEVATION = 1510;
 export const STD = {
   baseHeight: 900,
   baseDepth: 600,
-  wallDepth: 380,
+  // 350, not 380: the owner's numbers (31 Dec, 04:03) are base 600 / wall 350, and `sample.ts` already built its wall
+  // units at 350 while this constant said 380 - a unit made from the palette came out 30 mm deeper than the same unit in
+  // the sample kitchen. Readers: templates.ts:93 (a wall run), :165-166 (a wall corner's legs), ui/logic.ts:442 (a wall
+  // unit from the palette), :477 (a corner from the palette), :490 (a wall corner's legs).
+  wallDepth: 350,
   wallHeight: 800,
   wallElevation: 1500,
   tallDepth: 600,

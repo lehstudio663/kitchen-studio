@@ -549,6 +549,8 @@ export function ThreeView({
   const unitCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
   /** The meshes this frame's culling hid, so the next frame can put back exactly those and nothing else. */
   const culledMeshes = useRef(new Set<THREE.Object3D>());
+  /** What the export-only cull hid, so it is put back the moment the rule stops naming it and nothing else is touched. */
+  const exportCulled = useRef(new Set<THREE.Object3D>());
   /** Where the first frame's milliseconds go: renderer, environment, scene build, first draw. «It feels slow» is
    * answered here or not at all, and a change to any of them can be costed against this. */
   const timings = useRef<{ t0: number; renderer: number; env: number; scene: number; firstDraw: number }>({ t0: 0, renderer: 0, env: 0, scene: 0, firstDraw: 0 });
@@ -1057,6 +1059,32 @@ export function ThreeView({
     if (culledMeshes.current.size) {
       for (const m of culledMeshes.current) m.visible = true;
       culledMeshes.current.clear();
+    }
+    // The export is a picture for a client; the interactive view is a work surface. On the paper's perspective page a
+    // unit the eye stands behind shows its BACK - a bare board with no fronts - and two of them filled the frame:
+    // «لوح بنّي على الشمال ولوح رمادي على اليمين سادّين». So the export alone drops a unit whose own outward direction
+    // faces the camera, and its fillers with it (a filler is a unit too, so it goes by the same test). The interactive
+    // view keeps all 48: he asked to see every box, and a rule that hid one there is the fault that was removed twice.
+    // `capturePaper` is set by the export path and by nothing else, so this cannot be switched on by mistake.
+    if (capturePaper) {
+      const seenNow = new Set<THREE.Object3D>();
+      for (const [id, u] of unitCull.current) {
+        if (u.outward.dot(CULL_VEC.subVectors(c.position, u.centre)) <= 0) continue;
+        for (const [, m] of meshes.current) {
+          if ((m.userData.unitId as string | undefined) !== id) continue;
+          m.visible = false;
+          seenNow.add(m);
+        }
+      }
+      for (const m of seenNow) exportCulled.current.add(m);
+      for (const m of [...exportCulled.current]) {
+        if (seenNow.has(m)) continue;
+        exportCulled.current.delete(m);
+        m.visible = true;
+      }
+    } else if (exportCulled.current.size) {
+      for (const m of exportCulled.current) m.visible = true;
+      exportCulled.current.clear();
     }
     // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
     // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
