@@ -105,6 +105,7 @@ type Measured = {
 /** A drawing page: the kinds whose numbers a workshop reads off the sheet with a tape. */
 const DRAWING_KINDS = new Set(['plan', 'wall', 'detail', 'free', 'seps', 'points']);
 let assertions = 0;
+const garbledAll: string[] = [];
 
 async function main(): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
