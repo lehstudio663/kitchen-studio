@@ -2683,7 +2683,11 @@ export function App({ store }: { store: Store }) {
       };
       (window as unknown as { __headerCost?: (h: string | null) => Promise<unknown> }).__headerCost = async (h) => {
         lastPageFrames.length = 0;
-        const bytes = await sheetPdf(p, null, h);
+        // The same overrides the export button passes. A hook that measures the sheet with different arguments is
+        // measuring a sheet nobody ships: this one exported with no `overriddenRules`, so every page came back without
+        // the «صُدِّر بقاعدة متجاوزة» mark the button prints - and the run read that as the mark being broken (build
+        // desk, 1 Jan). A harness is only evidence when it calls what the button calls.
+        const bytes = await sheetPdf(p, null, h, { overriddenRules: exportBlocks(p).map((r) => r.rule) });
         let bin = '';
         for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
         return { frames: lastPageFrames.map((f) => ({ scale: f.scale, barMm: f.barMm, xMm: f.xMm, yMm: f.yMm, inkWmm: f.inkWmm })), pdf: btoa(bin) };
