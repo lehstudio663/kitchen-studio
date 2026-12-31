@@ -99,6 +99,11 @@ async function buildPages(): Promise<Page[]> {
     if (/ data-line="/.test(raw) && !/ data-line="/.test(fitted)) {
       droppedLines.push(`${kind}__${id}`);
     }
+    // The header line is a request the page hands to the painting canvas (`data-line`), and the export bakes it into a
+    // picture before the page is rasterised. The bake needs a canvas, so it cannot run here: called in node it returns a
+    // page with no request and no picture, and the gate then measures a page whose header line has vanished - the same
+    // false reading this whole day was about. The gate therefore measures every page EXCEPT that line, and says so, and
+    // the printed header is judged on the exported PDF (`scripts/paper-pdf.py`), where the bake has actually run.
     out.push({ id: `${kind}__${id}`, kind, title, svg: fitted });
   };
   for (const f of readdirSync('test/fixtures').filter((x) => x.endsWith('.kcad.json'))) {
