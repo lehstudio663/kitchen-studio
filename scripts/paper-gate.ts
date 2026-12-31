@@ -105,7 +105,7 @@ const digits = (s: string): number => Number(s.replace(/[٠-٩]/g, (d) => String
 type Measured = {
   id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
   margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
-  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minDimInk: number | null; coverage: number; largestFitting: boolean | null; problems: string[];
+  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minDimInk: number | null; coverage: number; coverLong: number; largestFitting: boolean | null; problems: string[];
 };
 
 /** A drawing page: the kinds whose numbers a workshop reads off the sheet with a tape. */
@@ -201,6 +201,11 @@ async function main(): Promise<void> {
     const HEADER_MM = 34, FOOTER_MM = 22;
     const availW = wMm - LIMITS.marginMm * 2;
     const availH = hMm - HEADER_MM - FOOTER_MM - LIMITS.marginMm;
+    // The SAME page under the acceptance gate's definition, so two gates can be compared: its longest side against
+    // the printable box's longest side. `pageCoverage` above is the width alone against the full paper. Two numbers,
+    // two formulas, printed side by side - a comparison between gates that each define the word differently is not
+    // a comparison at all.
+    const coverLong = body ? (Math.max(body.x1 - body.x0, body.y1 - body.y0) / Math.max(availW, availH)) * 100 : 0;
     const ladder = [...STANDARD_SCALES].filter((x) => x > 0).sort((a, b) => a - b);
     const biggest = rawW > 0 ? ladder.find((sc) => rawW / sc <= availW && rawH / sc <= availH) : undefined;
     // The one thing that must never happen: the drawing's own box running past the printable area. Everything else
@@ -311,7 +316,7 @@ async function main(): Promise<void> {
       if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
       if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
     }
-    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, coverage: pageCoverage, largestFitting, problems });
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, coverage: pageCoverage, coverLong, largestFitting, problems });
   }
   await browser.close();
   writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
@@ -336,11 +341,15 @@ async function main(): Promise<void> {
   }
   const projPages = out.filter((r) => r.id.includes('user-kitchen-4100x3600')).length;
   const cov = (k: string): string => { const rows = out.filter((r) => r.kind === k); return rows.length ? `${Math.min(...rows.map((r) => r.coverage)).toFixed(0)}%` : '-'; };
+  const covL = (k: string): string => { const rows = out.filter((r) => r.kind === k); return rows.length ? `${Math.min(...rows.map((r) => r.coverLong)).toFixed(0)}%` : '-'; };
+  const allCovL = out.filter((r) => DRAWING_KINDS.has(r.kind)).map((r) => r.coverLong).sort((a, b) => a - b);
+  const medL = allCovL.length ? allCovL[Math.floor(allCovL.length / 2)]! : 0;
   const dimOver = out.reduce((n, r) => n + r.problems.filter((x) => x.includes('dimension numbers overlap')).length, 0);
   const barOver = out.reduce((n, r) => n + r.problems.filter((x) => x.includes('scale-bar labels overlap')).length, 0);
   const gar = garbledAll.length;
   const noteInks = out.filter((r) => r.kind === 'wall').map((r) => r.minInk);
   console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · barLabelOverlap=${barOver} · notesInk=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
+  console.log(`coverLong (longest side ÷ printable box's longest side, the acceptance gate's definition): plan/el/detail=${covL('plan')}/${covL('wall')}/${covL('detail')} · drawing pages n=${allCovL.length} min=${allCovL[0]?.toFixed(1)}% median=${medL.toFixed(1)}% max=${allCovL.at(-1)?.toFixed(1)}% · ≥75%: ${allCovL.filter((v) => v >= 75).length}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);
   console.log(`UNMEASURED: the perspective page (the 3D camera renders it at export time; it is not built here)`);
   console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);
