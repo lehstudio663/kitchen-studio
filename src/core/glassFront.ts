@@ -51,14 +51,18 @@ export function glassFrontParts(p: Project, u: Unit, frameColour?: string): Base
   // The frame is the project's aluminium when he picked a profile colour, and the dark frame every glazed kitchen in
   // this app has drawn until now when he did not: an existing project opens exactly as it was.
   const FRAME_COLOUR = frameColour ?? GLASS_FRAME_COLOUR;
-  const push = (id: string, points: ReturnType<typeof rect>, z0: number, z1: number, colour: string, cue: string, metal = 0.35) => {
-    if (z1 > z0) out.push({ id: `${u.id}-${id}`, unitId: u.id, points, z0, z1, colour, metal, cue });
+  const push = (id: string, points: ReturnType<typeof rect>, z0: number, z1: number, colour: string, cue: string, metal = 0.35, thicknessMm?: number) => {
+    if (z1 > z0) out.push({ id: `${u.id}-${id}`, unitId: u.id, points, z0, z1, colour, metal, cue, ...(thicknessMm ? { thicknessMm } : {}) });
   };
   const face = u.depth;          // the front plane of the carcass
   // Everything here stands PROUD of the front plane: a part that sits inside it is hidden by the carcass box in
   // the viewport and by the carcass solid in the export, which is how the first attempt lost the frame entirely.
   const t0 = 2, t1 = 26;         // the frame's depth band
-  const g0 = 12, g1 = g0 + GLASS_MM; // the glass, inside that band - its thickness is GLASS_MM, not a second number
+  // The pane's thickness is the UNIT's, and this is where it is decided: the 3D, the detail section, its label and the
+  // cut list all read `u.glassThickness ?? GLASS_MM`. It used to be GLASS_MM here whatever the unit said, so a unit set
+  // to 4 mm printed «زجاج 4 مم» on the paper while the viewport still drew a 6 mm pane (workshop, 31 Dec).
+  const glassMm = u.glassThickness ?? GLASS_MM;
+  const g0 = 12, g1 = g0 + glassMm; // the glass, inside the frame's depth band
   const l0 = 20, l1 = 26;        // the light, at the top of the opening
   fronts.forEach((f, i) => {
     const z0 = u.elevation + f.y, z1 = z0 + f.height;
@@ -70,7 +74,7 @@ export function glassFrontParts(p: Project, u: Unit, frameColour?: string): Base
     push(`glass-frame-t${i}`, rect(x0 + F, x1 - F, face + t0, face + t1), z1 - F, z1, FRAME_COLOUR, 'glass-frame');
     push(`glass-frame-b${i}`, rect(x0 + F, x1 - F, face + t0, face + t1), z0, z0 + F, FRAME_COLOUR, 'glass-frame');
     // the glass, a 6 mm pane inside the frame's band
-    push(`glass-pane${i}`, rect(x0 + F, x1 - F, face + g0, face + g1), z0 + F, z1 - F, GLASS_COLOUR, 'glass-pane', 0.1);
+    push(`glass-pane${i}`, rect(x0 + F, x1 - F, face + g0, face + g1), z0 + F, z1 - F, GLASS_COLOUR, 'glass-pane', 0.1, glassMm);
     // the light inside the bay: a bright strip at the top of the opening, behind the glass line
     push(`glass-led${i}`, rect(x0 + F, x1 - F, face + l0, face + l1), z1 - 90, z1 - 70, LED_COLOUR, 'glass-led', 0.05);
   });

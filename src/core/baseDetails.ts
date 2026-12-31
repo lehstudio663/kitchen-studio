@@ -158,6 +158,11 @@ export function sinkFronts(u: Unit, left: number, span: number): Front[] {
 export interface BasePart {
   id: string; unitId: string; points: Vec[]; holes?: Vec[][]; z0: number; z1: number;
   colour?: string; metal?: number; rough?: number; cue: string;
+  /**
+   * How thick the part is, mm, when the part IS a thickness: a glass pane, a board. It is the number the part was
+   * built with, carried out so the sheet and a test can read the geometry instead of a constant beside it.
+   */
+  thicknessMm?: number;
 }
 
 /**

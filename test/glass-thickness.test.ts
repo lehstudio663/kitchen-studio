@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { cutListRows, cutListPages } from '../src/render2d/cutListSvg';
-import { GLASS_MM } from '../src/core/glassFront';
+import { GLASS_MM, glassFrontParts } from '../src/core/glassFront';
 import type { Project, Unit } from '../src/core/types';
 
 /**
@@ -109,4 +109,19 @@ test('the detail page and the cut list read the same FIELD, not the same number'
     assert.ok(rows.every((r) => r.thicknessMm === mm), `the cut list says ${rows[0]!.thicknessMm} while the page says ${printed}`);
     assert.equal(printed, mm, `the page says ${printed} while the unit is glazed with ${mm}`);
   }
+});
+
+test('the GEOMETRY reads the unit too: a 4 mm pane is drawn 4 mm thick in the 3D', () => {
+  // The label and the section read the unit and the part that builds the viewport read the constant, so a unit set to
+  // 4 mm printed «زجاج 4 مم» while the 3D still drew a 6 mm pane. The test above measures the PAPER; this one measures
+  // the part the 3D is built from, which is the half a paper-only test cannot see.
+  const p = reference();
+  const u = glazedUnit(p);
+  const paneOf = (proj: Project): number | undefined =>
+    glassFrontParts(proj, proj.units.find((x) => x.id === u.id)!).find((part) => part.cue === 'glass-pane')?.thicknessMm;
+  assert.equal(paneOf(p), GLASS_MM, 'the pane the 3D builds is not the thickness the model states');
+  const four = { ...p, units: p.units.map((x) => (x.id === u.id ? { ...x, glassThickness: 4 } : x)) };
+  assert.equal(paneOf(four), 4, 'the 3D still draws the constant: the unit says 4 mm and the pane is not 4 mm');
+  const eight = { ...p, units: p.units.map((x) => (x.id === u.id ? { ...x, glassThickness: 8 } : x)) };
+  assert.equal(paneOf(eight), 8, 'the 3D ignored an 8 mm pane');
 });
