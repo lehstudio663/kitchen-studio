@@ -40,6 +40,7 @@ import { frontsOf, frontSpan } from '../core/fronts2';
 import { flapAdvice } from '../core/liftMechanisms';
 import { DRAWER_BOXES, type DrawerBoxId } from '../core/drawerBoxes';
 import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
+import { wallLabel } from '../core/wallLabel';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
 import { formatFrontProblem, formatIssue, type Lang } from '../i18n/messages';
@@ -372,6 +373,49 @@ function PointCard({ store, p, pt, t, wallOpts }: { store: Store; p: Project; pt
   );
 }
 
+/**
+ * What the app says when a catalogue unit cannot be added, and the unit that stands in the way.
+ *
+ * One function for both doors: the catalogue's add button and the band's quick «+ وحدة» refuse for the same reasons,
+ * and a refusal that reads two different ways is two rules. The unit named here is what the «show me» button jumps to.
+ */
+function refusalOf(
+  r: NonNullable<ReturnType<typeof newUnitOr>['refusal']>,
+  t: Strings,
+): { message: string; who: { id: string; name: string } | null } {
+  const who = r.blocker ?? r.widest;
+  const corner = r.cornerTaker
+    ? t.cornerBy
+        .replace('{cw}', String(r.cornerTaker.width))
+        .replace('{cname}', r.cornerTaker.name)
+        .replace('{cn}', String(r.cornerTaker.wall))
+    : '';
+  const fill = (tpl: string): string =>
+    tpl
+      .replace('{n}', String(r.wall))
+      .replace('{w}', String(r.width))
+      .replace('{c}', String(r.count ?? 0))
+      .replace('{u}', String(r.used ?? 0))
+      .replace('{a}', String(r.available ?? 0))
+      .replace('{f}', String(r.largestGap ?? 0))
+      .replace('{corner}', corner)
+      .replace('{nw}', String(who?.width ?? r.width))
+      .replace('{name}', who?.name ?? '');
+  const tpl =
+    r.reason === 'wall-full'
+      ? r.widest
+        ? t.wallFull
+        : t.wallFullPlain
+      : r.reason === 'corner-short'
+        ? t.wallFullCorner
+        : r.reason === 'corner-taken'
+          ? r.blocker
+            ? t.cornerTaken
+            : t.cornerTakenPlain
+          : t.noRoomMiddle;
+  return { message: fill(tpl), who: who ? { id: who.id, name: who.name } : null };
+}
+
 /* ---------------- Units ---------------- */
 function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; lang: 'ar' | 'en' }) {
   const [refusal, setRefusal] = useState<{ id: string; name: string } | null>(null);
@@ -395,46 +439,14 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
   const add = (key: (typeof CATALOGUE)[number]['key'], label: string) => {
     const made = newUnitOr(p, key, wall, label);
     if (!made.unit) {
-      // A refusal he can act on: it names the unit in the way, says how much of the wall is taken, and the
-      // "show me" button takes him straight to that unit so he can remove or narrow it.
-      const r = made.refusal;
-      const who = r.blocker ?? r.widest;
-      const corner = r.cornerTaker
-        ? t.cornerBy
-            .replace('{cw}', String(r.cornerTaker.width))
-            .replace('{cname}', r.cornerTaker.name)
-            .replace('{cn}', String(r.cornerTaker.wall))
-        : '';
-      const fill = (tpl: string): string =>
-        tpl
-          .replace('{n}', String(r.wall))
-          .replace('{w}', String(r.width))
-          .replace('{c}', String(r.count ?? 0))
-          .replace('{u}', String(r.used ?? 0))
-          .replace('{a}', String(r.available ?? 0))
-          .replace('{f}', String(r.largestGap ?? 0))
-          .replace('{corner}', corner)
-          .replace('{nw}', String(who?.width ?? r.width))
-          .replace('{name}', who?.name ?? '');
-      const tpl =
-        r.reason === 'wall-full'
-          ? r.widest
-            ? t.wallFull
-            : t.wallFullPlain
-          : r.reason === 'corner-short'
-            ? t.wallFullCorner
-            : r.reason === 'corner-taken'
-              ? r.blocker
-                ? t.cornerTaken
-                : t.cornerTakenPlain
-              : t.noRoomMiddle;
-      setRefusal(who ? { id: who.id, name: who.name } : null);
-      store.setUi({ message: fill(tpl) });
+      const { message, who } = refusalOf(made.refusal, t);
+      setRefusal(who);
+      store.setUi({ message });
       return;
     }
     setRefusal(null);
     store.apply(addUnit(made.unit));
-    store.setUi({ selUnit: made.unit.id, selOpening: null });
+    store.setUi({ selUnit: made.unit.id, selOpening: null, selWall: null });
   };
   return (
     <>
@@ -462,7 +474,7 @@ function UnitsTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings;
       <h3>{t.units} ({p.units.length})</h3>
       {p.units.length === 0 && <div className="muted">{t.none}</div>}
       {p.units.map((u) => (
-        <div key={u.id} className={'card' + (u.id === store.ui.selUnit ? ' sel' : '')} onClick={() => store.setUi({ selUnit: u.id, selOpening: null })}>
+        <div key={u.id} className={'card' + (u.id === store.ui.selUnit ? ' sel' : '')} onClick={() => store.setUi({ selUnit: u.id, selOpening: null, selWall: null })}>
           <div className="cardh"><span>{u.name}</span>
             <span className="muted">{u.shape === 'straight' ? `${t.wall} ${u.wall} · ${u.along}` : u.shape === 'corner' ? `${t.corner} ${u.vertex}` : `${u.rot}°`}</span></div>
           <div className="muted">{u.shape === 'corner' ? `${u.legA}/${u.legB} · ${u.height}` : `${u.width}×${u.depth}×${u.height}`} · {u.elevation}</div>
@@ -870,7 +882,8 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
 }
 
 /* ---------------- Elevations ---------------- */
-const WIDE_QUERY = '(min-width: 700px)';
+// 900, not 700: below 900 the panel is a bottom sheet and the drawing has the whole width (017).
+const WIDE_QUERY = '(min-width: 900px)';
 
 function useWide(): boolean {
   const read = (): boolean => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_QUERY).matches : false);
@@ -2347,7 +2360,7 @@ function IssuesSheet({ store, p, t }: { store: Store; p: Project; t: Strings }) 
       <h3>{t.issues} ({issues.length})</h3>
       {issues.length === 0 && <div className="muted">{t.noIssues}</div>}
       {issues.map((i, k) => (
-        <div key={k} className={'card bad'} data-testid="issue" onClick={() => store.setUi({ selUnit: i.unitIds[0] ?? null, selOpening: null, tab: 'units', sheet: null })}>
+        <div key={k} className={'card bad'} data-testid="issue" onClick={() => store.setUi({ selUnit: i.unitIds[0] ?? null, selOpening: null, selWall: null, tab: 'units', sheet: null })}>
           <span style={{ color: i.severity === 'error' ? '#b42318' : '#b54708' }}>{i.severity === 'error' ? '⛔' : '⚠'} </span>
           {formatIssue(i, store.ui.lang)}
           {i.code === 'RUN_REMAINDER' && (
@@ -2411,6 +2424,12 @@ export function App({ store }: { store: Store }) {
 
   // The camera controls fold away so the 3D drawing can take the whole screen.
   const [panelClosed, setPanelClosed] = useState(false);
+  /**
+   * The sheet under 900 px: closed, so the drawing gets the whole screen; a button brings it up, and dragging its grip
+   * down puts it away. On a 720 px phone the panel was taking 56% of the screen and the plan was drawn into the rest.
+   */
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetDrag = useRef<{ y: number; moved: boolean } | null>(null);
   // The diagnostics sheet: what this phone actually costs to draw the kitchen. It is not a feature he reads numbers
   // off - it is a string he copies and sends, so every number here has to be measured on his own GPU or left out.
   const [diag, setDiag] = useState<string | null>(null);
@@ -2438,11 +2457,51 @@ export function App({ store }: { store: Store }) {
   DEFAULT_VIEW_3D);
   /** The picked unit's size as the 3D view draws it, so the panel and the picture agree. */
   const [selSize, setSelSize] = useState<{ w: number; d: number; h: number } | null>(null);
+  /**
+   * The plan's own width-over-height, as the drawing measures it. On a phone the stage filled the column, so a 4.1x3.6 m
+   * kitchen that is wider than tall was drawn across the top of a 1459 px strip and left ~800 px of white under it. The
+   * stage takes the drawing's shape instead: the strip ends where the drawing ends, and the space below is the sheet's.
+   */
+  const [planAspect, setPlanAspect] = useState<number | null>(null);
   const wide = useWide();
   const p = store.project;
+  const sel = p.units.find((u) => u.id === store.ui.selUnit) ?? null;
+  /** The picked unit's card starts open and stays as he left it: it is the numbers he just tapped the cabinet for. */
+  const [cardOpen, setCardOpen] = useState(false);
   const lang = store.ui.lang;
   const t = strings(lang);
   const issues = checkProject(p);
+  /**
+   * The band under the drawing: which wall, which cabinet, and the two things he does most. The labels follow the
+   * app's language, and the numbers come from the unit itself - a corner has legs, not one width.
+   */
+  const bandL =
+    lang === 'ar'
+      ? { w: 'عرض', d: 'عمق', h: 'ارتفاع', e: 'عن الأرض', legA: 'ضلع أ', legB: 'ضلع ب', dA: 'عمق أ', dB: 'عمق ب', along: 'من أول الحيطة', add: '+ وحدة', elev: 'الواجهة' }
+      : { w: 'Width', d: 'Depth', h: 'Height', e: 'Above floor', legA: 'Leg A', legB: 'Leg B', dA: 'Depth A', dB: 'Depth B', along: 'From wall start', add: '+ Unit', elev: 'Elevation' };
+  const selDims: Array<[string, number]> = !sel
+    ? []
+    : sel.shape === 'corner'
+      ? [[bandL.legA, sel.legA], [bandL.legB, sel.legB], [bandL.dA, sel.depthA], [bandL.dB, sel.depthB], [bandL.h, sel.height]]
+      : sel.shape === 'straight'
+        ? [[bandL.w, sel.width], [bandL.d, sel.depth], [bandL.h, sel.height], [bandL.along, sel.along], [bandL.e, sel.elevation]]
+        : [[bandL.w, sel.width], [bandL.d, sel.depth], [bandL.h, sel.height], [bandL.e, sel.elevation]];
+  /**
+   * Quick add: one base cabinet on the wall the band has picked, through the same door the catalogue uses - so a full
+   * wall refuses with the same sentence, and the unit that is in the way is the one the message names.
+   */
+  const quickAdd = () => {
+    const wall = store.ui.selWall ?? store.ui.wall;
+    const item = CATALOGUE.find((c) => c.key === 'base')!;
+    const made = newUnitOr(p, 'base', wall, lang === 'ar' ? item.ar : item.en);
+    if (!made.unit) {
+      const { message } = refusalOf(made.refusal, t);
+      store.setUi({ message, tab: 'units', wall });
+      return;
+    }
+    store.apply(addUnit(made.unit));
+    store.setUi({ selUnit: made.unit.id, selOpening: null, selWall: null, message: '', tab: 'room' });
+  };
   /**
    * The engineering frame for the sheet, drawn by the app's own 3D view in technical mode for this export.
    *
@@ -2568,7 +2627,7 @@ export function App({ store }: { store: Store }) {
   const tape = mA && mB ? measure(mA, mB) : null;
   const save = store.saveState === 'saved' ? t.saved : store.saveState === 'saving' ? t.saving : store.saveState === 'error' ? t.saveErr : '';
   return (
-    <div className={"app" + (panelClosed ? ' panel-closed' : '') + (elevBig && store.ui.tab === 'elev' ? ' elev-big' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+    <div className={"app" + (panelClosed ? ' panel-closed' : '') + (sheetOpen && !wide ? ' sheet-open' : '') + (elevBig && store.ui.tab === 'elev' ? ' elev-big' : '')} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <div className="brandbar" data-testid="brandbar">
         <img src="./logo-64.png" alt="" width={20} height={20} />
         <b>{APP_NAME}</b>
@@ -2609,12 +2668,14 @@ export function App({ store }: { store: Store }) {
         <button className="hbtn" data-testid="redo" disabled={!store.history.canRedo} onClick={() => store.redo()} aria-label={t.redo}>↪</button>
         <button className="hbtn" onClick={() => void store.setLang(lang === 'ar' ? 'en' : 'ar')}>{t.lang}</button>
       </header>
-      <section className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '')}>
+      <section
+        className={'stage' + (wide && store.ui.tab === 'elev' ? ' elev-mode' : '') + (store.ui.tab === '3d' ? ' three-mode' : '') + (store.ui.tab === 'room' ? ' has-band' : '')}
+      >
         {store.ui.tab === '3d'
           ? <ThreeView project={p} selected={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id, selOpening: null })} showCeiling={view3d.ceiling} showWalls={view3d.walls} technical={view3d.technical} flat={view3d.flat} swing={view3d.swing} transparent={view3d.transparent} preset={view3d.preset} presetSignal={view3d.signal} measure={tape} onSize={setSelSize} />
           : wide && store.ui.tab === 'elev'
             ? <ElevationsStage p={p} t={t} />
-            : <PlanView store={store} project={p} fitSignal={fitSignal} />}
+            : <PlanView store={store} project={p} fitSignal={fitSignal} onAspect={setPlanAspect} />}
         {!(wide && store.ui.tab === 'elev') && (
           <button
             className="fitbtn"
@@ -2631,11 +2692,53 @@ export function App({ store }: { store: Store }) {
             onClick={() => setPanelClosed((v: boolean) => !v)}
           >{panelClosed ? '☰' : '⌄'}</button>
         )}
+        {!wide && (
+          <button
+            className="sheetbtn"
+            data-testid="sheet-toggle"
+            onClick={() => setSheetOpen((v: boolean) => !v)}
+          >{sheetOpen ? t.closePanel : t.openPanel}</button>
+        )}
+        {/* The band under the drawing is the drawing's own shape, not a fault: a 4100x3600 room on a 720x1461 stage
+            fits at 662x612 and the rest is paper. It holds what he asks next - which wall, which cabinet, and the three
+            things he does most - instead of grey space. */}
+        {store.ui.tab === 'room' && (
+          <div className="plan-info" data-testid="plan-info">
+            {wallFrames(p.room).map((f) => (
+              <button
+                key={f.index}
+                className={'pi-chip' + (store.ui.selWall === f.index ? ' on' : '')}
+                data-testid={`wall-chip-${f.index}`}
+                onClick={() => store.setUi({ selWall: store.ui.selWall === f.index ? null : f.index, selUnit: null, selOpening: null })}
+              >
+                <b>{wallLabel(p, f.index)}</b>
+                <span>{fmtMm(f.length)}</span>
+              </button>
+            ))}
+            <button className="pi-btn pri" data-testid="quick-fit" onClick={() => setFit((n) => n + 1)}>{t.fit}</button>
+            <button className="pi-btn" data-testid="quick-add" onClick={quickAdd}>{bandL.add}</button>
+            <button className="pi-btn" data-testid="quick-elev" onClick={() => store.setUi({ tab: 'elev' })}>{bandL.elev}</button>
+          </div>
+        )}
         <button className={'issuebtn' + (issues.length ? ' has' : '')} data-testid="issues-btn" onClick={() => store.setUi({ sheet: 'issues' })}>
           {issues.length ? `⚠ ${arCount(issues.length, { one: t.issueOne, two: t.issueTwo, few: t.issues })}` : `✓ ${t.issuesOk}`}
         </button>
       </section>
-      <main className="panel">
+      <main className={'panel' + (sel ? ' has-card' : '')}>
+        {!wide && (
+          <div
+            className="sheet-grip"
+            data-testid="sheet-grip"
+            aria-hidden="true"
+            onPointerDown={(e) => { sheetDrag.current = { y: e.clientY, moved: false }; }}
+            onPointerMove={(e) => {
+              const g = sheetDrag.current;
+              if (!g) return;
+              if (e.clientY - g.y > 70) { sheetDrag.current = null; setSheetOpen(false); }
+            }}
+            onPointerUp={() => { sheetDrag.current = null; }}
+          />
+        )}
         {store.ui.message && <div className="err" data-testid="message">{store.ui.message}</div>}
         {store.ui.tab === 'room' && <RoomTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === 'units' && <UnitsTab store={store} p={p} t={t} lang={lang} />}
@@ -2643,6 +2746,25 @@ export function App({ store }: { store: Store }) {
         {store.ui.tab === 'materials' && <MaterialsTab store={store} p={p} t={t} lang={lang} />}
         {store.ui.tab === '3d' && <ThreeDTab p={p} t={t} view={view3d} setView={setView3d} selUnit={store.ui.selUnit} onSelect={(id) => store.setUi({ selUnit: id })} tapeText={tape ? tape.text : ''} selSize={selSize} />}
         {store.ui.tab === 'export' && <ExportTab store={store} p={p} t={t} onShot={() => paperShotNow()} onEquirect={() => equirectNow()} />}
+        {/* The picked cabinet opens above the tabs, in the panel - never over the drawing. Collapsed by default, so
+            the stage keeps every pixel until he asks for the numbers. */}
+        {sel && (
+          <div className="unit-card-bar" data-testid="unit-card">
+            <button className="ucb-head" data-testid="unit-card-toggle" onClick={() => setCardOpen((v) => !v)}>
+              <b>{sel.name}</b>
+              <span className="pi-chev">{cardOpen ? '▾' : '▸'}</span>
+            </button>
+            {cardOpen && (
+              <div className="pi-dims">
+                {selDims.map(([k, v]) => (
+                  <span key={k}>
+                    {k} <b>{fmtMm(v)}</b>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}

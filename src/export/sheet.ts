@@ -304,8 +304,30 @@ export function dropGroup(svg: string, kind: string): string {
  * dropped, and the page fits what is left. The wall's page and the wall's drawing cannot disagree about the box
  * because there is one box.
  */
+
+/**
+ * No text prints smaller than a workshop can read, measured where the placement is known.
+ *
+ * A drawing carries its own idea of its scale and the frame places it by another, so a floor written into the drawing came
+ * out 0.30 mm on the paper: twenty elevation pages, three door schedules and a points page were under 1.6 mm, some at
+ * 0.75. The page knows `scale(k)` and therefore knows that a millimetre of paper is 10/k drawing units; the floor is
+ * applied there, to the finished drawing, once.
+ */
+export function legibleOnPage(svg: string): string {
+  const placed = /scale\(([\d.]+)\)/.exec(svg);
+  const declared = /data-scale="([\d.]+)"/.exec(svg);
+  // a page that has not been placed yet states its own scale; the units per paper millimetre are the scale itself
+  const unitsPerPaperMm = placed ? 10 / Number(placed[1]) : declared ? Number(declared[1]) : 0;
+  if (!unitsPerPaperMm) return svg;
+  const floor = (mm: number): number => mm * unitsPerPaperMm;
+  let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(1.6) ? m : `font-size="${floor(1.6).toFixed(1)}"`));
+  out = out.replace(/(\.[\w-]+\{[^}]*?)font-size:[\d.]+px/g, (_m, head: string) => `${head}font-size:${floor(1.6).toFixed(1)}px`);
+  out = out.replace(/(\.dim\{[^}]*?)font-size:[\d.]+px/, (_m, head: string) => `${head}font-size:${floor(2.5).toFixed(1)}px`);
+  return out;
+}
+
 export function wallPageSvg(svg: string): string {
-  let out = svg;
+  let out = legibleOnPage(svg);
   // The unit table is on the cut list, the hardware list has its own page, the 1:2 section is a detail of a profile,
   // and the title block belongs to the plan, which carries the project, the client, the date and the finishes.
   // The key lives in the page's heading band, drawn by the frame from the same classes, so the drawing's own key row
@@ -558,7 +580,19 @@ export async function fitPage(
       return `<text x="${px.toFixed(1)}" y="${py.toFixed(1)}" text-anchor="middle" font-size="34" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${bidi(`${name}1:${String(Number(l.ratio.toFixed(2)))}`)}</text>`;
     }).join('');
   const body = src.replace(/<\/svg>\s*$/, '');
-  const opened = body.replace(/<svg[^>]*>/, '');
+  // No text on the page prints smaller than a workshop can read, and this is the only place that knows how big a
+  // drawing unit is on the paper: `perMm` is paper tenths per unit, so a millimetre of paper is 10/perMm units. The
+  // drawings tried to enforce their own floor and got it wrong twice - the drawing assumes a scale and the sheet picks
+  // another - so the floor is applied where the placement is known, to every page, once.
+  const unitsPerPaperMm = 10 / perMm;
+  const floorUnits = (mm: number): number => mm * unitsPerPaperMm;
+  const legible = (svg: string): string => {
+    let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floorUnits(1.6) ? m : `font-size="${floorUnits(1.6).toFixed(1)}"`));
+    // the dimension figures are a style rule, not an attribute: 2.5 mm on the paper, the owner's floor for a number
+    out = out.replace(/(\.dim\{[^}]*?)font-size:[\d.]+px/, `$1font-size:${Math.max(0, floorUnits(2.5)).toFixed(1)}px`);
+    return out;
+  };
+  const opened = legible(body.replace(/<svg[^>]*>/, ''));
   const white = `<rect x="0" y="0" width="${paperW}" height="${paperH}" fill="#ffffff"/>`;
   lastPageFrames.push({
     scale: noScale ? 0 : printedScale,

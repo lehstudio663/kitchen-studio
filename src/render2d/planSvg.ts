@@ -3,6 +3,7 @@ import { bidi, fmtMm } from '../core/format';
 import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
 import { doorSwingPolygon, hingePoint } from '../core/openings';
 import { frameToWorld, wallFrames } from '../core/room';
+import { wallLabel } from '../core/wallLabel';
 import { columnsOf } from '../model/project';
 import type { Project } from '../core/types';
 import { plinthPlan, sinkPlan } from './baseDetailsSvg';
@@ -27,6 +28,11 @@ export interface PlanOptions {
   fontScale?: number;
   /** Draw the «سفلي / علوي» key inside the drawing. Exports want it; the pannable screen view does not. */
   legend?: boolean;
+  /**
+   * The wall the user has picked. Drawn as a band along its inner face and named beside it: a plan is read wall by wall,
+   * and «الحيطة دي كام؟» had no answer on the screen — the tap cleared the selection instead.
+   */
+  selectedWall?: number | null;
   /**
    * The print scale of the sheet, as the N of 1:N. Set, the svg states its own width in millimetres and prints the
    * scale on the page, the same contract the elevation keeps. Left out, the drawing is a screen picture sized in
@@ -116,9 +122,31 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
 
   // Floor and walls (wall body = outer polygon minus clear interior, even-odd).
   out.push(`<polygon points="${pts(p.room)}" fill="#FBF9F5"/>`);
+  // The picked wall, under everything else: a band along its inner face, in the accent the app uses for a selection.
+  // It goes down before the walls and the units so nothing is hidden by it - a highlight that covers the cabinets is a
+  // highlight that hides the answer to the question it was asked for.
+  // The wall's name is emitted after the wall itself. It used to go down with the highlight, under the hatch of the
+  // wall body, so the picked wall was shaded and nameless: the answer was painted over by the wall it named.
+  let wallName: { mid: { x: number; y: number } } | null = null;
+  if (opt.selectedWall !== undefined && opt.selectedWall !== null) {
+    const sel = frames[opt.selectedWall];
+    if (sel) {
+      const a = { x: sel.a.x + sel.n.x * 90, y: sel.a.y + sel.n.y * 90 };
+      const b = { x: sel.a.x + sel.u.x * sel.length + sel.n.x * 90, y: sel.a.y + sel.u.y * sel.length + sel.n.y * 90 };
+      out.push(
+        `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="#c8780a" stroke-width="${70 * fontScale}" stroke-opacity="0.35" stroke-linecap="round" data-kind="wall-highlight" data-wall="${opt.selectedWall}"/>`,
+      );
+      wallName = { mid: { x: (a.x + b.x) / 2 + sel.n.x * 320, y: (a.y + b.y) / 2 + sel.n.y * 320 } };
+    }
+  }
   out.push(
     `<path d="M${pts(outer).replace(/ /g, ' L')} Z M${pts(p.room).replace(/ /g, ' L')} Z" fill="url(#hatch)" fill-rule="evenodd" stroke="#222" stroke-width="12"/>`,
   );
+  if (wallName && opt.selectedWall !== undefined && opt.selectedWall !== null) {
+    out.push(
+      `<text x="${wallName.mid.x.toFixed(1)}" y="${wallName.mid.y.toFixed(1)}" font-size="${110 * fontScale}" text-anchor="middle" fill="#8a4b06" stroke="#ffffff" stroke-width="${14 * fontScale}" paint-order="stroke" data-kind="wall-name" data-wall="${opt.selectedWall}">${esc(wallLabel(p, opt.selectedWall))}</text>`,
+    );
+  }
 
   // Openings cut the wall.
   for (const o of p.openings) {

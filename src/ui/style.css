@@ -18,7 +18,10 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .hbtn.name{flex:1;text-align:start;font-size:15px;padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .hbtn:disabled{opacity:.35}
 .save{font-size:11px;color:#9fb0c0;min-width:44px}
-.stage{position:relative;flex:0 0 44%;min-height:220px;background:#fff;border-bottom:2px solid #1f2933}
+/* The stage took 44% of the column by rule, so on a phone the plan was drawn into 44% of the height whatever the
+   drawing's own shape was, and the fit answered a question nobody asked. The stage takes its shape from the drawing
+   (App sets aspect-ratio from the plan's measured box); this is the fallback for the views that have no shape yet. */
+.stage{position:relative;flex:0 0 auto;min-height:220px;background:#fff;border-bottom:2px solid #1f2933}
 /* The 3D tab gives the view most of the screen: a 44% slot on a phone is what made it feel cramped. */
 /* The 3D view takes every pixel the screen can give it: a fixed 58% slot left a band of empty canvas on a phone
    and made the kitchen read small. The panel below keeps its own scroll, so the stage can take what is left. */
@@ -33,7 +36,7 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .plan{position:absolute;inset:0;overflow:hidden}
 .plan-base,.plan-base svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .plan-over{position:absolute;inset:0;width:100%;height:100%;touch-action:none;direction:ltr}
-.zoom{position:absolute;inset-inline-start:8px;bottom:8px;display:flex;flex-direction:column;gap:6px}
+.zoom{position:absolute;inset-inline-start:8px;bottom:56px;display:flex;flex-direction:column;gap:6px}
 .plan-legend{position:absolute;inset-inline-end:8px;bottom:52px;z-index:6;display:flex;align-items:center;gap:12px;background:#fffdf8f5;border:1px solid #b9b2a3;border-radius:10px;padding:5px 10px;font-size:12px;color:#1f2933;pointer-events:none}
 .plan-legend span{display:inline-flex;align-items:center;gap:5px}
 .plan-legend i{width:14px;height:14px;display:inline-block;border-radius:2px}
@@ -43,6 +46,52 @@ header{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px;backgro
 .fitbtn{position:absolute;inset-inline-end:8px;top:8px;padding:0 10px;font-size:13px}
 .issuebtn{position:absolute;inset-inline-end:8px;bottom:8px;padding:0 12px;font-size:14px;color:#067647}
 .issuebtn.has{color:#b42318;border-color:#b42318}
+
+/* The band at the foot of the drawing. The plan is what he is reading, so the band lies on the paper instead of
+   pushing the drawing up: it is out of the flow, and the chips and the card sit at the start of the row, which
+   leaves the far corner to the issues button in either direction. */
+/* The band stops short of the far corner: the issues button and the panel handle live there, and a band that runs
+   under them is a band with two controls printed on top of it. One row, capped at 120 px: the stage is the drawing's,
+   and a band that grows takes pixels from the thing he came to read. */
+.plan-info{position:absolute;inset-inline-start:8px;inset-inline-end:116px;bottom:8px;z-index:7;display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;max-height:120px;overflow:hidden;pointer-events:none;font-size:12px;color:#1f2933}
+.plan-info > *{pointer-events:auto;max-width:100%}
+.pi-row{display:flex;gap:6px;flex-wrap:wrap}
+.pi-chip{display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid #b9b2a3;background:#fffdf8ee;border-radius:10px;padding:4px 10px;font-family:inherit;font-size:12px;color:#1f2933;line-height:1.2}
+.pi-chip b{font-weight:700;white-space:nowrap}
+.pi-chip span{font-size:11px;color:#5b6572;font-family:'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace;direction:ltr}
+.pi-chip.on{background:#1f2933;border-color:#1f2933;color:#fff}
+.pi-chip.on span{color:#e7e1d4}
+/* The picked cabinet sits at the foot of the panel, above the tabs: it is where the thumb already is, and it is the
+   one place on the screen that is not the drawing. */
+.unit-card-bar{position:sticky;bottom:0;z-index:3;margin:8px -12px 0;padding:0 12px 6px;background:linear-gradient(#fffdf800,#fffdf8 12px);border-top:1px solid #ded8c9}
+.ucb-head{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;font-family:inherit;font-size:13px;color:#1f2933;padding:8px 2px;min-height:40px;text-align:start}
+.ucb-head b{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pi-chev{color:#5b6572;font-size:11px}
+.pi-dims{display:flex;flex-wrap:wrap;gap:4px 10px;padding:0 10px 8px;font-size:12px;color:#5b6572}
+.pi-dims b{color:#1f2933;font-family:'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace;direction:ltr}
+.pi-btn{border:1px solid #1f2933;background:#fffdf8ee;border-radius:10px;min-height:36px;padding:0 12px;font-family:inherit;font-size:13px;color:#1f2933}
+.pi-btn.pri{background:#1f2933;color:#fff}
+/* The band owns the foot of the stage, so the controls that used to sit there move up out of its way, and the plan's
+   own box ends above them: a control inside the drawing's box is a control over a line the workshop reads. */
+.stage.has-band .issuebtn{bottom:100px}
+/* The band is a strip of the stage, not a layer on the drawing: the plan's box ends above it, so the card can open as
+   tall as it likes and never covers a line the workshop reads. */
+@media (max-width: 899px){
+  .stage.has-band .zoom{top:-48px;bottom:auto;flex-direction:row}
+  .stage.has-band .plan{top:56px;bottom:48px}
+}
+/* In the two-column layout the zoom column leaves the drawing altogether: it sits in a 44 px gutter at the top of the
+   stage and the plan starts under it, so nothing covers the plan's box at all. */
+@media (min-width: 900px){
+  /* In the two-column layout the card is the last thing in the column, under the last field: pinned or floating it sat
+     between the inputs, and a card in the middle of a form is a card in the way. It scrolls with the column. */
+  .unit-card-bar{position:static;margin:10px 0 0;background:none}
+  .stage .plan{top:44px}
+  /* The plan stops where the band starts, so the drawing is centred in the paper that is left instead of hanging
+     under the band: a 39 px band costs the drawing 48 px, not 158. */
+  .stage.has-band .plan{bottom:48px}
+  .stage.has-band .zoom{top:-44px;bottom:auto;inset-inline-start:8px;flex-direction:row}
+}
 .panel{flex:1;overflow-y:auto;padding:10px 12px 26px;scroll-padding-bottom:26px}
 .tabs{display:flex;flex:none;background:#fff;border-top:1px solid #d8d2c4;padding-bottom:env(safe-area-inset-bottom)}
 .tabs button{flex:1;border:0;background:none;height:54px;font-family:inherit;font-size:13px;color:#6b7280}
@@ -85,10 +134,11 @@ label.f input.txt{direction:inherit;text-align:start}
 .elev svg{width:100%;height:auto;display:block}
 
 /* ---- tablet and wider: the drawing takes the room, the tools sit beside it ---- */
-@media (min-width: 700px){
+@media (min-width: 900px){
   .app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:46px minmax(0,1fr) auto;height:auto}
   header{grid-column:1/-1;grid-row:1}
-  .stage{grid-column:1;grid-row:2/4;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
+  /* Row 2 only: the stage ran to row 4, so the bottom 55 px of the drawing sat under the tab bar. */
+  .stage{grid-column:1;grid-row:2;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
   .app{background:#e7e1d4}
   .panel{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;align-self:start;max-height:100%;border-bottom:1px solid #d8d2c4}
   .tabs{grid-column:2;grid-row:3}
@@ -110,7 +160,8 @@ label.f input.txt{direction:inherit;text-align:start}
   .app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:40px minmax(0,1fr) auto;height:auto;background:#e7e1d4}
   header{grid-column:1/-1;grid-row:1;padding-block:2px}
   header .hbtn,header .btn{height:34px;font-size:13px}
-  .stage{grid-column:1;grid-row:2/4;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
+  /* Row 2 only: the stage ran to row 4, so the bottom 55 px of the drawing sat under the tab bar. */
+  .stage{grid-column:1;grid-row:2;flex:none;min-height:0;border-bottom:0;border-inline-end:2px solid #1f2933}
   .panel{grid-column:2;grid-row:2;overflow-y:auto;min-height:0;align-self:stretch;max-height:100%;border-bottom:1px solid #d8d2c4;padding:8px}
   .tabs{grid-column:2;grid-row:3;overflow-x:auto;flex-wrap:nowrap}
   .tabs button{font-size:12px;padding-inline:8px;white-space:nowrap}
@@ -153,3 +204,37 @@ label.f input.txt{direction:inherit;text-align:start}
 .elev-bigbtn{flex:none;white-space:nowrap}
 .elev-scroll .elev{border:0;padding:0;margin:0 auto;min-width:100%;display:flex;justify-content:center;align-items:flex-start}
 .elev-scroll .elev svg{width:100%;height:auto;display:block}
+
+/* Under 900 px the panel is a sheet that comes up from the bottom, and the drawing has the whole screen.
+   The panel used to take 56% of a 720 px phone, so the plan was drawn into 360 px and «fit» fitted it to that:
+   the kitchen came out 192 px wide on a screen twice that size. Closed by default; one button opens it. */
+@media (max-width: 899px){
+  .app .stage{flex:1 1 auto;min-height:0}
+
+  /* The sheet comes up over the tab bar, not above it. Two things rising from the bottom edge of a phone leave the
+     tab bar sandwiched between them, and the owner could not tell whether the tab bar was part of the sheet or under
+     it. The sheet is the top layer; the tab bar comes back when it closes. */
+  /* The sheet stops above the tab bar. It used to cover it, and the picked cabinet's card then sat on top of the tabs
+     at the very bottom of the screen - so the numbers and the way back to the plan were the same two rows. */
+  .panel{position:fixed;inset-inline:0;bottom:calc(54px + env(safe-area-inset-bottom, 0px));height:calc(64dvh - 54px);max-height:calc(64dvh - 54px);overflow-y:auto;
+    transform:translateY(100%);transition:transform .22s ease;z-index:60;
+    padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 18px);
+    background:#fffdf8;border-top:2px solid #1f2933;border-radius:16px 16px 0 0;box-shadow:0 -10px 30px #00000026;
+    padding-top:22px}
+  .app.sheet-open .panel{transform:translateY(0)}
+  /* The stage gives the sheet its room instead of being covered by it: the drawing and the picked cabinet's card never
+     share a pixel, and «fit» keeps working while the numbers are open. */
+  .app.sheet-open .stage{flex:0 0 auto;height:calc(36dvh - 38px);min-height:120px}
+  /* The tab bar stays at the foot of the screen while the sheet is open: the stage gave up its height to the sheet,
+     and the bar must not drift up into the middle of the screen with it. */
+  .app.sheet-open .tabs{margin-top:auto}
+  /* With the sheet open the band's row would be cut by the sheet's top edge: the numbers are open, so the shortcuts
+     stand down until the sheet closes. */
+  .app.sheet-open .plan-info{display:none}
+  .sheet-grip{position:absolute;top:7px;inset-inline-start:50%;transform:translateX(-50%);width:54px;height:6px;
+    border-radius:3px;background:#b9b2a3;touch-action:none}
+  /* Above the issues button, not on top of it: both sat at inset-inline-end:8px; bottom:8px, so «تعديل» was drawn over
+     «⚠ مشاكل» and the red one was cut off by the stage edge. */
+  .sheetbtn{position:absolute;inset-inline-end:8px;bottom:56px;height:38px;padding:0 14px;border-radius:12px;
+    border:1px solid #b9b2a3;background:#fffdf8ee;font-family:inherit;font-size:14px;z-index:20}
+}

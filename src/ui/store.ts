@@ -40,6 +40,8 @@ export interface UiState {
   /** The control a «إصلاح» button sent him to: scrolled to and ringed, so he lands on the field and not the tab. */
   focusField: string | null;
   selOpening: string | null;
+  /** The wall the user picked on the plan: the drawing names it and lights it. */
+  selWall: number | null;
   message: string;
   sheet: null | 'projects' | 'issues';
   /** The tape: on/off, and the two points it has taken so far (view state, never part of the document). */
@@ -54,7 +56,7 @@ type Cmd = (p: Project) => Project;
 export class Store {
   history: History<Project>;
   draft: Project | null = null;
-  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, message: '', sheet: null, measure: { on: false, a: null, b: null } };
+  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, selWall: null, message: '', sheet: null, measure: { on: false, a: null, b: null } };
   projects: ProjectMeta[] = [];
   saveState: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
   version = 0;
@@ -304,7 +306,7 @@ export class Store {
     await this.saveNow();
     this.history = new History(p);
     this.draft = null;
-    this.ui = { ...this.ui, selUnit: null, selOpening: null, message: '', sheet: null };
+    this.ui = { ...this.ui, selUnit: null, selOpening: null, selWall: null, message: '', sheet: null };
     // A file that comes in with a corner the app cannot build opens anyway and names the corner: an import that
     // says «الركنة دي مقاسها غلط» is a file he can repair, a file that takes the screen down is not.
     const bad = this.badCorners(this.history.present);
