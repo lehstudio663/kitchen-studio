@@ -24,6 +24,14 @@ export interface SheetProgress {
    * Without it - a test, a tool, a caller that never wanted a picture - the page is dropped and recorded as before.
    */
   requireShot?: boolean;
+  /**
+   * The numbers of the «يمنع التصدير» rules he chose to override.
+   *
+   * He can still export past a red rule - that is his call - but the SET has to say so on every page a workshop can
+   * work from. A warning on page two is a note nobody reads: the fitter building «واجهة حيطة 4» on page 9 never turns
+   * back, and a kitchen built to a sheet with a breach on it is his name in the trade, not the app's.
+   */
+  overriddenRules?: number[];
 }
 
 /** Thrown out of the sheet when he cancels. Distinct from a real failure, so the app can say «اتلغى» and not «وقع». */

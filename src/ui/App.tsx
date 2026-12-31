@@ -1464,6 +1464,8 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
         // with a page missing - the one fault the client cannot see and the workshop pays for.
         requireShot: true,
         recapture: () => onShot(),
+        // A set exported past a red rule says so on every page it carries.
+        overriddenRules: failed.map((r) => r.rule),
       });
       downloadBytes(`${p.name}-sheet.pdf`, bytes, 'application/pdf');
       // Recorded after the file is handed over, so the number covers the whole job and not just the drawing of it.

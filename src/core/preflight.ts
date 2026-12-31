@@ -1,4 +1,5 @@
 import { MIN_REMAINDER_MM, runReports } from './checks';
+import { fmtMm } from './format';
 import { doorFinishById } from './catalogue';
 import { finishesOf } from './finish';
 import { layerOf, unitSpans } from './units';
@@ -12,6 +13,7 @@ import { cornerMechInfo, cornerMechOf } from './corner';
 import { applianceKindOf } from './applianceNames';
 import { unitNumbers } from './numbering';
 import { applianceVolumes, countsAsCabinet, storageOf } from './storage';
+import { DEFAULT_SETTINGS } from './types';
 import type { Project, StraightUnit } from './types';
 
 /**
@@ -72,6 +74,7 @@ const TITLES: Record<number, string> = {
   22: 'مفيش صفحة سودا ومفيش صفحة فاضية',
   23: 'كل رسمة بمقياس خاص ليها ليبل باسمها',
   24: 'مفيش ليبل بيخالف الرسم اللي هو عليه',
+  25: 'خلوص جنب الشباك زي المطلوب في الإعدادات',
 };
 
 /** A board the workshop buys: 2800 × 2070 is the biggest sheet a kitchen panel is cut from here. */
@@ -286,6 +289,44 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
       ? { rule: 6, titleAr: TITLES[6]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids, unitRefs: badIds.map((id) => refs.get(id) ?? '—') }
       : { rule: 6, titleAr: TITLES[6]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
+  // 25 — the clearance beside a window is the one he asked for.
+  //
+  // The setting «خلوص جنب الشباك (مم)» is what the designer wants beside an opening, and the drawing measures what is
+  // actually there. It printed the measurement and, when the words did not fit, the measurement alone: «خلوص 50» on a
+  // kitchen asked for 250, which reads as a finished detail. The drawing now carries the requirement to the page's
+  // schedule, and this rule is the one the report names, so the set says it in the check list too.
+  {
+    const want = p.settings?.windowClearance ?? DEFAULT_SETTINGS.windowClearance;
+    const windows = (p.openings ?? []).filter((o) => o.kind === 'window');
+    if (!windows.length) out.push(nodata(25, 'مفيش شباك على المشروع'));
+    else if (!(want > 0)) out.push(nodata(25, 'مفيش خلوص مطلوب جنب الشباك مسجّل في الإعدادات'));
+    else {
+      const bad: string[] = [];
+      const ids: string[] = [];
+      for (const o of windows) {
+        // The units that share the window's own height band on the same wall: a base run under the sill does not
+        // decide the clearance beside the glass, and counting it would report a gap that is not there.
+        const beside = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === o.wall && !u.panel
+          && u.elevation < o.head && u.elevation + u.height > o.sill);
+        const gaps: number[] = [];
+        for (const u of beside) {
+          const right = u.along - (o.along + o.width);
+          const left = o.along - (u.along + u.width);
+          if (right >= 0 && right < want) gaps.push(right);
+          if (left >= 0 && left < want) gaps.push(left);
+        }
+        if (gaps.length) {
+          const gap = Math.min(...gaps);
+          bad.push(`شباك ${fmtMm(o.along)} مم من أول الحيطة: خلوص ${fmtMm(gap)} مم والمطلوب ${fmtMm(want)}`);
+          ids.push(o.id);
+        }
+      }
+      out.push(bad.length
+        ? { rule: 25, titleAr: TITLES[25]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
+        : { rule: 25, titleAr: TITLES[25]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+    }
+  }
+
   // 7 — service points.
   {
     const pts = p.points ?? [];

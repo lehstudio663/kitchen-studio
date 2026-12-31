@@ -24,19 +24,19 @@ const withUnits = (units: StraightUnit[]): Project => ({
 
 const rule = (p: Project, n: number) => preflight(p).find((r) => r.rule === n)!;
 
-test('twenty-four lines, numbered 1..24: his rules, the page guards, and what the list does not cover', () => {
+test('twenty-five lines, numbered 1..25: his rules, the page guards, and what the list does not cover', () => {
   const rs = preflight(sampleKitchen());
   // 21 is not a rule: it is the line that says which questions this list cannot answer, so a green list is never a
   // promise it did not make. 22-24 are the page guards, which need the exported sheet.
-  assert.equal(rs.length, 24);
-  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 24 }, (_, i) => i + 1));
+  assert.equal(rs.length, 25);
+  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 25 }, (_, i) => i + 1));
   for (const r of rs) assert.ok(r.titleAr.length > 0, `rule ${r.rule} has a title`);
 });
 
 test('a rule with no data behind it says «مش متاح», and never PASS', () => {
   const rs = preflight(sampleKitchen());
   // 5, 6, 8, 9, 11-18, 20: the model does not hold this yet.
-  for (const n of [8, 12, 14, 15, 16, 17, 18, 22, 23, 24]) {
+  for (const n of [8, 12, 14, 15, 16, 17, 18, 22, 23, 24, 25]) {
     const r = rs.find((x) => x.rule === n)!;
     assert.equal(r.status, 'nodata', `rule ${n} must not pass without data`);
     assert.match(r.messageAr, /مفيش بيانات/, `rule ${n} says why`);
@@ -104,8 +104,8 @@ test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
   assert.deepEqual(blocks.map((r) => r.rule), [6], 'the sample\'s cooker stands between two cabinets with no filler');
-  assert.equal(unavailable(rs).length, 12, 'twelve rules are waiting for a field or for the sheet');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 13, 'eleven pass, twelve wait, one blocks');
+  assert.equal(unavailable(rs).length, 13, 'thirteen rules are waiting for a field or for the sheet');
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 14, 'eleven pass, thirteen wait, one blocks');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');

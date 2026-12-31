@@ -12,12 +12,21 @@ import { migrateProject } from '../src/model/project';
  */
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url), 'utf8'));
 
-test('the fixture is blocked by exactly the spacer rule, and it names itself', () => {
+test('the fixture is blocked by the spacer and by its window clearance, and both name themselves', () => {
   const blocks = exportBlocks(migrateProject(fixture));
   const rules = blocks.map((b) => b.rule);
-  assert.deepEqual(rules, [6], `the blockers are ${rules.join(', ')}`);
+  assert.deepEqual(rules, [6, 25], `the blockers are ${rules.join(', ')}`);
   assert.ok(blocks[0]!.titleAr.includes('فاصل'), 'and the row says which rule it is');
   assert.ok(blocks[0]!.unitIds.length > 0, 'and which unit to go and fix');
+});
+
+test('the fixture\'s own window stands 50 mm from a unit and the designer asked for 250', () => {
+  // Recorded here on purpose: the kitchen this app is measured against HAS the defect rule 25 exists for. The drawing
+  // printed «خلوص 50» alone and the check list said nothing about a window at all, so the sheet read as finished.
+  const r = exportBlocks(migrateProject(fixture)).find((b) => b.rule === 25);
+  assert.ok(r, 'the window clearance is not blocked on the fixture any more');
+  assert.match(r!.messageAr, /خلوص 50/, `the row does not say what is there: ${r!.messageAr}`);
+  assert.match(r!.messageAr, /المطلوب 250/, `the row does not say what was asked for: ${r!.messageAr}`);
 });
 
 test('fixing the thing the rule names clears the blocker', () => {
@@ -31,7 +40,12 @@ test('fixing the thing the rule names clears the blocker', () => {
   unit!.along = 0;
   const after = exportBlocks(p);
   assert.equal(after.some((b) => b.rule === 6), false, 'rule 6 passes once the appliance has room');
-  assert.deepEqual(after.map((b) => b.rule), [], 'and the export no longer has anything to ask about');
+  // Rule 25 is the other blocker on this kitchen, and moving a cabinet does not answer it: the window still stands
+  // 50 mm from a unit while the designer asked for 250. The export is not clear until BOTH are answered.
+  assert.deepEqual(after.map((b) => b.rule), [25], 'the export is clear while the window clearance is still short');
+  const base = p.settings ?? { windowClearance: 0, minUnitWidth: 200, quality: 'normal' as const };
+  p.settings = { ...base, windowClearance: 50 };
+  assert.deepEqual(exportBlocks(p).map((b) => b.rule), [], 'the export no longer has anything to ask about');
 });
 
 test('the export button reads that list, so the dialog is the same rule set the test walks', () => {

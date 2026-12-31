@@ -671,6 +671,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const pick = wanted.map((c) => ({ c, b: labelBox(cx, ly, c, fs * fontScale) }))
       .find((x) => !overlapsFace(x.b) && ly + fs * fontScale < H);
     const label = pick?.c ?? '';
+    // The requirement never leaves the page. The three wordings above are tried longest first, and when none of them
+    // has bare wall to stand on the shortest one is printed - «خلوص 50» with no «المطلوب 250» beside it. A workshop
+    // reads that as a finished detail while the drawing was asked for 250 (owner, 31 Dec). So when the number that
+    // prints is the bare gap and the gap is short, the requirement goes to the page's own schedule: the label stays
+    // where the drawing can hold it, and the page still says what was asked for.
+    if (shortOf && label === `خلوص ${fmtMm(gapWidest)}`) {
+      schedule.push(`خلوص الشباك · ${fmtMm(gapWidest)} مم والمطلوب ${fmtMm(wantClear)} مم — «المطلوب» مش على الرسمة، هو السطر ده`);
+    }
     const box = pick?.b ?? labelBox(cx, ly, label, fs * fontScale);
     if (label && !overlapsFace(box) && ly + fs * fontScale < H) {
       noteOut.push(note(cx, ly, label, fs, '#B4552A'));

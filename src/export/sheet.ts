@@ -259,6 +259,15 @@ export let pageHeaderCount = 0;
 export function setPageHeader(line: string): void { pageHeaderLine = line; }
 
 /**
+ * «صُدِّر بقاعدة متجاوزة»: the mark every page carries when the set was exported past a blocking rule.
+ *
+ * It lives beside the header line because the same frame draws both on every page. The report pages say it in full;
+ * this is the one line that travels with every drawing, so the page a fitter works from cannot be the page that forgot.
+ */
+let overrideNote = '';
+export function setOverrideNote(line: string): void { overrideNote = line; }
+
+/**
  * The line a page prints in its heading band, from the sheet's own fields and the page's own title.
  *
  * Two faults put a hole in this line. The project's name was dropped when the page title already carried it, and the
@@ -583,6 +592,11 @@ export async function fitPage(
       + `</g>`
     : '';
   if (headerLine) pageHeaderCount += 1;
+  // The override mark, at the left of the header band: the stamp sits at the right, so the two never meet. Drawn
+  // whether or not the page has a stamp, because the page nobody can ask about the export is the one that needs it.
+  const overrideSvg = overrideNote
+    ? `<text x="${pad + 20}" y="${pad + head - 16}" text-anchor="start" font-size="44" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="override-mark">${bidi(overrideNote).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`
+    : '';
   // «اطبع ١٠٠٪»: a workshop that prints a set with "fit to page" turns every printed scale into a lie, and no number
   // on the sheet can warn them if they do not read it. This is the line that says it in the corner of every page.
   // «القيس بالمسطرة، مش بالرقم»: a printed scale is rounded, and a rounded scale is a lie of a percent or two - on a
@@ -774,7 +788,7 @@ export async function fitPage(
   const paperFloorUnits = textFloor * 10;
   const paperLegible = (svg: string): string =>
     svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= paperFloorUnits ? m : `font-size="${paperFloorUnits.toFixed(1)}"`));
-  const furniture = paperLegible(heading + headerLine + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar));
+  const furniture = paperLegible(heading + headerLine + overrideSvg + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar));
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10"${lineAttr} data-kind="page">`
     + white
     + fontFaces()
@@ -1248,6 +1262,10 @@ export async function sheetPdf(
   } catch {
     embeddedFontCss = '';
   }
+  // The mark every page carries when the set was exported past a blocking rule. Set before the first page is built,
+  // because the frame draws it on each of them; cleared when the sheet is handed back.
+  const over = progress?.overriddenRules ?? [];
+  setOverrideNote(over.length ? `⚠ صُدِّر بقاعدة متجاوزة: ${over.join(' · ')}` : '');
   // The index is built last and printed first, so its scale moves to the front with it.
   lastPageFrames.length = 0;
   exportLog.length = 0;
@@ -1473,7 +1491,9 @@ export async function sheetPdf(
   lastPageFrames.unshift(lastPageFrames.pop()!);
   lastSheetEvidence.pages = [...(reportEvidence ? [reportEvidence] : []), indexEvidence, ...evidence];
   (globalThis as { __pageFrames?: PageFrame[] }).__pageFrames = lastPageFrames.slice();
-  return buildPdf(pages, p.name);
+  const out = buildPdf(pages, p.name);
+  setOverrideNote('');
+  return out;
 }
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
