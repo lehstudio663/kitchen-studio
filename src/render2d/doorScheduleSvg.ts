@@ -5,6 +5,7 @@ import { applianceKindOf } from '../core/applianceNames';
 import { isSinkUnit } from '../core/baseDetails';
 import type { Project } from '../core/types';
 import { unitRefs } from '../core/unitRef';
+import { roundHalfMm, roundRowToHalf } from '../core/format';
 
 /**
  * The door schedule.
@@ -38,11 +39,14 @@ export function doorRows(p: Project): DoorRow[] {
     // on a cooker and two on a fridge is a workshop building doors that do not exist.
     if (!isSinkUnit(u) && applianceKindOf(u)) continue;
     if (u.shape === 'corner') {
-      // A corner's leaves are its own kind: a side and a face, not a front list.
-      for (const leaf of cornerFronts(u)) {
+      // A corner's leaves are its own kind: a side and a face, not a front list. Their widths come off a square root
+      // (the 135 degree corner), so they are rounded to the half millimetre like every other leaf a workshop cuts.
+      const leaves = cornerFronts(u);
+      const widths = roundRowToHalf(leaves.map((l) => l.width));
+      for (const [li, leaf] of leaves.entries()) {
         out.push({
           unit: named(u), where: `ضلفة ${leaf.side}`,
-          widthMm: Math.round(leaf.width * 10) / 10, heightMm: Math.round(leaf.height * 10) / 10,
+          widthMm: widths[li]!, heightMm: roundHalfMm(leaf.height),
           face: (leaf.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
           hinge: u.doorSide === 'B' ? 'ناحية B' : 'ناحية A',
           handle: handleName(u.handleStyle),
@@ -50,13 +54,17 @@ export function doorRows(p: Project): DoorRow[] {
       }
       continue;
     }
-    frontsOf(u).forEach((fr, i) => {
-      if (fr.kind === 'panel') return;
+    // The row's widths are rounded together: each leaf to the half millimetre, the last one carrying the difference so
+    // the row still adds up to the cabinet. Rounding each on its own left a row of two 361.25 leaves printed 361.5 and
+    // 361.5 - half a millimetre more cabinet than the workshop is building.
+    const fronts = frontsOf(u).filter((fr) => fr.kind !== 'panel');
+    const leafWidths = roundRowToHalf(fronts.map((fr) => fr.width));
+    fronts.forEach((fr, i) => {
       out.push({
         unit: named(u),
         where: `${fr.kind === 'drawer' ? 'درج' : 'ضلفة'} ${i + 1}`,
-        widthMm: Math.round(fr.width * 10) / 10,
-        heightMm: Math.round(fr.height * 10) / 10,
+        widthMm: leafWidths[i]!,
+        heightMm: roundHalfMm(fr.height),
         face: (fr.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
         hinge: fr.hinge === 'top' ? 'فوق' : fr.hinge === 'right' ? 'يمين' : fr.hinge === 'left' ? 'شمال' : '—',
         handle: handleName(u.handleStyle),

@@ -18,6 +18,7 @@ import { legendSvg } from '../src/render2d/legendSvg';
 import { elevationSvg, pickScale } from '../src/render2d/elevationSvg';
 import { unitDetailSvg, detailPageTitle } from '../src/render2d/unitDetailSvg';
 import { doorSchedulePages, doorRows } from '../src/render2d/doorScheduleSvg';
+import { unitRefs } from '../src/core/unitRef';
 import { unitPositionsPages } from '../src/render2d/unitPositionsSvg';
 import { separatorsSvg } from '../src/render2d/separatorsSvg';
 import { pointsScheduleSvg } from '../src/render2d/pointsScheduleSvg';
@@ -139,25 +140,57 @@ const garbledAll: string[] = [];
  * one is the cabinet's own width, to the millimetre. Rounding a leaf on its own fixes the printed number and breaks the
  * sum - 28 of 39 units on his kitchen came out at +0.1 or -0.5 mm while every individual number looked reasonable.
  */
-function doorSums(): { units: number; bad: number; worst: number } {
-  let units = 0, bad = 0, worst = 0;
+function doorSums(): { units: number; bad: number; worst: number; halfOpening: number; wChecked: number; wBad: number; wWorst: number; stacks: number } {
+  let units = 0, bad = 0, worst = 0, halfOpening = 0, wChecked = 0, wBad = 0, wWorst = 0, stacks = 0;
   for (const f of readdirSync('test/fixtures').filter((x) => x.endsWith('.kcad.json'))) {
     const p = JSON.parse(readFileSync(join('test/fixtures', f), 'utf8')) as Project;
     const by = new Map<string, number[]>();
+    const corner = new Set<string>();
     for (const r of doorRows(p)) {
       const code = r.unit.split(' · ')[0]!;
       const arr = by.get(code) ?? [];
       arr.push(Number(r.widthMm));
       by.set(code, arr);
+
     }
-    for (const [, ws] of by) {
+    const refs = unitRefs(p);
+    const widthOf = new Map<string, number>();
+    for (const u of p.units) {
+      const c = refs.get(u.id);
+      if (!c) continue;
+      // A corner's two leaves run along two different faces, so their sum is not the unit's width: it is held to the
+      // half millimetre above and against its own face widths nowhere, because the corner's geometry is not a row.
+      if (u.shape === 'corner') corner.add(c);
+      else widthOf.set(c, u.width);
+    }
+    for (const [code, ws] of by) {
       const opening = ws.reduce((a, b) => a + b, 0) + 2.5 * (ws.length + 1);
-      const d = Math.abs(opening - Math.round(opening));
+      // The opening the row fills may itself sit on a half millimetre: a unit whose own geometry is 802.5 mm prints a
+      // row that adds to 802.5, and rounding it to a whole millimetre to judge the row was the gate's own error.
+      const half = Math.round(opening * 2) / 2;
+      const d = Math.abs(opening - half);
       units += 1;
+      if (Math.abs(opening - Math.round(opening)) > 0.05) halfOpening += 1;
       if (d > 0.05) { bad += 1; worst = Math.max(worst, d); }
+      // And the sum is held against the cabinet's own width, not only against itself: a row that adds to a tidy half
+      // millimetre but not to the cabinet it hangs on is a schedule asking for the wrong leaves.
+      const w = widthOf.get(code);
+      if (w !== undefined && !corner.has(code)) {
+        // A drawer stack or a lift-up flap splits the front across its height, not its width: each of its leaves spans
+        // the whole cabinet (width less a 2.5 mm gap either side), so summing them against the width asks a question the
+        // drawing never answered. Only a row whose leaves sit side by side is held to the cabinet's width.
+        const stacked = ws.every((x) => Math.abs(x - (w - 5)) <= 0.6);
+        if (stacked) stacks += 1;
+        else {
+          const dw = Math.abs(opening - w);
+          wChecked += 1;
+          if (dw > 0.05) { wBad += 1; wWorst = Math.max(wWorst, dw); }
+        }
+      }
     }
   }
-  return { units, bad, worst: Math.round(worst * 100) / 100 };
+  return { units, bad, worst: Math.round(worst * 100) / 100, halfOpening,
+    wChecked, wBad, wWorst: Math.round(wWorst * 100) / 100, stacks };
 }
 
 async function main(): Promise<void> {
@@ -430,7 +463,7 @@ async function main(): Promise<void> {
   // gate has no app. Every count in this run is one page short of the sheet the owner exports.
   console.log(`ورق: pages=${projPages} (+1 perspective page the app exports and this gate cannot build)`);
   console.log(`ورق: pages=${projPages} · assertions=${assertions} · failures=${out.filter((r) => r.problems.length).length} · coverage(plan/el/table)=${cov('plan')}/${cov('wall')}/${cov('doors')} · dimOverlap=${dimOver} · barLabelOverlap=${barOver} · minInkWall=${noteInks.length ? Math.min(...noteInks).toFixed(2) : '-'} · garbled=${gar}`);
-  { const d = doorSums(); console.log(`door schedule: ${d.units} unit rows · rows that do not add up to the opening: ${d.bad} · worst ${d.worst} mm`); }
+  { const d = doorSums(); console.log(`door schedule: ${d.units} unit rows · rows that do not add up to their opening (to 0.5 mm): ${d.bad} · worst ${d.worst} mm · rows whose opening is itself on a half mm: ${d.halfOpening} · side-by-side rows held against the cabinet width: ${d.wChecked}, off: ${d.wBad}, worst ${d.wWorst} mm · drawer/flap stacks (not a width row): ${d.stacks}`); }
   console.log(`numbers printed (all fixtures): ${out.reduce((a, r) => a + r.numTotal, 0)} · not a multiple of 0.5 mm: ${out.reduce((a, r) => a + r.numOdd, 0)} · by kind: ${[...new Set(out.map((r) => r.kind))].map((k) => `${k}=${out.filter((r) => r.kind === k).reduce((a, r) => a + r.numOdd, 0)}`).filter((x) => !x.endsWith('=0')).join(' ') || 'none'}`);
   console.log(`coverLong (longest side ÷ printable box's longest side, the acceptance gate's definition): plan/el/detail=${covL('plan')}/${covL('wall')}/${covL('detail')} · drawing pages n=${allCovL.length} min=${allCovL[0]?.toFixed(1)}% median=${medL.toFixed(1)}% max=${allCovL.at(-1)?.toFixed(1)}% · ≥75%: ${allCovL.filter((v) => v >= 75).length}`);
   if (garbledAll.length) console.log(`garbled (report only, ${garbledAll.length} pages): ${garbledAll.slice(0, 3).join(' · ')}`);

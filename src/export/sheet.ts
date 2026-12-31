@@ -759,7 +759,11 @@ export async function fitPage(
   // The page asked for `Cairo` first - a font that is not in this product and not on the machine - then two fallbacks.
   // The app's own face is «Noto Sans Arabic», the one the page is measured in, and it is the one the page SVG now names.
   const pageType = page.replace(/Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif/g, "'Noto Sans Arabic', sans-serif");
-  return westernDigits(pageType);
+  // The floor runs on the whole page, not on the drawing alone. It used to be applied to `body` and then the heading,
+  // the header line, the footer and the key were appended after it - so the frame's own words were the only text on the
+  // sheet that could print under the floor, and one of them did: the header line on the index page printed at 2.36 mm of
+  // em, 1.42 mm of ink, the smallest thing on any page of the file.
+  return westernDigits(legible(pageType));
 }
 
 /**

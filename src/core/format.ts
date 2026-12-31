@@ -1,4 +1,22 @@
 /** Millimetres for display: integers stay integers, geometry-derived values get one decimal. */
+/**
+ * A printed millimetre to the half millimetre. The workshop measures with a tape that reads in halves, and a leaf that
+ * comes out of `(width - 3 x 2.5) / 2` at 361.25 printed as «361.3» on the sheet: a number nobody can cut to, on 48
+ * rows of his own kitchen. The reveal stays 2.5 - it is the leaf's width that is rounded, and the LAST leaf of a row
+ * takes the difference so the row still adds up to the cabinet it belongs to.
+ */
+export const roundHalfMm = (n: number): number => Math.round(n * 2) / 2;
+
+/** The widths of one row, each to the half millimetre, with the last one carrying the rounding so the total is exact. */
+export function roundRowToHalf(widths: number[]): number[] {
+  if (widths.length <= 1) return widths.map(roundHalfMm);
+  const total = widths.reduce((a, b) => a + b, 0);
+  const out = widths.map((w, i) => (i === widths.length - 1 ? w : roundHalfMm(w)));
+  const head = out.slice(0, -1).reduce((a, b) => a + b, 0);
+  out[out.length - 1] = Math.round((total - head) * 10) / 10;
+  return out;
+}
+
 export function fmtMm(n: number): string {
   const r = Math.round(n * 10) / 10;
   return Number.isInteger(r) ? String(r) : r.toFixed(1);

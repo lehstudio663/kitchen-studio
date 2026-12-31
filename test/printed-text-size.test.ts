@@ -19,7 +19,9 @@ import type { Project } from '../src/core/types';
 // The floor is on the printed ink, not on the em: the 600 dpi gate measured an elevation printing 0.67 of its em, so the
 // old 1.6 mm of em was 1.07 mm of ink. 2.8 mm of em is 1.88 mm of ink, over the owner's 1.75 mm floor and at his 1.90
 // target; the dimension figures are 3.0 mm of em (2.01 mm of ink) because they are the numbers he measures with.
-const MIN_TEXT_MM = 2.5;  // the detail sheets print 2.52-2.67 and are not touched; elevations are lifted to 2.8
+// These guard the drawings on their own; the +12% lift (3.14 mm of em / 3.36 for numbers) is applied once at sheet
+// level, where the scale is known, and is asserted by the 1:100 case below.
+const MIN_TEXT_MM = 2.5;
 const MIN_NUMBER_MM = 3.0;
 
 const fonts = (svg: string): number[] => {
@@ -77,9 +79,11 @@ test('no page prints text under 1.6 mm, and no dimension under 2.5 mm', () => {
  */
 test('a 1:100 sheet lifts its text to the ink floor on the paper', () => {
   const lifted = legibleOnPaper('<text font-size="75">بوتاجاز 90</text>', 100);
-  assert.match(lifted, /font-size="280\.0"/, '75 units at 1:100 is 0.75 mm and is lifted to 280 units = 2.8 mm of em');
-  const kept = legibleOnPaper('<text font-size="300">x</text>', 100);
-  assert.match(kept, /font-size="300"/, 'a figure already over the floor is left alone');
+  // The floor moved from 2.8 mm of em to 3.14: the smallest figures printed 1.80 mm of ink against a 2.0 mm line, and
+  // this face puts 0.60 mm of ink on the paper per millimetre of em. +12% on the em is the lift the workshop asked for.
+  assert.match(lifted, /font-size="314\.0"/, '75 units at 1:100 is 0.75 mm and is lifted to 314 units = 3.14 mm of em');
+  const kept = legibleOnPaper('<text font-size="400">x</text>', 100);
+  assert.match(kept, /font-size="400"/, 'a figure already over the floor is left alone');
   const dims = legibleOnPaper('<style>.dim{fill:#1565C0;font-size:70px}</style>', 100);
-  assert.match(dims, /font-size:300\.0px/, 'a dimension figure is 3.0 mm on the paper');
+  assert.match(dims, /font-size:336\.0px/, 'a dimension figure is 3.36 mm on the paper');
 });

@@ -1260,11 +1260,14 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
  *
  * The 600 dpi gate showed that an em is not the ink: this face prints about 0.67 of its em, so the old 1.6 mm floor was
  * 1.07 mm of ink on an elevation — a word a joiner cannot read. The owner's floor is 1.75 mm of printed ink with a
- * 1.90 target; 2.80 mm of em is 1.88 mm of ink, and the dimension figures get 3.00 mm (2.01 mm of ink) because they are
+ * 1.90 target; 3.14 mm of em is 2.00 mm of ink, and the dimension figures get 3.36 mm (2.14 mm of ink) because they are
  * the numbers he measures with.
  */
-export const TEXT_FLOOR_MM = 2.8;
-export const DIM_FLOOR_MM = 3.0;
+// The floors are set from the ink they print, not from the em: this face puts about 0.60 mm of ink on the paper for
+// every millimetre of em, so a 2.8 mm word printed 1.68 mm of ink and the smallest figures came out 1.80. The workshop
+// reads a sheet at arm's length; 2.0 mm of ink is the line, and +12% on the em clears it for every kind of page.
+export const TEXT_FLOOR_MM = 3.14;
+export const DIM_FLOOR_MM = 3.36;
 
 export function legibleOnPaper(svg: string, scale: number): string {
   const floor = (mm: number): number => mm * scale;
