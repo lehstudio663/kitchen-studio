@@ -2448,7 +2448,13 @@ export function ThreeView({
         // the tiles were left hanging on their own.
         const bandOut = outwardPoint(at.x, at.y, roomMid.x, roomMid.y);
         const bandCut = cutaway(bandOut.x, bandOut.y);
-        mesh.visible = !bandCut;
+        // This used to be `mesh.visible = !bandCut` on every run of the build, which is a WRITE, not a decision: the
+        // band is hidden in the drawing by the paint pass, and the next run of this effect - a display switch re-runs
+        // it - turned it back on. `cutaway` answers false for every preset but the paper one, so the line was
+        // `visible = true` in disguise. Measured with a setter on `visible` for `splash-0`: the write came from this
+        // line, on the switch to the colouring, and the mesh ended visible in a run that started with it hidden.
+        // A rule that hides says so; it does not hand the mesh back.
+        if (bandCut) mesh.visible = false;
         mesh.scale.set(mm(along1 - along0), mm(height), 0.02);
         mesh.position.set(mm(at.x), mm(worktopTop + height / 2), planZ(at.y));
         mesh.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
@@ -2482,7 +2488,7 @@ export function ThreeView({
           trim.scale.set(mm(piece.to - piece.from), mm(capH), 0.012);
           trim.position.set(mm(atTrim.x), mm(worktopTop + height - capH / 2), planZ(atTrim.y));
           trim.rotation.set(0, Math.atan2(-f.u.y, f.u.x), 0);
-          trim.visible = !bandCut;
+          if (bandCut) trim.visible = false;
         }
         // The ends: a cap only where the wall beside this one carries no tiles, because there the cut edge is exposed.
         // Wall to wall the band ends inside a corner and a cap there would be a line drawn on nothing.
