@@ -50,9 +50,12 @@ test('folding corner leaf dimensions match the elevation; the 135° corner is co
   // The owner's decision, 28 Dec 2026: a piece on the drawing and missing from the list is a list that is wrong.
   // The chamfer's leaf was the one piece every takeoff left out, and this test used to pin that omission.
   const { rows, omittedUnitNames } = designTakeoff(project(corner, { ...corner, id: 'ch', name: 'Chamfer', cornerKind: 'chamfer135' }));
-  // CORNER_LEAF_GAP 3 -> 2.5: every leaf is 0.5 wider and 1 taller, and the diagonal is cut back 2 x 2.5 = 5, not 6.
+  // CORNER_LEAF_GAP 3 -> 2.5: every leaf is 0.5 wider, and the diagonal is cut back 2 x 2.5 = 5, not 6.
+  // The height is the OPENING now, not the unit: this corner is a 900 base on an 80 plinth, so its leaves are 815.
+  // The corner used to read 895 because it took `u.height - 2 * gap` and never subtracted the plinth - 80 mm too tall
+  // on every corner in every sheet.
   assert.deepEqual(rows.map(({ part, width, height }) => [part, width, height]), [
-    ['A', 447.5, 895], ['B', 347.5, 895], ['A', Math.hypot(450, 350) - 5, 895],
+    ['A', 447.5, 815], ['B', 347.5, 815], ['A', Math.hypot(450, 350) - 5, 815],
   ]);
   assert.deepEqual(omittedUnitNames, [], 'the 135° corner has a leaf on its diagonal face');
 });

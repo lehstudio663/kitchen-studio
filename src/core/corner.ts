@@ -1,7 +1,7 @@
 import { add, dot, insideOrOn, pointInPolygon, scale, sub, unit as unitVec, type Vec } from './geometry';
 import { frameToWorld, wallFrames, type WallFrame } from './room';
 import { unitFootprint } from './units';
-import type { BasePart } from './baseDetails';
+import { plinthHeight, type BasePart } from './baseDetails';
 import type { CornerMech, CornerUnit, DoorType, Layer } from './types';
 
 /**
@@ -286,8 +286,14 @@ export interface CornerLeafSpec {
 export function cornerLeaves(u: CornerUnit, gap = CORNER_LEAF_GAP): CornerLeafSpec[] {
   if (u.shape !== 'corner') return [];
   const info = cornerMechInfo(cornerMechOf(u));
-  const h = Math.max(0, u.height - 2 * gap);
-  const y = gap;
+  // A corner's leaf fills the same opening as any other base unit: the height less the plinth it stands on, less one
+  // reveal at the top and one at the bottom. This line measured `u.height - 2 * gap` with no plinth at all - the word
+  // did not appear in the file - so `corner0` (900 on an 80 plinth) carried a 895 leaf beside a straight unit's 815,
+  // and every corner in his kitchens was 80 mm too tall on the sheet. The upper corners were right by accident: their
+  // plinth is 0.
+  const plinth = plinthHeight(u);
+  const h = Math.max(0, u.height - plinth - 2 * gap);
+  const y = plinth + gap;
   const out: CornerLeafSpec[] = [];
   const faceA = u.leafTypes?.[0] ?? u.doorType ?? (u.glass ? 'glass' : 'panel');
   const faceB = u.leafTypes?.[1] ?? u.doorType ?? (u.glass ? 'glass' : 'panel');
