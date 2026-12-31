@@ -1459,6 +1459,11 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
       const bytes = await sheetPdf(p, shot, undefined, {
         onPage: (done, label) => { drawn = done; setPage({ done, label, total }); },
         cancelled: () => stopExport.current,
+        // The set is promised with the perspective page in it. A frame that comes back blank is asked for once more
+        // from the live view, and if that fails too the export stops and names the page instead of shipping a set
+        // with a page missing - the one fault the client cannot see and the workshop pays for.
+        requireShot: true,
+        recapture: () => onShot(),
       });
       downloadBytes(`${p.name}-sheet.pdf`, bytes, 'application/pdf');
       // Recorded after the file is handed over, so the number covers the whole job and not just the drawing of it.

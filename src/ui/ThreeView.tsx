@@ -1274,10 +1274,20 @@ export function ThreeView({
           rr.render(s, c);
           // A lost context still hands back a canvas, and it does so before the browser announces the loss:
           // `isContextLost()` answered no while the frame was solid black. So the question is asked of the PICTURE.
-          // A blank frame is not retried at another size and not printed: the sheet says the page did not happen.
+          //
+          // And the picture is asked for twice. A readback can land before the frame is finished - on software WebGL
+          // the same environment gave one pass and three blanks at the same size, and `preserveDrawingBuffer` made no
+          // difference, because the frame was unfinished and not lost. `finish()` waits for the draw to land; if the
+          // canvas is still blank, the frame is drawn once more and read again. Only after that is it a failure.
+          const gl = rr.getContext();
+          gl.finish();
+          if (isBlankCanvas(rr.domElement)) {
+            rr.render(s, c);
+            gl.finish();
+          }
           if (isBlankCanvas(rr.domElement)) {
             paperShot = null;
-            throw new Error('the paper frame came back blank');
+            throw new Error('the paper frame came back blank twice');
           }
           lastListing = listingOf(meshes.current as unknown as Map<string, THREE.Object3D>);
           paperShot = { dataUrl: rr.domElement.toDataURL('image/jpeg', 0.94), width: rr.domElement.width, height: rr.domElement.height };

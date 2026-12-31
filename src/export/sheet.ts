@@ -1056,6 +1056,22 @@ export function inkCoverage(px: Uint8ClampedArray, w: number, h: number, dark = 
  */
 export const droppedPages: Array<{ name: string; why: string }> = [];
 
+/** The two ways the perspective page fails, said once so the app and a test cannot describe them differently. */
+export const SHOT_MISSING = 'صفحة «المنظور» ما اتصدّرش: الكاميرا مرجعتش صورة. التصدير اتوقف — مفيش ملف ناقص بيطلع.';
+export const SHOT_BLANK_TWICE = 'صفحة «المنظور» ما اتصدّرش: الصورة رجعت فاضية مرتين. التصدير اتوقف — مفيش ملف ناقص بيطلع.';
+
+/**
+ * What a missing perspective page does: stop the export, or drop the page and carry on.
+ *
+ * A sheet that loses a page silently is the one fault nobody catches - the client pays for a set, the workshop builds
+ * from it, and the page that is not there is only missed when something it should have said is missed. So a caller
+ * that promises the page (`requireShot`, which the app sets) gets a failed export that NAMES the page; a caller that
+ * never wanted a picture - a test, a tool - keeps the old drop-and-record.
+ */
+export function shotPageDecision(requireShot: boolean): 'fail' | 'drop' {
+  return requireShot ? 'fail' : 'drop';
+}
+
 /** What the last exported sheet says about itself, for the check list to read after an export. */
 export const lastSheetEvidence: { pages: Array<{ name: string; hasHeader: boolean; meanLuma: number; ink: number; pageScale: number; labels: Array<{ name: string; ratio: number; printed: number }> }> } = { pages: [] };
 
@@ -1311,13 +1327,28 @@ export async function sheetPdf(
   // one drawing the other pages cannot be. It is optional because the renderer only exists while the 3D tab is open.
   droppedPages.length = 0;
   if (technicalShot === null || technicalShot === undefined) {
+    // Nothing to print. If the set is supposed to carry this page, the export stops here and says which page it is:
+    // a missing page in a workshop set is worse than a failed export, because the failure is the only one of the two
+    // that anybody notices (owner, 31 Dec).
+    if (shotPageDecision(!!progress?.requireShot) === 'fail') throw new Error(SHOT_MISSING);
     droppedPages.push({ name: 'المنظور', why: 'الكاميرا مرجعتش صورة أصلًا' });
   } else {
     // Thickened, and skipped when the capture came back white: the page is a drawing of the kitchen or it is not a
     // page. The index is written from this list, so a dropped page takes its own number with it — which is why the
     // app says so out loud.
-    const frame = await pageFrame(technicalShot.dataUrl);
-    if (!frame) droppedPages.push({ name: 'المنظور', why: 'الصورة طلعت سودا أو فاضية' });
+    let frame = await pageFrame(technicalShot.dataUrl);
+    if (!frame) {
+      // ONE more capture before the page is declared impossible. The frame arrives from a live WebGL canvas and a
+      // readback can land before the draw is finished - measured: one pass and three blanks in the same environment,
+      // `preserveDrawingBuffer` making no difference, and `toDataURL` never even reached because the blank check ran
+      // first. Asking again is cheap; shipping a set with a page missing is not.
+      const again = await progress?.recapture?.().catch(() => null);
+      if (again) frame = await pageFrame(again.dataUrl);
+    }
+    if (!frame) {
+      if (shotPageDecision(!!progress?.requireShot) === 'fail') throw new Error(SHOT_BLANK_TWICE);
+      droppedPages.push({ name: 'المنظور', why: 'الصورة طلعت سودا أو فاضية' });
+    }
     if (frame) {
       // The perspective was the one page in the set with no name on it: a full-bleed picture that could have come from
       // anywhere, in a sheet where every other page says whose kitchen it is and what it shows. The title band and the

@@ -8,6 +8,22 @@ export interface SheetProgress {
   onPage?: (done: number, label: string) => void;
   /** Polled between pages. Returning true stops the sheet where it stands. */
   cancelled?: () => boolean;
+  /**
+   * Ask the view for another engineering frame, when the one handed in came back blank.
+   *
+   * The frame is captured from a live WebGL canvas, and on software WebGL the readback sometimes lands before the
+   * frame is finished: the same environment gave one pass and three blanks at the same size. A blank frame is not a
+   * page, and a second capture is the only thing that can turn one into a page.
+   */
+  recapture?: () => Promise<{ dataUrl: string; width: number; height: number } | null>;
+  /**
+   * The engineering page is part of the set the workshop is promised.
+   *
+   * The app sets this: a sheet that silently loses the perspective page is a sheet the client pays for and does not
+   * receive, and nobody tells him. With it, a frame that cannot be made is a FAILED export that names the page.
+   * Without it - a test, a tool, a caller that never wanted a picture - the page is dropped and recorded as before.
+   */
+  requireShot?: boolean;
 }
 
 /** Thrown out of the sheet when he cancels. Distinct from a real failure, so the app can say «اتلغى» and not «وقع». */
