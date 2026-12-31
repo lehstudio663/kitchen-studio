@@ -76,6 +76,36 @@ they pressed export.
 | save → reload | a closed leaf is still closed |
 | the sheet | 60 pages, 44 units, identical to today |
 
+## Anchor points found in the code (step 2 starts here)
+
+`scene.ts:483` — `frontsOf(u).forEach((fr, i) => ...)`, the straight unit's leaf. The rotation is
+already written there and is the thing to lift out:
+
+```ts
+const hingeRight = fr.hinge ? fr.hinge === 'right' : i % 2 === 1;
+const hingeAt = hingeRight ? fr.x + fr.width : fr.x;
+const h = at(hingeAt, u.depth);
+const sign = hingeRight ? -1 : 1;
+const closed = pts;
+const turn = (a: number): Vec[] => { ... };
+```
+
+So the builder already has the hinge point `h` and the sign. Step 2 is: push `closed` every time,
+and carry `hinge: h`, `sign` and `unitId` on the polygon instead of calling `turn`. `scene.ts:755`
+is the free-standing unit's copy of the same block, and `scene.ts:310` the corner's.
+
+## What the inside costs (measured, his kitchen, `test/fixtures/user-kitchen-2400x2100`)
+
+| state | buildScene | polygons |
+| --- | --- | --- |
+| closed, no internals | 11.0 ms | 225 |
+| closed, internals on | 8.1 ms | 251 |
+| open, internals on | 4.4 ms | 260 |
+
+The inside is **+26 polygons**. `buildScene` is 1-11 ms, so the 2.7 s of a tap is **not** the
+model: it is ThreeView's mesh, edge and material work around it. That is why `swing` has to leave
+the memo's dependency list for the tap to be cheap, and why the inside can be built always.
+
 ## Order
 
 1. Model field + persistence + the sheet ignoring it. Safe on its own, no picture change.
