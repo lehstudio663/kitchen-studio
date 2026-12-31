@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildPdf, fit, MM_PER_POINT } from '../src/export/pdf';
-import { pageOf } from '../src/export/sheet';
+import { pageOf, fitPage } from '../src/export/sheet';
 import { elevationSvg, pickScale } from '../src/render2d/elevationSvg';
 import { planSvg } from '../src/render2d/planSvg';
+import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
 import { migrateProject } from '../src/model/project';
 import { wallFrames } from '../src/core/room';
 
@@ -105,3 +107,36 @@ test('every sheet prints at 1:50 — 1000 mm on the floor is 20 mm on the paper'
   measure('the plan', planSvg(project, { fontScale: 2, legend: true, scale: 50 }));
   for (const f of wallFrames(project.room)) measure(`wall ${f.index}`, elevationSvg(project, f.index, { fontScale: 2 }));
 });
+
+/**
+ * The page states one scale, and it is the one it is drawn at.
+ *
+ * The page carried `data-scale="10"` - paper tenths per millimetre - while the drawing inside it was placed at 1:7.5 and
+ * the footer printed «1:7.5». A workshop that trusted the attribute would be 31% out on every piece it measured. This
+ * reads the transform the drawing was actually placed with and holds the page's own numbers to it.
+ */
+test('the scale the page states is the scale it is placed at, on every detail page', async () => {
+  const dir = new URL('./fixtures/', import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.kcad.json'))) {
+    const pr = migrateProject(JSON.parse(readFileSync(join(dir.pathname, f), 'utf8')));
+    for (const u of pr.units) {
+      const d = unitDetailSvg(pr, u.id);
+      if (d) await checkDetailPage(d, `${f} · ${u.id}`);
+    }
+  }
+});
+
+async function checkDetailPage(drawing: string, name: string): Promise<void> {
+  const unitPerMm = Number(/data-unit-per-mm="([\d.]+)"/.exec(drawing)![1]);
+  const svg = await fitPage(drawing, 'تفصيل وحدة');
+  // the one scale the page states - `data-scale`, and 0 means it states none
+  const printed = Number(/data-scale="([\d.]+)"/.exec(svg)![1]);
+  const placed = Number(/scale\(([\d.]+)\)/.exec(svg)![1]);
+  // the drawing is placed at `placed` paper tenths per drawing unit: a millimetre of paper is 1/placed*10 units
+  const unitsPerPaperMm = 10 / placed;
+  const realMmPerPaperMm = unitsPerPaperMm / unitPerMm;
+  assert.ok(
+    Math.abs(realMmPerPaperMm - printed) < 0.01,
+    `${name}: placed at 1:${realMmPerPaperMm.toFixed(2)}, stated 1:${printed}`,
+  );
+}

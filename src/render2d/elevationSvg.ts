@@ -1218,7 +1218,25 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     if (x === undefined) return m;
     return `<text ${attrs} transform="translate(${(2 * Number(x)).toFixed(1)} 0) scale(-1 1)">`;
   });
-  return `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${secOut.join('')}${titleLines.join('')}</svg>`;
+  const sheet = `${open}<g transform="translate(${L.toFixed(1)} 0) scale(-1 1)">${body}</g>${secOut.join('')}${titleLines.join('')}</svg>`;
+  return legibleOnPaper(sheet, scale);
+}
+
+
+/**
+ * No text on this sheet prints smaller than a workshop can read.
+ *
+ * The elevation draws in real millimetres and the page prints at `scale`, so a figure written at 120 units is 1.2 mm on a
+ * 1:100 sheet and 1.6 mm at 1:75. Thirty pages came back with text between 0.75 and 1.00 mm: technically on the paper,
+ * unreadable in a hand. Every font on the finished drawing is lifted to its floor here — 1.6 mm for a label, 2.5 mm for a
+ * dimension number, the numbers the owner set. The scale is already known at this point, so there is no second pass.
+ */
+export function legibleOnPaper(svg: string, scale: number): string {
+  const floor = (mm: number): number => mm * scale;
+  let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(1.6) ? m : `font-size="${floor(1.6).toFixed(1)}"`));
+  // the dimension figures are styled, not written inline: one rule in the sheet's own style block
+  out = out.replace(/\.dim\{fill:#1565C0;font-size:70px\}/, `.dim{fill:#1565C0;font-size:${Math.max(70, floor(2.5)).toFixed(1)}px}`);
+  return out;
 }
 
 /** Elevations for every wall, in order. */

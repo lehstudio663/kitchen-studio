@@ -10,6 +10,7 @@ import { preflightSvg } from './preflightSheet';
 import { wallLabel } from '../core/wallLabel';
 import { preflight } from '../core/preflight';
 import { planSvg } from '../render2d/planSvg';
+import { pickPrintedScale, STANDARD_SCALES } from '../render2d/paperScale';
 import { legendSvg } from '../render2d/legendSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
 import { elevationSvg, pickScale } from '../render2d/elevationSvg';
@@ -38,7 +39,10 @@ const b64 = (s: string): Uint8Array => {
  */
 export function pageOf(svg: string): { pageW: number; pageH: number } | undefined {
   const m = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
-  const sc = /data-scale="(\d+)"/.exec(svg);
+  // The page's own units per millimetre of paper - `data-scale` is the ratio the page prints at, and a millimetre of
+  // paper is not a millimetre of the drawing. They were one attribute with two meanings, which is how a page came to
+  // say 1:10 and be placed at 1:13.1.
+  const sc = /data-page-units-per-mm="([\d.]+)"/.exec(svg) ?? /data-scale="(\d+)"/.exec(svg);
   if (!m || !sc) return undefined;
   const mmPerPoint = 25.4 / 72;
   const scale = Number(sc[1]);
@@ -148,33 +152,16 @@ export function withHeading(svg: string, text: string): string {
  * reads upside down. A tall drawing is the same landscape page at a bigger scale (1:15, 1:20), which is also the only
  * version a workshop can measure on. Kept as a function so the guard can read the same number the page is built from.
  */
-export function pagePaper(): { w: number; h: number } {
-  return { w: 2970, h: 2100 };
+export function pagePaper(ink?: { w: number; h: number }): { w: number; h: number } {
+  // One source for the paper: `paperFor` is the function that decides it, and it is the one the fill test reads. It used
+  // to be three places - a landscape test here, a constant in the PDF writer, and `paperFor` on its own - so the suite
+  // could be green on a function the product never called.
+  return paperFor(ink ?? { w: 1, h: 1 });
 }
 
-export const STANDARD_SCALES = [2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 50, 75, 100, 125, 150, 200] as const;
+import { paperFor } from '../render2d/pageFill';
 
-/**
- * The scale a page prints at, from the scale the drawing needs.
- *
- * A page may not lose more than 15% of its size to a number that is missing from the ladder. The plan needed 1:32 and
- * the ladder jumped from 30 to 40, so it printed at 1:40 — a fifth smaller than the paper allowed, on every copy, for
- * no reason a reader could see. The detail pages needed 1:7.5 and got 1:10 for the same reason.
- *
- * So the ladder supplies the number when one of its steps is close enough, and when none is, the page prints the
- * scale it actually needs, rounded up to a half for anything under 1:20 and to a whole for the rest. A scale that is
- * not on the ladder is not a fault: the sheet prints the number and carries a bar, and the bar is what a workshop
- * measures with.
- */
-export function pickPrintedScale(required: number): number {
-  const ceiling = required * 1.15;
-  const standard = STANDARD_SCALES.find((s) => s >= required && s <= ceiling);
-  if (standard) return standard;
-  // The rounding step is as fine as the scale itself: a 0.5 step on a 1:1.2 detail is a 20% jump, the very fault this
-  // rule exists to stop.
-  const step = required >= 20 ? 1 : required >= 5 ? 0.5 : 0.25;
-  return Math.ceil(required / step) * step;
-}
+export { STANDARD_SCALES, pickPrintedScale } from '../render2d/paperScale';
 
 /**
  * Every page the last sheet printed, as the frame placed it: the scale, the drawing's size on the paper in millimetres,
@@ -424,7 +411,7 @@ export async function fitPage(
   // fridge, an 800x2100 tall unit, a 250x800 wall unit, a 400x2220 side. He turns pages on the bench with one hand - a
   // sheet he has to turn sideways is a sheet he reads upside down. A tall drawing is not a portrait drawing: it is the
   // same landscape page at a bigger scale (1:15, 1:20), which is also the only version a workshop can measure on.
-  const { w: paperW, h: paperH } = pagePaper();
+  const { w: paperW, h: paperH } = pagePaper({ w: inkW, h: inkH });
   const pad = marginMm * 10;
   const head = 150; // the heading's own band, 15 mm, inside the margin
   const foot = 170; // the footer's own band, 17 mm: the scale and the print note, the bar, and the bar's numbers
@@ -582,7 +569,14 @@ export async function fitPage(
     xMm: tx / 10,
     yMm: ty / 10,
   });
-  const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="10" data-kind="page" data-printed-scale="${printedScale}">`
+  // ONE scale on the page, and it is the printed one.
+  //
+  // This said `data-scale="10"` - paper tenths per millimetre, a unit conversion - while the drawing inside was placed
+  // at 1:7.5 and the footer printed «1:7.5». Three numbers, two meanings, one page: a workshop that trusted the
+  // attribute would be 31% out on every piece, and being wrong is worse than being silent. The attribute now carries the
+  // scale the page prints at, the same number the footer shows. `data-scale="0"` means the page states no scale, and it
+  // is the only scale attribute on the page: two names for one number is how a page came to disagree with itself.
+  const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10" data-kind="page">`
     + white
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
     + heading + headerLine + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar) + '</svg>';

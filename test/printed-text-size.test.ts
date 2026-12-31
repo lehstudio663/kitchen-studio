@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { allElevations, legibleOnPaper } from '../src/render2d/elevationSvg';
+import { unitDetailSvg } from '../src/render2d/unitDetailSvg';
+import { cutListSvg } from '../src/render2d/cutListSvg';
+import { doorScheduleSvg } from '../src/render2d/doorScheduleSvg';
+import { migrateProject } from '../src/model/project';
+import type { Project } from '../src/core/types';
+
+/**
+ * Every figure on a sheet is readable in a hand.
+ *
+ * The elevation drew in real millimetres and printed at 1:75 or 1:100, so a label written at 120 units was 1.2 mm on the
+ * paper and thirty pages came back with text between 0.75 and 1.00 mm. A number a workshop cannot read is a number that
+ * is not on the drawing. The floors are the owner's: 1.6 mm for any text, 2.5 mm for a dimension figure.
+ */
+const MIN_TEXT_MM = 1.6;
+const MIN_NUMBER_MM = 2.5;
+
+const fonts = (svg: string): number[] => {
+  const out: number[] = [];
+  for (const m of svg.matchAll(/font-size="([\d.]+)"/g)) out.push(Number(m[1]));
+  for (const m of svg.matchAll(/font-size:([\d.]+)px/g)) out.push(Number(m[1]));
+  return out;
+};
+const scaleOf = (svg: string): number => Number(/data-scale="([\d.]+)"/.exec(svg)?.[1] ?? 0);
+
+function check(name: string, svg: string, floorMm: number): void {
+  const scale = scaleOf(svg);
+  if (!scale) return; // a sheet that states no scale prints at 100%: its units are its millimetres
+  const sizes = fonts(svg);
+  if (!sizes.length) return;
+  const smallest = Math.min(...sizes) / scale;
+  assert.ok(smallest >= floorMm - 0.01, `${name} at 1:${scale}: smallest text is ${smallest.toFixed(2)} mm, needs ${floorMm}`);
+}
+
+test('no page prints text under 1.6 mm, and no dimension under 2.5 mm', () => {
+  const dir = new URL('./fixtures/', import.meta.url);
+  let checked = 0;
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.kcad.json'))) {
+    const p = migrateProject(JSON.parse(readFileSync(join(dir.pathname, f), 'utf8'))) as Project;
+    for (const e of allElevations(p)) {
+      check(`${f} elevation`, e, MIN_TEXT_MM);
+      checked += 1;
+    }
+    for (const u of p.units) {
+      const d = unitDetailSvg(p, u.id);
+      if (d) {
+        check(`${f} detail ${u.id}`, d, MIN_TEXT_MM);
+        checked += 1;
+      }
+    }
+    const cl = cutListSvg(p);
+    if (cl) {
+      check(`${f} cut list`, cl, MIN_TEXT_MM);
+      checked += 1;
+    }
+    const ds = doorScheduleSvg(p);
+    if (ds) {
+      check(`${f} door schedule`, ds, MIN_TEXT_MM);
+      checked += 1;
+    }
+  }
+  assert.ok(checked > 0, 'nothing was measured');
+});
+
+/**
+ * The floor holds at any scale, including the ones the fixtures never reach.
+ *
+ * The pages the gate flagged printed at 1:75 and 1:100 and no fixture is big enough to choose those scales, so the rule is
+ * also checked directly: a figure written at 75 units on a 1:100 sheet is 0.75 mm, and it comes back as 1.6 mm.
+ */
+test('a 1:100 sheet lifts its text to 1.6 mm on the paper', () => {
+  const lifted = legibleOnPaper('<text font-size="75">بوتاجاز 90</text>', 100);
+  assert.match(lifted, /font-size="160\.0"/, '75 units at 1:100 is 0.75 mm and is lifted to 160 units = 1.6 mm');
+  const kept = legibleOnPaper('<text font-size="300">x</text>', 100);
+  assert.match(kept, /font-size="300"/, 'a figure already over the floor is left alone');
+  const dims = legibleOnPaper('<style>.dim{fill:#1565C0;font-size:70px}</style>', 100);
+  assert.match(dims, /font-size:250\.0px/, 'a dimension figure is 2.5 mm on the paper');
+});

@@ -107,7 +107,7 @@ test('a sink unit draws its two doors under the fixed strip, not beside the unit
 test('the detail page declares its scale, and the page frame is what prints it', () => {
   const p = kitchen();
   const svg = unitDetailSvg(p, p.units[0]!.id)!;
-  assert.ok(/data-scale="\d+"/.test(svg));
+  assert.ok(/data-scale="[\d.]+"/.test(svg));
   // One title, one scale line. The drawing used to print «مقياس التفصيل: 1:20» at the bottom of its canvas — a number
   // that was not the scale the page was printed at, and the only ink down there, so it stretched the measured ink to
   // the full height of the canvas and the drawing printed in the top half of the paper. The frame prints the scale
