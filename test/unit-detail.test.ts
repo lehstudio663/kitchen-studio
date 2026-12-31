@@ -162,5 +162,5 @@ test('the hinge label states the hinge\'s own height on the leaf', () => {
   const printed = Math.round(n.hinges[0]!.fromBottomMm);
   // The label goes through bidi(), which puts invisible marks round the number: strip them before comparing.
   const plain = svg.replace(/[\u200e\u200f\u2066-\u2069]/g, '');
-  assert.ok(plain.includes(`مفصلة ${printed} من الأرض`), `the label says ${printed}, not the 100 it was placed at`);
+  assert.ok(plain.includes(`مفصلة ${printed} من قاع الوحدة`), `the label says ${printed}, not the 100 it was placed at`);
 });

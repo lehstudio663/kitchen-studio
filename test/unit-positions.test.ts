@@ -38,13 +38,16 @@ test('a corner is two rows, one on each of its walls, and neither is invented', 
     assert.equal(own.length, 2, `${c.name}: a leg per wall`);
     const a = own.find((r) => r.wall === c.vertex)!;
     const prev = (c.vertex - 1 + p.room.length) % p.room.length;
+    // Leg B ends at the previous wall's far end, so «من آخر الحيطة» is what is left after it, not the leg's own length:
+    // the four corners that close on the wall end read 0, where they used to read 1000 and 700 (defect 4).
     const b = own.find((r) => r.wall === prev)!;
     assert.ok(a && b, `${c.name}: leg A on wall ${c.vertex} and leg B on ${prev}`);
     assert.equal(a.widthMm, Math.round(c.legA));
     assert.equal(b.widthMm, Math.round(c.legB));
     // Leg A starts at the vertex wall's first end; leg B ends at the previous wall's last end.
     assert.equal(a.fromStartMm, 0);
-    assert.equal(b.fromEndMm, Math.round(c.legB));
+    const Lb = p.room.length ? (p as any).room.length : 0;
+    assert.equal(b.fromEndMm, 0, 'leg B closes on the wall end');
   }
 });
 

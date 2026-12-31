@@ -89,7 +89,10 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
         wall: prev,
         layer: LAYER_AR[layerOf(u)],
         fromStartMm: fb ? Math.round(Math.max(0, fb.length - u.legB)) : null,
-        fromEndMm: Math.round(u.legB),
+        // Leg B ends at the previous wall's far end, so its distance from that end is what is left over - zero for the
+        // four corners that close on the wall end. It printed the leg's own length instead (1000 on W1-12/B), a number
+        // the fitter would have set the corner out 1000 mm short by. Workshop review, 31 Dec, defect 4.
+        fromEndMm: fb ? Math.round(Math.max(0, fb.length - (Math.max(0, fb.length - u.legB) + u.legB))) : null,
         widthMm: Math.round(u.legB),
         heightMm: Math.round(u.height),
         fromFloorMm: Math.round(u.elevation),

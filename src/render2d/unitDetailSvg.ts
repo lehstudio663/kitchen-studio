@@ -368,12 +368,14 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   if (n.hinges.length) {
     const hg = n.hinges[0]!;
     // Inside the section, above the lower hinge: at the page's left edge it sat on top of the shelf column. The number
-    // is the hinge's own height on the leaf, not the standard it was placed at.
+    // is the hinge's own height on the leaf, not the standard it was placed at. And it is measured from the leaf's own
+    // bottom, so the label says so: «مفصلة 103 من الأرض» on an upper unit sent the fitter to 103 mm above the floor,
+    // 1500 mm away from where the cup goes. Workshop review, 31 Dec, defect 2.
     // Clear of the hinge marker itself: the label sat on the circle, so the workshop saw a number with a ring through
     // it. The circle is where the cup is; the words move, the marker stays where it was placed.
     const hy = secY + fh - hg.fromBottomMm * scale - 44;
     out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft + 6}" y2="${(hy - 14).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="hinge-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من الأرض`))}</text>`);
+    out.push(`<text x="${callLeft}" y="${hy}" text-anchor="end" font-size="${mm(4.0)}" fill="#B4552A" data-kind="hinge-label">${esc(bidi(`مفصلة ${fmtMm(Math.round(hg.fromBottomMm))} من قاع الوحدة`))}</text>`);
   }
   out.push(`<text x="${secRight - tb / 2}" y="${secY + fh + 100}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the

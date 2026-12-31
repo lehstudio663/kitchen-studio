@@ -212,5 +212,7 @@ test('the reveal a sink front owes is one per gap between leaves, so a single le
   const tooWide = frontProblems(u({ leaves: 2, doors: 2, leafWidths: [400, 400] })).filter((p) => p.code === 'WIDTH');
   assert.equal(tooWide.length, 1, 'a leaf larger than its opening still fires');
   // The opening is 595 tall-side... no: the height of a 600 sink unit's opening is 600 - 5 = 595; the message prints the opening it measured, 895 for a 900 unit.
-  assert.match(tooWide[0]!.message, /الضلف بعرض 800(\.0)? مم والفتحة 895(\.0)? مم/);
+  // The message carries the stored sum, the reveals between the leaves and the opening it is measured against, so the
+  // numbers on it are not two equal ones a reader would ignore (review, 31 Dec, item 3).
+  assert.match(tooWide[0]!.message, /الضلف المخزّنة 800(\.0)? \+ فواصل 2\.5 = 802\.5 مم مقابل فتحة 895(\.0)? مم/);
 });

@@ -1,4 +1,5 @@
 import { frameToWorld, wallFrames } from './room';
+import { splitWidths } from './fronts2';
 import { offsetPolygon, type Vec } from './geometry';
 import type { Front, Project, StraightUnit, Unit } from './types';
 import { unitFootprint } from './units';
@@ -115,8 +116,11 @@ export function sinkTopHeight(u: Unit): number {
   if (s && s.present === false) return 0;
   const stored = s && Number.isFinite(s.height) ? s.height : undefined;
   const legacyBand = !s && hasSinkBase(u) ? sinkBandHeight(u) : undefined;
-  const legacyDrawer = !s && (u.drawers ?? 0) > 0 && u.drawerHeights?.length ? u.drawerHeights[0] : undefined;
-  const raw = stored ?? legacyBand ?? legacyDrawer ?? SINK_FIXED_HEIGHT;
+  // A drawer front on a sink is NOT the fixed strip. His own «حوض» stored a 200 mm drawer height and the sheet printed a
+  // 200 mm fixed panel over a 65 mm strip: the stored drawer was the only number anyone had, so it won by default. The
+  // constant is the truth (SINK_FIXED_HEIGHT, from his own unit) and a stored drawer bank is a different part of the
+  // cabinet - workshop review, 31 Dec, defect 3.
+  const raw = stored ?? legacyBand ?? SINK_FIXED_HEIGHT;
   const room = u.height - plinthHeight(u) - PANEL_GAP * 2 - 100;
   return Math.max(0, Math.min(raw, Math.max(0, room)));
 }
@@ -138,7 +142,9 @@ export function sinkFronts(u: Unit, left: number, span: number): Front[] {
   const out: Front[] = [];
   if (fixed > 0) out.push({ kind: 'panel', x: left, y: top - fixed, width: span, height: fixed, face: 'panel', handle: 'none' });
   const n = Math.max(1, Math.round(u.leaves ?? u.doors ?? 2) || 2);
-  const each = (span - PANEL_GAP * (n - 1)) / n;
+  // ONE width function. This line used to repeat the arithmetic by hand; it agreed with `fronts2` by luck, and the day
+  // the rule changed the sink would not have followed. Workshop review, 31 Dec.
+  const each = splitWidths(span, n, PANEL_GAP);
   let x = left;
   for (let i = 0; i < n; i++) {
     out.push({ kind: 'leaf', x, y: bottom, width: each, height: doorH, face: u.leafTypes?.[i] ?? u.doorType ?? 'panel', hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none' });

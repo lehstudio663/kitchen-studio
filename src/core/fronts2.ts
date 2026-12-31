@@ -1,5 +1,6 @@
 import type { Front, Unit } from './types';
 import { hasSinkBase, isSinkUnit, plinthHeight, sinkFronts } from './baseDetails';
+import { cornerLeaves } from './corner';
 
 /** Gap between fronts and at the edges, mm. Aluminium doors sit on a small reveal. */
 // 2.5, the owner's decision (31 Dec, 04:18): not 2 and not 3. There were TWO constants for this - 2 here and 3 in
@@ -7,6 +8,12 @@ import { hasSinkBase, isSinkUnit, plinthHeight, sinkFronts } from './baseDetails
 export const FRONT_GAP = 2.5;
 /** Tolerance for the front-layout checks, mm. */
 export const FRONT_TOL = 0.5;
+/** Tolerance for a STORED array, mm. His numbers are typed by hand, not measured, and the published cut tolerance is
+ *  ±0.2 (EN 12020-2): 0.1 is below anything a saw can hold, so a stored array that misses by more than that is not his
+ *  design, it is a stale one. */
+export const STORED_TOL = 0.1;
+/** The least a door may be left with when a drawer bank shares the opening, mm. */
+export const MIN_DOOR_MM = 100;
 
 /**
  * The radius on a straight unit's ends, capped at half its width. A curved end has no flat face, so the doors
@@ -92,10 +99,14 @@ export function defaultFronts(u: Unit): Front[] {
     // drawer band and the doors, and the gaps between the drawers, come out of it.
     const top = plinthHeight(u) + FRONT_GAP + height;
     const bandH = Math.max(0, (height - (shares + 1) * FRONT_GAP) / shares);
-    const roomForBank = Math.max(0, height - FRONT_GAP);
-    const explicit = u.drawerHeights && u.drawerHeights.length === drawers && drawerHeightsFit(u, u.drawerHeights, roomForBank)
-      ? u.drawerHeights
-      : null;
+    // A bank that fills the opening to its edge leaves a door of height 0 - the door was there and drew as nothing, and
+    // `Math.max(0, …)` hid it. The bank's room stops MIN_DOOR_MM short of the opening so the limit is outside what is
+    // allowed, not on it. Workshop review, 31 Dec, item 1.
+    // Only when there ARE doors: a bank of drawers with no leaves takes the whole opening, and subtracting the door's
+    // minimum from it trimmed 100 mm off a unit that has no door at all (review, 31 Dec).
+    const roomForBank = Math.max(0, height - FRONT_GAP - (leafCount > 0 ? MIN_DOOR_MM : 0));
+    const fitted = u.drawerHeights && u.drawerHeights.length === drawers ? fitStoredLengths(u.drawerHeights, roomForBank) : null;
+    const explicit = fitted ? fitted.values : null;
     const drawerTop = (u.drawerAt ?? 'top') === 'top';
     const drawerBand = explicit
       ? explicit.reduce((a, b) => a + b, 0) + Math.max(0, drawers - 1) * FRONT_GAP
@@ -131,8 +142,8 @@ export function defaultFronts(u: Unit): Front[] {
     // A drawer front takes the same gap as a leaf, between it and the one below it: the owner's 2.5 is about the gap,
     // not about a kind of front, and two drawer fronts stacked flush have no reveal to open on. It used to stack them
     // flush and only mixed banks had gaps.
-    const heights = u.drawerHeights && u.drawerHeights.length === drawers && drawerHeightsFit(u, u.drawerHeights, height)
-      ? u.drawerHeights
+    const heights = u.drawerHeights && u.drawerHeights.length === drawers
+      ? fitStoredLengths(u.drawerHeights, height).values
       : Array.from({ length: drawers }, () => (height - (drawers - 1) * FRONT_GAP) / drawers);
     let y = base;
     for (let i = 0; i < drawers; i++) {
@@ -168,31 +179,92 @@ export function defaultFronts(u: Unit): Front[] {
  * unit two 362.5 leaves that met in the middle with no reveal (printed 363 + 363 = 726 in a 725 opening) and cut every
  * leaf 1.25 mm long. `fronts.ts` had the right arithmetic; now both read this.
  */
+/**
+ * `n` equal fronts across `span`, with one reveal between each pair. THE arithmetic for a front width: the straight
+ * units, the sink unit and the corner all read it, so a change to the rule lands in one place instead of three.
+ *
+ * Never negative: a unit narrower than its own reveals used to come out as -1.25 a leaf on a 0 mm unit, and the
+ * arithmetic cancelled itself so the check said nothing. A zero leaf is a WIDTH problem the check can see.
+ */
+export function splitWidths(span: number, count: number, gap = FRONT_GAP): number {
+  if (count <= 0) return 0;
+  return Math.max(0, (span - Math.max(0, count - 1) * gap) / count);
+}
+
 export function leafWidthsFor(u: Unit, count: number, gap = FRONT_GAP): number[] {
   if (count <= 0) return [];
   const span = frontSpan(u);
-  const each = (span - Math.max(0, count - 1) * gap) / count;
+  const each = splitWidths(span, count, gap);
   const given = u.leafWidths;
-  // A stored array is only used when it adds up on THIS unit: a list written for the old 3 mm gap, or for another
-  // leaf count, would draw a front the workshop cannot hang. `sum + reveals = span`, or it is ignored.
-  if (given && given.length === count && given.every((w) => w > 0) && Math.abs(given.reduce((a, b) => a + b, 0) + (count - 1) * gap - span) <= 0.5) {
-    return given.slice();
-  }
+  // The same rule as every stored array: used as written when it adds up, trimmed at the end when it overruns the
+  // span, kept and reported when it falls short. `fitStoredLengths` is the one place that decides.
+  if (given && given.length === count) return fitStoredLengths(given, span, gap).values;
   return Array.from({ length: count }, () => each);
 }
 
+/** A stored array after the one rule every stored array goes through. */
+export interface FittedLengths {
+  /** What to draw: the stored values, or the stored values with the last one trimmed. */
+  values: number[];
+  /** The stored sum on its own, the gaps between, and the two added (what the drawing had to fit). */
+  sum: number;
+  gaps: number;
+  was: number;
+  now: number;
+  /** `ok` used as written, `clipped` the last one was trimmed, `short` it does not reach the room. */
+  how: 'ok' | 'clipped' | 'short';
+  /** null when the array cannot be salvaged and the computed split has to be used. */
+  note: string | null;
+}
+
 /**
- * A stored drawer bank is used only when it fits the room it has. `[300,300,300]` in an 815 opening drew a door of
- * height 0 and `Math.max(0, …)` hid the overrun; the unit then dropped out of the takeoff instead of being reported.
+ * The one rule for every stored array (drawer heights, leaf widths). His numbers are kept, and a number that is
+ * changed is never changed in silence - the check says what it was, what it became and why.
+ *
+ * 1. `sum + gaps` equals the room (±0.5): use it as written.
+ * 2. Over the room: trim the LAST element until it fits, and report the trim. His drawer bank 307/307/200 in an 815
+ *    opening was 4 mm over; equal-splitting it to 270/270/270 would have thrown away a design he set on purpose,
+ *    and trimming 4 mm off the small drawer keeps it.
+ * 3. Under the room: use it as written and report the gap.
+ * 4. The trim would leave nothing: fall back to the computed split and report that instead.
  */
-export function drawerHeightsFit(u: Unit, heights: number[], room: number, gap = FRONT_GAP): boolean {
-  if (!heights.length || heights.some((h) => !(h > 0))) return false;
-  const bank = heights.reduce((a, b) => a + b, 0) + Math.max(0, heights.length - 1) * gap;
-  return bank <= room + 0.5;
+export function fitStoredLengths(values: number[], room: number, gap = FRONT_GAP, tol = STORED_TOL): FittedLengths {
+  const n = values.length;
+  const gaps = Math.max(0, n - 1) * gap;
+  const sum = values.reduce((a, b) => a + b, 0);
+  const was = sum + gaps;
+  // A zero or negative share is never drawn: the computed split, floored at zero, is what a 0 mm or a 3 mm unit gets.
+  const each = n ? Math.max(0, (room - gaps) / n) : 0;
+  if (!n || values.some((h) => !(h > 0))) {
+    return { values: Array.from({ length: n }, () => each), sum, gaps, was, now: room, how: 'clipped', note: 'قيمة صفر أو سالبة' };
+  }
+  if (Math.abs(was - room) <= tol) return { values: values.slice(), sum, gaps, was, now: was, how: 'ok', note: null };
+  if (was < room) return { values: values.slice(), sum, gaps, was, now: was, how: 'short', note: null };
+  const last = values[n - 1]! - (was - room);
+  if (last <= 0) {
+    return { values: Array.from({ length: n }, () => each), sum, gaps, was, now: room, how: 'clipped', note: `آخر عنصر هيبقى ${last.toFixed(1)} مم، فاترجعت للتقسيم المتساوي` };
+  }
+  const out = values.slice();
+  out[n - 1] = last;
+  return { values: out, sum, gaps, was, now: was - (was - room), how: 'clipped', note: null };
 }
 
 /** The fronts the model should be read from: the explicit layout if there is one, otherwise the defaults. */
 export function frontsOf(u: Unit): Front[] {
+  // A corner is not a straight unit and must not be read as one. `defaultFronts` took the span as
+  // max(legA, legB) - 5, which on a 1000 leg gave a 496.25 leaf: a door that has nowhere to swing, on a corner whose
+  // own geometry (legA - depthB - gap) says 397.5. The sheet, the takeoff and the detail read `cornerLeaves` and said
+  // 397.5; the plan, the glass check and the preflight read this function and said 496.25 - two widths for one door,
+  // 98.75 mm apart. One source: the corner's own mechanism. Workshop review, 31 Dec.
+  if (u.shape === 'corner') {
+    // The hinge side alternates like every other pair: a folding pair opens from its two outer edges, so the two legs
+    // are hinged left and right, never both the same way. `cornerLeaves` decides the geometry; this only carries it.
+    return cornerLeaves(u).map((l, i) => ({
+      kind: l.drawer ? 'drawer' : 'leaf',
+      x: l.along, y: l.y, width: l.width, height: l.height,
+      face: l.face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none',
+    }));
+  }
   // Every sink unit, dedicated or an older appliance named «حوض», reads the strip-and-two-doors front.
   if (isSinkUnit(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
   const stored = !!(u.fronts && u.fronts.length);
@@ -243,6 +315,10 @@ export function frontsAreDrawn(u: Unit): boolean {
 
 /** Every way a front layout can disagree with its unit, with the exact millimetres. */
 export function frontProblems(u: Unit): FrontProblem[] {
+  // A corner's fronts are laid out on two legs, each with its own line, so a straight unit's span is not the measure
+  // for them. `fronts.ts` already skips corners; this one now does too, instead of comparing a 397.5 leg leaf with a
+  // 995 span and calling a correct corner 600 mm narrow.
+  if (u.shape === 'corner') return [];
   const fronts = frontsOf(u);
   const out: FrontProblem[] = [];
   const span = frontSpan(u);
@@ -269,14 +345,19 @@ export function frontProblems(u: Unit): FrontProblem[] {
     // span less n-1 reveals. Charging only the sink unit's rows accused every ordinary two-door cabinet of being
     // 2.5 mm narrow of an opening it fills exactly.
     const owed = FRONT_GAP * Math.max(0, columns.size - 1);
-    // A stored width list that does not add up is not drawn (the computed split is), but it is still WRONG and the
-    // workshop has to hear it: the check reads the stored array, not the fallback.
+    // A stored width list that does not add up is drawn by the one rule (`fitStoredLengths`: trimmed at the end when
+    // it overruns, kept when it falls short) and SAID here - he cuts aluminium off these numbers, so a number that
+    // changed never changes in silence.
     const stored = u.leafWidths;
-    const storedSum = stored && stored.length === columns.size ? stored.reduce((a, b) => a + b, 0) : null;
-    const reported = storedSum ?? leafTotal;
-    const reportedOwed = storedSum === null ? owed : FRONT_GAP * Math.max(0, stored!.length - 1);
-    if (Math.abs(reported - span + reportedOwed) > FRONT_TOL) {
-      out.push({ code: 'WIDTH', message: `الضلف بعرض ${reported.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: reported - span });
+    if (stored && stored.length === columns.size) {
+      const fitted = fitStoredLengths(stored, span);
+      if (fitted.how === 'clipped') {
+        out.push({ code: 'WIDTH', message: `الضلف المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم مقابل فتحة ${span.toFixed(1)} مم — اتقصّت لـ${fitted.now.toFixed(1)} مم${fitted.note ? ` (${fitted.note})` : ''}`, value: fitted.was - span });
+      } else if (fitted.how === 'short' && Math.abs(fitted.was - span) > FRONT_TOL) {
+        out.push({ code: 'WIDTH', message: `الضلف المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم مقابل فتحة ${span.toFixed(1)} مم — ناقصة ${(span - fitted.was).toFixed(1)} مم`, value: fitted.was - span });
+      }
+    } else if (Math.abs(leafTotal - span + owed) > FRONT_TOL) {
+      out.push({ code: 'WIDTH', message: `الضلف بعرض ${leafTotal.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: leafTotal - span });
     }
   }
   const drawerFronts = fronts.filter((f) => f.kind === 'drawer');
@@ -287,6 +368,19 @@ export function frontProblems(u: Unit): FrontProblem[] {
   // A full drawer bank has to fill the front on its own. A unit with doors above the drawers does not: the
   // drawers take their band and the doors take the rest, so comparing the drawers with the whole front was a
   // warning on every ordinary drawer-under-doors unit — his sink and his cleaner's tall unit among them.
+  // A stored drawer bank that was trimmed is said out loud, in the same breath as the number it became.
+  if (u.drawerHeights && u.drawerHeights.length === Math.max(0, Math.round(u.drawers ?? 0))) {
+    const roomForStored = hasLeaves ? Math.max(0, usable - FRONT_GAP) : usable;
+    const fitted = fitStoredLengths(u.drawerHeights, roomForStored);
+    if (fitted.how === 'clipped' || (fitted.how === 'short' && Math.abs(fitted.was - roomForStored) > FRONT_TOL)) {
+      const verb = fitted.how === 'clipped' ? 'اتقصّت' : 'ناقصة';
+      out.push({
+        code: 'HEIGHT',
+        message: `الأدراج المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم والمكان ${roomForStored.toFixed(1)} مم — ${verb} لـ${fitted.now.toFixed(1)} مم${fitted.note ? ` (${fitted.note})` : ''}`,
+        value: fitted.was - roomForStored,
+      });
+    }
+  }
   if (drawerTotal > 0 && !hasLeaves && Math.abs(drawerTotal - usable) > FRONT_TOL) {
     out.push({ code: 'HEIGHT', message: `الأدراج ${drawerTotal.toFixed(1)} مم والارتفاع ${usable.toFixed(1)} مم`, value: drawerTotal - usable });
   }

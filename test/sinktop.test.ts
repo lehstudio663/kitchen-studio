@@ -12,8 +12,10 @@ const project = JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x36
 const sink = project.units.find((u) => u.id === 'u_us18sj5f')! as Unit;
 
 test('his sink unit is a fixed strip at the top with two doors under it', () => {
-  // His own file records the 200 mm strip as a drawer front at the top; the strip reads 200 without rewriting it.
-  assert.equal(sinkTopHeight(sink), 200);
+  // His own file records a 200 mm drawer front at the top of the sink. That drawer is a different part of the cabinet
+  // and is not the fixed strip: the strip is SINK_FIXED_HEIGHT, 65, from his own unit. The 200 was the only number
+  // anyone had and won by default, so the sheet printed a 200 mm panel over a 65 mm strip (workshop review, defect 3).
+  assert.equal(sinkTopHeight(sink), 65);
   const fronts = frontsOf(sink);
   assert.equal(fronts.filter((f) => f.kind === 'panel').length, 1, 'one fixed strip');
   assert.equal(fronts.filter((f) => f.kind === 'leaf').length, 2, 'two doors');
