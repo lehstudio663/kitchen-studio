@@ -35,6 +35,7 @@ export const LIMITS = {
   fillMin: 0.40,      // share of the paper the drawing covers; long table pages are held to the same floor
   textMinMm: 1.75,    // smallest printed INK height (a 1.90 mm em prints 1.37 mm of ink)
   numberMinMm: 2.5,   // smallest dimension number, em
+  detailInkMm: 2.0,    // the detail page's own text floor
   dimensionInkMm: 2.0, // smallest dimension number INK on a drawing - the workshop's own number
   printedDrawnMm: 0.5, // the printed scale against the drawn one
   portrait: 0,        // pages taller than they are wide
@@ -152,7 +153,9 @@ async function main(): Promise<void> {
     const wordy = T.filter((t) => /[\p{L}\p{N}]{2,}/u.test(t.t));
     const inks = wordy.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
     const minInk = inks.length ? Math.min(...inks) : Math.min(...wordy.map((t) => t.y1 - t.y0));
-    fail(minInk >= LIMITS.textMinMm - 0.005, `smallest ink ${minInk.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
+    // The detail page is the sheet the workshop measures a cabinet from: its text floor is higher than a table cell.
+    const inkFloor = pg.kind === 'detail' ? LIMITS.detailInkMm : LIMITS.textMinMm;
+    fail(minInk >= inkFloor - 0.005, `smallest ink ${minInk.toFixed(2)} mm (needs ${inkFloor})`);
     // The workshop reads these with a tape: a dimension number carries a higher floor than a table cell.
     const dims = T.filter((t) => /^[\d٠-٩][\d.,٠-٩]{1,}\s*(مم)?$/.test(t.t));
     const dimInks = dims.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
