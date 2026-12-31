@@ -6,7 +6,7 @@ import type { Project } from '../core/types';
 import { frameStats, pageVerdict } from './pageGuards';
 import { wallFrames } from '../core/room';
 import { bidi, westernDigits } from '../core/format';
-import { preflightSvg } from './preflightSheet';
+import { preflightPages } from './preflightSheet';
 import { wallLabel } from '../core/wallLabel';
 import { preflight } from '../core/preflight';
 import { planSvg } from '../render2d/planSvg';
@@ -1293,14 +1293,23 @@ export async function sheetPdf(
   const pf = preflight(p, lastSheetEvidence);
   let reportEvidence: ReturnType<typeof pageEvidence> | null = null;
   if (pf.some((r) => r.status !== 'pass')) {
-    const reportSvg = await fitPage(preflightSvg(p, pf), 'تقرير الفحص');
-    const rep = await raster(reportSvg, RASTER_PX, 'image/jpeg');
-    pages.unshift({ jpeg: rep.bytes, width: rep.width, height: rep.height });
-    labels.unshift('تقرير الفحص قبل التصدير');
-    wallOfPage.unshift(undefined);
-    exportLog.unshift({ n: 1, label: 'تقرير الفحص قبل التصدير', ms: 0 });
+    // The report is as many pages as its rules need. One page held the whole list and drew the rest past the foot of
+    // the sheet: the rules that did not fit were never printed, and the ones that half-fitted printed on the edge.
+    const reportSvgs: string[] = [];
+    for (const svgPage of preflightPages(p, pf)) reportSvgs.push(await fitPage(svgPage, 'تقرير الفحص'));
+    const reps: Array<Awaited<ReturnType<typeof raster>>> = [];
+    for (const svgPage of reportSvgs) reps.push(await raster(svgPage, RASTER_PX, 'image/jpeg'));
+    // Backwards, because every page of the report goes in front of the ones already there, in its own order.
+    for (let i = reportSvgs.length - 1; i >= 0; i -= 1) {
+      const label = i === 0 ? 'تقرير الفحص قبل التصدير' : `تقرير الفحص قبل التصدير (${i + 1})`;
+      const rep = reps[i]!;
+      pages.unshift({ jpeg: rep.bytes, width: rep.width, height: rep.height });
+      labels.unshift(label);
+      wallOfPage.unshift(undefined);
+      exportLog.unshift({ n: 1, label, ms: 0 });
+    }
     exportLog.forEach((row, i) => { row.n = i + 1; });
-    reportEvidence = pageEvidence(reportSvg, rep.stats, 'تقرير الفحص قبل التصدير');
+    reportEvidence = pageEvidence(reportSvgs[0]!, reps[0]!.stats, 'تقرير الفحص قبل التصدير');
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
   const indexPage = await fitPage(indexSvg(p, indexEntries(labels)), 'الفهرس');

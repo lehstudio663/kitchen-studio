@@ -41,7 +41,8 @@ test('the report page is counted in the index before the index is written', () =
   // The order inside `sheetPdf` is the defect, and it lives in an async function that needs a browser to run. The one
   // thing a test can hold is the order of the two lines: the label goes into the list, and only then the list is read.
   const src = readFileSync(new URL('../src/export/sheet.ts', import.meta.url), 'utf8');
-  const label = src.indexOf("labels.unshift('تقرير الفحص قبل التصدير')");
+  // The report pushes one label per page, so the line that puts them in the list names the label in a variable.
+  const label = src.indexOf('labels.unshift(label)');
   const index = src.indexOf('indexSvg(p, indexEntries(labels))');
   assert.ok(label > 0, 'the report page still puts its label in the list');
   assert.ok(index > 0, 'the index is still written from that list');

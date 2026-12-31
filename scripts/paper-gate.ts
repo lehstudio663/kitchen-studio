@@ -27,7 +27,7 @@ import { freeUnitsSvg } from '../src/render2d/freeUnitsSvg';
 import { wallFrames } from '../src/core/room';
 import { wallLabel } from '../src/core/wallLabel';
 import { fitPage, wallPageSvg, setPageHeader, STANDARD_SCALES, indexSvg, indexEntries } from '../src/export/sheet';
-import { preflightSvg } from '../src/export/preflightSheet';
+import { preflightPages } from '../src/export/preflightSheet';
 import type { Project } from '../src/core/types';
 
 /** The owner's numbers. A check without one of these is not a check. */
@@ -101,7 +101,11 @@ async function buildPages(): Promise<Page[]> {
     // measured, and these two carry text the owner reads.
     const wallNames = wallFrames(p.room).map((fr) => wallLabel(p, fr.index));
     await add('index', fx, indexSvg(p, indexEntries([`المسقط العام · ${p.name}`, ...wallNames, 'دليل الرموز'])), 'الفهرس');
-    await add('preflight', fx, preflightSvg(p), 'تقرير الفحص');
+    // Every page of the report, not just the first: a page the gate never builds is a page nobody measured.
+    const reportPages = preflightPages(p);
+    for (let i = 0; i < reportPages.length; i += 1) {
+      await add('preflight', i === 0 ? fx : `${fx}-p${i + 1}`, reportPages[i]!, i === 0 ? 'تقرير الفحص' : `تقرير الفحص (${i + 1})`);
+    }
     await add('plan', fx, planSvg(p, { fontScale: 2, legend: false, scale }), `المسقط العام · ${p.name}`);
     await add('legend', fx, legendSvg(p), 'دليل الرموز');
     await add('free', fx, freeUnitsSvg(p), 'الوحدات الحرة');

@@ -22,7 +22,15 @@ import type { Project } from '../core/types';
  */
 const W = 5480;
 const H = 3160;
-const PAD = 160;
+/**
+ * The paper's clear edge, in this file's units: 200 units = 10 mm.
+ *
+ * It was 160 (8 mm), the gate's own number, and a page whose last rows ran past the foot printed them at 4.00 mm from
+ * the edge (`preflight__user-kitchen-3000x2400 | content ink 4.00 mm from the edge (needs 8)`, CI, 31 Dec). A margin
+ * set exactly on the limit is a margin the first rasterised millimetre takes below it, so the pad carries 2 mm of its
+ * own: a page that keeps its ink inside PAD keeps it inside the rule with room to be measured.
+ */
+const PAD = 200;
 /** The word floor the sheet enforces, in this file's units: 3.36 mm of em at 0.05 mm per unit. */
 const WORD = 60;
 const LINE = 78;
@@ -59,36 +67,63 @@ function wrap(text: string, width: number, size = WORD): string[] {
   return lines.length ? lines : [''];
 }
 
-export function preflightSvg(p: Project, results: RuleResult[] = preflight(p), date = new Date()): string {
-  const out: string[] = [];
-  out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
-  const title = 'تقرير الفحص قبل التصدير';
-  out.push(`<text x="${W - PAD}" y="${PAD + 70}" text-anchor="end" font-size="88" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${esc(title)}</text>`);
+/**
+ * The report as PAGES. One page while the rules fit, and a second page when they do not: the list used to be drawn
+ * past the foot of a fixed-height sheet, so the rules that did not fit were not printed at all and the ones that
+ * half-fitted printed their ink on the paper's edge (CI, 31 Dec: `content ink 4.00 mm from the edge (needs 8)`).
+ *
+ * A rule that does not fit is a rule a workshop does not read, and «زر صدّر على أي حال» exists precisely so the failed
+ * rules reach the paper. So the rows are measured first, and what does not fit continues on the next page with the same
+ * header.
+ */
+export function preflightPages(p: Project, results: RuleResult[] = preflight(p), date = new Date()): string[] {
   const fails = results.filter((r) => r.status === 'fail').length;
   const warns = results.filter((r) => r.status === 'warn').length;
-  const sub = `${p.name} · ${date.toLocaleDateString('en-GB')} · ${fails} يمنع التصدير · ${warns} تحذير · ${results.length} قاعدة`;
-  out.push(`<text x="${W - PAD}" y="${PAD + 150}" text-anchor="end" font-size="48" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(bidi(sub))}</text>`);
-
-  const noteX = PAD;
   const noteW = W - PAD * 2 - VERDICT_W - 60;
-  let y = PAD + 230;
-  for (const r of results) {
+  const rows = results.map((r) => {
     const c = COLOURS[r.status] ?? COLOURS.pass!;
     const body = r.messageAr ? `${r.titleAr} — ${r.messageAr}` : r.titleAr;
     const lines = wrap(body, noteW);
     // The row is as tall as the words in it. A fixed row height with a floor-lifted face is the fault this replaces.
-    const rowH = lines.length * LINE + 30;
-    out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${rowH}" rx="10" fill="${c.bg}" stroke="${c.ink}" stroke-width="3"/>`);
-    // The number and the verdict on the right, the title and the reason to their left, every line inside its row.
-    out.push(`<text x="${W - PAD - 24}" y="${(y + 34 + (lines.length - 1) * LINE / 2 + WORD * 0.36).toFixed(1)}" text-anchor="end" font-size="64" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${c.ink}">${r.rule}. ${esc(c.word)}</text>`);
-    lines.forEach((ln, i) => {
-      out.push(`<text x="${W - PAD - VERDICT_W - 40}" y="${(y + 34 + WORD * 0.72 + i * LINE).toFixed(1)}" text-anchor="end" font-size="${WORD}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#222" data-kind="report-note">${esc(bidi(ln))}</text>`);
-    });
-    void noteX;
-    y += rowH + 12;
+    return { r, c, lines, rowH: lines.length * LINE + 30 };
+  });
+  const top = PAD + 230;
+  const bottom = H - PAD;
+  const pages: Array<typeof rows> = [];
+  let page: typeof rows = [];
+  let y = top;
+  for (const row of rows) {
+    if (page.length > 0 && y + row.rowH > bottom) { pages.push(page); page = []; y = top; }
+    page.push(row);
+    y += row.rowH + 12;
   }
-  // The page is as tall as the list it carries, and never taller than the paper: a rule added tomorrow must not print
-  // off the bottom of a sheet nobody re-measured.
-  const height = Math.min(H, Math.max(H, y + PAD));
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${height}" width="${(W / 20).toFixed(1)}mm" height="${(height / 20).toFixed(1)}mm" data-no-scale="1" data-scale="10">${out.join('')}</svg>`;
+  pages.push(page);
+  const title = 'تقرير الفحص قبل التصدير';
+  const sub = `${p.name} · ${date.toLocaleDateString('en-GB')} · ${fails} يمنع التصدير · ${warns} تحذير · ${results.length} قاعدة`;
+  return pages.map((rowsOnPage, index) => {
+    const out: string[] = [];
+    out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
+    out.push(`<text x="${W - PAD}" y="${PAD + 70}" text-anchor="end" font-size="88" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#111">${esc(title)}</text>`);
+    const of = pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : '';
+    out.push(`<text x="${W - PAD}" y="${PAD + 150}" text-anchor="end" font-size="48" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#444">${esc(bidi(sub + of))}</text>`);
+    let y = top;
+    for (const { r, c, lines, rowH } of rowsOnPage) {
+      out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${rowH}" rx="10" fill="${c.bg}" stroke="${c.ink}" stroke-width="3"/>`);
+      // The number and the verdict on the right, the title and the reason to their left, every line inside its row.
+      out.push(`<text x="${W - PAD - 24}" y="${(y + 34 + (lines.length - 1) * LINE / 2 + WORD * 0.36).toFixed(1)}" text-anchor="end" font-size="64" font-weight="700" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${c.ink}">${r.rule}. ${esc(c.word)}</text>`);
+      lines.forEach((ln, i) => {
+        out.push(`<text x="${W - PAD - VERDICT_W - 40}" y="${(y + 34 + WORD * 0.72 + i * LINE).toFixed(1)}" text-anchor="end" font-size="${WORD}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#222" data-kind="report-note">${esc(bidi(ln))}</text>`);
+      });
+      y += rowH + 12;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-no-scale="1" data-scale="10">${out.join('')}</svg>`;
+  });
+}
+
+/**
+ * The report's first page. The export and the gate take `preflightPages`; this stays for the callers that print the
+ * report as one page and for the tests that read its words.
+ */
+export function preflightSvg(p: Project, results: RuleResult[] = preflight(p), date = new Date()): string {
+  return preflightPages(p, results, date)[0]!;
 }
