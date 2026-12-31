@@ -81,7 +81,7 @@ const digits = (s: string): number => Number(s.replace(/[٠-٩]/g, (d) => String
 type Measured = {
   id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
   margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
-  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; problems: string[];
+  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; problems: string[];
 };
 
 async function main(): Promise<void> {
@@ -133,10 +133,14 @@ async function main(): Promise<void> {
     if (Math.abs(upmAttr - upm) > 0.001) problems.push(`the page declares ${upmAttr} units per mm and its own box is ${upm}`);
     const titleOk = T.some((t) => t.fs >= 5.5 && t.y1 <= 34 && t.t.length >= 4);
     if (!titleOk) problems.push('no page title');
-    const minText = Math.min(...T.map((t) => t.y1 - t.y0));
+    // The owner's reference is the printed FONT SIZE, not the ink's bounding box: a letter with no ascender measures
+    // shorter than its type size, and a rule that reads the ink box calls a 1.7 mm label unreadable. The ink height is
+    // kept beside it as a second reading, so a disagreement between the two shows up instead of hiding.
+    const minText = Math.min(...T.map((t) => t.fs));
+    const minInk = Math.min(...T.map((t) => t.y1 - t.y0));
     if (minText < LIMITS.textMinMm) problems.push(`smallest text ${minText.toFixed(2)} mm (needs ${LIMITS.textMinMm})`);
     const nums = T.filter((t) => /^[\d.,\s]+مم$/.test(t.t));
-    const minNum = nums.length ? Math.min(...nums.map((t) => t.y1 - t.y0)) : null;
+    const minNum = nums.length ? Math.min(...nums.map((t) => t.fs)) : null;
     if (minNum !== null && minNum < LIMITS.numberMinMm) problems.push(`smallest number ${minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
     if (fill < LIMITS.fillMin) problems.push(`paper ${(fill * 100).toFixed(1)}% covered (needs ${LIMITS.fillMin * 100})`);
     // printed = drawn: the face's own width and height labels against the face's paper size
@@ -182,7 +186,7 @@ async function main(): Promise<void> {
       if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
       if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
     }
-    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, problems });
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, problems });
   }
   await browser.close();
   writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
@@ -194,7 +198,7 @@ async function main(): Promise<void> {
   }
   const notes = out.filter((r) => r.noteClear !== null);
   if (notes.length) console.log(`glass label: ${notes.length} pages, tightest ${Math.min(...notes.map((r) => r.noteClear!)).toFixed(2)} mm`);
-  console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);
+  console.log(`titles ${out.filter((r) => r.titleOk).length}/${out.length} | smallest font on any page ${Math.min(...out.map((r) => r.minText)).toFixed(2)} mm (ink ${Math.min(...out.map((r) => r.minInk)).toFixed(2)} mm) | smallest detail text ${Math.min(...out.filter((r) => r.kind === 'detail').map((r) => r.minText)).toFixed(2)} mm | smallest number ${Math.min(...out.filter((r) => r.minNum !== null).map((r) => r.minNum!)).toFixed(2)} mm | printed!=drawn max ${Math.max(...out.filter((r) => r.drawnErr !== null).map((r) => r.drawnErr!)).toFixed(2)} mm`);
   const bad = out.filter((r) => r.problems.length);
   console.log(`FAILURES ${bad.length} of ${out.length}`);
   for (const r of bad.slice(0, 20)) console.log(' ', r.id, '|', r.problems.join('; '));

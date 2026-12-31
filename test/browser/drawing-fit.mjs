@@ -21,7 +21,7 @@ const FIXTURE = process.env.DRAWING_FIXTURE
 const LIMIT = Number(process.env.DRAWING_FIT_LIMIT ?? 91);
 const BLOCKING = process.env.DRAWING_FIT_BLOCKING === '1';
 /** The owner's numbers. A check without one is not a check. */
-const LIMITS = { gapStageNav: 8, underTabs: 8, stageShare: 0.95, drawing: LIMIT, wallLabelTexts: 1, panelWidth: 360, toolbarOverStage: 0, drawingCentered: 24 };
+const LIMITS = { gapStageNav: 8, underTabs: 8, stageShare: 0.95, drawing: LIMIT, wallLabelTexts: 1, panelWidth: 360, toolbarOverStage: 0, drawingCentered: 24, cardOverStage: 0, bandHeight: 120, drawingArea: 45, bandOverDrawing: 0, cardOverPanel: 0, drawerOverTabs: 0 };
 
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: true, protocolTimeout: 300000,
@@ -31,8 +31,16 @@ const page = await browser.newPage();
 // 720x1600 is the device size he measures on: 360x800 CSS pixels at twice the density.
 await page.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 30000 });
-const ok = await page.$('[data-testid="notice-ok"]');
-if (ok) await ok.click();
+// Is the notice's own OK reachable by a finger? Its button sits at the bottom of the screen, and a drawer parked over
+// the tab bar covers it - which is a real user-facing failure, not a test problem. Measured, then dismissed in-page.
+const noticeHit = await page.evaluate(() => {
+  const btn = document.querySelector('[data-testid="notice-ok"]');
+  if (!btn) return 'no notice';
+  const r = btn.getBoundingClientRect();
+  const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return btn.contains(at) || at === btn ? 'reachable' : `covered by ${at?.tagName}.${(at?.className || '').toString().split(' ')[0]}`;
+});
+await page.evaluate(() => { const b = document.querySelector('[data-testid="notice-ok"]'); if (b) b.click(); });
 await page.locator('[data-testid="projects-btn"]').click();
 const input = await page.waitForSelector('[data-testid="import-file"]', { timeout: 30000 });
 await input.uploadFile(FIXTURE);
@@ -71,6 +79,26 @@ const m = await page.evaluate(() => {
     // air above and below has to be the same. Measured in CSS px.
     airAbove: Math.round(tight[1] - stage.y),
     airBelow: Math.round(stage.bottom - tight[3]),
+    // The strip at the bottom of the stage that carries the wall bands, the unit card and the buttons. It must not
+    // eat the screen: 120 CSS px is the owner's ceiling.
+    bandHeight: (() => { const el = document.querySelector('[data-testid="plan-info"]'); return el ? Math.round(el.getBoundingClientRect().height) : 0; })(),
+    drawerOverTabs: (() => {
+      const panel = document.querySelector('.panel');
+      const tabs = document.querySelector('.tabs');
+      if (!panel || !tabs) return 0;
+      const a = panel.getBoundingClientRect(), b = tabs.getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      return w > 0 && h > 0 ? Math.round(w * h) : 0;
+    })(),
+    bandOverDrawing: (() => {
+      const el = document.querySelector('[data-testid="plan-info"]');
+      if (!el || !tight) return 0;
+      const r = el.getBoundingClientRect();
+      const w = Math.min(r.right, tight[2]) - Math.max(r.left, tight[0]);
+      const h = Math.min(r.bottom, tight[3]) - Math.max(r.top, tight[1]);
+      return w > 0 && h > 0 ? Math.round(w * h) : 0;
+    })(),
   };
 });
 // A wall can be picked from the plan: the selection has to say WHICH wall, so the overlay carries its name. The
@@ -99,9 +127,47 @@ let pick = null;
   });
   await p2.mouse.click(spot.x, spot.y);
   await new Promise((r) => setTimeout(r, 1200));
+  // The unit card: it has to be ON THE SCREEN and it has to stay off the drawing. A card parked in a closed drawer
+  // is a card nobody sees; a card floating over the plan hides the corner it is describing.
+  const unitSpot = await p2.evaluate(() => {
+    const svg = document.querySelector('.plan-base svg');
+    const polys = [...svg.querySelectorAll('polygon')].map((q) => q.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height);
+    const room = polys[0];
+    return { x: room.left + room.width * 0.5, y: room.top + 30 };
+  });
+  await p2.mouse.click(unitSpot.x, unitSpot.y);
+  await new Promise((r) => setTimeout(r, 1000));
   pick = await p2.evaluate(() => {
     const ov = document.querySelector('[data-testid="plan-overlay"]');
-    return { texts: ov ? ov.querySelectorAll('text').length : 0, html: (ov?.innerHTML ?? '').slice(0, 200) };
+    const card = document.querySelector('.card');
+    const stage = document.querySelector('.stage')?.getBoundingClientRect();
+    const box = card ? card.getBoundingClientRect() : null;
+    const visible = !!box && box.width > 8 && box.height > 8 && box.top < innerHeight && box.bottom > 0;
+    let over = 0;
+    if (box && stage) {
+      const w = Math.min(box.right, stage.right) - Math.max(box.left, stage.left);
+      const h = Math.min(box.bottom, stage.bottom) - Math.max(box.top, stage.top);
+      over = w > 0 && h > 0 ? Math.round(w * h) : 0;
+    }
+    const panelEl = document.querySelector('.panel');
+    const cardEl = document.querySelector('.card');
+    let overPanel = 0;
+    if (panelEl && cardEl) {
+      const a = panelEl.getBoundingClientRect(), b = cardEl.getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      overPanel = w > 0 && h > 0 ? Math.round(w * h) : 0;
+    }
+    return {
+      cardOverPanel: overPanel,
+      texts: ov ? ov.querySelectorAll('text').length : 0,
+      // The unit card lives inside the plan strip ([data-testid=plan-info]): it is open when the strip carries the
+      // dimensions row. A card parked in the closed drawer is not a visible card.
+      cardVisible: !!document.querySelector('[data-testid="plan-info"] .pi-dims') || visible,
+      cardBox: box ? [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)] : null,
+      cardOverStage: over,
+      bandElements: document.querySelectorAll('.band, [class*="band"]:not(.stage), [data-testid*="band"]').length,
+    };
   });
   await p2.close();
 }
@@ -141,6 +207,7 @@ const pass = async (cssW, cssH, dpr) => {
       panelPos: panel ? getComputedStyle(panel).position : null,
       panelW: panel ? Math.round(panel.getBoundingClientRect().width) : 0,
       zoomOverlap: overlap,
+      drawArea: tight ? Math.round(((tight[2] - tight[0]) / innerWidth) * 1000) / 10 : 0,
     };
   });
   await p3.close();
@@ -169,7 +236,15 @@ const rows = [
   ['stageShare', stageShare * 100, LIMITS.stageShare * 100, '%', 'min'],
   ['wallLabelTexts', pick?.texts ?? 0, LIMITS.wallLabelTexts, '', 'min'],
   ['drawingCentered', Math.abs(m.airAbove - m.airBelow), LIMITS.drawingCentered, ' CSS px', 'max'],
+  ['unitCardVisible', pick?.cardVisible ? 1 : 0, 1, '', 'min'],
+  ['bandHeight', m.bandHeight, LIMITS.bandHeight, ' CSS px', 'max'],
+  ['bandOverDrawing', m.bandOverDrawing, LIMITS.bandOverDrawing, ' CSS px²', 'max'],
+  ['drawerOverTabs', m.drawerOverTabs, LIMITS.drawerOverTabs, ' CSS px²', 'max'],
+  ['noticeReachable', noticeHit === 'reachable' ? 1 : 0, 1, '', 'min'],
+  ['cardOverStage', pick?.cardOverStage ?? 0, LIMITS.cardOverStage, ' CSS px²', 'max'],
+  ['cardOverPanel', pick?.cardOverPanel ?? 0, LIMITS.cardOverPanel, ' CSS px²', 'max'],
   ['panelWidth @1280 CSS', wide.panelW, LIMITS.panelWidth, ' CSS px', 'min'],
+  ['drawingArea @1280 CSS', wide.drawArea, LIMITS.drawingArea, '%', 'min'],
   ['toolbarOverStage @1280 CSS', wide.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
   ['toolbarOverStage @640 CSS', narrow.zoomOverlap, LIMITS.toolbarOverStage, ' CSS px²', 'max'],
 ];
@@ -192,6 +267,10 @@ console.log('drawing-fit', JSON.stringify({
   stage: [Math.round(m.stage.w), Math.round(m.stage.h)],
   drawing: m.drawing,
   air: `${m.airAbove} above / ${m.airBelow} below`,
+  card: pick ? { visible: pick.cardVisible, box: pick.cardBox, overStage: pick.cardOverStage, overPanel: pick.cardOverPanel } : null,
+  band: `${m.bandHeight} CSS px tall, ${m.bandOverDrawing} px² over the drawing`,
+  drawer: `${m.drawerOverTabs} px² over the tab bar`,
+  notice: noticeHit,
   rows: rows.map(([n, v, l, u, d]) => `${n} ${v.toFixed(1)}${u}${d === 'report' ? '' : ` (limit ${d === 'max' ? '≤' : '≥'}${l}${u})`}`),
   mode: BLOCKING ? 'blocking' : 'warning',
 }));
