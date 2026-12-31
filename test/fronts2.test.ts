@@ -24,13 +24,14 @@ test('a drawer unit stacks its drawers from the bottom and fills the height', ()
   // `noPlinth` on purpose: the heights are written to sum to the unit's own height (200 + 295 + 400 = 895 = 900 - 5),
   // so this test is about the stacking, not about the plinth. With the 80 default the opening is 815 and an 895 bank is
   // correctly reported as a HEIGHT problem.
-  const u = base({ noPlinth: true, drawers: 3, drawerHeights: [200, 295, 400] });
+  // The heights now leave a gap between the drawers, so they sum to 890 and the two gaps take it to 895 (900 - 5).
+  const u = base({ noPlinth: true, drawers: 3, drawerHeights: [200, 290, 400] });
   const fronts = defaultFronts(u);
   // The offsets are the gap and the drawer heights, so they are written from FRONT_GAP: at 2.5 this is
   // [2.5, 202.5, 498.5] where it used to be [2, 202, 498] at a 2 mm gap (owner's gap, 31 Dec).
   // The default bank is built above the plinth now, not from the floor: the first drawer starts at 80 + 2.5.
   const base0 = plinthHeight(u) + FRONT_GAP;
-  assert.deepEqual(fronts.map((f) => f.y), [base0, base0 + 200, base0 + 200 + 295]);
+  assert.deepEqual(fronts.map((f) => f.y), [base0, base0 + 200 + FRONT_GAP, base0 + 200 + FRONT_GAP + 290 + FRONT_GAP]);
   assert.deepEqual(frontProblems(u), []);
 });
 

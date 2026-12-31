@@ -124,17 +124,17 @@ export function defaultFronts(u: Unit): Front[] {
     return out;
   }
   if (drawers > 0) {
-    // A stack of drawers is stacked FLUSH, with no gap between the fronts - unlike a mixed bank. That is the layout as
-    // it was, and changing it moves every drawer in every project, so it is left for the owner's decision and recorded
-    // as an inconsistency: a drawer front needs a reveal like every other front.
+    // A drawer front takes the same gap as a leaf, between it and the one below it: the owner's 2.5 is about the gap,
+    // not about a kind of front, and two drawer fronts stacked flush have no reveal to open on. It used to stack them
+    // flush and only mixed banks had gaps.
     const heights = u.drawerHeights && u.drawerHeights.length === drawers
       ? u.drawerHeights
-      : Array.from({ length: drawers }, () => height / drawers);
+      : Array.from({ length: drawers }, () => (height - (drawers - 1) * FRONT_GAP) / drawers);
     let y = base;
     for (let i = 0; i < drawers; i++) {
       const h = heights[i]!;
       out.push({ kind: 'drawer', x: frontLeft(u), y, width: span, height: h, handle: 'none' });
-      y += h;
+      y += h + FRONT_GAP;
     }
     return out;
   }
@@ -235,7 +235,10 @@ export function frontProblems(u: Unit): FrontProblem[] {
       out.push({ code: 'WIDTH', message: `الضلف بعرض ${leafTotal.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: leafTotal - span });
     }
   }
-  const drawerTotal = fronts.filter((f) => f.kind === 'drawer').reduce((sum, f) => sum + f.height, 0);
+  const drawerFronts = fronts.filter((f) => f.kind === 'drawer');
+  // The drawers in a stack have a gap between them like every other pair of fronts, so the band they fill is their
+  // heights PLUS those gaps. Comparing the bare sum accused a correct three-drawer stack of being 5 mm short.
+  const drawerTotal = drawerFronts.reduce((sum, f) => sum + f.height, 0) + Math.max(0, drawerFronts.length - 1) * FRONT_GAP;
   const hasLeaves = fronts.some((f) => f.kind === 'leaf' || f.kind === 'panel');
   // A full drawer bank has to fill the front on its own. A unit with doors above the drawers does not: the
   // drawers take their band and the doors take the rest, so comparing the drawers with the whole front was a
