@@ -92,7 +92,9 @@ export function unitPositionRows(p: Project): UnitPositionRow[] {
         // Leg B ends at the previous wall's far end, so its distance from that end is what is left over - zero for the
         // four corners that close on the wall end. It printed the leg's own length instead (1000 on W1-12/B), a number
         // the fitter would have set the corner out 1000 mm short by. Workshop review, 31 Dec, defect 4.
-        fromEndMm: fb ? Math.round(Math.max(0, fb.length - (Math.max(0, fb.length - u.legB) + u.legB))) : null,
+        // Measured from the leg's own end to the wall's end: the leg ends where the wall does, so this is 0 unless the
+        // leg stops short. It used to print the leg's length, then an expression that was algebraically always zero.
+        fromEndMm: fb ? Math.round(Math.max(0, fb.length - (Math.round(Math.max(0, fb.length - u.legB)) + u.legB))) : null,
         widthMm: Math.round(u.legB),
         heightMm: Math.round(u.height),
         fromFloorMm: Math.round(u.elevation),

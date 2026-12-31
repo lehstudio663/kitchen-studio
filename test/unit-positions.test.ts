@@ -46,8 +46,10 @@ test('a corner is two rows, one on each of its walls, and neither is invented', 
     assert.equal(b.widthMm, Math.round(c.legB));
     // Leg A starts at the vertex wall's first end; leg B ends at the previous wall's last end.
     assert.equal(a.fromStartMm, 0);
-    const Lb = p.room.length ? (p as any).room.length : 0;
-    assert.equal(b.fromEndMm, 0, 'leg B closes on the wall end');
+    // The check that can fail: the row's own numbers have to reach the wall's end. Asserting `fromEndMm === 0` for
+    // every corner proved nothing - the expression was algebraically zero.
+    const frames = wallFrames(p.room);
+    assert.equal((b.fromStartMm ?? 0) + b.widthMm, Math.round(frames[prev]!.length), `${c.name}: leg B ends at the wall end`);
   }
 });
 

@@ -1,11 +1,11 @@
 import type { Front, Unit } from './types';
 import { hasSinkBase, isSinkUnit, plinthHeight, sinkFronts } from './baseDetails';
 import { cornerLeaves } from './corner';
+import { FRONT_GAP, splitWidths } from './frontMath';
 
-/** Gap between fronts and at the edges, mm. Aluminium doors sit on a small reveal. */
-// 2.5, the owner's decision (31 Dec, 04:18): not 2 and not 3. There were TWO constants for this - 2 here and 3 in
-// fronts.ts - so one leaf measured 896 on one path and 894 on the other and the sheet carried both numbers.
-export const FRONT_GAP = 2.5;
+// The gap and the split live in `frontMath`, which knows nothing about units: importing them from here pulled
+// `baseDetails` into a cycle (`fronts2` -> `baseDetails` -> `fronts2`) through one division.
+export { FRONT_GAP, splitWidths } from './frontMath';
 /** Tolerance for the front-layout checks, mm. */
 export const FRONT_TOL = 0.5;
 /** Tolerance for a STORED array, mm. His numbers are typed by hand, not measured, and the published cut tolerance is
@@ -179,26 +179,15 @@ export function defaultFronts(u: Unit): Front[] {
  * unit two 362.5 leaves that met in the middle with no reveal (printed 363 + 363 = 726 in a 725 opening) and cut every
  * leaf 1.25 mm long. `fronts.ts` had the right arithmetic; now both read this.
  */
-/**
- * `n` equal fronts across `span`, with one reveal between each pair. THE arithmetic for a front width: the straight
- * units, the sink unit and the corner all read it, so a change to the rule lands in one place instead of three.
- *
- * Never negative: a unit narrower than its own reveals used to come out as -1.25 a leaf on a 0 mm unit, and the
- * arithmetic cancelled itself so the check said nothing. A zero leaf is a WIDTH problem the check can see.
- */
-export function splitWidths(span: number, count: number, gap = FRONT_GAP): number {
-  if (count <= 0) return 0;
-  return Math.max(0, (span - Math.max(0, count - 1) * gap) / count);
-}
-
 export function leafWidthsFor(u: Unit, count: number, gap = FRONT_GAP): number[] {
   if (count <= 0) return [];
   const span = frontSpan(u);
   const each = splitWidths(span, count, gap);
   const given = u.leafWidths;
-  // The same rule as every stored array: used as written when it adds up, trimmed at the end when it overruns the
-  // span, kept and reported when it falls short. `fitStoredLengths` is the one place that decides.
-  if (given && given.length === count) return fitStoredLengths(given, span, gap).values;
+  // A stored LEAF list is used only when it adds up exactly. Trimming the last leaf the way a drawer bank is trimmed
+  // would put a 400 next to a 192.5 on one cabinet - two doors of different widths on one run, which is the very
+  // thing this patch is for. A door is seen from the room; a drawer is not. Review, 31 Dec, blocker 2.
+  if (given && given.length === count && fitStoredLengths(given, span, gap).how === 'ok') return given.slice();
   return Array.from({ length: count }, () => each);
 }
 
@@ -211,8 +200,12 @@ export interface FittedLengths {
   gaps: number;
   was: number;
   now: number;
-  /** `ok` used as written, `clipped` the last one was trimmed, `short` it does not reach the room. */
-  how: 'ok' | 'clipped' | 'short';
+  /**
+   * `ok` used as written, `clipped` the last one was trimmed, `short` it does not reach the room, `replaced` the array
+   * could not be salvaged and the computed split was used instead. `replaced` and `clipped` are different facts and the
+   * message has to say which one happened: «اتقصّت» for a trim, «اتستخدم تقسيم متساوي» for a replacement.
+   */
+  how: 'ok' | 'clipped' | 'short' | 'replaced';
   /** null when the array cannot be salvaged and the computed split has to be used. */
   note: string | null;
 }
@@ -236,13 +229,13 @@ export function fitStoredLengths(values: number[], room: number, gap = FRONT_GAP
   // A zero or negative share is never drawn: the computed split, floored at zero, is what a 0 mm or a 3 mm unit gets.
   const each = n ? Math.max(0, (room - gaps) / n) : 0;
   if (!n || values.some((h) => !(h > 0))) {
-    return { values: Array.from({ length: n }, () => each), sum, gaps, was, now: room, how: 'clipped', note: 'قيمة صفر أو سالبة' };
+    return { values: Array.from({ length: n }, () => each), sum, gaps, was, now: room, how: 'replaced', note: 'قيمة صفر أو سالبة' };
   }
   if (Math.abs(was - room) <= tol) return { values: values.slice(), sum, gaps, was, now: was, how: 'ok', note: null };
   if (was < room) return { values: values.slice(), sum, gaps, was, now: was, how: 'short', note: null };
   const last = values[n - 1]! - (was - room);
   if (last <= 0) {
-    return { values: Array.from({ length: n }, () => each), sum, gaps, was, now: room, how: 'clipped', note: `آخر عنصر هيبقى ${last.toFixed(1)} مم، فاترجعت للتقسيم المتساوي` };
+    return { values: Array.from({ length: n }, () => each), sum, gaps, was, now: room, how: 'replaced', note: `آخر عنصر هيبقى ${last.toFixed(1)} مم` };
   }
   const out = values.slice();
   out[n - 1] = last;
@@ -259,10 +252,14 @@ export function frontsOf(u: Unit): Front[] {
   if (u.shape === 'corner') {
     // The hinge side alternates like every other pair: a folding pair opens from its two outer edges, so the two legs
     // are hinged left and right, never both the same way. `cornerLeaves` decides the geometry; this only carries it.
-    return cornerLeaves(u).map((l, i) => ({
+    // The two legs have their own lines: leg A runs along the wall from the corner, leg B runs the other way. A list
+    // that put both at the same `x` stacked two doors on one another - nothing draws from it today (the plan, the
+    // elevation, the detail and the 3D all read `cornerLeaves`), but the next reader would have. The hinge side is the
+    // leaf's real side, not its position in the list.
+    return cornerLeaves(u).map((l) => ({
       kind: l.drawer ? 'drawer' : 'leaf',
-      x: l.along, y: l.y, width: l.width, height: l.height,
-      face: l.face, hinge: i % 2 === 0 ? 'left' : 'right', handle: 'none',
+      x: l.side === 'B' ? 0 : l.along, y: l.y, width: l.width, height: l.height,
+      face: l.face, hinge: l.side === 'B' ? 'right' : 'left', handle: 'none',
     }));
   }
   // Every sink unit, dedicated or an older appliance named «حوض», reads the strip-and-two-doors front.
@@ -351,14 +348,17 @@ export function frontProblems(u: Unit): FrontProblem[] {
     const stored = u.leafWidths;
     if (stored && stored.length === columns.size) {
       const fitted = fitStoredLengths(stored, span);
-      if (fitted.how === 'clipped') {
-        out.push({ code: 'WIDTH', message: `الضلف المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم مقابل فتحة ${span.toFixed(1)} مم — اتقصّت لـ${fitted.now.toFixed(1)} مم${fitted.note ? ` (${fitted.note})` : ''}`, value: fitted.was - span });
-      } else if (fitted.how === 'short' && Math.abs(fitted.was - span) > FRONT_TOL) {
-        out.push({ code: 'WIDTH', message: `الضلف المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم مقابل فتحة ${span.toFixed(1)} مم — ناقصة ${(span - fitted.was).toFixed(1)} مم`, value: fitted.was - span });
+      if (fitted.how !== 'ok' && Math.abs(fitted.was - span) > STORED_TOL) {
+        out.push({ code: 'WIDTH', message: `الضلف المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم مقابل فتحة ${span.toFixed(1)} مم — اتستخدم تقسيم متساوي ${(span - fitted.gaps > 0 ? (span - fitted.gaps) / stored.length : 0).toFixed(1)} مم للضلفة${fitted.how === 'short' ? ` (المخزّن ناقص ${(span - fitted.was).toFixed(1)} مم)` : ` (المخزّن زايد ${(fitted.was - span).toFixed(1)} مم)`}`, value: fitted.was - span });
       }
     } else if (Math.abs(leafTotal - span + owed) > FRONT_TOL) {
       out.push({ code: 'WIDTH', message: `الضلف بعرض ${leafTotal.toFixed(1)} مم والفتحة ${span.toFixed(1)} مم`, value: leafTotal - span });
     }
+  }
+  // A stored bank with the wrong number of entries is dropped by the drawing; it must not be dropped in silence.
+  const declaredDrawers = Math.max(0, Math.round(u.drawers ?? 0));
+  if (u.drawerHeights && u.drawerHeights.length && u.drawerHeights.length !== declaredDrawers) {
+    out.push({ code: 'HEIGHT', message: `الأدراج المخزّنة ${u.drawerHeights.length} ارتفاع والوحدة فيها ${declaredDrawers} درج — اتستخدم التقسيم المتساوي`, value: 0 });
   }
   const drawerFronts = fronts.filter((f) => f.kind === 'drawer');
   // The drawers in a stack have a gap between them like every other pair of fronts, so the band they fill is their
@@ -370,13 +370,26 @@ export function frontProblems(u: Unit): FrontProblem[] {
   // warning on every ordinary drawer-under-doors unit — his sink and his cleaner's tall unit among them.
   // A stored drawer bank that was trimmed is said out loud, in the same breath as the number it became.
   if (u.drawerHeights && u.drawerHeights.length === Math.max(0, Math.round(u.drawers ?? 0))) {
-    const roomForStored = hasLeaves ? Math.max(0, usable - FRONT_GAP) : usable;
+    // The SAME room the drawing gives the bank (`defaultFronts`), or the check warns about a place the drawing never
+    // used: it allowed `usable - gap` (892.5) where the drawing allows `usable - gap - MIN_DOOR` (792.5), so every
+    // mixed unit with a stored bank carried a false warning. Review, 31 Dec, blocker 1.
+    // With leaves: the bank's band plus one reveal plus the door's minimum, exactly as `defaultFronts` allows it.
+    // Without leaves the bank takes the whole opening, as the drawing gives it.
+    const roomForStored = hasLeaves ? Math.max(0, usable - FRONT_GAP - MIN_DOOR_MM) : usable;
     const fitted = fitStoredLengths(u.drawerHeights, roomForStored);
-    if (fitted.how === 'clipped' || (fitted.how === 'short' && Math.abs(fitted.was - roomForStored) > FRONT_TOL)) {
-      const verb = fitted.how === 'clipped' ? 'اتقصّت' : 'ناقصة';
+    // In a unit that also has doors the room is a MAXIMUM, not a target: the doors take what the bank leaves, so a bank
+    // that stops short is the normal case and saying «ناقصة» about it cried wolf on two correct units in his own
+    // kitchen - a 1810 door with [200,200] under it (defect 1, review 31 Dec). Only a trim, a replacement, or a bank
+    // that overruns a drawer-only unit is news.
+    const speak = hasLeaves
+      ? fitted.how === 'clipped' || fitted.how === 'replaced'
+      : fitted.how !== 'ok' && Math.abs(fitted.was - roomForStored) > STORED_TOL;
+    if (speak) {
+      const verb = fitted.how === 'clipped' ? 'اتقصّت' : fitted.how === 'replaced' ? 'اتستبدلت بتقسيم متساوي' : 'ناقصة';
+      const over = fitted.was > roomForStored ? ` — المخزّن زايد ${(fitted.was - roomForStored).toFixed(1)} مم` : ` — المخزّن ناقص ${(roomForStored - fitted.was).toFixed(1)} مم`;
       out.push({
         code: 'HEIGHT',
-        message: `الأدراج المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم والمكان ${roomForStored.toFixed(1)} مم — ${verb} لـ${fitted.now.toFixed(1)} مم${fitted.note ? ` (${fitted.note})` : ''}`,
+        message: `الأدراج المخزّنة ${fitted.sum.toFixed(1)} + فواصل ${fitted.gaps.toFixed(1)} = ${fitted.was.toFixed(1)} مم والمكان ${roomForStored.toFixed(1)} مم — ${verb} لـ${fitted.now.toFixed(1)} مم${over}${fitted.note ? ` (${fitted.note})` : ''}`,
         value: fitted.was - roomForStored,
       });
     }

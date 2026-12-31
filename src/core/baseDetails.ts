@@ -1,5 +1,5 @@
 import { frameToWorld, wallFrames } from './room';
-import { splitWidths } from './fronts2';
+import { FRONT_GAP, splitWidths } from './frontMath';
 import { offsetPolygon, type Vec } from './geometry';
 import type { Front, Project, StraightUnit, Unit } from './types';
 import { unitFootprint } from './units';
@@ -29,7 +29,9 @@ export const SINK_STANDARD = { bowlWidth: 520, bowlDepth: 400, back: 110, front:
  * One number for every gap in the kitchen - the owner said 2.5 for the leaf gap and did not name a second gap for the
  * sink, and a fitter who sees 2 in one place and 2.5 in another will ask a question with no answer. Was 2.
  */
-export const PANEL_GAP = 2.5;
+// The same reveal as `FRONT_GAP`, one value under two names so a change to the owner's gap cannot leave the sink unit
+// on the old number. `frontMath` owns the number.
+export const PANEL_GAP = FRONT_GAP;
 export const hexColour = (c: string | undefined, fallback: string): string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : fallback;
 export const hasSinkBase = (u: Unit): u is StraightUnit & { sinkUnit: NonNullable<Unit['sinkUnit']> } => u.shape === 'straight' && u.category === 'base' && !u.panel && !!u.sinkUnit;
 /**
