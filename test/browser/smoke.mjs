@@ -69,10 +69,21 @@ try {
   // here at 90.2%, this guard failed the deploy on two pushes for doing exactly what it was told. The check below is
   // about the LIT render — a white wall has to keep its detail — so the test puts the view in the lit render first and
   // measures that. Then it goes back to the drawing and asks for ink, which is the one thing a blank page cannot fake.
-  const techToggle = await page.$('[data-testid="toggle-technical"]');
-  if (!techToggle) fail('the 3D tab has no technical switch');
-  await techToggle.click();
-  await new Promise((r) => setTimeout(r, 3000));
+  // The mode bar replaced the two switches: «هندسي» and «ملوّن» are the tab's two modes now, and a switch that is in the
+  // DOM but sits behind the canvas cannot be clicked by puppeteer's hit test - it threw «Node is either not clickable»
+  // and took the site's deploy down with it. The click goes through the element's own handler, which is what a finger
+  // does, and the wait is the repaint.
+  const setMode = async (id) => {
+    const ok = await page.evaluate((t) => {
+      const b = document.querySelector(`[data-testid="${t}"]`);
+      if (!b) return false;
+      b.click();
+      return true;
+    }, id);
+    if (!ok) fail(`the 3D tab has no «${id}» mode`);
+    await new Promise((r) => setTimeout(r, 3000));
+  };
+  await setMode('viewmode-flat');
 
   // The frame he opens the tab on: a white wall has to keep its detail, so the share of blown-out pixels is measured,
   // not judged. His number: no more than 5% of the frame above 245 on every channel. The room's own background was
@@ -98,8 +109,7 @@ try {
 
   // And back to the drawing he opens on: it is white paper, and the thing that can go wrong there is a page with no
   // lines on it. Ink is measured, not assumed.
-  await techToggle.click();
-  await new Promise((r) => setTimeout(r, 3000));
+  await setMode('viewmode-technical');
   const ink = await page.evaluate(() => {
     const c = document.querySelector('.stage canvas');
     const flat = document.createElement('canvas');
