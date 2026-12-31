@@ -102,6 +102,13 @@ interface UnitBase {
   doors?: number;
   drawers?: number;
   shelves?: number;
+  /**
+   * How far this unit's leaves stand open, in degrees, 0-90. Absent means closed, so a file written before this
+   * field existed opens exactly as it did. It is saved with the project: he closes a door, leaves, comes back, and
+   * it is still closed. The SHEET and every export read the doors as closed whatever this says — the same project
+   * has to produce the same pages every time, whatever anyone had open when they pressed export.
+   */
+  openAngle?: number;
   glass?: boolean;
   /**
    * An upper with one leaf across the whole front, hinged on the unit's top edge: it lifts up and out, and it
