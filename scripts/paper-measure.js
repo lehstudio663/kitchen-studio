@@ -57,13 +57,23 @@ async () => {
   // Two fills, because they answer two questions. `box` is how much of the paper the drawing occupies (the fit);
   // `px` is how much of the paper carries printed ink (any pixel that is not pure paper white).
   let minX = W, minY = H, maxX = -1, maxY = -1, inked = 0;
+  // The paper's body: what is left between the title band and the footer. A drawing that fills the sheet is measured
+  // here, because the title and the scale bar are furniture and made the old number look like 85% on a page that was
+  // two thirds white.
+  const BODY_TOP = 35, BODY_BOTTOM = 28;
+  let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4;
     if (d[i] < 255 || d[i + 1] < 255 || d[i + 2] < 255) {
       inked += 1;
+      if (y / U >= BODY_TOP && y / U <= hMm - BODY_BOTTOM) {
+        if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y; if (y > by1) by1 = y;
+      }
       if (x < minX) minX = x; if (x > maxX) maxX = x;
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
   }
-  return { texts, marks, inked: inked / (W * H), ink: { x0: minX / U, y0: minY / U, x1: (maxX + 1) / U, y1: (maxY + 1) / U } };
+  return { texts, marks, inked: inked / (W * H), ink: { x0: minX / U, y0: minY / U, x1: (maxX + 1) / U, y1: (maxY + 1) / U },
+    body: bx1 >= 0 ? { x0: bx0 / U, y0: by0 / U, x1: (bx1 + 1) / U, y1: (by1 + 1) / U } : null };
 }

@@ -36,7 +36,11 @@ export const LIMITS = {
   textMinMm: 1.75,    // smallest printed INK height (a 1.90 mm em prints 1.37 mm of ink)
   numberMinMm: 2.5,   // smallest dimension number, em
   detailInkMm: 2.0,    // the detail page's own text floor
-  dimensionInkMm: 2.0, // smallest dimension number INK on a drawing - the workshop's own number
+  dimensionInkMm: 2.0,
+  pageCoverage: 80,   // a drawing page fills at least this much of the paper's width
+  noteInkMm: 2.0,     // the notes column of an elevation
+  noteLineMm: 4,      // and its lines stand this far apart
+  dimOverlapMm2: 0,   // two dimension numbers may not sit on each other // smallest dimension number INK on a drawing - the workshop's own number
   printedDrawnMm: 0.5, // the printed scale against the drawn one
   portrait: 0,        // pages taller than they are wide
 };
@@ -86,7 +90,7 @@ const digits = (s: string): number => Number(s.replace(/[٠-٩]/g, (d) => String
 type Measured = {
   id: string; kind: string; title: string; wMm: number; hMm: number; printed: number;
   margin: number; fill: number; titleOk: boolean; minText: number; minNum: number | null;
-  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minDimInk: number | null; problems: string[];
+  noteClear: number | null; drawnErr: number | null; barErr: number | null; inked: number; minInk: number; minDimInk: number | null; coverage: number; problems: string[];
 };
 
 /** A drawing page: the kinds whose numbers a workshop reads off the sheet with a tape. */
@@ -165,6 +169,42 @@ async function main(): Promise<void> {
     const minNum = nums.length ? Math.min(...nums.map((t) => t.fs)) : null;
     fail(minNum === null || minNum >= LIMITS.numberMinMm - 0.005, `smallest number ${minNum === null ? '-' : minNum.toFixed(2)} mm (needs ${LIMITS.numberMinMm})`);
     fail(fill >= LIMITS.fillMin, `paper ${(fill * 100).toFixed(1)}% covered (needs ${LIMITS.fillMin * 100})`);
+    // What the eye calls "filling the sheet": the drawing's own box against the paper's width, title and footer out.
+    const body = (m as { body?: { x0: number; y0: number; x1: number; y1: number } | null }).body;
+    const pageCoverage = body ? ((body.x1 - body.x0) / wMm) * 100 : 0;
+    if (DRAWING_KINDS.has(pg.kind)) {
+      fail(pageCoverage >= LIMITS.pageCoverage, `page coverage ${pageCoverage.toFixed(1)}% of the width (needs ${LIMITS.pageCoverage})`);
+    }
+    // Two numbers on top of each other is a page nobody can measure from, whatever their size.
+    const dimsAll = T.filter((t) => /^[\d٠-٩][\d.,٠-٩]{1,}\s*(مم)?$/.test(t.t));
+    let overlaps = 0;
+    const overlapPairs: string[] = [];
+    for (let i = 0; i < dimsAll.length; i++) for (let j = i + 1; j < dimsAll.length; j++) {
+      const a = dimsAll[i]!, b = dimsAll[j]!;
+      const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (w > 0 && h > 0 && w * h > 1) { overlaps += 1; if (overlapPairs.length < 3) overlapPairs.push(`${a.t}×${b.t} ${(w * h).toFixed(1)}mm²`); }
+    }
+    if (DRAWING_KINDS.has(pg.kind)) fail(overlaps <= LIMITS.dimOverlapMm2, `${overlaps} dimension numbers overlap (${overlapPairs.join('; ')})`);
+    // The notes column of an elevation: readable size and lines that do not sit on each other.
+    if (pg.kind === 'wall') {
+      const notes = T.filter((t) => !/^[\d٠-٩][\d.,٠-٩\s]*مم?$/.test(t.t) && t.fs < 5.5 && !/^1:\s*[\d.]+$/.test(t.t) && !/^[\d٠-٩]+$/.test(t.t));
+      const nInks = notes.map((t) => (t as { ink?: number | null }).ink).filter((v): v is number => typeof v === 'number');
+      if (nInks.length) fail(Math.min(...nInks) >= LIMITS.noteInkMm - 0.005, `notes ink ${Math.min(...nInks).toFixed(2)} mm (needs ${LIMITS.noteInkMm})`);
+      const ys = [...new Set(notes.map((t) => Math.round(t.y0 * 2) / 2))].sort((a, b) => a - b);
+      let minGap = Infinity;
+      for (let i = 1; i < ys.length; i++) minGap = Math.min(minGap, ys[i]! - ys[i - 1]!);
+      if (isFinite(minGap) && ys.length > 1) fail(minGap >= LIMITS.noteLineMm, `notes lines ${minGap.toFixed(1)} mm apart (needs ${LIMITS.noteLineMm})`);
+    }
+    // A word with a Latin letter inside Arabic, or a number glued into a word: the shapes a broken bidi run makes.
+    const garbled = T.filter((t) => {
+      for (const tok of t.t.split(/\s+/)) {
+        if (/[\u0600-\u06FF][A-Za-z]|[A-Za-z][\u0600-\u06FF]/.test(tok)) return true;
+        if (/[\u0600-\u06FF][\d]|[\d][\u0600-\u06FF]/.test(tok)) return true;
+      }
+      return false;
+    });
+    fail(garbled.length === 0, `${garbled.length} garbled texts (${garbled.slice(0, 3).map((t) => t.t.slice(0, 18)).join(' | ')})`);
     // printed = drawn: the face's own width and height labels against the face's paper size
     let drawnErr: number | null = null;
     const face = m.marks['detail-face'];
@@ -208,7 +248,7 @@ async function main(): Promise<void> {
       if (noteClear < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${noteClear.toFixed(2)} mm from the section (needs ${LIMITS.labelClearMm})`);
       if (edge < LIMITS.labelClearMm - 0.05) problems.push(`glass label ${edge.toFixed(2)} mm from the paper edge`);
     }
-    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, problems });
+    out.push({ id: pg.id, kind: pg.kind, title: pg.title, wMm, hMm, printed, margin, fill, titleOk, minText, minNum, noteClear, drawnErr, barErr, inked: m.inked, minInk, minDimInk, coverage: pageCoverage, problems });
   }
   await browser.close();
   writeFileSync(`${SHOTS}/report.json`, JSON.stringify(out, null, 1));
@@ -226,6 +266,10 @@ async function main(): Promise<void> {
   for (const k of [...DRAWING_KINDS]) {
     const rows = dimPages.filter((r) => r.kind === k);
     if (rows.length) console.log(`dimension ink ${k.padEnd(8)} n=${String(rows.length).padStart(3)} min ${Math.min(...rows.map((r) => r.minDimInk!)).toFixed(2)} mm`);
+  }
+  for (const k of [...DRAWING_KINDS]) {
+    const rows = out.filter((r) => r.kind === k);
+    if (rows.length) console.log(`coverage ${k.padEnd(8)} n=${String(rows.length).padStart(3)} min ${Math.min(...rows.map((r) => r.coverage)).toFixed(1)}% scales ${[...new Set(rows.map((r) => r.printed))].sort((a, b) => a - b).join(',')}`);
   }
   console.log(`pages ${out.length} (all fixtures) | assertions ${assertions}`);
   console.log(`FAILURES ${bad.length} of ${out.length}`);
