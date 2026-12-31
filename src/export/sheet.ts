@@ -724,12 +724,49 @@ export async function fitPage(
   // attribute would be 31% out on every piece, and being wrong is worse than being silent. The attribute now carries the
   // scale the page prints at, the same number the footer shows. `data-scale="0"` means the page states no scale, and it
   // is the only scale attribute on the page: two names for one number is how a page came to disagree with itself.
+  // The page is rasterised as an isolated SVG image (`new Image()` on a data URL), and an SVG image cannot see the
+  // document's stylesheets or its webfonts: it drew the Arabic in whatever the machine had installed. Measured on one
+  // hinge label at 40 px, the same words came out 384 px wide in the isolated image against 410 in the document and 427
+  // from the measureText the fit was decided with - the paper printed a font the page was never laid out in, 9% narrow.
+  // The face rules the document already holds are copied INTO the page SVG, so the image renders the type it was
+  // measured with. Only rules the document can read are copied; a page that cannot see any is no worse than before.
+  const fontFaces = (): string => {
+    // The bytes travel with the page. `embeddedFontCss` is set once at the top of the export from the module that
+    // imports the woff2 as a data URL; the document's own rules are only a fallback for a build without it.
+    if (embeddedFontCss) return `<defs><style>${embeddedFontCss}</style></defs>`;
+    try {
+      const rules: string[] = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        let list: CSSRuleList | null = null;
+        try { list = sheet.cssRules; } catch { continue; }
+        for (const rule of Array.from(list ?? [])) {
+          if (rule instanceof CSSFontFaceRule) rules.push(rule.cssText);
+        }
+      }
+      return rules.length ? `<defs><style>${rules.join('')}</style></defs>` : '';
+    } catch {
+      return '';
+    }
+  };
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10" data-kind="page">`
     + white
+    + fontFaces()
     + `<g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${perMm.toFixed(6)}) translate(${(-ink.x0).toFixed(2)} ${(-ink.y0).toFixed(2)})">${opened}</g>`
     + heading + headerLine + keySvg + scaleNote + printNote + viewLabels + (noScale ? '' : scaleBar) + '</svg>';
-  return westernDigits(page);
+  // The page asked for `Cairo` first - a font that is not in this product and not on the machine - then two fallbacks.
+  // The app's own face is «Noto Sans Arabic», the one the page is measured in, and it is the one the page SVG now names.
+  const pageType = page.replace(/Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif/g, "'Noto Sans Arabic', sans-serif");
+  return westernDigits(pageType);
 }
+
+/**
+ * 3508 px across an A4 page is 300 ppi: the printing trade's standard, and 6 px on a 0.5 mm line - enough for a plotter
+ * and for a fitter's eye. It was 2400 (205 ppi), where a 2 mm note printed 17 px tall and the hairlines broke up in the
+ * raster. Every page uses this one number: a sheet with one page at another resolution is a sheet that prints unevenly.
+ */
+const RASTER_PX = 3508;
+/** The page's own @font-face, as a data URL, set once per export. */
+let embeddedFontCss = '';
 
 async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number }> {
   const { w, h } = viewBoxOf(svg);
@@ -894,7 +931,7 @@ async function framePage(
 
 /** Plan PNG: the same drawing, one image. */
 export async function planPng(p: Project): Promise<{ bytes: Uint8Array; width: number; height: number }> {
-  return raster(planSvg(p, { fontScale: 2, legend: true }), 2400, 'image/png');
+  return raster(planSvg(p, { fontScale: 2, legend: true }), RASTER_PX, 'image/png');
 }
 
 /** Sheet PDF: page 1 the plan with its dimensions, then one page per wall with that wall's elevation. */
@@ -954,6 +991,15 @@ export async function sheetPdf(
   /** Where the export has got to, and whether he has asked it to stop. */
   progress?: SheetProgress,
 ): Promise<Uint8Array> {
+  // The face goes in before the first page: a module loaded after one page has already been rasterised would leave page
+  // one in a system font and the rest in the real one, and a sheet that changes typeface on page two is worse than one
+  // that never had the face at all. A build without the inlined bytes leaves this empty and falls back to the document.
+  try {
+    const mod = await import('./paperFont');
+    embeddedFontCss = mod.PAPER_FONT_CSS;
+  } catch {
+    embeddedFontCss = '';
+  }
   // The index is built last and printed first, so its scale moves to the front with it.
   lastPageFrames.length = 0;
   exportLog.length = 0;
@@ -997,7 +1043,7 @@ export async function sheetPdf(
   const pf = preflight(p);
   if (pf.some((r) => r.status !== 'pass')) {
     const reportSvg = await fitPage(preflightSvg(p, pf), 'تقرير الفحص');
-    const rep = await raster(reportSvg, 1600, 'image/jpeg');
+    const rep = await raster(reportSvg, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: rep.bytes, width: rep.width, height: rep.height }, 'تقرير الفحص قبل التصدير');
   }
   const surfaces = surfacesLine(p);
@@ -1011,18 +1057,21 @@ export async function sheetPdf(
   // so the reader had two names for one page and no way to tell which was the page's.
   const planTitle = surfaces ? `المسقط العام · ${p.name} — ${surfaces}` : `المسقط العام · ${p.name}`;
   const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), planTitle);
-  const plan = await raster(planPage, 2400, 'image/jpeg');
+  // 400 ppi, not 217: at 2400 px across a 281 mm page a 2 mm note printed 17 px tall, and a hairline broke up in the
+  // raster. A workshop prints this sheet. 297 mm / 25.4 x 400 = 4677 px across the paper, which is what a print shop
+  // asks for and what a plotter can resolve; the canvas is released page by page, so the peak stays one page.
+  const plan = await raster(planPage, RASTER_PX, 'image/jpeg');
   await addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام');
   // The key to the plan, on a page of its own.
   const legendPage = await fitPage(legendSvg(p), 'دليل الرموز');
-  const leg = await raster(legendPage, 1600, 'image/jpeg');
+  const leg = await raster(legendPage, RASTER_PX, 'image/jpeg');
   await addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز');
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freeRaw = freeUnitsSvg(p);
   if (freeRaw) {
     const freePage = await fitPage(freeRaw, 'الوحدات الحرة');
-    const free = await raster(freePage, 2400, 'image/jpeg');
+    const free = await raster(freePage, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة');
   }
   // The engineering view, when the app has one in hand: the sheet is a set of drawings, and the technical 3D is the
@@ -1061,7 +1110,7 @@ export async function sheetPdf(
     const keyOut: Array<[string, string]> = [];
     const wallSvg = wallPageSvg(elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none', keyOut }));
     const svg = await fitPage(wallSvg, wallLabel(p, f.index), 8, keyOut);
-    const el = await raster(svg, 2400, 'image/jpeg');
+    const el = await raster(svg, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index);
   }
   // One page per cabinet: the wall elevation says where the cabinet stands, this says how the cabinet itself is made.
@@ -1073,7 +1122,7 @@ export async function sheetPdf(
     // Every page takes the margin, not only the plan and the elevations: the detail sheets were added straight from
     // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
     const svg = await fitPage(raw, detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
-    const det = await raster(svg, 2400, 'image/jpeg');
+    const det = await raster(svg, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة');
   }
   // The door schedule: which leaf each bar belongs to, with its size, face, hinge side and handle.
@@ -1082,7 +1131,7 @@ export async function sheetPdf(
   const doorPages = doorSchedulePages(p);
   for (const [i, raw] of doorPages.entries()) {
     const doors = await fitPage(raw, 'جدول الضلف');
-    const d = await raster(doors, 2400, 'image/jpeg');
+    const d = await raster(doors, RASTER_PX, 'image/jpeg');
     const tail = doorPages.length > 1 ? ` (${i + 1}/${doorPages.length})` : '';
     await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف${tail} (${doorRows(p).length} ضلفة)`);
   }
@@ -1091,7 +1140,7 @@ export async function sheetPdf(
   const posPages = unitPositionsPages(p);
   for (const [i, raw] of posPages.entries()) {
     const positions = await fitPage(raw, 'موقع كل وحدة');
-    const pos = await raster(positions, 2400, 'image/jpeg');
+    const pos = await raster(positions, RASTER_PX, 'image/jpeg');
     const tail = posPages.length > 1 ? ` (${i + 1}/${posPages.length})` : '';
     await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة${tail} (${unitPositionRows(p).length} صف)`);
   }
@@ -1099,14 +1148,14 @@ export async function sheetPdf(
   const sepsRaw = separatorsSvg(p);
   if (sepsRaw) {
     const seps = await fitPage(sepsRaw, 'الفواصل');
-    const sp = await raster(seps, 2400, 'image/jpeg');
+    const sp = await raster(seps, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`);
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const pointsRaw = pointsScheduleSvg(p);
   if (pointsRaw) {
     const points = await fitPage(pointsRaw, 'جدول النقاط');
-    const pt = await raster(points, 2400, 'image/jpeg');
+    const pt = await raster(points, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`);
   }
   // The cut list gets a page of its own: it stood under each elevation for one build and cost the drawing a scale
@@ -1115,13 +1164,13 @@ export async function sheetPdf(
   if (cutListRows(p).length) {
     for (const raw of cutListPages(p)) {
       const svg = await fitPage(raw, 'قايمة القص');
-      const cut = await raster(svg, 2400, 'image/jpeg');
+      const cut = await raster(svg, RASTER_PX, 'image/jpeg');
       await addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص');
     }
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
   const indexPage = await fitPage(indexSvg(p, indexEntries(labels)), 'الفهرس');
-  const index = await raster(indexPage, 2400, 'image/jpeg');
+  const index = await raster(indexPage, RASTER_PX, 'image/jpeg');
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.
   pages.unshift({ jpeg: index.bytes, width: index.width, height: index.height, ...pageOf(indexPage) });
