@@ -26,7 +26,8 @@ test('a cooker between two cabinets with no filler fails, and one 20 mm filler o
   const bad = rule6(bare);
   assert.equal(bad.status, 'fail');
   assert.match(bad.messageAr, /بوتاجاز/);
-  assert.match(bad.messageAr, /فاصل ٢ سم/);
+  // The message says what to do («ضيف فاصل ٢٠ مم على جنب اليمين»), not just that a check failed (owner, 1 Jan).
+  assert.match(bad.messageAr, /ضيف فاصل ٢٠ مم على جنب/);
   const filled = withUnits([
     unit('a', 0, 900), filler(900), unit('cooker', 920, 600, { name: 'بوتاجاز', applianceKind: 'cooker' }), filler(1520), unit('b', 1540, 900),
   ]);

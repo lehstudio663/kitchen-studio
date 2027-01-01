@@ -347,11 +347,18 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
         if (side.at <= 1 || side.at >= wallLen - 1) continue;
         const neighbour = p.units.find((o) => o.id !== u.id && o.shape === 'straight' && o.wall === u.wall
           && Math.abs(o.along - side.at) < 1);
-        const corner = p.units.some((o) => o.shape === 'corner' && unitSpans(p.room, o).some((sp) => sp.wall === u.wall && Math.abs(sp.to - side.at) < 1 || Math.abs(sp.from - side.at) < 1));
+        // The brackets are load-bearing: without them the second test (`sp.from` at this point) belonged to no wall at
+        // all, so a corner on ANOTHER wall whose leg started at the same figure counted as standing beside this unit —
+        // and the rule asked for a 20 mm filler beside a cabinet that is not there. `&&` and `||` on one level leaves
+        // the second condition free; that is the same fault this file has been fixing all night in its data.
+        const corner = p.units.some((o) => o.shape === 'corner' && unitSpans(p.room, o).some((sp) =>
+          sp.wall === u.wall && (Math.abs(sp.to - side.at) < 1 || Math.abs(sp.from - side.at) < 1)));
         if (!neighbour && !corner) continue;
         const filler = panels.some((q) => q.wall === u.wall && Math.abs(q.along + q.width - side.at) < 1)
           || panels.some((q) => q.wall === u.wall && Math.abs(q.along - side.at) < 1);
-        if (!filler) { bad.push(`${refs.get(u.id) ?? '—'} ${u.name}: مفيش فاصل ٢ سم على جنب ${side.name}`); ids.push(u.id); badIds.push(u.id); }
+        // The message says what to DO, not what failed: «التحقق فشل» leaves the designer to work out that the fix is a
+        // 20 mm filler on that side of that unit, which is the one thing the rule is asking for.
+        if (!filler) { bad.push(`${refs.get(u.id) ?? '—'} ${u.name}: ضيف فاصل ٢٠ مم على جنب ${side.name}`); ids.push(u.id); badIds.push(u.id); }
       }
     }
     out.push(bad.length
