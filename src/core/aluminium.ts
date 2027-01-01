@@ -98,8 +98,15 @@ export function leafSash(w: number, h: number, s: AluminiumSection = ALU_SECTION
  */
 export const MIN_SASH_W = 150;
 
-/** How his workshop cuts a bar's end: a butt joint, square, straight through. */
+/** A mitred end: the two pieces meet on a 45° line, which is how a visible aluminium frame is joined. */
+export const CUT_END_MITRE = 'قص ٤٥°';
+/** A butt joint: square, straight through, and the rail sits between the uprights. */
 export const CUT_END_BUTT = '٩٠° قص مباشر';
+
+/** Which way the sash's corners are cut. */
+export type FrameJoint = 'mitre45' | 'butt90';
+/** The joint a project uses when it does not say: the trade's own, and the one whose mistake is recoverable. */
+export const DEFAULT_FRAME_JOINT: FrameJoint = 'mitre45';
 /** A pane is cut square to size. */
 export const CUT_END_SQUARE = 'مستقيم';
 
@@ -146,13 +153,19 @@ export function cutRows(
   face: 'glass' | 'panel' = 'glass',
   /** The pane's or board's thickness, mm, from the unit that owns it. */
   thicknessMm?: number,
+  /** How the corners are cut. Mitred, the rail runs the leaf's full width; butted, it sits between the uprights. */
+  joint: FrameJoint = DEFAULT_FRAME_JOINT,
 ): CutRow[] {
   if (!(leafW >= MIN_SASH_W) || !(leafH > 0)) return [];
   const sash = leafSash(leafW, leafH, s);
-  const rail = Math.max(0, leafW - sash.bar * 2);
+  const mitre = joint === 'mitre45';
+  // A mitred rail meets the upright in the corner, so it is cut to the leaf's own width; a butted rail stops a bar
+  // short at each end. The upright is the leaf's height either way — the corner eats into the rail, not the stile.
+  const rail = Math.max(0, mitre ? leafW : leafW - sash.bar * 2);
+  const endCut = mitre ? CUT_END_MITRE : CUT_END_BUTT;
   const rows: CutRow[] = [
-    { label, bar: 'قائمة', lengthMm: Math.round(leafH), count: 2, endCut: CUT_END_BUTT },
-    { label, bar: 'عارضة', lengthMm: Math.round(rail), count: 2, endCut: CUT_END_BUTT },
+    { label, bar: 'قائمة', lengthMm: Math.round(leafH), count: 2, endCut },
+    { label, bar: 'عارضة', lengthMm: Math.round(rail), count: 2, endCut },
   ];
   // The infill is cut to the REBATE, not to the opening: it runs behind the bars by the rebate on every side. This is
   // the first thing a workshop asks for, and it is the one size that cannot be measured off the elevation.

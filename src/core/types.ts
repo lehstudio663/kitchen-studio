@@ -299,9 +299,26 @@ export interface ProjectSettings {
    * on a phone the app runs `normal`.
    */
   quality?: 'normal' | 'high';
+  /**
+   * How the sash's corners are cut: a mitre at 45° (the trade's joint, and the default), or a butt joint at 90°.
+   *
+   * It decides a rail's length: mitred, the rail runs the leaf's full width and meets the upright in the corner;
+   * butted, it sits between the uprights and is a bar shorter at each end. On a 296 mm leaf with a 50 mm bar that is
+   * 100 mm on every rail — 13.8 m of bar across the owner's kitchen. The long piece can be cut down; the short one
+   * sends the fitter back to the shop, so 45° is the default and a shop that butts says so here.
+   */
+  frameJoint?: 'mitre45' | 'butt90';
+  /**
+   * The blocking rules the owner has decided to export past, and when he decided it.
+   *
+   * A blocking rule is a rule the sheet refuses to print past on its own; an entry here is the owner saying «أعرف،
+   * وصدّر». It is saved with the project so the decision survives a reload, and it is what the page mark is reporting
+   * on every page of the set.
+   */
+  overrides?: Array<{ rule: number; at: string }>;
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal' };
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45' };
 
 /**
  * A pillar standing in the room, mm in the room's own coordinates.

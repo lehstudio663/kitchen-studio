@@ -1,4 +1,4 @@
-import { cutRows, ALU_SECTION, CUT_END_SQUARE, MIN_SASH_W, STANDARD_BAR_MM, type CutPiece } from '../core/aluminium';
+import { cutRows, ALU_SECTION, CUT_END_SQUARE, DEFAULT_FRAME_JOINT, MIN_SASH_W, STANDARD_BAR_MM, type CutPiece } from '../core/aluminium';
 import { bidi, fmtMm } from '../core/format';
 import { frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { cornerFronts } from '../core/fronts';
@@ -69,6 +69,8 @@ const SECTION_TITLE: Record<CutPiece, string> = {
  * as, one leaf's worth of bars that do not add up.
  */
 export function cutListRows(p: Project): Row[] {
+  // The project says how its sash corners are cut; the list cuts the rail to that joint, not to a constant.
+  const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
   const bySize = new Map<string, Row>();
   const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string, u: Unit): void => {
     const unit = u.name;
@@ -81,7 +83,7 @@ export function cutListRows(p: Project): Row[] {
     const thick = face === 'glass' ? (u.glassThickness ?? GLASS_MM) : (u.panelThickness ?? PANEL_T);
     const rows = fr.kind === 'panel'
       ? [{ label, bar: 'بانل' as CutPiece, lengthMm: Math.round(fr.height), widthMm: Math.round(fr.width), thicknessMm: thick, count: 1, endCut: CUT_END_SQUARE }]
-      : cutRows(fr.width, fr.height, label, ALU_SECTION, face, thick);
+      : cutRows(fr.width, fr.height, label, ALU_SECTION, face, thick, joint);
     for (const r of rows) {
       const key = `${r.bar}|${r.lengthMm}|${r.widthMm ?? ''}|${r.endCut}|${r.thicknessMm ?? ''}`;
       const had = bySize.get(key);

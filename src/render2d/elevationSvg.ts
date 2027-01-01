@@ -4,7 +4,7 @@ import { applianceKindOf } from '../core/applianceNames';
 import { hoodDuctTop } from '../core/applianceParts';
 import { bidi, fmtMm } from '../core/format';
 import { wallLabel } from '../core/wallLabel';
-import { ALU_SECTION, cutRows, leafSash } from '../core/aluminium';
+import { ALU_SECTION, cutRows, leafSash, DEFAULT_FRAME_JOINT } from '../core/aluminium';
 import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware';
 import { cornerGrip, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
 import { endRadiusOf, frontsAreDrawn, frontsOf } from '../core/fronts2';
@@ -191,6 +191,8 @@ const ltr = (s: string): string => `\u2066${s}\u2069`;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 
 export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): string {
+  // The project's joint decides a rail's length: the same setting the cut list cuts to.
+  const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
   // The bar the leaf is drawn with is the bar the list is cut from: one number, ALU_SECTION.bar. The drawing used
   // to run at 45 while the list cut at 50, so the same leaf was two sizes on one sheet.
   const { fontScale = 2.2, showDimensions = true, frame = ALU_SECTION.bar } = opt;
@@ -429,7 +431,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="7" data-kind="handle"/>`);
         }
         if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
-        cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}درج ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
+        cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}درج ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }, 'glass', undefined, joint));
         hw.push({ kind: 'drawer', height: s.height, elevation: u.elevation, flap: false, drawerBox: u.drawerBox });
         // Handleless: the drawer is pulled by the grip groove along its top edge, the same groove the doors carry.
         // A screwed-on bar was never on this kitchen; the groove is what the workshop cuts in the rail.
@@ -464,7 +466,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         // The cut list is built from the same leaf the drawing just made: the bars a workshop cuts are the bars on
         // the wall, not a second count worked out somewhere else.
         if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
-        cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}ضلفة ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }));
+        cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}ضلفة ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }, 'glass', undefined, joint));
         hw.push({ kind: 'leaf', height: s.height, elevation: u.elevation, flap: s.hinge === 'top', flapMechanism: s.hinge === 'top' ? u.flapMechanism : undefined });
         // The hinge mark says which edge the leaf turns on: a short line down the hinge jamb for a side-hinged
         // door, and the same line turned across the top edge for a flap. Same stroke, same weight — the workshop

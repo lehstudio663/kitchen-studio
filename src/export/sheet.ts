@@ -13,6 +13,7 @@ import { planSvg } from '../render2d/planSvg';
 import { pickPrintedScale, STANDARD_SCALES } from '../render2d/paperScale';
 import { legendSvg } from '../render2d/legendSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
+import { unexplainedBlocks } from '../core/preflight';
 import { DIM_FLOOR_MM, elevationSvg, pickScale, TEXT_FLOOR_MM } from '../render2d/elevationSvg';
 import { pageInkBox, type TextMeasure } from './pageInk';
 import { freeUnitsSvg } from '../render2d/freeUnitsSvg';
@@ -1277,6 +1278,13 @@ export async function sheetPdf(
   // The mark every page carries when the set was exported past a blocking rule. Set before the first page is built,
   // because the frame draws it on each of them; cleared when the sheet is handed back.
   const over = progress?.overriddenRules ?? [];
+  // A blocking rule stops the export unless the caller says, by name, that it was overridden. The caller is the button,
+  // and the button asks first; a harness or a script that passes no rules gets no sheet, and the refusal names them.
+  const blocked = unexplainedBlocks(p, over);
+  if (blocked.length) {
+    const why = blocked.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}${r.messageAr ? ` — ${r.messageAr}` : ''}`).join(' · ');
+    throw new Error(`التصدير متوقف: ${blocked.length} قاعدة مانعة بدون تجاوز صريح — ${why}`);
+  }
   // The mark says the two things a craftsman needs from a page that can be separated from its report: that this set
   // was exported past a blocking rule, and where the rules are written out. Rule numbers are the app's language, not
   // the workshop's — «⚠ تجاوز — ص٢» is shorter than the numbers it replaces and says more, and it fits the 37 mm the

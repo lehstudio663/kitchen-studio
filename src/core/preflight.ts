@@ -158,6 +158,20 @@ export function exportBlocks(p: Project): RuleResult[] {
   return preflight(p).filter((r) => r.status === 'fail');
 }
 
+/**
+ * The blocking rules nobody has decided about.
+ *
+ * A rule that says «يمنع التصدير» and then lets the export through is a guard that says one thing and does another: the
+ * sheet printed «يمنع التصدير 2» at the head of a 65-page set and carried «⚠ تجاوز» on every page of it, with nothing in
+ * the project recording that anyone chose that. An override is a decision, so it has to be an argument — the button
+ * passes the rules the owner confirmed — and a caller that passes none gets the export refused, with the rules named.
+ */
+export function unexplainedBlocks(p: Project, allowed: readonly number[] = []): RuleResult[] {
+  const ok = new Set(allowed);
+  for (const o of p.settings?.overrides ?? []) ok.add(o.rule);
+  return exportBlocks(p).filter((r) => !ok.has(r.rule));
+}
+
 export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   const out: RuleResult[] = [];
   const refs = unitRefs(p);
