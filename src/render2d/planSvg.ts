@@ -294,7 +294,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         }
         return;
       }
-      if (w < 380) return; // no room for a name: better none than a cut one
+      // No guard on the unit's width here. This line used to read «no room for a name: better none than a cut one» and
+      // returned — back when the plan printed NAMES. Names are gone; the badge is the number, and the number was being
+      // killed with the name: a 250 mm base got no badge at all, the unit table printed its row, and a workshop holding
+      // the two had a unit with a number and a plan with no such unit. A missing number is worse than a tight one,
+      // because a tight one can be read and a missing one cannot be noticed. The badge moves out and takes a leader.
       const halo = `stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round"`;
       // A corner's name carries its own sizes; inside the bend only the short name fits.
       const label = u.shape === 'corner' ? u.name.split(' ')[0]! : u.name;
@@ -1215,7 +1219,13 @@ export function dropOverlappingText(svg: string): string {
     const w = Math.max(size * 0.5, text.length * size * 0.56);
     const cx = +x[1]!, cy = +y[1]!;
     const dim = /class="dimtxt"/.test(el);
-    return { x0: cx - w / 2, y0: cy - size * 0.62, x1: cx + w / 2, y1: cy + size * 0.62, dim };
+    // A label on a wall that runs up the page is printed rotated 90°, and its footprint is the box TURNED. Measured
+    // unrotated it says a 3-glyph «250» is 3 wide and one tall when the paper has it one wide and three tall — and this
+    // function does not only measure, it DELETES: a false overlap here drops a number off the sheet. Seven labels on the
+    // plan are rotated; «250» and «20» read as overlapping sideways and do not overlap at all once turned.
+    const turned = /rotate\(\s*-?(90|270)/.test(el);
+    const hw = (turned ? size * 0.62 : w / 2), hh = (turned ? w / 2 : size * 0.62);
+    return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh, dim };
   };
   const kept: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
   const hit = (b: { x0: number; y0: number; x1: number; y1: number }) =>
