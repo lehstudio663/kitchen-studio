@@ -86,7 +86,14 @@ await sleep(2500);
  * widened by one pixel so the antialiasing on either side of the edge is out too; a change to a colour or a body
  * covers thousands of interior pixels, not a hairline.
  */
-const compare = (a, b) => page.evaluate(async ([pa, pb, delta, edgeDelta]) => {
+const compare = async (a, b) => {
+  try {
+    return await compareInPage(a, b);
+  } catch (e) {
+    await die(`the in-page comparison failed: ${e && e.message ? e.message : e}`);
+  }
+};
+const compareInPage = (a, b) => page.evaluate(async ([pa, pb, delta, edgeDelta]) => {
   const load = (b64) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
   const [ia, ib] = await Promise.all([load(pa), load(pb)]);
   if (ia.width !== ib.width || ia.height !== ib.height) return { size: `${ia.width}x${ia.height} vs ${ib.width}x${ib.height}`, differ: -1, maxDelta: -1, colours: -1 };
@@ -159,6 +166,10 @@ const shoot = async (v, target) => {
 const STATE_PATH = join(REF_DIR, 'views.json');
 const saved = existsSync(STATE_PATH) && !UPDATE ? JSON.parse(readFileSync(STATE_PATH, 'utf8')) : null;
 if (!UPDATE && !saved) await die(`no camera state at ${STATE_PATH}: run with UPDATE=1 once to record the angles and targets`);
+
+const dims = await page.evaluate(() => { const c = document.querySelector('.stage canvas'); return c ? { w: c.width, h: c.height } : null; });
+if (!dims) await die('no canvas element to measure');
+console.log(`canvas pixels: ${dims.w}x${dims.h} = ${dims.w * dims.h}`);
 
 const shots = [];
 for (let v = 0; v < VIEWS.length; v += 1) shots.push(await shoot(VIEWS[v], saved ? saved[v].target : null));
