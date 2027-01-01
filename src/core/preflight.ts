@@ -110,6 +110,9 @@ const nodata = (rule: number, why: string): RuleResult => ({
   noData: true,
 });
 
+/** The Arabic title of a rule, by number: the sheet prints it beside the number when an export is overridden. */
+export function ruleTitle(n: number): string { return TITLES[n] ?? ''; }
+
 /** What the exported sheet has to say about itself for the page guards to run. */
 export interface SheetEvidence {
   pages: Array<{

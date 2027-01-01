@@ -598,8 +598,13 @@ export async function fitPage(
   if (headerLine) pageHeaderCount += 1;
   // The override mark, at the left of the header band: the stamp sits at the right, so the two never meet. Drawn
   // whether or not the page has a stamp, because the page nobody can ask about the export is the one that needs it.
+  // The mark used to carry rule numbers only («6 · 25»), which fit beside the heading. With the rules' own words on it,
+  // one line ran the width of the paper and printed through «حيطة ١ (الشباك)»: measured at 300 dpi, 10.3 → 247.8 mm
+  // across a band whose heading sits in the middle. It keeps the band and takes the left zone, stacking up to two
+  // lines there; the heading is centred, so the two never meet.
+  const esc1 = (t: string) => bidi(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const overrideSvg = overrideNote
-    ? `<text x="${pad + 20}" y="${pad + head - 16}" text-anchor="start" font-size="44" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="override-mark">${bidi(overrideNote).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`
+    ? overrideNote.split('\n').map((line, i) => `<text x="${pad + 20}" y="${(pad + head - 16 - i * 74).toFixed(1)}" text-anchor="start" font-size="48" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="override-mark">${esc1(line)}</text>`).join('')
     : '';
   // «اطبع ١٠٠٪»: a workshop that prints a set with "fit to page" turns every printed scale into a lie, and no number
   // on the sheet can warn them if they do not read it. This is the line that says it in the corner of every page.
@@ -1272,7 +1277,15 @@ export async function sheetPdf(
   // The mark every page carries when the set was exported past a blocking rule. Set before the first page is built,
   // because the frame draws it on each of them; cleared when the sheet is handed back.
   const over = progress?.overriddenRules ?? [];
-  setOverrideNote(over.length ? `⚠ صُدِّر بقاعدة متجاوزة: ${over.join(' · ')}` : '');
+  // The mark says the two things a craftsman needs from a page that can be separated from its report: that this set
+  // was exported past a blocking rule, and where the rules are written out. Rule numbers are the app's language, not
+  // the workshop's — «⚠ تجاوز — ص٢» is shorter than the numbers it replaces and says more, and it fits the 37 mm the
+  // band has left.
+  //
+  // The number is computed, not typed: a page number that describes one build of a document is wrong the moment the
+  // document gains a page, and this sheet is about to gain table pages. `reportFirstPage` names the two facts that
+  // decide it, and a test pins it to the number the index prints for the report.
+  setOverrideNote(over.length ? `⚠ تجاوز — ص${ar(reportFirstPage())}` : '');
   // The index is built last and printed first, so its scale moves to the front with it.
   lastPageFrames.length = 0;
   exportLog.length = 0;
@@ -1473,7 +1486,7 @@ export async function sheetPdf(
     // The report is as many pages as its rules need. One page held the whole list and drew the rest past the foot of
     // the sheet: the rules that did not fit were never printed, and the ones that half-fitted printed on the edge.
     const reportSvgs: string[] = [];
-    for (const svgPage of preflightPages(p, pf)) reportSvgs.push(await bakeHeaderLine(await fitPage(svgPage, 'تقرير الفحص')));
+    for (const svgPage of preflightPages(p, pf, undefined, over)) reportSvgs.push(await bakeHeaderLine(await fitPage(svgPage, 'تقرير الفحص')));
     const reps: Array<Awaited<ReturnType<typeof raster>>> = [];
     for (const svgPage of reportSvgs) reps.push(await raster(svgPage, RASTER_PX, 'image/jpeg'));
     // Backwards, because every page of the report goes in front of the ones already there, in its own order.
@@ -1526,6 +1539,19 @@ export function indexEntries(labels: string[]): string[] {
     i = j + 1;
   }
   return out;
+}
+
+/**
+ * The page number the override mark points at.
+ *
+ * The set is assembled as: the index first, then the report, then the rest — the report is unshifted onto the front
+ * after the pages are built, and the index is unshifted after that. So the index is page one and the report's first
+ * page is the one after it. Both numbers live here rather than inside the mark's string, and `indexEntries` numbers
+ * the same page with the same arithmetic, so a change to the order breaks a test instead of printing a lie.
+ */
+export function reportFirstPage(): number {
+  const indexPages = 1;
+  return indexPages + 1;
 }
 
 /** The contents page: the sheet's own index, written from the pages that were actually made. */

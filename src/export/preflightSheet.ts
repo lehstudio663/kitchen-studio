@@ -1,5 +1,5 @@
 import { bidi } from '../core/format';
-import { preflight, type RuleResult } from '../core/preflight';
+import { preflight, ruleTitle, type RuleResult } from '../core/preflight';
 import type { Project } from '../core/types';
 
 /**
@@ -122,7 +122,7 @@ function wrap(text: string, width: number, size = WORD): string[] {
  * rules reach the paper. So the rows are measured first, and what does not fit continues on the next page with the same
  * header.
  */
-export function preflightPages(p: Project, results: RuleResult[] = preflight(p), date = new Date()): string[] {
+export function preflightPages(p: Project, results: RuleResult[] = preflight(p), date = new Date(), overridden: number[] = []): string[] {
   const fails = results.filter((r) => r.status === 'fail').length;
   const warns = results.filter((r) => r.status === 'warn').length;
   const noteW = W - PAD * 2 - VERDICT_W - 60;
@@ -133,7 +133,14 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
     // The row is as tall as the words in it. A fixed row height with a floor-lifted face is the fault this replaces.
     return { r, c, lines, rowH: lines.length * LINE + 30 };
   });
-  const top = PAD + 230;
+  // The rules that were overridden, in words, at the head of the report. The page mark carries only the numbers —
+  // it has the header band's left zone, 37 mm of paper, and the rules' own titles do not fit there at any size a bench
+  // can read (measured: the longest title on three rules ran 237 mm across a 297 mm page). This page has the width, and
+  // it is the page whose whole subject is the rules, so the paper says what was overridden here and flags it there.
+  // The rule's own title here; its message — the unit names and the 300 mm — is already printed on the rule's row
+  // further down this page, so repeating it in the block would print the same sentence twice.
+  const overrideLines = overridden.flatMap((n) => wrap(`⚠ متجاوز: ${n} — ${ruleTitle(n)}`, noteW));
+  const top = PAD + 230 + (overrideLines.length ? overrideLines.length * LINE + 30 : 0);
   const bottom = H - PAD;
   const pages: Array<typeof rows> = [];
   let page: typeof rows = [];
@@ -186,6 +193,9 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
       else runs.push({ t: field, c: '#444', g: 0 });
     });
     const lineJson = encodeURIComponent(JSON.stringify({ fs: SUB_FS, y: PAD + 150, right: W - PAD, runs }));
+    overrideLines.forEach((ln, i) => {
+      out.push(`<text x="${W - PAD}" y="${(PAD + 200 + WORD * 0.72 + i * LINE).toFixed(1)}" text-anchor="end" font-size="${WORD}" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="override-report">${esc(bidi(ln))}</text>`);
+    });
     let y = top;
     for (const { r, c, lines, rowH } of rowsOnPage) {
       out.push(`<rect x="${PAD}" y="${y}" width="${W - PAD * 2}" height="${rowH}" rx="10" fill="${c.bg}" stroke="${c.ink}" stroke-width="3"/>`);
