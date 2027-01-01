@@ -88,7 +88,7 @@ import { designTakeoff, designTakeoffCsv, takeoffMm, type TakeoffLabels } from '
 import { addPoint, removePoint, updatePoint, setFinish, setFinishes } from '../model/commands';
 import { Store, type Tab } from './store';
 import { strings, type Strings } from './strings';
-import { NumField, Select } from './widgets';
+import { NumField, OptionalNumField, Select } from './widgets';
 
 export function useStore(store: Store): void {
   useSyncExternalStore(store.subscribe, store.getVersion);
@@ -231,6 +231,10 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
       <div className="grid2" data-testid="fill-settings">
         <NumField label={t.winClear} value={settingsOf(p).windowClearance} min={0} onCommit={(n) => store.apply(setSettings({ windowClearance: n }))} />
         <NumField label={t.minUnit} value={settingsOf(p).minUnitWidth} min={0} onCommit={(n) => store.apply(setSettings({ minUnitWidth: n }))} />
+        {/* «طول البار»: the stock length the bars are bought in. It was a constant 6000 printed as a fact; it is a
+            purchase order, so it is a field he fills — and the cut list says «فرض» until he does. */}
+        <OptionalNumField testId="bar-length" label="طول البار (مم)" value={settingsOf(p).barMm} min={500} emptyLabel="مش متحدد — فرض ٦٠٠٠"
+          hint="الطول اللي بتشتري بيه البار. فاضي = ٦٠٠٠ مفترض، والقايمة بتقول إنه فرض." onCommit={(n) => store.apply(setSettings({ barMm: n }))} />
         <button
           data-testid="quality-toggle"
           onClick={() => store.apply(setSettings({ quality: (settingsOf(p).quality ?? 'normal') === 'high' ? 'normal' : 'high' }))}
@@ -669,11 +673,15 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 <div className="grid2">
                   {Array.from({ length: Math.min(4, Math.max(1, Math.round(u.leaves ?? u.doors ?? 1))) }, (_, i) => (
                     <Select key={i} testId={`unit-leaf-hinge-${i}`} label={`${t.leafW} ${i + 1}`}
-                      value={u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right')}
-                      options={[['left', 'شمال'], ['right', 'يمين']] as Array<['left' | 'right', string]>}
+                      // «مش متحدد» is the state of a leaf nobody has chosen a side for. The field used to show the
+                      // drawing's own left/right alternation as if it were his choice, so a unit that needed a decision
+                      // looked finished — and the paper printed «شمال» on a side no one had picked.
+                      value={u.leafHinges?.[i] ?? ''}
+                      options={[['', 'مش متحدد'], ['left', 'شمال'], ['right', 'يمين']] as Array<['' | 'left' | 'right', string]>}
                       onChange={(v) => {
-                        const cur = [...(u.leafHinges ?? Array.from({ length: Math.max(1, Math.round(u.leaves ?? u.doors ?? 1)) }, (_, k) => (k % 2 === 0 ? 'left' : 'right') as 'left' | 'right'))];
-                        cur[i] = v;
+                        const n = Math.max(1, Math.round(u.leaves ?? u.doors ?? 1));
+                        const cur: Array<'left' | 'right' | null> = Array.from({ length: n }, (_, k) => u.leafHinges?.[k] ?? null);
+                        cur[i] = v === '' ? null : v;
                         up({ leafHinges: cur });
                       }} />
                   ))}
@@ -759,7 +767,9 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
                 </button>
               </div>
             )}
-            <Select label="المقبض" value={u.handleStyle ?? 'none'} options={[['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة'], ['bar', 'بار (نحاس / فضي / أسود)']]} onChange={(v) => up({ handleStyle: v === 'integrated' ? 'integrated' : v === 'bar' ? 'bar' : 'none', barColour: v === 'bar' ? (u.barColour ?? '#B08D57') : undefined })} />
+            {/* «من غير مقبض» was what the control showed for a unit whose handle was never chosen: the default read
+                as a decision, so he had no way to see that the kitchen still needed one. Empty is its own state now. */}
+            <Select label="المقبض" value={u.handleStyle ?? ''} options={[['', 'مش متحدد'], ['none', 'من غير مقبض ظاهر'], ['integrated', 'مدمج — بروفايل بعرض الضلفة'], ['bar', 'بار (نحاس / فضي / أسود)']] as Array<['' | 'none' | 'integrated' | 'bar', string]>} onChange={(v) => up({ handleStyle: v === '' ? undefined : v, barColour: v === 'bar' ? (u.barColour ?? '#B08D57') : undefined })} />
             {u.handleStyle === 'bar' && (
               <Select label="لون البار" value={u.barColour ?? '#B08D57'} options={[['#B08D57', 'نحاس'], ['#C3C7CB', 'فضي'], ['#141414', 'أسود']]} onChange={(v) => up({ barColour: v })} />
             )}
@@ -1447,6 +1457,13 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
     // His answer is saved with the project: the sheet refuses to print past a blocking rule unless the file itself says
     // he decided to. A decision that lives only in this call is a decision the next export does not have.
     if (failed.length) store.apply((cur) => recordOverrides(cur, failed.map((r) => r.rule)));
+    // The export reads the project that CARRIES his answer.
+    //
+    // `store.apply` writes a new project into the store, and `p` is the one this handler closed over — the file from
+    // before the question was asked. Measured: on a project with a blocking rule, confirming «صدّر على أي حال» recorded
+    // the decision and then the export threw «التصدير متوقف: قاعدة مانعة بدون تجاوز صريح» — the button he pressed did
+    // nothing but write a note to a file it was not reading. The decision and the sheet have to be the same file.
+    const forExport = store.project;
     setBusy('pdf');
     const startedAt = performance.now();
     let drawn = 0;
@@ -1456,13 +1473,16 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
       // The frame comes from the view the app already has. The detached render this used to call mounted a SECOND
       // WebGL view for every capture, and the second mount took the tab down (`Target closed` at 16.8 s) - which is
       // «التطبيق وقع» the second time he exports. One context, the live one, is the only one this page gets.
-      const { shot, stale } = await paperFrameFor(p, onShot, lastPaperShot, lastPaperShotSig);
+      const { shot, stale } = await paperFrameFor(forExport, onShot, lastPaperShot, lastPaperShotSig);
       // The end of the bar, worked out from the model before the first page is drawn: a count with no total is a
       // spinner with a number in it.
-      const total = sheetPageTotal(p, { shot: !!shot });
+      const total = sheetPageTotal(forExport, { shot: !!shot });
       setPage({ done: 0, label: '', total });
-      const bytes = await sheetPdf(p, shot, undefined, {
-        onPage: (done, label) => { drawn = done; setPage({ done, label, total }); },
+      const bytes = await sheetPdf(forExport, shot, undefined, {
+        // The bar's end is an estimate made before the first page is drawn, and a page the estimate did not expect
+        // would leave the bar short of its own end. It grows to meet the pages that actually arrive: the count is the
+        // truth, the estimate is only what we thought it would be.
+        onPage: (done, label) => { drawn = done; setPage({ done, label, total: Math.max(total, done) }); },
         cancelled: () => stopExport.current,
         // The set is promised with the perspective page in it. A frame that comes back blank is asked for once more
         // from the live view, and if that fails too the export stops and names the page instead of shipping a set
@@ -1472,7 +1492,7 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
         // A set exported past a red rule says so on every page it carries.
         overriddenRules: failed.map((r) => r.rule),
       });
-      downloadBytes(`${p.name}-sheet.pdf`, bytes, 'application/pdf');
+      downloadBytes(`${forExport.name}-sheet.pdf`, bytes, 'application/pdf');
       // Recorded after the file is handed over, so the number covers the whole job and not just the drawing of it.
       lastExport.ms = Math.round(performance.now() - startedAt);
       lastExport.pages = drawn;
