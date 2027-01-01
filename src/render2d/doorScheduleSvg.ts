@@ -27,6 +27,15 @@ export interface DoorRow {
 
 const handleName = (style: string | undefined): string =>
   style === 'integrated' ? 'بروفايل مدمج' : style === 'bar' ? 'بار' : 'من غير مقبض';
+/**
+ * A value the model does not hold is not a value the paper may print.
+ *
+ * The hinge column printed «شمال» and «يمين» for every leaf: `frontsOf` fills an unchosen side with a left/right
+ * alternation, so the schedule printed the drawing's fallback as the designer's decision. The workshop builds to this
+ * table, and a door hung the wrong way is a door re-made. Until the model holds the field, the cell says so.
+ */
+const NOT_RECORDED = 'غير محددة';
+const notRecordedHandle = 'غير محدد';
 
 export function doorRows(p: Project): DoorRow[] {
   const out: DoorRow[] = [];
@@ -49,8 +58,8 @@ export function doorRows(p: Project): DoorRow[] {
           unit: named(u), where: `ضلفة ${leaf.side}`,
           widthMm: widths[li]!, heightMm: roundHalfMm(leaf.height),
           face: (leaf.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
-          hinge: u.doorSide === 'B' ? 'ناحية B' : 'ناحية A',
-          handle: handleName(u.handleStyle),
+          hinge: u.doorSide === 'B' ? 'ناحية B' : u.doorSide === 'A' ? 'ناحية A' : NOT_RECORDED,
+          handle: u.handleStyle === undefined ? notRecordedHandle : handleName(u.handleStyle),
         });
       }
       continue;
@@ -67,8 +76,9 @@ export function doorRows(p: Project): DoorRow[] {
         widthMm: leafWidths[i]!,
         heightMm: roundHalfMm(fr.height),
         face: (fr.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
-        hinge: fr.hinge === 'top' ? 'فوق' : fr.hinge === 'right' ? 'يمين' : fr.hinge === 'left' ? 'شمال' : '—',
-        handle: handleName(u.handleStyle),
+        // A side nobody chose is not a side: `hingeAssumed` says the left/right above is the drawing's own alternation.
+        hinge: fr.hingeAssumed ? NOT_RECORDED : fr.hinge === 'top' ? 'فوق' : fr.hinge === 'right' ? 'يمين' : fr.hinge === 'left' ? 'شمال' : '—',
+        handle: u.handleStyle === undefined ? notRecordedHandle : handleName(u.handleStyle),
       });
     });
   }
@@ -133,6 +143,10 @@ export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string
       // The reveal is not on the sheet anywhere: a workshop searched all 63 pages for «2.5» and found only the 20 mm
       // spacer, so the only number that explains why a row of leaves does not add up to its cabinet was missing from
       // the page. One line under the table, not a column: 69 rows of «٢٫٥» is noise, one line is the rule.
+      // A column that says «غير محددة» has to say why, on the page, or it reads as a table with holes in it.
+      + (rows.some((r) => r.hinge === NOT_RECORDED || r.handle === notRecordedHandle)
+        ? `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 60}" text-anchor="start" direction="rtl" font-size="56" fill="#B4552A" data-kind="door-not-recorded-note">${esc(bidi('ناحية المفصلة والمقبض غير مسجلة في الموديل — تُحدد قبل التصنيع'))}</text>`
+        : '')
       + `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 130}" text-anchor="start" direction="rtl" font-size="56" fill="#3b4652" data-kind="door-gap-note">${esc(bidi(`الفاصل الأمامي ${fmtMm(FRONT_GAP)} مم بين كل ضلفتين — الضلفة الأخيرة بالطرح`))}</text>`
       + `</svg>`);
   }

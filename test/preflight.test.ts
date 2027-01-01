@@ -144,8 +144,8 @@ test('5: a door whose side nobody chose is unmeasured, it does not pass', () => 
   };
   const r = rule(p, 5);
   assert.equal(r.status, 'nodata', 'a side the model does not hold is unmeasured, not a green light');
-  assert.match(r.messageAr, /مفصّلتها مفترضة/);
-  assert.match(r.messageAr, /2 ضلفة مفصّلتها مفترضة/, 'the count is the doors, not the units');
+  assert.match(r.messageAr, /مفصّلتها افتراضية/);
+  assert.match(r.messageAr, /2 ضلفة مفصّلتها افتراضية/, 'the count is the doors, not the units');
 });
 
 test('5: a unit whose front is not drawn but carries leaves is named, not skipped', () => {
@@ -261,4 +261,21 @@ test('19: a panel is not a unit, and the patch does not turn every rule grey', (
     }],
   };
   assert.equal(rule(p, 19).status, 'pass', 'a 10 mm panel is a panel, not an impossible cabinet');
+});
+
+test('5: one key per kind of cabinet, and the tally says what its number is', () => {
+  // «قاعده» and «قاعدة» are one cabinet. Counted by the raw name they were two kinds — 2 + 1 for a kitchen that has 3 —
+  // so every tally read off this line was wrong, and a workshop sorting by the name built two piles for one.
+  const p: Project = {
+    ...createProject({ name: 't', width: 4100, length: 3600 }),
+    units: [
+      { shape: 'straight', id: 'a', name: 'قاعده', category: 'base', wall: 0, along: 0, width: 800, depth: 600, height: 850, elevation: 0, doors: 1 },
+      { shape: 'straight', id: 'b', name: 'قاعدة', category: 'base', wall: 0, along: 800, width: 800, depth: 600, height: 850, elevation: 0, doors: 2 },
+    ],
+  };
+  const r = rule(p, 5);
+  assert.equal(r.status, 'nodata');
+  assert.equal((r.messageAr.match(/قاعد/g) ?? []).length, 1, `two spellings of one kind: «${r.messageAr}»`);
+  assert.match(r.messageAr, /قاعده \d+/, 'the two spellings add up to one figure');
+  assert.ok(!/…و\d+ وحدة/.test(r.messageAr), 'a cut list ends with what the number counts');
 });

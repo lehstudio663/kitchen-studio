@@ -11,7 +11,7 @@ import { unitRefs } from './unitRef';
 import { checkProject } from './checks';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { cornerMechInfo, cornerMechOf } from './corner';
-import { applianceKindOf } from './applianceNames';
+import { applianceKindOf, plainName } from './applianceNames';
 import { unitNumbers } from './numbering';
 import { applianceVolumes, countsAsCabinet, storageOf } from './storage';
 import { DEFAULT_SETTINGS } from './types';
@@ -256,7 +256,11 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
     // page printed «٥٨ ضلفة جهة فتحها غير محددة» in the same file. Counted exactly as that page counts it, so the two
     // numbers are one number.
     let assumed = 0;
-    const assumedIn: string[] = [];
+    // One key per kind of cabinet, not per spelling. «قاعده» and «قاعدة» are the same cabinet and were counted as two
+    // kinds — 2 + 1 where the kitchen has 3 — so any tally read off this line was wrong, and a workshop sorting by the
+    // name would build two piles for one. `plainName` is the model's own normaliser (it folds ة/ه, أ/ا, ى/ي and the
+    // diacritics), so the key here and the key the appliance lookup uses are the same key.
+    const byKind = new Map<string, { label: string; n: number }>();
     // A unit whose front is not drawn is skipped below, and that skip is only honest while it has no leaves: a panel, a
     // niche and an open shelf have no door. If one of them ever carries a leaf, its doors are counted by nobody — the
     // sheet prints them and no rule answers for them — so it is named here instead of passing in silence.
@@ -264,7 +268,13 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
     for (const u of p.units) {
       if (u.flap) continue;
       const n = frontsOf(u).filter((f) => f.kind === 'leaf' && f.hingeAssumed).length;
-      if (n) { assumed += n; assumedIn.push(`${u.name}: ${n}`); }
+      if (n) {
+        assumed += n;
+        const key = plainName(u.name);
+        const seen = byKind.get(key);
+        // The first spelling met is the label: the sheet prints the owner's own word, not a normalised one.
+        if (seen) seen.n += n; else byKind.set(key, { label: u.name.trim(), n });
+      }
     }
     for (const u of p.units) {
       if (!frontsAreDrawn(u)) continue;
@@ -287,13 +297,17 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
         }
       }
     }
+    // The tally as the sheet prints it: the biggest kinds first, five of them, and the rest in one figure that says
+    // what it is. «…و9 وحدة» was a list cut in the middle with a number hanging off the end.
+    const kinds = [...byKind.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'ar'));
+    const tally = `${kinds.slice(0, 5).map((k) => `${k.label} ${k.n}`).join(' · ')}${kinds.length > 5 ? ` · +${kinds.length - 5} أنواع أخرى` : ''}`;
     out.push(bad.length
       ? { rule: 5, titleAr: TITLES[5]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
       : assumed > 0
         ? {
           rule: 5, titleAr: TITLES[5]!, status: 'nodata', noData: true,
-          messageAr: `مفيش بيانات: ${assumed} ضلفة مفصّلتها مفترضة (شمال/يمين بالتبادل) — محتاجة اختيار · ${assumedIn.slice(0, 5).join(' · ')}${assumedIn.length > 5 ? ` · …و${assumedIn.length - 5} وحدة` : ''} · محتاج بيانات في الموديل`,
-          walls: [], unitIds: [], unitNames: assumedIn.map((x) => x.split(':')[0]!),
+          messageAr: `مفيش بيانات: ${assumed} ضلفة مفصّلتها افتراضية (شمال/يمين بالتبادل) — محتاجة اختيار: ${tally} · محتاج بيانات في الموديل`,
+          walls: [], unitIds: [], unitNames: [...byKind.values()].map((k) => k.label),
         }
         : hidden.length
           ? {
