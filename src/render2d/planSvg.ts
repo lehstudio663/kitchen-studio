@@ -261,8 +261,26 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           const edge = frameToWorld(f, mid, depthOf(u));
           out.push(`<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (bx - edge.x) * 0.5).toFixed(1)}" y2="${(edge.y + (by - edge.y) * 0.5).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`);
         } else {
+          // A corner has no wall frame to step out from, so its badge sits at its centroid — and a centroid that falls
+          // outside the L is a badge in the room with nothing tying it to the cabinet. It gets a line to its own body,
+          // the same way every other outside badge does.
           const c = centroid(fp);
           bx = c.x; by = c.y;
+          let best = fp[0]!, bestD = Infinity;
+          for (let i = 0; i < fp.length; i++) {
+            const a8 = fp[i]!, b8 = fp[(i + 1) % fp.length]!;
+            const dxs = b8.x - a8.x, dys = b8.y - a8.y;
+            const l2 = dxs * dxs + dys * dys || 1;
+            const tt = Math.max(0, Math.min(1, ((bx - a8.x) * dxs + (by - a8.y) * dys) / l2));
+            const qx = a8.x + tt * dxs, qy = a8.y + tt * dys;
+            const d = Math.hypot(qx - bx, qy - by);
+            if (d < bestD) { bestD = d; best = { x: qx, y: qy }; }
+          }
+          if (bestD > r) {
+            const ddx = bx - best.x, ddy = by - best.y;
+            const dd3 = Math.hypot(ddx, ddy) || 1;
+            out.push(`<line x1="${best.x.toFixed(1)}" y1="${best.y.toFixed(1)}" x2="${(bx - (ddx / dd3) * (r + 4)).toFixed(1)}" y2="${(by - (ddy / dd3) * (r + 4)).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`);
+          }
         }
         const wallNo = numbers.get(u.id);
         if (wallNo !== undefined) {
@@ -348,7 +366,9 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           const reach = Math.max(...fp.map((q) => Math.hypot(q.x - cx0, q.y - cy0))) + r + 40;
           const p2 = { x: cx0 + (dx / len) * reach, y: cy0 + (dy / len) * reach };
           bx = p2.x; by = p2.y;
-          badgeLeader = `<line x1="${cx0.toFixed(1)}" y1="${cy0.toFixed(1)}" x2="${(cx0 + (p2.x - cx0) * 0.55).toFixed(1)}" y2="${(cy0 + (p2.y - cy0) * 0.55).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
+          const cdx = p2.x - cx0, cdy = p2.y - cy0;
+          const cd = Math.hypot(cdx, cdy) || 1;
+          badgeLeader = `<line x1="${cx0.toFixed(1)}" y1="${cy0.toFixed(1)}" x2="${(p2.x - (cdx / cd) * (r + 4)).toFixed(1)}" y2="${(p2.y - (cdy / cd) * (r + 4)).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
         }
         if (fullOfSymbol && u.shape === 'straight' && frames[u.wall]) {
           const f = frames[u.wall]!;
@@ -356,9 +376,46 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           const p2 = frameToWorld(f, along, u.depth + r + 30);
           const edge = frameToWorld(f, along, u.depth);
           bx = p2.x; by = p2.y;
-          badgeLeader = `<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (p2.x - edge.x) * 0.45).toFixed(1)}" y2="${(edge.y + (p2.y - edge.y) * 0.45).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
+          // The line runs from the body's edge to the badge's own edge. It used to stop 45% of the way, which left the
+          // badge floating with a stub beside it — the drawing said «this number belongs somewhere near here».
+          const ldx = p2.x - edge.x, ldy = p2.y - edge.y;
+          const ld = Math.hypot(ldx, ldy) || 1;
+          const ex = p2.x - (ldx / ld) * (r + 4), ey = p2.y - (ldy / ld) * (r + 4);
+          badgeLeader = `<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
         }
+        // Whatever branch placed it, a badge that ended up outside its own body is tied to it by a line: «either inside
+        // the unit, or joined to it» is the rule the sheet can keep (the two layers share their space in plan, so
+        // «never over another unit» is not a rule anybody can meet). One check here covers every path that places one.
+        if (!badgeLeader) {
+          const inside = (() => {
+            let c = false;
+            for (let i = 0, j = fp.length - 1; i < fp.length; j = i++) {
+              const a6 = fp[i]!, b6 = fp[j]!;
+              if ((a6.y > by) !== (b6.y > by) && bx < ((b6.x - a6.x) * (by - a6.y)) / (b6.y - a6.y) + a6.x) c = !c;
+            }
+            return c;
+          })();
+          if (!inside) {
+            let best = fp[0]!, bestD = Infinity;
+            for (let i = 0; i < fp.length; i++) {
+              const a7 = fp[i]!, b7 = fp[(i + 1) % fp.length]!;
+              const dxs = b7.x - a7.x, dys = b7.y - a7.y;
+              const l2 = dxs * dxs + dys * dys || 1;
+              const tt = Math.max(0, Math.min(1, ((bx - a7.x) * dxs + (by - a7.y) * dys) / l2));
+              const qx = a7.x + tt * dxs, qy = a7.y + tt * dys;
+              const d = Math.hypot(qx - bx, qy - by);
+              if (d < bestD) { bestD = d; best = { x: qx, y: qy }; }
+            }
+            const ddx = bx - best.x, ddy = by - best.y;
+            const dd2 = Math.hypot(ddx, ddy) || 1;
+            badgeLeader = `<line x1="${best.x.toFixed(1)}" y1="${best.y.toFixed(1)}" x2="${(bx - (ddx / dd2) * (r + 4)).toFixed(1)}" y2="${(by - (ddy / dd2) * (r + 4)).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
+          }
+        }
+        // `badgeLeader` was built here and never printed: the badge stood outside its unit with the line that ties it
+        // to the unit in a string nobody pushed. Measured on the 2400 fixture: 3 badges outside their own body with no
+        // leader, and 13 on the owner's — every one of them a badge this branch had already decided to give a leader.
         out.push(
+          badgeLeader +
           `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${esc(refs.get(u.id) ?? '')}" data-pts="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}${wallLayer ? ' data-layer="wall"' : ''}>` +
             (wallLayer
               ? `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
@@ -972,6 +1029,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   const moved = new Map<string, { cx: number; cy: number; leader: string }>();
   for (const m of svg.matchAll(/<g data-kind="unit-badge"[^>]*data-pts="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)) {
     const group = m[0], unitPts = m[1]!, inner = m[2]!;
+    const ownId = /data-id="([^"]+)"/.exec(group)?.[1] ?? '';
     const mustBeOutside = /data-outside="1"/.test(group);
     const cx = +(/<circle cx="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
     // The circle's own attributes: «cy» is the second one, so a pattern anchored on «<circle cy» never matched and every
@@ -981,8 +1039,42 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
     const body = /<text[^>]*>([^<]*)<\/text>/.exec(inner)?.[1] ?? '';
     if (!r) continue;
     const box = (x: number, y: number): InkRect => ({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
-    if (free(box(cx, cy), unitPts)) { placed.push(box(cx, cy)); continue; }
     const poly = unitPts.trim().split(/\s+/).map((q) => q.split(',').map(Number)).filter((q) => q.length === 2);
+    if (free(box(cx, cy), unitPts)) {
+      placed.push(box(cx, cy));
+      // A badge that did not need to move can still be sitting over a cabinet that is not its own — a wall unit's
+      // badge lands on the base run beneath it, and the paper then reads «7» over a corner. The rule the sheet can keep
+      // is not «never over another unit» (the two layers share their space and always will): it is «either inside its
+      // own body, or tied to it by a line». This is the second half of that rule for the badges that never moved.
+      const insideOwn = poly.length >= 3 && (() => {
+        let c = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const a4 = poly[i]!, b4 = poly[j]!;
+          if ((a4[1]! > cy) !== (b4[1]! > cy) && cx < ((b4[0]! - a4[0]!) * (cy - a4[1]!)) / (b4[1]! - a4[1]!) + a4[0]!) c = !c;
+        }
+        return c;
+      })();
+      if (poly.length >= 3 && !insideOwn) {
+        let best: { x: number; y: number } | null = null;
+        let bestD = Infinity;
+        for (let e = 0; e < poly.length; e++) {
+          const a3 = poly[e]!, b3 = poly[(e + 1) % poly.length]!;
+          const dxe = b3[0]! - a3[0]!, dye = b3[1]! - a3[1]!;
+          const len2 = dxe * dxe + dye * dye || 1;
+          const tt = Math.max(0, Math.min(1, ((cx - a3[0]!) * dxe + (cy - a3[1]!) * dye) / len2));
+          const qx = a3[0]! + tt * dxe, qy = a3[1]! + tt * dye;
+          const d2 = Math.hypot(qx - cx, qy - cy);
+          if (d2 < bestD) { bestD = d2; best = { x: qx, y: qy }; }
+        }
+        if (best && bestD > r) {
+          const dx2 = cx - best.x, dy2 = cy - best.y;
+          const dd2 = Math.hypot(dx2, dy2) || 1;
+          report.leaders++;
+          moved.set(group, { cx, cy, leader: `<line x1="${best.x.toFixed(1)}" y1="${best.y.toFixed(1)}" x2="${(cx - (dx2 / dd2) * r).toFixed(1)}" y2="${(cy - (dy2 / dd2) * r).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(ownId)}"/>` });
+        }
+      }
+      continue;
+    }
     let at: { x: number; y: number } | null = null;
     // A badge that belongs outside stays outside: the inside of a corner is the carousel and the grip, and the inside
     // of a sink is its bowl. Searching inside for it is how it went back onto the symbol.
@@ -1049,9 +1141,19 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
       : { x: cx, y: cy };
     const dx = at.x - from.x, dy = at.y - from.y;
     const dd = Math.hypot(dx, dy);
-    if (dd > r * 1.6) {
+    // A short move still leaves the badge outside its own body: «either inside it, or tied to it by a line» is the
+    // rule the sheet keeps, and a badge that moved 40 units off the body is as untied as one that moved 400.
+    const inOwnNow = poly.length >= 3 && (() => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a5 = poly[i]!, b5 = poly[j]!;
+        if ((a5[1]! > at!.y) !== (b5[1]! > at!.y) && at!.x < ((b5[0]! - a5[0]!) * (at!.y - a5[1]!)) / (b5[1]! - a5[1]!) + a5[0]!) c = !c;
+      }
+      return c;
+    })();
+    if (dd > r * 1.6 || !inOwnNow) {
       report.leaders++;
-      leader = `<line x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${(at.x - (dx / dd) * r).toFixed(1)}" y2="${(at.y - (dy / dd) * r).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader"/>`;
+      leader = `<line x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${(at.x - (dx / dd) * r).toFixed(1)}" y2="${(at.y - (dy / dd) * r).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(ownId)}"/>`;
     }
     moved.set(group, { cx: at.x, cy: at.y, leader });
     placed.push(box(at.x, at.y));
