@@ -272,3 +272,46 @@ label.f input.txt{direction:inherit;text-align:start}
   .sheetbtn{position:fixed;inset-inline-end:8px;bottom:calc(101px + env(safe-area-inset-bottom, 0px));height:38px;padding:0 14px;border-radius:12px;
     border:1px solid #b9b2a3;background:#fffdf8ee;font-family:inherit;font-size:14px;z-index:71}
 }
+
+/* ---------- the wall keypad ----------
+   «أكتب مقاس… يطلع لي لوحة أرقام». A fixed sheet at the foot of the phone: the drawing above it stays on screen while
+   he types, and the numbers on it are the model's own (1.2 م = 1200 مم, corner 90.000°). It sits above everything,
+   tab bar included, because a tab tapped mid-wall is a room half drawn. */
+.wsheet{position:fixed;inset-inline:0;bottom:0;z-index:95;margin:0 auto;max-width:560px;background:#f3efe8;
+  border-top:2px solid #1f2933;border-radius:16px 16px 0 0;box-shadow:0 -10px 26px #00000033;
+  padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:6px}
+.wsheet-head{display:flex;align-items:center;gap:8px}
+.wsheet-head b{font-size:15px}
+.wsheet-hint{font-size:12px;color:#5b6b7a}
+.wsheet-x{margin-inline-start:auto;height:32px;padding:0 12px;border-radius:9px;border:1px solid #b9b2a3;
+  background:#fffdf8;font-family:inherit;font-size:13px;color:#1f2933}
+.wsheet-readout{display:flex;align-items:baseline;gap:8px;background:#fffdf8;border:1px solid #d8d2c4;
+  border-radius:10px;padding:3px 8px;min-height:46px}
+.wsheet-len{font-size:23px;font-weight:700;font-variant-numeric:tabular-nums;min-width:78px;direction:ltr;text-align:center}
+.wsheet-mm{font-size:13px;color:#5b6b7a;font-variant-numeric:tabular-nums;direction:ltr}
+.wsheet-angle{font-size:12px;color:#8a4b12;margin-inline-start:auto;font-variant-numeric:tabular-nums}
+.wsheet-units{display:flex;gap:4px}
+.wsheet-u{height:34px;min-width:38px;border-radius:8px;border:1px solid #b9b2a3;background:#fffdf8;
+  font-family:inherit;font-size:14px;color:#1f2933}
+.wsheet-u.on{background:#1f2933;color:#fff;border-color:#1f2933}
+.wsheet-dirs{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:6px}
+.wsheet-dir{height:42px;border-radius:10px;border:1px solid #b9b2a3;background:#fffdf8;font-family:inherit;
+  display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;color:#1f2933;padding:0 4px}
+.wsheet-dir .ar{font-size:17px;line-height:1}
+.wsheet-dir.on{background:#0f766e;color:#fff;border-color:#0f766e}
+.wsheet-custom{display:flex;align-items:center;gap:3px;font-size:12px;color:#5b6b7a}
+.wsheet-custom input{width:54px;height:42px;border-radius:10px;border:1px solid #b9b2a3;background:#fffdf8;
+  font-family:inherit;text-align:center;font-size:14px;color:#1f2933;font-variant-numeric:tabular-nums}
+.wsheet-keys{display:grid;grid-template-columns:repeat(3,1fr) 96px;gap:6px}
+.wsheet-key{height:44px;border-radius:10px;border:1px solid #b9b2a3;background:#fffdf8;font-family:inherit;
+  font-size:21px;font-weight:600;color:#1f2933;font-variant-numeric:tabular-nums}
+.wsheet-key:active{background:#e7e0d3}
+.wsheet-key.back{font-size:17px;font-weight:400}
+.wsheet-commit{grid-column:4;grid-row:1 / span 4;border-radius:12px;border:0;background:#0f766e;color:#fff;
+  font-family:inherit;font-size:17px;font-weight:700}
+.wsheet-commit:disabled{background:#b9c6c2;color:#eef3f2}
+.wsheet-foot{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.wsheet-btn{height:38px;border-radius:10px;border:1px solid #b9b2a3;background:#fffdf8;font-family:inherit;
+  font-size:13px;color:#1f2933}
+.wsheet-btn.pri{background:#8a4b12;color:#fff;border-color:#8a4b12}
+.wsheet-btn:disabled{opacity:.45}
