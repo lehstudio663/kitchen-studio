@@ -1,3 +1,20 @@
+## 0122 — 1 Jan 2027 (branch work/walls-220)
+- **A wall is typed, not dragged.** The owner's voice note (1 Jan, 9:5xpm): «أحط نقطة… أكتب مقاس… وأحدد الجهة… وزاوية
+  ٩٠… ما بتطلعش خط مستقيم تمام بيطلع الجنب بميل». The finger now only says where the corner is and which way the wall
+  goes; the length comes from a keypad at the foot of the phone, in metres or centimetres, and the corner it makes is
+  exactly 90.000°. `src/core/wallEntry.ts` holds the maths (integer-millimetre parsing, exact axis vectors, corner
+  angle), `src/ui/drawActions.ts` the sequence, `src/ui/WallEntrySheet.tsx` the keypad.
+- **A tap can no longer slant a wall.** `axisDegFrom` takes every tap to the nearest of the four exact axes, so the 8°
+  window that let a 14° finger through is gone: on the old build the same three taps gave corners of 97.03° and 40.07°,
+  on this one 90/90/90 and wall lengths 3000 · 2400 · 3000 · 2400 read back off the plan. A splayed wall is now a
+  decision: type the angle.
+- **Point, length, direction.** A tap with a length typed commits that wall in the tapped direction; a tap with nothing
+  typed only picks the direction; the arrows and the angle field set it deliberately; «اقفل الأوضة» completes three
+  square corners into a rectangle and makes it the room. The next wall defaults to a square turn from the one before.
+- The panel sheet gets out of the way when drawing starts — it used to sit over the plan, so the second tap landed on
+  the panel and the room never got past one corner.
+- Tests: 997 pass, 0 fail. `test/wall-entry.test.ts` (15) fails on the pre-patch code.
+
 ## 0121 — 1 Jan 2027 (branch work/paper3)
 - **The status line says two things, not one.** «قابلة للتنفيذ» claimed the design was right; the app only knows the
   values are all there. The line now states the DATA («القيم كاملة» / «ناقص: جهة المفصلة على ٧ وحدات») and the DESIGN
