@@ -40,7 +40,8 @@ import { frontsOf, frontSpan } from '../core/fronts2';
 import { flapAdvice } from '../core/liftMechanisms';
 import { DRAWER_BOXES, type DrawerBoxId } from '../core/drawerBoxes';
 import { lRoom, rectRoom, slantedRoom, uRoom, wallFrames } from '../core/room';
-import { setLastWallLength, wallLength } from '../core/roomDraw';
+import { cancelDraw, startDraw, undoCorner } from './drawActions';
+import { WallEntrySheet } from './WallEntrySheet';
 import { wallLabel } from '../core/wallLabel';
 import type { CornerMech, CornerUnit, Opening, Project, ServicePoint, StraightUnit, Unit } from '../core/types';
 import { cornerGrip, cornerMechInfo, cornerMechOf, cornerMechsFor, cornerMechProblem } from '../core/corner';
@@ -189,28 +190,26 @@ function RoomTab({ store, p, t, lang }: { store: Store; p: Project; t: Strings; 
         </div>
       )}
       {/* Drawing the room by hand, like the owner asked: «أنا اللي أحط الجدران بتاعته… زي كيتشن درو». The templates stay
-          where they are - a room that is already a rectangle is not worth drawing again. */}
+          where they are - a room that is already a rectangle is not worth drawing again.
+          The finger places the corner and says which way the wall goes; the length is typed on a keypad and the corner
+          comes out exactly 90° - «الخط ونازل بزاوية ٩٠ طالع بزاوية ٩٠». */}
       <h3>رسم الأوضة</h3>
       {store.ui.drawRoom === null ? (
         <>
-          <div className="muted">دوس على المسقط تحط راس، وكل حيطة بتترسم بين الراس واللي قبلها. دوس على أول راس تقفل الأوضة.</div>
+          <div className="muted">دوس «ارسم الأوضة»، بعد كده دوس على المسقط تحط أول راس. كل حيطة بتتكتب: الطول من لوحة الأرقام، والاتجاه من الأسهم — والزاوية ٩٠ مقفولة إلا لو كتبت غير كده.</div>
           <button className="btn" data-testid="draw-room-start" style={{ marginTop: 6 }}
-            onClick={() => { if (!mayReplace()) return; store.setUi({ drawRoom: [] }); }}>ارسم الأوضة</button>
+            onClick={() => { if (!mayReplace()) return; startDraw(store); }}>ارسم الأوضة</button>
         </>
       ) : (
         <>
-          <div className="muted">
-            {store.ui.drawRoom.length === 0 ? 'دوس على المسقط تحط أول راس.' : `${store.ui.drawRoom.length} راس · ${store.ui.drawRoom.length > 1 ? `${wallLength(store.ui.drawRoom)} مم آخر حيطة` : 'كمّل الحيطة'}`}
+          <div className="muted" data-testid="draw-status">
+            {store.ui.drawRoom.length === 0
+              ? 'دوس على المسقط تحط أول راس.'
+              : `${store.ui.drawRoom.length} راس · اكتب الطول في لوحة الأرقام تحت المسقط`}
           </div>
-          {store.ui.drawRoom.length > 1 && (
-            <div className="grid2" style={{ marginTop: 6 }}>
-              <NumField testId="draw-last-wall" label="طول آخر حيطة (مم)" value={wallLength(store.ui.drawRoom)} min={100}
-                onCommit={(n) => store.setUi({ drawRoom: setLastWallLength(store.ui.drawRoom ?? [], n) })} />
-            </div>
-          )}
           <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-            <button className="btn" data-testid="draw-room-undo" onClick={() => store.setUi({ drawRoom: (store.ui.drawRoom ?? []).slice(0, -1) })}>شيل آخر راس</button>
-            <button className="btn" data-testid="draw-room-cancel" onClick={() => store.setUi({ drawRoom: null })}>إلغاء الرسم</button>
+            <button className="btn" data-testid="draw-room-undo" onClick={() => undoCorner(store)}>شيل آخر راس</button>
+            <button className="btn" data-testid="draw-room-cancel" onClick={() => cancelDraw(store)}>إلغاء الرسم</button>
           </div>
         </>
       )}
@@ -691,6 +690,8 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
             <div className="grid2" data-testid="unit-colour">
               <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <span>لون الوحدة</span>
+                <span data-testid="unit-colour-swatch" aria-label={u.colour ?? (u.elevation >= 1000 ? '#EDE7DA' : finishesOf(p).base.colour)}
+                  style={{ width: 24, height: 24, flex: '0 0 24px', borderRadius: 5, background: u.colour ?? (u.elevation >= 1000 ? '#EDE7DA' : finishesOf(p).base.colour), border: '1px solid #9b9488' }} />
                 <input type="color" data-testid="unit-colour-input" value={u.colour ?? (u.elevation >= 1000 ? '#EDE7DA' : finishesOf(p).base.colour)}
                   onChange={(e) => up({ colour: e.target.value })} />
                 {u.colour ? <button className="btn sm" data-testid="unit-colour-clear" onClick={() => up({ colour: undefined })}>زي الطبقة</button>
@@ -698,6 +699,8 @@ function UnitEditor({ store, p, u, t, lang }: { store: Store; p: Project; u: Uni
               </label>
               <label className="muted" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <span>لون الإطار</span>
+                <span data-testid="unit-frame-swatch" aria-label={u.frameColour ?? '#B8BDC2'}
+                  style={{ width: 24, height: 24, flex: '0 0 24px', borderRadius: 5, background: u.frameColour ?? '#B8BDC2', border: '1px solid #9b9488' }} />
                 <input type="color" data-testid="unit-frame-input" value={u.frameColour ?? '#B8BDC2'}
                   onChange={(e) => up({ frameColour: e.target.value })} />
                 {u.frameColour ? <button className="btn sm" onClick={() => up({ frameColour: undefined })}>زي التشطيب</button> : null}
@@ -1804,6 +1807,13 @@ function MaterialsCatalogue({ t, lang, store }: { t: Strings; lang: Lang; store:
   const [query, setQuery] = useState('');
   const [onlyConfirmed, setOnlyConfirmed] = useState(false);
   const s = materialsSummary();
+  const selectedUnit = store.project.units.find((u) => u.id === store.ui.selUnit) ?? null;
+  const isApplied = (hex: string): boolean => {
+    const visible = selectedUnit
+      ? selectedUnit.colour ?? (selectedUnit.elevation >= 1000 ? '#EDE7DA' : finishesOf(store.project).base.colour)
+      : finishesOf(store.project).base.colour;
+    return visible.toLowerCase() === hex.toLowerCase();
+  };
   const summary = t.matCatSummary
     .replace('{total}', String(s.total))
     .replace('{companies}', String(s.companies))
@@ -1848,17 +1858,31 @@ function MaterialsCatalogue({ t, lang, store }: { t: Strings; lang: Lang; store:
                       <li key={`${row.company}-${row.code}-${row.nameEn}-${row.modelNo}`} data-testid="matcat-row"
                         style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '3px 0' }}>
                         <span
-                          title={row.swatchApprox ? t.matCatApprox : undefined}
+                          data-testid="matcat-swatch"
+                          data-approx={row.swatchApprox ? 'true' : 'false'}
+                          role="img"
+                          aria-label={row.swatchApprox
+                            ? `${materialLabel(row)}: ${lang === 'ar' ? 'لون تقريبي' : 'approximate colour'}`
+                            : `${materialLabel(row)}: ${lang === 'ar' ? 'لون الكتالوج' : 'catalogue colour'}`}
+                          title={row.swatchApprox ? t.matCatApprox : (lang === 'ar' ? 'لون الكتالوج' : 'Catalogue colour')}
                           style={{
-                            width: 22, height: 22, borderRadius: 5, flex: '0 0 22px', marginTop: 1,
-                            background: row.swatch, border: '1px solid rgba(0,0,0,.22)',
-                            boxShadow: row.swatchApprox ? 'inset 0 0 0 2px rgba(255,255,255,.55)' : undefined,
+                            position: 'relative', width: 38, height: 38, borderRadius: 7, flex: '0 0 38px', marginTop: 1,
+                            background: row.swatch, border: '1px solid rgba(0,0,0,.28)',
+                            boxShadow: row.swatchApprox ? 'inset 0 0 0 3px rgba(255,255,255,.7)' : 'inset 0 0 0 1px rgba(255,255,255,.25)',
                           }}
-                          aria-hidden="true"
-                        />
+                        >
+                          {row.swatchApprox ? <span aria-hidden="true" style={{
+                            position: 'absolute', insetInlineEnd: -5, top: -6, width: 18, height: 18, borderRadius: 10,
+                            background: '#fff', color: '#6b4b16', border: '1px solid #b68a35', fontSize: 13,
+                            fontWeight: 800, lineHeight: '16px', textAlign: 'center',
+                          }}>≈</span> : null}
+                        </span>
                         <div style={{ minWidth: 0, opacity: row.confirmed ? 1 : 0.7 }}>
                           <div>
                             {materialLabel(row)}
+                            {row.swatchApprox ? <span style={{ marginInlineStart: 5, fontSize: 11, color: '#74551b', fontWeight: 700 }}>
+                              ({lang === 'ar' ? 'تقريبي' : 'approx.'})
+                            </span> : null}
                             {!row.confirmed ? <span className="muted" style={{ fontSize: 11 }}> · {statusLabel(row)}</span> : null}
                             {row.codeInternal ? (
                               <span data-testid="matcat-internal-badge" title={t.matCatInternal}
@@ -1877,8 +1901,9 @@ function MaterialsCatalogue({ t, lang, store }: { t: Strings; lang: Lang; store:
                             ) : null}
                           </div>
                         </div>
-                        <button className="btn sm" style={{ marginInlineStart: 'auto', flex: '0 0 auto' }}
+                        <button className={`btn sm${isApplied(row.swatch) ? ' pri' : ''}`} style={{ marginInlineStart: 'auto', flex: '0 0 auto' }}
                           data-testid="matcat-apply"
+                          aria-pressed={isApplied(row.swatch)}
                           onClick={() => {
                             // With a unit selected the colour goes on THAT unit, and its layer is left alone; with
                             // nothing selected it goes on the base finish, which every unit without its own colour
@@ -1886,6 +1911,9 @@ function MaterialsCatalogue({ t, lang, store }: { t: Strings; lang: Lang; store:
                             const sel = store.ui.selUnit;
                             if (sel) store.apply(updateUnit(sel, { colour: row.swatch }));
                             else store.apply(setFinish('base', { colour: row.swatch, name: materialLabel(row) }));
+                            // The finish is only useful if he can see the unit it changed. Keep the selected id and
+                            // open the 3D view so the result is on screen in the same tap.
+                            store.setUi({ tab: '3d' });
                           }}>
                           {t.matCatApply}
                         </button>
@@ -1996,7 +2024,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
 
   /** The thumbnail of a surface, drawn from the entry's own look: a marble reads as a marble because of its veins. */
   const swatch = (e: CatalogueEntry) => ({
-    width: 26, height: 26, borderRadius: 4, flex: '0 0 auto', border: '1px solid #cfc7b8',
+    width: 38, height: 38, borderRadius: 6, flex: '0 0 auto', border: '1px solid #cfc7b8',
     background: `repeating-linear-gradient(${e.look.bands ? 90 : 118}deg, ${e.look.base} 0 6px, ${e.look.vein} 6px ${e.look.bands ? 8 : 7}px, ${e.look.base} ${e.look.bands ? 8 : 7}px 13px)`,
     boxShadow: e.look.speckle ? `inset 0 0 0 100px rgba(0,0,0,${0.02 + e.look.speckle * 0.05})` : undefined,
   });
@@ -2035,7 +2063,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
             <h4 id={`finish-${layer}-heading`}>{label}</h4>
             <div className="muted">{t.materialsCurrent}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-              <span style={{ width: 26, height: 26, borderRadius: 6, background: cur.colour, border: '1px solid #cfc7b8' }} />
+              <span data-testid={`finish-current-swatch-${layer}`} aria-label={cur.colour} style={{ width: 32, height: 32, flex: '0 0 32px', borderRadius: 7, background: cur.colour, border: '1px solid #cfc7b8' }} />
               <b data-testid={`materials-now-${layer}`}>{cur.name}</b>
             </div>
             <div className="muted" style={{ marginTop: 8 }}>{t.materialsLib}</div>
@@ -2052,7 +2080,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                   onClick={() => store.apply(setFinish(layer, { name: preset.name, colour: preset.colour }))}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
                 >
-                  <span style={{ width: 14, height: 14, borderRadius: 4, background: preset.colour, border: '1px solid #cfc7b8' }} />
+                  <span data-testid={`preset-swatch-${layer}-${preset.name}`} aria-label={preset.colour} style={{ width: 22, height: 22, flex: '0 0 22px', borderRadius: 6, background: preset.colour, border: '1px solid #a39a89' }} />
                   {preset.name}
                 </button>
               ))}
@@ -2165,7 +2193,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                     <button key={d.id} className={'btn sm tall' + (fin.door.finishId === d.id ? ' pri' : '')} data-testid={`door-finish-${d.id}`}
                       aria-pressed={fin.door.finishId === d.id} onClick={() => pickDoor(d)}
                       style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start', textAlign: 'start' }}>
-                      <span style={{ width: 20, height: 20, borderRadius: 4, background: d.colour, border: '1px solid #cfc7b8', flex: '0 0 auto' }} />
+                      <span data-testid={`door-swatch-${d.id}`} aria-label={d.colour} style={{ width: 30, height: 30, borderRadius: 6, background: d.colour, border: '1px solid #cfc7b8', flex: '0 0 30px' }} />
                       <span style={{ lineHeight: 1.25 }}>{d.nameAr}</span>
                     </button>
                   ))}
@@ -2184,7 +2212,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                   aria-pressed={fin.glassFrame.kind === a.id}
                   onClick={() => store.apply(setFinishes({ glassFrame: { colour: a.colour, kind: a.id } }))}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'flex-start' }}>
-                  <span style={{ width: 20, height: 20, borderRadius: 4, background: a.colour, border: '1px solid #cfc7b8', flex: '0 0 auto' }} />
+                  <span data-testid={`aluminium-swatch-${a.id}`} aria-label={a.colour} style={{ width: 30, height: 30, borderRadius: 6, background: a.colour, border: '1px solid #cfc7b8', flex: '0 0 30px' }} />
                   <span>{lang === 'ar' ? a.nameAr : a.nameEn}</span>
                 </button>
               ))}
@@ -2226,7 +2254,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
             <div key={key} style={{ marginTop: 10 }} data-testid={`surface-${key}`}>
               <div className="muted">{label}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                <span style={{ width: 26, height: 26, borderRadius: 6, background: surf.colour, border: '1px solid #cfc7b8' }} />
+                <span data-testid={`surface-current-swatch-${key}`} aria-label={surf.colour} style={{ width: 32, height: 32, flex: '0 0 32px', borderRadius: 7, background: surf.colour, border: '1px solid #cfc7b8' }} />
                 <label className="btn finish-picker" style={{ flex: 1 }}>
                   <span>{t.colourLabel}</span>
                   <input type="color" data-testid={`surface-colour-${key}`} value={surf.colour}
@@ -2260,7 +2288,7 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                             gloss: { ...fin.gloss, worktop: m.gloss },
                           } as Partial<Finishes>))}
                         >
-                          <span style={{ width: 14, height: 14, borderRadius: 4, background: m.colour, border: '1px solid #cfc7b8' }} />
+                          <span data-testid={`worktop-swatch-${m.id}`} aria-label={m.colour} style={{ width: 22, height: 22, flex: '0 0 22px', borderRadius: 6, background: m.colour, border: '1px solid #cfc7b8' }} />
                           {lang === 'ar' ? m.name : m.nameEn}
                         </button>
                       );
@@ -2355,11 +2383,18 @@ function MaterialsTab({ store, p, t, lang }: { store: Store; p: Project; t: Stri
                         ))}
                       </div>
                       <div className="grid2" style={{ marginTop: 6 }} data-testid="backsplash-trim-colours">
-                        {(['aluminium', 'white'] as const).map((c) => (
-                          <button key={c} className={'btn sm' + ((fin.backsplash.trimColour ?? 'aluminium') === c ? ' pri' : '')} data-testid={`backsplash-trim-${c}`}
-                            aria-pressed={(fin.backsplash.trimColour ?? 'aluminium') === c}
-                            onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, trimColour: c } }))}>{c === 'white' ? (lang === 'ar' ? 'أبيض' : 'White') : (lang === 'ar' ? 'ألومنيوم' : 'Aluminium')}</button>
-                        ))}
+                        {(['aluminium', 'white'] as const).map((c) => {
+                          const colour = c === 'white' ? '#F1F1ED' : '#B9BEC2';
+                          const on = (fin.backsplash.trimColour ?? 'aluminium') === c;
+                          return (
+                            <button key={c} className={'btn sm' + (on ? ' pri' : '')} data-testid={`backsplash-trim-${c}`}
+                              aria-pressed={on} onClick={() => store.apply(setFinishes({ backsplash: { ...fin.backsplash, trimColour: c } }))}>
+                              <span data-testid={`backsplash-trim-swatch-${c}`} aria-label={colour}
+                                style={{ display: 'inline-block', verticalAlign: 'middle', width: 24, height: 24, borderRadius: 5, background: colour, border: '1px solid #9b9488', marginInlineEnd: 6 }} />
+                              {c === 'white' ? (lang === 'ar' ? 'أبيض' : 'White') : (lang === 'ar' ? 'ألومنيوم' : 'Aluminium')}
+                            </button>
+                          );
+                        })}
                       </div>
                     </>
                   )}
@@ -2519,6 +2554,10 @@ export function App({ store }: { store: Store }) {
    */
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetDrag = useRef<{ y: number; moved: boolean } | null>(null);
+  // Drawing wants the drawing. The panel sheet covers the plan from the foot of the phone, and the wall keypad lands
+  // in the same place: the moment he starts a room, the panel goes away so every tap he makes lands on paper.
+  const drawingRoom = store.ui.drawRoom !== null;
+  useEffect(() => { if (drawingRoom) setSheetOpen(false); }, [drawingRoom]);
   // The diagnostics sheet: what this phone actually costs to draw the kitchen. It is not a feature he reads numbers
   // off - it is a string he copies and sends, so every number here has to be measured on his own GPU or left out.
   const [diag, setDiag] = useState<string | null>(null);
@@ -2895,6 +2934,7 @@ export function App({ store }: { store: Store }) {
       <nav className="tabs">
         {tabs.map(([k, l]) => <button key={k} data-testid={`tab-${k}`} className={store.ui.tab === k ? 'on' : ''} onClick={() => store.setUi({ tab: k })}>{l}</button>)}
       </nav>
+      {store.ui.drawRoom !== null && <WallEntrySheet store={store} />}
       <FirstRunNotice t={t} />
       {store.ui.sheet === 'projects' && <ProjectsSheet store={store} t={t} />}
       {store.ui.sheet === 'projects' && <WhatsIncluded />}
