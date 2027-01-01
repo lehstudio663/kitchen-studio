@@ -33,7 +33,9 @@ test('the app asks for the strict export and offers a second capture', () => {
   // `requireShot`, and with a `recapture` the sheet can ask the live view for one more frame before it gives up. Drop
   // either and the app is back to shipping a set with a page missing.
   const app = readFileSync(new URL('../src/ui/App.tsx', import.meta.url), 'utf8');
-  const call = /sheetPdf\(p, shot,[\s\S]{0,1200}?\n      \}\);/.exec(app);
+  // `forExport`, not `p`: the export reads the project that carries his answer to the blocking-rule question. The
+  // assertion follows the call by name so a rename cannot quietly drop the check.
+  const call = /sheetPdf\(forExport, shot,[\s\S]{0,1200}?\n      \}\);/.exec(app);
   assert.ok(call, 'the export no longer calls sheetPdf with the shot');
   assert.match(call[0], /requireShot:\s*true/, 'the export does not promise the page');
   assert.match(call[0], /recapture:\s*\(\)\s*=>\s*onShot\(\)/, 'the export cannot ask for a second frame');

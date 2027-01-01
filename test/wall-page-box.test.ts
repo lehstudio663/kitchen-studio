@@ -107,8 +107,8 @@ test('the key prints in the middle of the footer, and a name never covers its ow
   const page = await fitPage(wallPageSvg(drawing), 'حيطة 1', 8, keyOut);
   const keys = [...page.matchAll(/<g data-kind="page-key"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*\/><text x="([\d.]+)" y="([\d.]+)" text-anchor="middle"[^>]*>([^<]*)</g)];
   assert.equal(keys.length, keyOut.length, 'one swatch per key item');
-  // A4 landscape: 2970 x 2100 tenths, 8 mm margin, 15 mm heading band, 17 mm footer.
-  const paperW = 2970, paperH = 2100, pad = 80, head = 150, foot = 170;
+  // A4 landscape: 2970 x 2100 tenths, 8 mm margin, 15 mm heading band, 25 mm footer (the status line has its own row).
+  const paperW = 2970, paperH = 2100, pad = 80, head = 150, foot = 250;
   const bandTop = paperH - pad - foot;
   for (const k of keys) {
     const swX = Number(k[1]), swY = Number(k[2]), swW = Number(k[3]), swH = Number(k[4]);

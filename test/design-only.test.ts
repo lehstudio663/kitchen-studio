@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { designTakeoffCsv, DESIGN_ONLY_AR, type TakeoffLabels } from '../src/core/takeoff';
-import { cutListSvg } from '../src/render2d/cutListSvg';
+import { cutListPages } from '../src/render2d/cutListSvg';
 import { elevationSvg } from '../src/render2d/elevationSvg';
 import { migrateProject } from '../src/model/project';
 import { strings } from '../src/ui/strings';
@@ -15,22 +15,27 @@ const fixture = JSON.parse(readFileSync(new URL('./fixtures/user-kitchen-4100x36
 const project = migrateProject(fixture);
 const date = new Date('2026-12-28T00:00:00Z');
 
-test('every elevation says it is indicative and not for cutting', () => {
+test('every elevation states its own status: buildable, or what it is missing', () => {
+  // The page used to carry one fixed line on every wall — «استرشادي — مش للقص ولا للتنفيذ» — so a wall with every value
+  // chosen and a wall with none chosen read the same (owner, 1 Jan). The line is computed from the wall's own units now,
+  // and it is on the drawing as well as in the page's footer.
   for (let wall = 0; wall < project.room.length; wall += 1) {
     const svg = elevationSvg(project, wall, { date });
-    assert.ok(svg.includes('data-kind="sheet-band"'), `wall ${wall} carries the mark`);
-    assert.ok(svg.includes(DESIGN_ONLY_AR), `wall ${wall} states it in words`);
+    const band = /<text[^>]*data-kind="sheet-band"[^>]*data-status="(ready|indicative)"[^>]*>([^<]*)<\/text>/.exec(svg);
+    assert.ok(band, `wall ${wall} carries a status of its own`);
+    const [, state, text] = band!;
+    if (state === 'ready') assert.equal(text, 'جاهزة للقص');
+    else assert.match(text!, /^(ناقص: |القيم كاملة)/, `wall ${wall} names what it is missing`);
+    assert.ok(!svg.includes('استرشادي — مش للقص ولا للتنفيذ'), `wall ${wall} no longer stamps the blanket line`);
   }
 });
 
-test('the cut list page says it is indicative and not for cutting', () => {
-  const svg = cutListSvg(project, { date });
-  assert.ok(svg.includes(DESIGN_ONLY_AR), 'the page carries the mark');
-  // and the mark sits above the table, not through it
-  const band = /<text x="[\d.]+" y="([\d.]+)"[^>]*>استرشادي/.exec(svg);
-  assert.ok(band, 'the mark is a line of its own');
-  const firstRow = /<text x="[\d.]+" y="([\d.]+)"[^>]*>البار<\/text>/.exec(svg);
-  if (firstRow) assert.ok(Number(band![1]) < Number(firstRow[1]), 'the mark is above the column headings');
+test('the cut list prints the computed status and says whether the bar length is an assumption', () => {
+  const pages = cutListPages(project);
+  assert.ok(pages.length > 0);
+  for (const svg of pages) assert.ok(!svg.includes(DESIGN_ONLY_AR), 'no blanket stamp on the page');
+  // The page frame prints the status line; the list itself states the bar it is counting bars at.
+  assert.match(pages[0]!, /مش أمر شراء|بار بطول/, 'the bar length says whether it is his or an assumption');
 });
 
 test('the takeoff file opens with the mark and repeats it in every row', () => {
