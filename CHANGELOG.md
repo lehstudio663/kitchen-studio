@@ -1,3 +1,27 @@
+## 0121 — 1 Jan 2027 (branch work/paper3)
+- **The status line says two things, not one.** «قابلة للتنفيذ» claimed the design was right; the app only knows the
+  values are all there. The line now states the DATA («القيم كاملة» / «ناقص: جهة المفصلة على ٧ وحدات») and the DESIGN
+  («التصميم مطابق لقواعدك» / «٢ مخالفات تصميم: فاصل ٢ سم — W4-04 · خلوص جنب الشباك») from `preflight`, and a page is only
+  «جاهزة للقص» when both are clean. On the owner's kitchen the plan reads «القيم كاملة · ٢ مخالفات تصميم» — which is the
+  truth the old wording hid.
+- The page-level violation list matches EVERY unit on the page, appliances included: rule 6 names the washing machine,
+  and matching only cabinets dropped the one real defect in his kitchen from every page of the set.
+- Tests: 932 pass, 0 fail.
+
+## 0120 — 1 Jan 2027 (branch work/paper3)
+- **Every page says whether it can be built from.** The set carried one fixed line on every page — «استرشادي — مش للقص
+  ولا للتنفيذ» — so a wall whose values were all chosen read exactly like a wall with none chosen (owner, 1 Jan: «من ٣٦
+  صفحة، ٢ بس قابلة للتنفيذ»). `src/core/readiness.ts` computes the status from the values a page prints: «قابلة للتنفيذ»
+  when it has them all, «استرشادية — ناقص: جهة المفصلة على ٧ وحدات · نوع المقبض على ١٢ وحدة» when it does not. The page
+  frame prints that line in its own footer row on every page, and the index prints the set's own count
+  («من ٣٤ صفحة رسم: ٤ قابلة للتنفيذ · ٣٠ استرشادية»).
+- **No default is printed as a choice.** The hinge select showed the drawing's own left/right alternation as the chosen
+  side, and the handle select showed «من غير مقبض» for a unit nobody had chosen a handle for; both have a «مش متحدد»
+  state now, saved with the project (`leafHinges` takes `null` for a leaf with no side).
+- **The bar length is a field, not a constant.** `settings.barMm`; the cut list prints «فرض 6000 مم، مش أمر شراء» until
+  it is his number, and a buildable cut-list page needs it.
+- Tests: 932 pass, 0 fail. `test/readiness.test.ts` (8) fails on the pre-patch code.
+
 ## Build 277 — 29 Dec 2026, 10:55 (branch build/191, not merged)
 - **A free-standing unit's leaf opens.** The plates were drawn closed on the unit's own face; they now turn about the
   hinge and pull like a wall unit's, using the free unit's own axes. Both frames are right-handed (along, into the

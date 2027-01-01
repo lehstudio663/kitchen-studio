@@ -1,3 +1,20 @@
+## Open after 0120 (1 Jan 2027)
+
+- **A corner's leaves still have no hinge side in the model.** `cornerFronts()` returns a side (which leg a leaf is on)
+  and the model has no field for which edge it is hinged at, so every corner page stays «استرشادية — ناقص: جهة
+  المفصلة» however much is filled in. The page is telling the truth; the model is what is short. Needs a field on the
+  corner unit (per leaf), then `readiness.hingeGap` reads it instead of reporting it.
+- **The leaf face is still a default presented as a choice.** `doorFace()` shows «بانل» for a unit whose `doorType` is
+  undefined, and the elevation prints a panel leaf. Same family as the hinge side and the handle, not in tonight's
+  three, and it would need its own field state before it can be counted.
+- **`sheetPageTotal` still rebuilds the page list from its own conditions** instead of reading what `addPage` produced.
+  Measured 66 against 64 real pages. The fix is a refactor (a registry filled inside `addPage`), not a number tweak.
+- **The unit-sheet label that leaves its frame** (`unitDetailSvg.ts`) and **the depth column on the door schedule**
+  (`doorScheduleSvg.ts`) are untouched: they came after the status line in the order.
+- **The footer band grew from 17 mm to 25 mm** to hold the status row. Table pages are built to the old 162 mm box
+  (`pageFill.ts`, `doorScheduleSvg.ts`) and are now fitted into 154 mm — they are width-bound on both fixtures, so no
+  page changed scale in the suite, but the constants should be brought to 154 mm with a fresh look at the row counts.
+
 ## Open after build 281 — the legend, and the wall number
 
 - **The legend explains 3 of ~10 symbols.** `legendSvg.ts` draws a base unit, a wall unit and an appliance; the plan
