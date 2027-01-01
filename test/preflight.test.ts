@@ -24,12 +24,14 @@ const withUnits = (units: StraightUnit[]): Project => ({
 
 const rule = (p: Project, n: number) => preflight(p).find((r) => r.rule === n)!;
 
-test('twenty-five lines, numbered 1..25: his rules, the page guards, and what the list does not cover', () => {
+test('twenty-six lines, numbered 1..26: his rules, the page guards, and what the list does not cover', () => {
   const rs = preflight(sampleKitchen());
   // 21 is not a rule: it is the line that says which questions this list cannot answer, so a green list is never a
   // promise it did not make. 22-24 are the page guards, which need the exported sheet.
-  assert.equal(rs.length, 25);
-  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 25 }, (_, i) => i + 1));
+  // 26 is the column: a cabinet standing on one is a cabinet the workshop cannot fit, and it was the one failure the
+  // sheet never printed (owner, 1 Jan).
+  assert.equal(rs.length, 26);
+  assert.deepEqual(rs.map((r) => r.rule), Array.from({ length: 26 }, (_, i) => i + 1));
   for (const r of rs) assert.ok(r.titleAr.length > 0, `rule ${r.rule} has a title`);
 });
 

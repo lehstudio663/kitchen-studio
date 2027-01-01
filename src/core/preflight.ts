@@ -8,6 +8,7 @@ import { wallFrames } from './room';
 import { planSvg } from '../render2d/planSvg';
 import { labelMismatch, pageVerdict, viewsMissingLabel } from '../export/pageGuards';
 import { unitRefs } from './unitRef';
+import { checkProject } from './checks';
 import { elevationSvg } from '../render2d/elevationSvg';
 import { cornerMechInfo, cornerMechOf } from './corner';
 import { applianceKindOf } from './applianceNames';
@@ -75,6 +76,7 @@ const TITLES: Record<number, string> = {
   23: 'كل رسمة بمقياس خاص ليها ليبل باسمها',
   24: 'مفيش ليبل بيخالف الرسم اللي هو عليه',
   25: 'خلوص جنب الشباك زي المطلوب في الإعدادات',
+  26: 'مفيش وحدة واقفة على عمود',
 };
 
 /** A board the workshop buys: 2800 × 2070 is the biggest sheet a kitchen panel is cut from here. */
@@ -325,6 +327,27 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
         ? { rule: 25, titleAr: TITLES[25]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
         : { rule: 25, titleAr: TITLES[25]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
     }
+  }
+
+  // 26 — a cabinet standing on a column. The app knew it (checkProject reports it) and the sheet did not: the export
+  // went out looking clean, with the rule list saying 25 checks and the column in none of them. A workshop that reads
+  // this sheet cuts a unit that cannot be fitted, so this rule blocks the export like every other «يمنع».
+  {
+    const clashes = checkProject(p).filter((i) => i.code === 'COLUMN_CLASH');
+    const byUnit = new Map<string, number>();
+    for (const c of clashes) {
+      const id = c.unitIds[0] ?? '';
+      const ov = Number((c.data as { overlap?: number }).overlap ?? 0);
+      byUnit.set(id, Math.max(byUnit.get(id) ?? 0, ov));
+    }
+    const names = new Map(p.units.map((u) => [u.id, u.name] as const));
+    out.push(clashes.length
+      ? {
+        rule: 26, titleAr: TITLES[26]!, status: 'fail',
+        messageAr: [...byUnit.entries()].map(([id, ov]) => `${names.get(id) ?? id}: على عمود بتداخل ${fmtMm(ov)} مم`).join(' · '),
+        walls: [], unitIds: [...byUnit.keys()],
+      }
+      : { rule: 26, titleAr: TITLES[26]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
 
   // 7 — service points.

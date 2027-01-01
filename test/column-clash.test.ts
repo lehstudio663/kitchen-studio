@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkProject } from '../src/core/checks';
+import { elevationSvg } from '../src/render2d/elevationSvg';
 import type { Project } from '../src/core/types';
 
 /**
@@ -56,4 +57,22 @@ test('the column is measured from its centre: 50 mm on the one that stands on it
   assert.ok(on, 'the cabinet standing on the column (600..800 against 750..1050) was not reported');
   assert.equal(Math.round(Number((on!.data as { overlap?: number }).overlap)), 50, 'the overlap is not the measured 50 mm');
   assert.equal(beside, undefined, 'a cabinet 0 mm from the column was reported anyway');
+});
+
+/**
+ * A column is drawn on an elevation only when it stands on that wall. The first version drew any column whose depth
+ * from the wall was under 900 mm, so a column 750 mm off the left wall appeared on wall 4 and a column in the middle of
+ * the room appeared on wall 2 - the fitter goes looking for a column that is not there, or hangs a shelf on it.
+ */
+test('a column is drawn on the wall it stands on, and on no other', () => {
+  const p = fixture();
+  p.columns = [{ id: 'col1', x: 900, y: 150, w: 300, d: 300 } as never];
+  const marks = (proj: typeof p, wall: number) => (elevationSvg(proj, wall, { fontScale: 2, keyBand: 'none', keyOut: [] }).match(/data-kind="column"/g) || []).length;
+  const onWall = [0, 1, 2, 3].map((w) => marks(p, w));
+  assert.equal(onWall[0], 1, 'the column standing on wall 1 is not drawn on wall 1');
+  assert.equal(onWall.reduce((a, b) => a + b, 0), 1, `the column is drawn on ${onWall.join('+')} walls; it stands on one`);
+
+  const mid = fixture();
+  mid.columns = [{ id: 'c3', x: 2600, y: 1200, w: 300, d: 300 } as never];
+  assert.equal([0, 1, 2, 3].reduce((a, w) => a + marks(mid, w), 0), 0, 'a column in the middle of the room is drawn on a wall');
 });

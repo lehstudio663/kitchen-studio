@@ -1320,8 +1320,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     }));
     const along = pts.map((q) => (q.x - f.a.x) * f.u.x + (q.y - f.a.y) * f.u.y);
     const depth = pts.map((q) => (q.x - f.a.x) * f.n.x + (q.y - f.a.y) * f.n.y);
-    // A column standing clear of the run behind the viewer is not this wall's business; one inside the run is.
-    if (Math.min(...depth) > 900) continue;
+    // Only a column that STANDS ON this wall is drawn on it: its nearest face touches the wall face, or the column is
+    // set into it. A column in the middle of the room, or one 750 mm off a side wall, belongs to the plan and to no
+    // elevation - drawing it on a side view sent the fitter looking for a column that is not there.
+    if (Math.min(...depth) > Math.max(1, hd)) continue;
     const from = Math.max(0, Math.min(...along));
     const to = Math.min(L, Math.max(...along));
     if (to - from < 1) continue;
