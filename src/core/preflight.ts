@@ -55,7 +55,9 @@ const TITLES: Record<number, string> = {
   2: 'مفيش بقية أقل من ٢٠٠ مم',
   3: 'منسوب مرجعي لكل حيطة ومتسق مع سمك الرخام',
   4: 'الركنة: مين بيغطي مين',
-  5: 'عدد الضلف + اتجاه الفتح + ناحية المفصلة',
+  // «اتجاه الفتح» was dropped from this title: Front carries `hinge`, not a swing, so the phrase promised a field the
+  // check never read. A title that names an unchecked field is worse than no rule.
+  5: 'عدد الضلف + ناحية المفصلة',
   6: 'فاصل ٢ سم على جنبين كل جهاز',
   7: 'كل نقطة ليها منسوب ومسافة',
   8: 'الشفاط: قطر الدكت ومساره ومنسوبه',
@@ -249,6 +251,21 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
     const bad: string[] = [];
     const ids: string[] = [];
     const badIds: string[] = [];
+    // A side nobody chose is not a side. frontsOf fills the gap with left/right on the outer edges, so `f.hinge` is
+    // never empty and this rule used to answer «تمام» for 58 doors whose side the model does not hold — the elevation
+    // page printed «٥٨ ضلفة جهة فتحها غير محددة» in the same file. Counted exactly as that page counts it, so the two
+    // numbers are one number.
+    let assumed = 0;
+    const assumedIn: string[] = [];
+    // A unit whose front is not drawn is skipped below, and that skip is only honest while it has no leaves: a panel, a
+    // niche and an open shelf have no door. If one of them ever carries a leaf, its doors are counted by nobody — the
+    // sheet prints them and no rule answers for them — so it is named here instead of passing in silence.
+    const hidden = p.units.filter((u) => !frontsAreDrawn(u) && frontsOf(u).some((f) => f.kind === 'leaf'));
+    for (const u of p.units) {
+      if (u.flap) continue;
+      const n = frontsOf(u).filter((f) => f.kind === 'leaf' && f.hingeAssumed).length;
+      if (n) { assumed += n; assumedIn.push(`${u.name}: ${n}`); }
+    }
     for (const u of p.units) {
       if (!frontsAreDrawn(u)) continue;
       const leaves = frontsOf(u).filter((f) => f.kind === 'leaf');
@@ -272,7 +289,19 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
     }
     out.push(bad.length
       ? { rule: 5, titleAr: TITLES[5]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: ids }
-      : { rule: 5, titleAr: TITLES[5]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+      : assumed > 0
+        ? {
+          rule: 5, titleAr: TITLES[5]!, status: 'nodata', noData: true,
+          messageAr: `مفيش بيانات: ${assumed} ضلفة مفصّلتها مفترضة (شمال/يمين بالتبادل) — محتاجة اختيار · ${assumedIn.slice(0, 5).join(' · ')}${assumedIn.length > 5 ? ` · …و${assumedIn.length - 5} وحدة` : ''} · محتاج بيانات في الموديل`,
+          walls: [], unitIds: [], unitNames: assumedIn.map((x) => x.split(':')[0]!),
+        }
+        : hidden.length
+          ? {
+            rule: 5, titleAr: TITLES[5]!, status: 'nodata',
+            messageAr: `مفيش بيانات: ${hidden.length} وحدة ليها ضلف وواجهتها مش مرسومة — مفيش حاجة بتعد ضلفها · ${hidden.map((u) => u.name).join(' · ')} · محتاج بيانات في الموديل`,
+            walls: [], unitIds: hidden.map((u) => u.id), noData: true,
+          }
+          : { rule: 5, titleAr: TITLES[5]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
   }
   // 6 — a 20 mm spacer beside every appliance. An appliance dropped between two cabinets with no filler has no room for
   // its door to open, its own side panel or the run's line: the workshop adds one on site and the drawing is short of a
@@ -315,9 +344,12 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   // kitchen asked for 250, which reads as a finished detail. The drawing now carries the requirement to the page's
   // schedule, and this rule is the one the report names, so the set says it in the check list too.
   {
-    const want = p.settings?.windowClearance ?? DEFAULT_SETTINGS.windowClearance;
+    // The rule's own title says «المطلوب في الإعدادات», so a project with nothing recorded has no requirement to
+    // measure against: the default was standing in for a decision nobody made, and the rule called that a pass.
+    const want = p.settings?.windowClearance;
     const windows = (p.openings ?? []).filter((o) => o.kind === 'window');
     if (!windows.length) out.push(nodata(25, 'مفيش شباك على المشروع'));
+    else if (want === undefined) out.push(nodata(25, 'مفيش خلوص مسجّل في الإعدادات — مفيش مطلوب يتقاس عليه'));
     else if (!(want > 0)) out.push(nodata(25, 'مفيش خلوص مطلوب جنب الشباك مسجّل في الإعدادات'));
     else {
       const bad: string[] = [];
@@ -434,12 +466,17 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
         .map((u) => (u as { depth: number }).depth));
       const tight: string[] = [];
       const walls: number[] = [];
+      const empty: string[] = [];
+      let measured = 0;
       for (const a of fr) {
         const b = fr[(a.index + 2) % fr.length]!;
         if (a.index > b.index) continue;
         const da = deep(a.index);
         const db = deep(b.index);
-        if (!da && !db) continue;
+        // Two facing walls with no floor units have no depth to measure, and «nothing to measure» was printed as a
+        // pass. It is unmeasured: the pair is named, and the rule says so.
+        if (!da && !db) { empty.push(`بين الحيطة ${a.index + 1} والحيطة ${b.index + 1}`); continue; }
+        measured += 1;
         // The clear span between the two wall faces, then the two runs come off it.
         const span = Math.abs((b.a.x - a.a.x) * a.n.x + (b.a.y - a.a.y) * a.n.y);
         const clear = Math.round(span - da - db);
@@ -450,7 +487,9 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
       }
       out.push(tight.length
         ? { rule: 11, titleAr: TITLES[11]!, status: 'warn', messageAr: tight.join(' · '), walls, unitIds: [] }
-        : { rule: 11, titleAr: TITLES[11]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
+        : measured === 0 && empty.length
+          ? { rule: 11, titleAr: TITLES[11]!, status: 'nodata', noData: true, messageAr: `مفيش بيانات: مفيش وحدات أرضية على ${empty.join(' · ')} · محتاج بيانات في الموديل`, walls: [], unitIds: [] }
+          : { rule: 11, titleAr: TITLES[11]!, status: 'pass', messageAr: '', walls: [], unitIds: [] });
     }
   }
   // 12 — swing conflicts: the checks already report a door swing hitting a unit.
@@ -570,8 +609,8 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
   // Without it the answer is «مش متاح», which is true; «تمام» would not be.
   {
     const judge = (rule: number, bad: string[] | null): void => {
-      if (!sheet) { out.push(nodata(rule, 'الحراس دول بيقيسوا الورقة اللي بتطلع')); return; }
-      out.push(bad === null || bad.length === 0
+      if (!sheet || bad === null) { out.push(nodata(rule, 'الحراس دول بيقيسوا الورقة اللي بتطلع')); return; }
+      out.push(bad.length === 0
         ? { rule, titleAr: TITLES[rule]!, status: 'pass', messageAr: '', walls: [], unitIds: [] }
         : { rule, titleAr: TITLES[rule]!, status: 'fail', messageAr: bad.join(' · '), walls: [], unitIds: [] });
     };

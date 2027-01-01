@@ -106,8 +106,10 @@ test('the three buckets: nothing in the model blocks a clean kitchen', () => {
   const rs = preflight(sampleKitchen());
   const blocks = blocking(rs);
   assert.deepEqual(blocks.map((r) => r.rule), [6], 'the sample\'s cooker stands between two cabinets with no filler');
-  assert.equal(unavailable(rs).length, 13, 'thirteen rules are waiting for a field or for the sheet');
-  assert.equal(rs.filter((r) => r.status !== 'pass').length, 14, 'eleven pass, thirteen wait, one blocks');
+  assert.equal(unavailable(rs).length, 14, 'fourteen rules are waiting for a field or for the sheet');
+  // One more than it used to be: rule 5 now warns for the sample's doors, whose side nobody chose (frontsOf fills it
+  // with left/right, so it used to pass on a field the model does not hold).
+  assert.equal(rs.filter((r) => r.status !== 'pass').length, 15, 'ten pass, fourteen wait, one blocks');
   // A kitchen that IS wrong blocks.
   const bad = withUnits([base('a', 0, 900), base('b', 900, 3400)]);
   assert.equal(blocking(preflight(bad)).some((r) => r.rule === 1), true, 'an overrun blocks');
@@ -128,6 +130,38 @@ test('5: a pair of leaves hinged the same way fails, a pair hinged on the outer 
   assert.equal(r.status, 'fail');
   assert.match(r.messageAr, /كلهم مفصلة شمال/);
   assert.equal(rule(two(['left', 'right']), 5).status, 'pass');
+});
+
+test('5: a door whose side nobody chose is unmeasured, it does not pass', () => {
+  // frontsOf fills the gap with left/right on the outer edges, so `hinge` is never empty and the rule used to print
+  // «تمام» for doors the model cannot answer for — while the elevation page of the same set printed «٥٨ ضلفة جهة
+  // فتحها غير محددة». The rule reads hingeAssumed, and counts it the way that page counts it.
+  const p: Project = {
+    ...createProject({ name: 't', width: 4100, length: 3600 }),
+    units: [{
+      shape: 'straight', id: 'u', name: 'وحدة', category: 'base', wall: 0, along: 0, width: 800, depth: 600, height: 850, elevation: 0, doors: 2,
+    }],
+  };
+  const r = rule(p, 5);
+  assert.equal(r.status, 'nodata', 'a side the model does not hold is unmeasured, not a green light');
+  assert.match(r.messageAr, /مفصّلتها مفترضة/);
+  assert.match(r.messageAr, /2 ضلفة مفصّلتها مفترضة/, 'the count is the doors, not the units');
+});
+
+test('5: a unit whose front is not drawn but carries leaves is named, not skipped', () => {
+  // frontsAreDrawn is false for a panel, a niche and an open shelf — all doorless, so skipping them costs nothing.
+  // A unit that carries leaves anyway has doors no rule answers for, and the rule says so instead of passing.
+  const p: Project = {
+    ...createProject({ name: 't', width: 4100, length: 3600 }),
+    units: [{
+      shape: 'straight', id: 'u', name: 'لوح', category: 'base', wall: 0, along: 0, width: 800, depth: 600, height: 850, elevation: 0,
+      panel: true,
+      fronts: [{ kind: 'leaf', x: 0, y: 0, width: 800, height: 844, face: 'panel', hinge: 'left', handle: 'none' }],
+    }],
+  };
+  const r = rule(p, 5);
+  assert.equal(r.status, 'nodata', 'a door nobody counts is not a pass');
+  assert.match(r.messageAr, /لوح/);
 });
 
 // 22-24: the page guards. A guard that needs a thing the check does not have must say «مش متاح», not «تمام» —
@@ -205,4 +239,26 @@ test('4: a corner with no door side is «محتاج بيانات», not a defect
   // Answer the field and the line goes green.
   assert.equal(rule2(preflight(corner('A')), 4).status, 'pass');
   assert.equal(needsData(preflight(corner())).length, 1, 'the header counts it');
+});
+
+// The family the gate found: absence read as success. Each of these answered «تمام» about a thing the model cannot
+// answer for, and each one now says «مش متاح» — and none of them is a red line, because a red line means «فيه حاجة
+// غلط، صلّحها» and a missing field is not that.
+
+test('11: two facing walls with no floor units are unmeasured, not a pass', () => {
+  const r = rule(createProject({ name: 't', width: 4100, length: 3600 }), 11);
+  assert.equal(r.status, 'nodata', 'nothing to measure is not 1000 mm of clear space');
+  assert.match(r.messageAr, /مفيش وحدات أرضية/);
+});
+
+test('19: a panel is not a unit, and the patch does not turn every rule grey', () => {
+  // The one row of the gate's table that was already right: `if (u.panel) continue` is a correct skip, and it stays a
+  // pass — the point of the fix is that a skip has to be earned, not that every skip is a defect.
+  const p: Project = {
+    ...createProject({ name: 't', width: 4100, length: 3600 }),
+    units: [{
+      shape: 'straight', id: 'u', name: 'لوح', category: 'base', wall: 0, along: 0, width: 10, depth: 600, height: 850, elevation: 0, panel: true,
+    }],
+  };
+  assert.equal(rule(p, 19).status, 'pass', 'a 10 mm panel is a panel, not an impossible cabinet');
 });
