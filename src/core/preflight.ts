@@ -256,6 +256,7 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
     // page printed «٥٨ ضلفة جهة فتحها غير محددة» in the same file. Counted exactly as that page counts it, so the two
     // numbers are one number.
     let assumed = 0;
+
     // One key per kind of cabinet, not per spelling. «قاعده» and «قاعدة» are the same cabinet and were counted as two
     // kinds — 2 + 1 where the kitchen has 3 — so any tally read off this line was wrong, and a workshop sorting by the
     // name would build two piles for one. `plainName` is the model's own normaliser (it folds ة/ه, أ/ا, ى/ي and the
@@ -267,6 +268,12 @@ export function preflight(p: Project, sheet?: SheetEvidence): RuleResult[] {
     const hidden = p.units.filter((u) => !frontsAreDrawn(u) && frontsOf(u).some((f) => f.kind === 'leaf'));
     for (const u of p.units) {
       if (u.flap) continue;
+      // An appliance is a space, not a cabinet: `doorRows` leaves it out of the door table because a cooker is not
+      // waiting for two doors, and this rule counts leaves for the same workshop. Counting them here said «26 leaves
+      // need a decision» over a table of 20 — and a fridge's hinge is the fridge's own, not the workshop's. One
+      // exclusion, both places: what the schedule does not print, the rule does not count.
+      const kind = applianceKindOf(u);
+      if (kind && kind !== 'sink') continue;
       const n = frontsOf(u).filter((f) => f.kind === 'leaf' && f.hingeAssumed).length;
       if (n) {
         assumed += n;

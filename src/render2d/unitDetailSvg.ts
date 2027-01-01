@@ -427,7 +427,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
       glassY = clearOf(down) >= clearOf(up) ? down : up;
     }
     out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft}" y2="${(glassY - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b7d96" stroke-width="${mm(1.0).toFixed(1)}" data-kind="glass-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi(`زجاج ${fmtMm(glassT)} مم (سُمك)`))}</text>`);
+    out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi(`زجاج ${fmtMm(glassT)} مم (سمك)`))}</text>`);
   }
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
   for (const hg of n.hinges) {
@@ -476,8 +476,20 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // the owner's 44 detail pages every single leader crossed a depth tick within 0.3-0.7 mm. The label now sits 10 mm to
   // the right of the section and its leader runs to it on a slant, so the crossing is nowhere near the tick.
   const backLabelX = secRight + mm(10);
-  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${(secY + fh + 20).toFixed(1)}" x2="${(backLabelX - mm(1.5)).toFixed(1)}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
-  out.push(`<text x="${backLabelX.toFixed(1)}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)} مم (سُمك)`))}</text>`);
+  // The leader starts ON the board it names and goes round the section, not across it.
+  //
+  // It used to start at `secY + fh + 20` — twenty units BELOW the section's own bottom edge — and run down-right to the
+  // words: a line that began on nothing, left the drawing's section, and pointed at no board at all. Measured on
+  // W2-07: start (2566.8, 1920) against a section that ends at y = 1900. It now starts on the back board's own edge
+  // and turns once, outside the section's right side, so it neither begins in mid-air nor crosses the depth dimension
+  // that runs under the section.
+  const boardEdgeY = secY + tb;
+  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${boardEdgeY.toFixed(1)}" x2="${backLabelX.toFixed(1)}" y2="${boardEdgeY.toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
+  out.push(`<line x1="${backLabelX.toFixed(1)}" y1="${boardEdgeY.toFixed(1)}" x2="${backLabelX.toFixed(1)}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
+  // «(سمك)», no damma. The word was spelled right — س, not ش — and at 4-5 mm the damma over the س reads as three dots,
+  // so the sheet said «شُمك». A letter the paper misreads is worse than a letter without its mark: a word in a dimension
+  // line is understood from its place, and the mark was only making it wrong. (Owner, 1 Jan.)
+  out.push(`<text x="${backLabelX.toFixed(1)}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)} مم (سمك)`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
   out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft}" y2="${(secY + t + 46 - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="panel-leader"/>`);

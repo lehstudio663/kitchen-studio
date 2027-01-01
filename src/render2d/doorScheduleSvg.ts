@@ -58,7 +58,10 @@ export function doorRows(p: Project): DoorRow[] {
           unit: named(u), where: `ضلفة ${leaf.side}`,
           widthMm: widths[li]!, heightMm: roundHalfMm(leaf.height),
           face: (leaf.face ?? 'panel') === 'glass' ? 'زجاج' : 'بانل',
-          hinge: u.doorSide === 'B' ? 'ناحية B' : u.doorSide === 'A' ? 'ناحية A' : NOT_RECORDED,
+          // `doorSide` answers «which leg of the corner is this», not «which edge is the hinge on». Reading it here
+          // printed «ناحية A» as if it were a hinge side — a field taking its value from another question, the same
+          // family as `?? DEFAULT`. The hinge column says what the model knows about the hinge, and nothing else.
+          hinge: NOT_RECORDED,
           handle: u.handleStyle === undefined ? notRecordedHandle : handleName(u.handleStyle),
         });
       }
@@ -136,7 +139,12 @@ export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string
       return vals.map((v, c) => `<text x="${cols[c]}" y="${y}" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#24303a">${esc(bidi(String(v)))}</text>`).join('');
     }).join('');
     const headRow = titles.map((t, c) => `<text x="${cols[c]}" y="${HEAD}" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" font-weight="700" fill="#24303a">${esc(t)}</text>`).join('');
-    const count = total > 1 ? `${rows.length} ضلفة · صفحة ${page + 1} من ${total}` : `${rows.length} ضلفة`;
+    // The heading counted ROWS and called them leaves: «٢٣ ضلفة» over a table with 20 leaves and 3 drawers. A drawer is
+    // not a leaf, and a heading that says it is is a heading the workshop budgets from.
+    const leavesOnPage = slice.filter((r) => !r.where.startsWith('درج')).length;
+    const drawersOnPage = slice.length - leavesOnPage;
+    const counted = `${leavesOnPage} ضلفة${drawersOnPage ? ` · ${drawersOnPage} أدراج` : ''}`;
+    const count = total > 1 ? `${counted} · صفحة ${page + 1} من ${total}` : counted;
     out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="door-schedule" data-rows="${slice.length}" data-page="${page + 1}" data-pages="${total}">`
       + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
       + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
