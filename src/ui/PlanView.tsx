@@ -11,8 +11,10 @@ import { planSvg } from '../render2d/planSvg';
 import { clampView, fitToStage, zoomAt, type Box } from '../render2d/viewport';
 import { nearestWall } from '../render2d/wallPick';
 import { snapAlong } from './logic';
-import { addCorner, closesOn, wallLength } from '../core/roomDraw';
-import { replaceRoom } from '../model/commands';
+import { closesOn } from '../core/roomDraw';
+import { parseLengthMm, wallEnd } from '../core/wallEntry';
+import { fmtMm } from '../core/format';
+import { closeRoom, tapPlan } from './drawActions';
 import type { Store } from './store';
 
 interface VB { x: number; y: number; w: number; h: number }
@@ -198,18 +200,14 @@ export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
       else store.setUi({ measure: { on: true, a: m.a, b: at } });
       return;
     }
-    // Drawing the room by hand: a tap puts a corner, the wall is the line to the one before it, and a tap on the first
-    // corner closes the outline. Nothing enters the document until it closes - a half-drawn room would put every unit on
-    // a wall that does not exist yet.
+    // Drawing the room by hand: the finger says where the corner is and which way the wall goes, and the keypad says
+    // how long it is. A tap on the first corner closes the outline. Nothing enters the document until it closes - a
+    // half-drawn room would put every unit on a wall that does not exist yet.
     const drawing = store.ui.drawRoom;
     if (drawing) {
       const tol = 14 * (vb!.w / (box.current?.clientWidth || 390));
-      if (closesOn(drawing, w, tol)) {
-        store.apply(replaceRoom(drawing));
-        store.setUi({ drawRoom: null, message: '' });
-      } else {
-        store.setUi({ drawRoom: addCorner(drawing, w) });
-      }
+      if (drawing.length >= 3 && closesOn(drawing, w, tol)) closeRoom(store);
+      else tapPlan(store, w);
       return;
     }
     const h = hit(w);
@@ -319,6 +317,15 @@ export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
   const measureNow = mA && mB ? measure(mA, mB) : null;
   const pendingPoint = mA && !mB ? mA : null;
   const drawRoom = store.ui.drawRoom;
+  // The wall the keypad holds, in the same numbers the keypad shows: the last corner, the direction, the length typed.
+  const drawWall = store.ui.drawWall;
+  const wallPreview = (() => {
+    if (!drawRoom || drawRoom.length === 0 || !drawWall) return null;
+    const from = drawRoom[drawRoom.length - 1]!;
+    const typed = parseLengthMm(drawWall.text, drawWall.unit);
+    const mm = typed !== null && typed >= 100 ? typed : 1200;
+    return { from, to: wallEnd(from, drawWall.dirDeg, mm), mm };
+  })();
 
   return (
     <div className="plan" ref={box}>
@@ -366,18 +373,27 @@ export function PlanView({ store, project, fitSignal, onAspect, zoomApi }: {
               {drawRoom.map((c, i) => (
                 <circle key={i} cx={c.x} cy={c.y} r={(i === 0 ? 9 : 5) * sw} fill={i === 0 ? '#0f766e' : '#ffffff'} stroke="#0f766e" strokeWidth={3 * sw} />
               ))}
-              {drawRoom.length > 1 && (
-                <text
-                  x={(drawRoom[drawRoom.length - 1]!.x + drawRoom[drawRoom.length - 2]!.x) / 2}
-                  y={(drawRoom[drawRoom.length - 1]!.y + drawRoom[drawRoom.length - 2]!.y) / 2 - 14 * sw}
-                  fontSize={15 * sw}
-                  textAnchor="middle"
-                  stroke="#ffffff"
-                  strokeWidth={3.5 * sw}
-                  paintOrder="stroke"
-                  fill="#0f766e"
-                  data-testid="room-draw-length"
-                >{`${wallLength(drawRoom)} مم`}</text>
+              {/* The wall he is entering, drawn before it exists: the direction he picked and the length he typed, so
+                  the number on the keypad and the line on the drawing are the same wall. */}
+              {wallPreview && (
+                <g data-testid="wall-preview">
+                  <line
+                    x1={wallPreview.from.x} y1={wallPreview.from.y} x2={wallPreview.to.x} y2={wallPreview.to.y}
+                    stroke="#c8963e" strokeWidth={4 * sw} strokeDasharray={`${14 * sw} ${9 * sw}`}
+                  />
+                  <circle cx={wallPreview.to.x} cy={wallPreview.to.y} r={5 * sw} fill="#c8963e" />
+                  <text
+                    x={(wallPreview.from.x + wallPreview.to.x) / 2}
+                    y={(wallPreview.from.y + wallPreview.to.y) / 2 - 16 * sw}
+                    fontSize={15 * sw}
+                    textAnchor="middle"
+                    stroke="#ffffff"
+                    strokeWidth={3.5 * sw}
+                    paintOrder="stroke"
+                    fill="#8a4b12"
+                    data-testid="room-draw-length"
+                  >{`${fmtMm(wallPreview.mm)} مم`}</text>
+                </g>
               )}
             </g>
           )}
