@@ -1129,8 +1129,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   }
 
   out.push(`</svg>`);
+  // A leader is drawn after the badge it belongs to, so nothing had ever checked the two against each other. They are
+  // checked on the finished drawing, twice: a badge that steps out of one leader's way drags its own leader with it.
+  // The pass runs LAST, on the drawing as it will print: `placeLabelsByInk` moves labels off the ink and can bend a
+  // leader while it does, so a check made before it is a check of a drawing that is not the one on the paper.
   const inkPass = placeLabelsByInk(breakLinesUnderLabels(out).join('\n'));
-  const svg = fitBoxToInk(inkPass.svg);
+  const svg = fitBoxToInk(leadersOffBadges(inkPass.svg));
   return opt.scale ? withSheetScale(svg, opt.scale, vb) : svg;
 }
 
@@ -1570,5 +1574,128 @@ export function dropOverlappingText(svg: string): string {
   if (!drop.size) return svg;
   let outSvg = svg;
   for (const el of drop) outSvg = outSvg.replace(el, '');
+  return outSvg;
+}
+
+/**
+ * «الليد بيشطّب البادج نصين»: no leader may cross another unit's number.
+ *
+ * `settleBadge` keeps a badge off the labels and the ink, and the leader is drawn after it — so the one line that ties a
+ * badge to its cabinet was the one thing nothing checked. Measured on the shipped plan of `2400x2100`, four leaders
+ * crossed a badge, one of them through its centre (W1-07 × «3»): a number with a line through it is a different number
+ * to the fitter reading the page.
+ *
+ * The badge is what moves, and only around its own cabinet: a badge that wanders off its unit is worse than a line
+ * through a number, because the reader then looks for a cabinet that is not there. Its leader follows it. When no spot
+ * on the cabinet's perimeter is clear, the badge stays where it was.
+ */
+function leadersOffBadges(svg: string, debug = !!process.env.DEBUG_LEADERS): string {
+  type Badge = { id: string; start: number; end: number; r: number; cx: number; cy: number; pts: Array<[number, number]>; block: string };
+  const badges: Badge[] = [];
+  const openRe = /<g data-kind="unit-badge"[^>]*>/g;
+  for (let m = openRe.exec(svg); m; m = openRe.exec(svg)) {
+    const open = m[0];
+    const id = /data-id="([^"]*)"/.exec(open)?.[1] ?? '';
+    const r = Number(/data-r="([\d.]+)"/.exec(open)?.[1] ?? 0);
+    const ptsRaw = /data-pts="([^"]*)"/.exec(open)?.[1] ?? '';
+    if (!r || !ptsRaw) continue;
+    const tag = /<\/?g\b[^>]*>/g;
+    tag.lastIndex = m.index + open.length;
+    let depth = 1;
+    let close = -1;
+    for (let t = tag.exec(svg); t; t = tag.exec(svg)) {
+      depth += t[0].startsWith('</') ? -1 : 1;
+      if (depth === 0) { close = t.index + t[0].length; break; }
+    }
+    if (close < 0) continue;
+    const block = svg.slice(m.index, close);
+    const circle = /<circle cx="([-\d.]+)" cy="([-\d.]+)"/.exec(block);
+    if (!circle) continue;
+    const pts = ptsRaw.trim().split(/\s+/).map((q) => q.split(',').map(Number) as [number, number]).filter((q) => q.length === 2 && q.every(Number.isFinite));
+    badges.push({ id, start: m.index, end: close, r, cx: Number(circle[1]), cy: Number(circle[2]), pts, block });
+  }
+  if (badges.length < 2) return svg;
+  const leaders = [...svg.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"[^>]*data-kind="label-leader"[^>]*data-id="([^"]*)"\/>/g)]
+    .map((m) => ({ id: m[5]!, a: [+m[1]!, +m[2]!] as [number, number], b: [+m[3]!, +m[4]!] as [number, number], raw: m[0] }));
+  if (!leaders.length) return svg;
+  const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number): number => {
+    const dx = bx - ax, dy = by - ay;
+    const L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  };
+  const AIR = 24;
+  const crossedBy = (id: string, x: number, y: number, r: number): boolean =>
+    leaders.some((l) => l.id !== id && segDist(x, y, l.a[0], l.a[1], l.b[0], l.b[1]) < r + AIR);
+  const edits: Array<{ start: number; end: number; text: string }> = [];
+  const moved = new Map<string, { x: number; y: number }>();
+  for (const b of badges) {
+    if (!crossedBy(b.id, b.cx, b.cy, b.r)) continue;
+    const cx0 = b.pts.reduce((a, q) => a + q[0], 0) / Math.max(1, b.pts.length);
+    const cy0 = b.pts.reduce((a, q) => a + q[1], 0) / Math.max(1, b.pts.length);
+    const own = leaders.find((l) => l.id === b.id);
+    const from = own ? (Math.hypot(own.a[0] - b.cx, own.a[1] - b.cy) > Math.hypot(own.b[0] - b.cx, own.b[1] - b.cy) ? own.a : own.b) : null;
+    const cands: Array<{ x: number; y: number; d: number }> = [];
+    for (let ring = 0; ring < 5; ring += 1) {
+      const out = b.r + 16 + ring * (2 * b.r + 18);
+      for (let i = 0; i < b.pts.length; i += 1) {
+        const p0 = b.pts[i]!;
+        const p1 = b.pts[(i + 1) % b.pts.length]!;
+        const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+        const steps = Math.max(2, Math.round(len / 50));
+        for (let k = 0; k <= steps; k += 1) {
+          const x = p0[0] + ((p1[0] - p0[0]) * k) / steps;
+          const y = p0[1] + ((p1[1] - p0[1]) * k) / steps;
+          let nx = -(p1[1] - p0[1]) / len;
+          let ny = (p1[0] - p0[0]) / len;
+          if ((x - cx0) * nx + (y - cy0) * ny < 0) { nx = -nx; ny = -ny; }
+          cands.push({ x: x + nx * out, y: y + ny * out, d: Math.hypot(x + nx * out - b.cx, y + ny * out - b.cy) });
+        }
+      }
+    }
+    cands.sort((p, q) => p.d - q.d);
+    const spot = cands.find((c) => !crossedBy(b.id, c.x, c.y, b.r)
+      && !badges.some((o) => o.id !== b.id && Math.hypot(o.cx - c.x, o.cy - c.y) < o.r + b.r + 18)
+      && (!from || !badges.some((o) => o.id !== b.id && segDist(o.cx, o.cy, from[0], from[1], c.x, c.y) < o.r + AIR)));
+    if (debug) console.log('[leaders]', b.id, 'r', b.r, 'cands', cands.length, 'spot', spot ? `${spot.x.toFixed(0)},${spot.y.toFixed(0)}` : 'NONE');
+    if (!spot) continue;
+    moved.set(b.id, { x: spot.x, y: spot.y });
+    const block = b.block
+      .replace(/<circle cx="[-\d.]+" cy="[-\d.]+"/, `<circle cx="${spot.x.toFixed(1)}" cy="${spot.y.toFixed(1)}"`)
+      .replace(/<text x="[-\d.]+" y="[-\d.]+"/, `<text x="${spot.x.toFixed(1)}" y="${(spot.y + b.r * 0.36).toFixed(1)}"`);
+    edits.push({ start: b.start, end: b.end, text: block });
+  }
+  if (!moved.size) return svg;
+  // Rewritten by ID, not by offset: the ids are unique on the drawing and an offset is invalidated by every edit before
+  // it — the first version of this pass rewrote one badge and left the next one where it was, silently.
+  let outSvg = svg;
+  for (const [id, to] of moved) {
+    const b = badges.find((x) => x.id === id)!;
+
+    const badgeRe = new RegExp(`(<g data-kind="unit-badge" data-id="${id}"[^>]*>)([\\s\\S]*?)(</g>)`);
+    outSvg = outSvg.replace(badgeRe, (_m, open: string, body: string, close: string) => open
+      + body
+        // EVERY circle in the group moves: the badge is drawn as a white halo and then the ring, and replacing the
+        // first one left the ring where it was while the halo stepped aside.
+        .replace(/<circle cx="[-\d.]+" cy="[-\d.]+"/g, `<circle cx="${to.x.toFixed(1)}" cy="${to.y.toFixed(1)}"`)
+        .replace(/<text x="[-\d.]+" y="[-\d.]+"/, `<text x="${to.x.toFixed(1)}" y="${(to.y + b.r * 0.36).toFixed(1)}"`)
+      + close);
+    // Its own leaders follow it, each from its own fixed end — a unit can carry two (a wall unit shows its face and
+    // its depth side), and both were being pointed at the same place.
+    const lineRe = new RegExp(`<line x1="([-\\d.]+)" y1="([-\\d.]+)" x2="([-\\d.]+)" y2="([-\\d.]+)"([^>]*data-kind="label-leader" data-id="${id}"\\/>)`, 'g');
+    outSvg = outSvg.replace(lineRe, (whole: string, x1: string, y1: string, x2: string, y2: string, tail: string) => {
+      const a: [number, number] = [Number(x1), Number(y1)];
+      const c: [number, number] = [Number(x2), Number(y2)];
+      const far = Math.hypot(a[0] - b.cx, a[1] - b.cy) > Math.hypot(c[0] - b.cx, c[1] - b.cy) ? a : c;
+      const near = far === a ? c : a;
+      const dx = to.x - far[0], dy = to.y - far[1];
+      const d = Math.hypot(dx, dy) || 1;
+      const ex = to.x - (dx / d) * (b.r + 4);
+      const ey = to.y - (dy / d) * (b.r + 4);
+      const head = far === a ? `x1="${x1}" y1="${y1}"` : `x2="${x2}" y2="${y2}"`;
+      void near;
+      return `<line ${head} ${far === a ? `x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}"` : `x1="${ex.toFixed(1)}" y1="${ey.toFixed(1)}"`}${tail}`;
+    });
+  }
   return outSvg;
 }

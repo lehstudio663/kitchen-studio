@@ -166,7 +166,10 @@ export function unitTablePages(p: Project): string[] {
     const out: string[] = [];
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
     out.push(`<text x="${W - PAD}" y="110" text-anchor="start" direction="rtl" font-size="60" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
-    out.push(`<text x="${W - PAD}" y="180" text-anchor="start" direction="rtl" font-size="${FONT}" fill="#3b4652">${esc(bidi(`${p.name} · ${rows.length} وحدة${pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : ''}`))}</text>`);
+    // The project's name is NOT printed here: the page frame prints it in its own header line («المطبخ · 2027-01-01»),
+    // and this line repeated it — measured on the shipped set, p073 and p076 carried two lines with the same name
+    // crossing each other by 3.4 mm. What this line adds is the count and the page number, and it prints those alone.
+    out.push(`<text x="${W - PAD}" y="180" text-anchor="start" direction="rtl" font-size="${FONT}" fill="#3b4652">${esc(bidi(`${rows.length} وحدة${pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : ''}`))}</text>`);
     UNIT_TABLE_COLS.forEach((c, k) => {
       out.push(`<text x="${xs[k]}" y="${HEAD - 24}" text-anchor="start" direction="rtl" font-size="${FONT}" font-weight="700" fill="#3b4652">${esc(c.title)}</text>`);
     });
