@@ -385,7 +385,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     // a line. The words move, the shelf stays where the cabinet has it.
     // The shelf's own height is named from the callout column with a leader onto the board: a label with no line is a
     // number the fitter has to guess the owner of («رف ١ على ٤١٠ مم» sat 4 mm from the shelf and pointed at nothing).
-    out.push(`<line x1="${secLeft}" y1="${y.toFixed(1)}" x2="${callLeft}" y2="${(y - 90 - mm(4.2) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="shelf-leader"/>`);
+    out.push(`<line x1="${secLeft}" y1="${y.toFixed(1)}" x2="${callLeft}" y2="${(y - 90 - mm(4.2) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="shelf-leader"/>`);
     // One label, two lines: a leader ends on a label, and a second <text> under the first is a label with no line near
     // it (the same defect the hinge label had).
     out.push(`<text x="${callLeft}" y="${y - 90}" text-anchor="end" font-size="${mm(4.2)}" fill="#24303a" data-kind="shelf-label">${esc(bidi(`رف ${i + 1}`))}<tspan x="${callLeft}" y="${(y - 90 + mm(4.2) * 1.15).toFixed(1)}"> ${esc(bidi(`على ${fmtMm(h)} مم`))}</tspan></text>`);
@@ -426,8 +426,8 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
       const up = Math.max(lo, glassY - needed);
       glassY = clearOf(down) >= clearOf(up) ? down : up;
     }
-    out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft}" y2="${(glassY - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b7d96" stroke-width="3" data-kind="glass-leader"/>`);
-    out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi(`زجاج ${fmtMm(glassT)} مم`))}</text>`);
+    out.push(`<line x1="${secLeft}" y1="${(g0 + gh2 / 2).toFixed(1)}" x2="${callLeft}" y2="${(glassY - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b7d96" stroke-width="${mm(1.0).toFixed(1)}" data-kind="glass-leader"/>`);
+    out.push(`<text x="${callLeft}" y="${glassY}" text-anchor="end" font-size="${mm(4.0)}" fill="#1d4658" data-kind="glass-label">${esc(bidi(`زجاج ${fmtMm(glassT)} مم (سُمك)`))}</text>`);
   }
   // The hinges, at the cup position on the leaf, drawn on the face edge of the section.
   for (const hg of n.hinges) {
@@ -451,7 +451,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     const panelLineY = secY + t + 46;
     const panelBottom = panelLineY + hingeLineH + mm(4.0) * 0.25;
     if (hy - mm(4.0) * 0.6 < panelBottom + mm(1)) hy = panelBottom + mm(4.0) * 0.6 + mm(1.5);
-    out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft}" y2="${(hy - mm(4.0) * 0.35).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="hinge-leader"/>`);
+    out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft}" y2="${(hy - mm(4.0) * 0.35).toFixed(1)}" stroke="#B4552A" stroke-width="${mm(1.0).toFixed(1)}" data-kind="hinge-leader"/>`);
     // ONE text with two lines in it, not two texts one under the other. The leader ends on the first line, and a second
     // text below it is a callout with no line near it - the gate reads each <text> on its own and called «من قاع الوحدة»
     // a label pointing at nothing (review, 31 Dec). Two `tspan`s are one label: the line touches the label, and the
@@ -476,11 +476,11 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // the owner's 44 detail pages every single leader crossed a depth tick within 0.3-0.7 mm. The label now sits 10 mm to
   // the right of the section and its leader runs to it on a slant, so the crossing is nowhere near the tick.
   const backLabelX = secRight + mm(10);
-  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${(secY + fh + 20).toFixed(1)}" x2="${(backLabelX - mm(1.5)).toFixed(1)}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
-  out.push(`<text x="${backLabelX.toFixed(1)}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${(secY + fh + 20).toFixed(1)}" x2="${(backLabelX - mm(1.5)).toFixed(1)}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
+  out.push(`<text x="${backLabelX.toFixed(1)}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)} مم (سُمك)`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
-  out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft}" y2="${(secY + t + 46 - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
+  out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft}" y2="${(secY + t + 46 - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="panel-leader"/>`);
   out.push(`<text x="${callLeft}" y="${secY + t + 46}" text-anchor="end" font-size="${mm(4.0)}" fill="#3b4652" data-kind="detail-panel-label">${esc(bidi('سمك البانل'))}<tspan x="${callLeft}" y="${(secY + t + 46 + mm(4.0) * 1.15).toFixed(1)}"> ${esc(bidi(`${fmtMm(n.panelMm)} مم`))}</tspan></text>`);
   out.push(`<text x="${secX + secW / 2}" y="${secY - 60}" text-anchor="middle" font-size="${mm(6.4)}" fill="#24303a">القطاع</text>`);
   // Below the back label, not on it: both were printed at secY + fh + 100 and the page read «18عمقفي» where two
