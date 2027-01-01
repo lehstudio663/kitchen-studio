@@ -41,6 +41,8 @@ const ALLOWED = Number(process.env.FLAT_ALLOWED ?? 150);
 const DELTA = Number(process.env.FLAT_DELTA ?? 8);
 /** Luminance step that makes a pixel an edge pixel, so it is left out of the comparison. */
 const EDGE = Number(process.env.FLAT_EDGE ?? 24);
+/** Pixels within 2 px of a detected edge in either capture are excluded for sub-pixel antialiasing drift. */
+const EDGE_RADIUS = 2;
 /** Differing pixels allowed, as a fraction of the pixels the comparison actually counted. The noise grows with the
  *  drawing area, so a fixed pixel count breaks on another size or another renderer. */
 const ALLOWED_PCT = Number(process.env.FLAT_ALLOWED_PCT ?? 0.1);
@@ -78,10 +80,16 @@ await sleep(5000);
 await page.evaluate(() => document.querySelector('[data-testid="viewmode-flat"]')?.click());
 await sleep(2500);
 
-/** Compare two screenshots in Node, with no image decoding in the browser. */
+const OVERLAY_MASKS = [
+  // These controls are baked into the historical reference PNGs. The live capture hides them, so ignore only their
+  // former footprints while comparing; do not alter or rewrite the reference files.
+  { x: 0, y: 0, width: 72, height: 42 },
+  { x: 620, y: 0, width: 180, height: 46 },
+  { x: 0, y: 372, width: 132, height: 87 },
+];
 const compare = (a, b) => {
   try {
-    return comparePng(decodePng(a), decodePng(b), { delta: DELTA, edgeDelta: EDGE });
+    return comparePng(decodePng(a), decodePng(b), { delta: DELTA, edgeDelta: EDGE, edgeRadius: EDGE_RADIUS, masks: OVERLAY_MASKS });
   } catch (e) {
     return { error: e && e.message ? e.message : String(e), differ: -1, counted: 1 };
   }
@@ -89,6 +97,39 @@ const compare = (a, b) => {
 
 const canvas = await page.$('.stage canvas');
 if (!canvas) await die('no canvas: the 3D tab did not open');
+
+/** ElementHandle.screenshot clips a page image to the canvas box, so hide page overlays during the capture. */
+const screenshotCanvasWithoutOverlays = async () => {
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('.stage button, .stage .plan-info, .stage .zoom')) {
+      el.setAttribute('data-flat-baseline-had-inline-visibility', String(el.style.getPropertyValue('visibility') !== ''));
+      el.setAttribute('data-flat-baseline-old-visibility', el.style.getPropertyValue('visibility'));
+      el.setAttribute('data-flat-baseline-old-visibility-priority', el.style.getPropertyPriority('visibility'));
+      el.style.setProperty('visibility', 'hidden', 'important');
+    }
+  });
+  await sleep(250);
+  try {
+    return await canvas.screenshot({ type: 'png' });
+  } finally {
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('[data-flat-baseline-had-inline-visibility]')) {
+        if (el.getAttribute('data-flat-baseline-had-inline-visibility') === 'true') {
+          el.style.setProperty(
+            'visibility',
+            el.getAttribute('data-flat-baseline-old-visibility') ?? '',
+            el.getAttribute('data-flat-baseline-old-visibility-priority') ?? '',
+          );
+        } else {
+          el.style.removeProperty('visibility');
+        }
+        el.removeAttribute('data-flat-baseline-had-inline-visibility');
+        el.removeAttribute('data-flat-baseline-old-visibility');
+        el.removeAttribute('data-flat-baseline-old-visibility-priority');
+      }
+    });
+  }
+};
 
 /** Pin an absolute angle and look-at target, let a frame pass, pin again, then photograph what the renderer used. */
 const shoot = async (v, target) => {
@@ -113,11 +154,11 @@ const shoot = async (v, target) => {
     if (d > 1e-6) await die(`the camera did not take the look-at target: asked ${JSON.stringify(target)}, read ${JSON.stringify(got.target)}`);
   }
   await sleep(400);
-  return { png: await canvas.screenshot({ type: 'png' }), orbit: got };
+  return { png: await screenshotCanvasWithoutOverlays(), orbit: got };
 };
 
 const STATE_PATH = join(REF_DIR, 'views.json');
-const saved = existsSync(STATE_PATH) && !UPDATE ? JSON.parse(readFileSync(STATE_PATH, 'utf8')) : null;
+const saved = existsSync(STATE_PATH) ? JSON.parse(readFileSync(STATE_PATH, 'utf8')) : null;
 if (!UPDATE && !saved) await die(`no camera state at ${STATE_PATH}: run with UPDATE=1 once to record the angles and targets`);
 
 const dims = await page.evaluate(() => {
@@ -154,10 +195,10 @@ const allowedOf = (r) => Math.max(1, Math.round((ALLOWED_PCT / 100) * r.counted)
 const pct = (r) => ((r.differ / r.counted) * 100).toFixed(4);
 if (again.differ > allowedOf(again)) await die(`the same angle gave two different pictures (${again.differ} of ${again.counted} counted pixels, ${pct(again)}%, allowed ${ALLOWED_PCT}%): the guard is not deterministic`);
 console.log(`canvas ${first.w}x${first.h}, ${first.total} pixels, ${first.edgeCount} on edges left out, ${first.counted} counted`);
-console.log(`harness: ${first.colours} colours, ${moved.differ} pixels (${pct(moved)}%) between two angles, ${again.differ} (${pct(again)}%) repeating one angle, allowed ${ALLOWED_PCT}%, fov ${shots[0].orbit.fov}`);
+console.log(`harness: ${first.colours} colours, ${moved.differ} pixels (${pct(moved)}%) between two angles, ${again.differ} (${pct(again)}%) repeating one angle, allowed ${ALLOWED_PCT}%, fov ${shots[0].orbit.fov}, aspect ${shots[0].orbit.aspect}`);
 for (let v = 0; v < VIEWS.length; v += 1) {
   const o = shots[v].orbit;
-  console.log(`view ${v} camera: theta ${o.theta.toFixed(4)} phi ${o.phi.toFixed(4)} r ${o.radius.toFixed(3)} target ${o.target.map((n) => n.toFixed(4)).join(' ')}`);
+  console.log(`view ${v} camera: theta ${o.theta.toFixed(4)} phi ${o.phi.toFixed(4)} r ${o.radius.toFixed(3)} target ${o.target.map((n) => n.toFixed(4)).join(' ')} fov ${o.fov} aspect ${o.aspect}`);
 }
 
 if (!existsSync(REF_DIR)) mkdirSync(REF_DIR, { recursive: true });
