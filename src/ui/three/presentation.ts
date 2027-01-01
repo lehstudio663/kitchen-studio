@@ -47,19 +47,19 @@ export interface PresentationSpec {
  */
 export const PRESENTATIONS: Record<Presentation, PresentationSpec> = {
   top: {
-    testId: 'viewmode-top', webgl: false, surfaces: 'drawing', stage: 'm1', lights: false, shadow: false, edges: 'none', tone: 'none',
+    testId: 'viewmode-top', webgl: false, surfaces: 'drawing', stage: 'done', lights: false, shadow: false, edges: 'none', tone: 'none',
     note: 'the plan, mounted in the tab: the sheet\'s own drawing with its dimensions',
   },
   elevation: {
-    testId: 'viewmode-elevation', webgl: false, surfaces: 'drawing', stage: 'm2', lights: false, shadow: false, edges: 'none', tone: 'none',
+    testId: 'viewmode-elevation', webgl: false, surfaces: 'drawing', stage: 'done', lights: false, shadow: false, edges: 'none', tone: 'none',
     note: 'a wall seen square on, one per wall: the sheet\'s own elevation',
   },
   wireframe: {
-    testId: 'viewmode-wireframe', webgl: true, surfaces: 'drawing', stage: 'm3', lights: false, shadow: false, edges: 'all', tone: 'none',
+    testId: 'viewmode-wireframe', webgl: true, surfaces: 'drawing', stage: 'done', lights: false, shadow: false, edges: 'all', tone: 'none',
     note: 'every edge, the hidden ones drawn as well: the perspective wireframe',
   },
   hidden: {
-    testId: 'viewmode-hidden', webgl: true, surfaces: 'drawing', stage: 'm4', lights: false, shadow: false, edges: 'hidden-line', tone: 'none',
+    testId: 'viewmode-hidden', webgl: true, surfaces: 'drawing', stage: 'done', lights: false, shadow: false, edges: 'hidden-line', tone: 'none',
     note: 'the hidden edges removed by the depth buffer, not by a painter sort: the perspective with hidden faces',
   },
   technical: {
@@ -105,6 +105,10 @@ interface DrawingMaterials {
   door: THREE.MeshBasicMaterial;
   edge: THREE.LineBasicMaterial;
   edgeLight: THREE.LineBasicMaterial;
+  /** The wireframe layer: every edge, the hidden ones drawn too — one buffer, one call. */
+  mergedAll: THREE.LineBasicMaterial;
+  /** The same layer with the depth buffer on, which is what removes the hidden lines (م٤). */
+  mergedHidden: THREE.LineBasicMaterial;
 }
 
 let drawing: DrawingMaterials | null = null;
@@ -117,15 +121,21 @@ export function drawingMaterials(): DrawingMaterials {
     return m;
   };
   drawing = {
-    solid: mk({ color: 0xffffff, side: THREE.DoubleSide }),
+    // The fill pushes itself back by one depth unit so the lines it closes stand on it instead of fighting it: a white
+    // face and a black line in the same place is a dotted line, which is what the first hidden-line pass drew.
+    solid: mk({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     // See-through carcasses: white at low opacity, so a shelf behind it still reads and the unit keeps its shape.
     ghost: mk({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.18, depthWrite: false }),
-    door: mk({ color: 0xffffff, side: THREE.DoubleSide }),
+    door: mk({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     edge: new THREE.LineBasicMaterial({ color: 0x111111 }),
     edgeLight: new THREE.LineBasicMaterial({ color: 0x9a9a9a }),
+    mergedAll: new THREE.LineBasicMaterial({ color: 0x111111, depthTest: false, depthWrite: false }),
+    mergedHidden: new THREE.LineBasicMaterial({ color: 0x111111, depthTest: true, depthWrite: false }),
   };
   drawing.edge.userData = { shared: true };
   drawing.edgeLight.userData = { shared: true };
+  drawing.mergedAll.userData = { shared: true };
+  drawing.mergedHidden.userData = { shared: true };
   return drawing;
 }
 
@@ -139,16 +149,16 @@ export function drawingMaterials(): DrawingMaterials {
  */
 const edgeCache = new Map<string, THREE.EdgesGeometry>();
 
-export function edgeGeometryFor(mesh: THREE.Mesh): THREE.EdgesGeometry | null {
+export function edgeGeometryFor(mesh: THREE.Mesh, threshold = 25): THREE.EdgesGeometry | null {
   const geo = mesh.geometry as THREE.BufferGeometry | undefined;
   if (!geo?.attributes?.position) return null;
   geo.computeBoundingSphere();
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const r = geo.boundingSphere ? geo.boundingSphere.radius.toFixed(3) : '0';
-  const key = `${mesh.name}|${pos.count}|${r}`;
+  const key = `${mesh.name}|${pos.count}|${r}|${threshold}`;
   let eg = edgeCache.get(key);
   if (!eg) {
-    eg = new THREE.EdgesGeometry(geo, 25);
+    eg = new THREE.EdgesGeometry(geo, threshold);
     edgeCache.set(key, eg);
   }
   return eg;
