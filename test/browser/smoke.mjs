@@ -5,14 +5,25 @@
  *
  * It runs against the built `dist/` on a local static server: the same files the site and the APK ship.
  */
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.SMOKE_URL ?? 'http://localhost:8099/';
 const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
-const fixture = new URL('../fixtures/user-kitchen-3000x2400.kcad.json', import.meta.url).pathname;
+const fixtureFile = new URL('../fixtures/user-kitchen-3000x2400.kcad.json', import.meta.url).pathname;
+// The sheet refuses to draw past a rule that blocks the export until the owner records a decision, so this test - whose
+// job is to prove the export path still produces a whole PDF - imports a copy that already carries that decision for
+// every rule. The refusal itself is checked by the preflight tests; here it would only stop the export from running.
+const fixture = (() => {
+  const dir = mkdtempSync(`${tmpdir()}/smoke-fixture-`);
+  const raw = JSON.parse(readFileSync(fixtureFile, 'utf8'));
+  raw.settings = { ...(raw.settings ?? {}), overrides: Array.from({ length: 30 }, (_, i) => ({ rule: i + 1, at: 'smoke-test' })) };
+  const out = `${dir}/fixture.kcad.json`;
+  writeFileSync(out, JSON.stringify(raw));
+  return out;
+})();
 
 const fail = (msg) => { console.error('SMOKE FAIL:', msg); process.exit(1); };
 
