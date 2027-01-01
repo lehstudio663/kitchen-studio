@@ -21,6 +21,19 @@ export function layerOf(u: Unit): Layer {
   return u.elevation >= WALL_LAYER_MIN_ELEVATION ? 'wall' : 'floor';
 }
 
+/**
+ * How deep a unit stands from the wall it is on, whatever shape it is.
+ *
+ * `Unit` is a union and only a straight or a free unit carries a plain `depth`: a corner carries `depthA` and `depthB`,
+ * one per leg. Reading `u.depth` compiles on a straight unit and throws a type error on the union — and a plan that
+ * only ever ran on a corner-less fixture passes its tests while breaking on the first kitchen that has one. This is the
+ * one place that answers «how deep is this unit», so a badge, a leader or a strip test cannot each answer it differently.
+ */
+export function depthOf(u: Unit): number {
+  if (u.shape === 'corner') return Math.max(u.depthA, u.depthB);
+  return u.depth;
+}
+
 /** [bottom, top] above the floor. */
 export function unitZ(u: Unit): [number, number] {
   return [u.elevation, u.elevation + u.height];

@@ -8,7 +8,7 @@ import { columnsOf } from '../model/project';
 import type { Project } from '../core/types';
 import { plinthPlan, sinkPlan } from './baseDetailsSvg';
 import { applianceSymbol, cabinetFrontSymbol, escapeSvg as esc, planAppliance } from './unitSymbols';
-import { layerOf, unitFootprint, unitSpans } from '../core/units';
+import { depthOf, layerOf, unitFootprint, unitSpans } from '../core/units';
 import { STONE_JOINT_ANGLE, worktopSlabs } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf, pointAt } from '../core/points';
@@ -181,8 +181,14 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // Two categories, readable at a glance: bases darker with a solid edge, uppers lighter with a dashed edge.
   // Same function draws the screen and the export, so the two never disagree.
   const labelPass: Array<() => void> = [];
+  // Wall units' badges are placed after the floor units' ones, so they can see where those landed and step out of the
+  // way: a wall unit stands over the base run beneath it, and a badge at its own middle landed on the base badge.
+  const wallLabelPass: Array<() => void> = [];
   const frontPass: string[] = [], symbolPass: string[] = [];
   const unitsOrdered = [...p.units].sort((a, b) => Number(layerOf(a) === 'wall') - Number(layerOf(b) === 'wall'));
+  // One numbering for the whole kitchen, computed once: the plan, the elevation and the unit table print the same
+  // number for the same unit, and a badge drawn twice from two calls is a badge that can disagree with itself.
+  const numbers = unitNumbers(p);
   for (const u of unitsOrdered) {
     const fp = unitFootprint(p.room, u);
     const wallLayer = layerOf(u) === 'wall';
@@ -205,8 +211,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
     // edge. The geometry never moved; what was covering it did.
     else if (!u.panel) frontPass.push(cabinetFrontSymbol(u, frames, p.room));
     symbolPass.push(plinthPlan(p,u));
-    if (showLabels && !wallLayer) {
-      labelPass.push(() => {
+    // Wall units carry a badge too. They are drawn on the plan already — dashed, so nobody reads them as a base — and
+    // they had no number at all: 31 of the 44 units were on the sheet and the workshop could not name one of them. The
+    // badge is drawn hollow and dashed, the same way their body is, so the two layers stay tellable apart at a glance.
+    if (showLabels) {
+      (wallLayer ? wallLabelPass : labelPass).push(() => {
       const c = centroid(fp);
       const span = unitSpans(p.room, u)[0];
       const w = span ? span.to - span.from : (u as { width?: number }).width ?? 600;
@@ -217,6 +226,51 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // the position, thickness, height and depth of every one of them, so the plan says nothing about a spacer at
       // all: no label, no leader.
       if (u.panel) return;
+      // A wall unit is drawn ON TOP of the base run under it, so a badge at its own middle lands on the base unit's
+      // badge — measured on the owner's kitchen, ten pairs overlapped, two of them exactly on top of each other
+      // (24/25 at d = 0). It stands in front of its own body on a leader instead, at a depth no base badge reaches,
+      // and it is drawn whatever its width: the number is how the workshop calls the unit, and a 300 mm upper with no
+      // number is a unit the plan cannot name.
+      if (wallLayer) {
+        // Only a straight unit has a wall and an `along` to measure from: a corner carries a `vertex` and two legs, and
+        // reading `u.wall` on the union is a type error that a corner-less fixture never catches. A corner's badge goes
+        // at its own centroid instead, which is inside its body.
+        const straight = u.shape === 'straight' ? u : null;
+        const f = straight ? frames[straight.wall] : undefined;
+        const mid = straight ? straight.along + straight.width / 2 : 0;
+        const r = Math.max(46, 26 * fontScale);
+        let bx: number, by: number;
+        if (f) {
+          ({ x: bx, y: by } = frameToWorld(f, mid, depthOf(u) + r + 30));
+          // Step out into the room until the badge clears everything already placed: a base unit's badge, or the badge
+          // of another wall unit standing at the same place on the same wall (two of them printed exactly on top of
+          // each other, d = 0). Six steps of one badge and a gap; past that the drawing is too crowded and the badge
+          // stays where the last step put it rather than wandering into the next room.
+          // A margin, not just non-intersection: two badges that do not overlap but touch read as one mark with two
+          // figures in it. `AIR` of clear paper on every side is what makes two neighbours two badges.
+          const AIR = 18;
+          const free = (x: number, y: number): boolean => !roomLabels.some((b) => x - r - AIR < b.x1 && x + r + AIR > b.x0 && y - r - AIR < b.y1 && y + r + AIR > b.y0);
+          for (let k = 1; k <= 14 && !free(bx, by); k += 1) {
+            ({ x: bx, y: by } = frameToWorld(f, mid, depthOf(u) + r + 30 + k * (2 * r + 14)));
+          }
+          const edge = frameToWorld(f, mid, depthOf(u));
+          out.push(`<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (bx - edge.x) * 0.5).toFixed(1)}" y2="${(edge.y + (by - edge.y) * 0.5).toFixed(1)}" stroke="#B4552A" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`);
+        } else {
+          const c = centroid(fp);
+          bx = c.x; by = c.y;
+        }
+        const wallNo = numbers.get(u.id);
+        if (wallNo !== undefined) {
+          out.push(
+            `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}" data-outside="1" data-layer="wall">` +
+              `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
+              `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#7A3A1C" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${wallNo}</text>` +
+              `</g>`,
+          );
+          roomLabels.push({ x0: bx - r, y0: by - r, x1: bx + r, y1: by + r });
+        }
+        return;
+      }
       if (w < 380) return; // no room for a name: better none than a cut one
       const halo = `stroke="#ffffff" stroke-width="${(size * 0.22).toFixed(1)}" paint-order="stroke" stroke-linejoin="round"`;
       // A corner's name carries its own sizes; inside the bend only the short name fits.
@@ -259,7 +313,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const nameSize = appliance && appliance !== 'generic' ? Math.min(size, 67) : size;
       // «الرقم ظاهر على المسقط والواجهة وجدول الوحدات بنفس الرقم»: the number the elevation tags and the table lists is
       // printed on the plan too, in front of the name. It came from one function for the whole kitchen.
-      const no = unitNumbers(p).get(u.id);
+      const no = numbers.get(u.id);
       // A name that does not fit its own unit spills over the wall and lands on the dimension chain — two numbers
       // touching, on a drawing a client reads. It shrinks to fit, and below half size it is not drawn at all: an
       // unreadable word is worse than none, and the symbol already says what the unit is.
@@ -300,9 +354,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           badgeLeader = `<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (p2.x - edge.x) * 0.45).toFixed(1)}" y2="${(edge.y + (p2.y - edge.y) * 0.45).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
         }
         out.push(
-          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}>` +
-            `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" stroke="#ffffff" stroke-width="${(5 * fontScale).toFixed(1)}"/>` +
-            `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>` +
+          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}${wallLayer ? ' data-layer="wall"' : ''}>` +
+            (wallLayer
+              ? `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
+                `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#7A3A1C" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`
+              : `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" stroke="#ffffff" stroke-width="${(5 * fontScale).toFixed(1)}"/>` +
+                `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`) +
             `</g>`,
         );
         roomLabels.push({ x0: bx - r, y0: by - r, x1: bx + r, y1: by + r });
@@ -314,10 +371,15 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // At the phone's scale the plan carries the names and the symbols; the width under every name is the first
       // thing to go, because at 390 px two lines per unit is a smear. The printed sheet (fontScale 2) keeps it.
       const dense = fontScale < 1.6;
-      if (!dense && sizeLine && w >= 700 && fitSize >= nameSize * 0.8) {
+      // A wall unit's width is on its elevation and in the unit table; the plan gives it the number and nothing else.
+      if (!dense && !wallLayer && sizeLine && w >= 700 && fitSize >= nameSize * 0.8) {
         out.push(
           `<text x="${c.x.toFixed(1)}" y="${(ty + fitSize * 1.28).toFixed(1)}" font-size="${(size * 0.78).toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin} data-kind="unit-size" data-id="${esc(u.id)}">${sizeLine}</text>`,
         );
+        // The width under a unit is ink on the paper, and a badge that lands on it hides a number the workshop builds
+        // from («٧٣٠» with a badge over the 3 reads as ٧٠). It claims its space like everything else: the wall badges
+        // are placed after this pass and step out of the way.
+        roomLabels.push(labelBox(c.x, ty + fitSize * 1.28, sizeLine, size * 0.78));
       }
       });
     }
@@ -446,6 +508,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // client reads is a wrong drawing, not a crowded one.
   const roomLabels: Box[] = [];
   for (const f2 of labelPass) f2();
+  for (const f2 of wallLabelPass) f2();
 
   if (showDimensions) {
     // Every label on the drawing is placed against the ones already there, in drawing millimetres, so two
@@ -487,15 +550,23 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const off = t + r + 140;
       const runs = p.units.filter((u) => u.shape === 'straight' && u.wall === f.index) as Array<{ along: number; width: number; depth: number }>;
       const blocked = (a: number): boolean => runs.some((u) => a > u.along - r - 60 && a < u.along + u.width + r + 60);
+      // And clear of the ink already on the paper: a unit badge, a chain number, another wall's ring. It used to avoid
+      // cabinets only, so on the owner's kitchen three wall rings printed on top of unit badges — «2», «3» and «4» over
+      // a cabinet's number, which reads as one number with two figures in it.
+      const ringBox = (a: number): Box => {
+        const c = add(frameToWorld(f as never, a, 0), scale(frames[f.index]!.n, off));
+        return { x0: c.x - r - 18, y0: c.y - r - 18, x1: c.x + r + 18, y1: c.y + r + 18 };
+      };
+      const blocked2 = (a: number): boolean => blocked(a) || placedBoxes.some((q) => boxesOverlap(ringBox(a), q));
       const start = f.length * 0.25;
-      if (!blocked(start)) return { along: start, off };
+      if (!blocked2(start)) return { along: start, off };
       // Slide along the wall, at the same distance from it, to the nearest gap between runs. Pushing the badge
       // forward instead — out past the cabinets — left it 600 mm from its own wall with a washing machine between
       // them, and it read as a label on the cabinet rather than a number on the wall.
       for (let step = 60; step <= f.length; step += 60) {
         for (const cand of [start + step, start - step]) {
           if (cand < r + 40 || cand > f.length - r - 40) continue;
-          if (!blocked(cand)) return { along: cand, off };
+          if (!blocked2(cand)) return { along: cand, off };
         }
       }
       // No gap on this wall: the badge steps past the deepest run, which is the only place left with paper.
@@ -600,6 +671,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       const spot = badgeSpot(f);
       const at = frameToWorld(f, spot.along, 0);
       const badge = add(at, scale(f.n, spot.off));
+      take({ x0: badge.x - 55 * fontScale, y0: badge.y - 55 * fontScale, x1: badge.x + 55 * fontScale, y1: badge.y + 55 * fontScale });
       out.push(
         // The number the elevations and the index print: counted from one. It printed the model index, so the wall the
         // elevation called «حيطة 1» was «0» on the plan — one wall with two numbers on one sheet.
