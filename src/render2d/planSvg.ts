@@ -1,4 +1,5 @@
 import { unitNumbers } from '../core/numbering';
+import { unitRefs } from '../core/unitRef';
 import { bidi, fmtMm } from '../core/format';
 import { add, bbox, centroid, clipPolygonToBox, dot, offsetPolygon, scale, sub, unit as unitVec, type Vec } from '../core/geometry';
 import { doorSwingPolygon, hingePoint } from '../core/openings';
@@ -189,6 +190,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // One numbering for the whole kitchen, computed once: the plan, the elevation and the unit table print the same
   // number for the same unit, and a badge drawn twice from two calls is a badge that can disagree with itself.
   const numbers = unitNumbers(p);
+  // The code the plan, the elevation and the tables call the unit by, on the badge itself. Without it a badge is a
+  // number in a circle that only the app can place: a checker reading the sheet cannot say which cabinet «7» is, and
+  // the same figure can sit over a neighbouring unit's body without anyone able to prove it.
+  const refs = unitRefs(p);
   for (const u of unitsOrdered) {
     const fp = unitFootprint(p.room, u);
     const wallLayer = layerOf(u) === 'wall';
@@ -262,7 +267,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         const wallNo = numbers.get(u.id);
         if (wallNo !== undefined) {
           out.push(
-            `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}" data-outside="1" data-layer="wall">` +
+            `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${esc(refs.get(u.id) ?? '')}" data-pts="${pts(fp)}" data-r="${r.toFixed(1)}" data-outside="1" data-layer="wall">` +
               `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
               `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#7A3A1C" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${wallNo}</text>` +
               `</g>`,
@@ -354,7 +359,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           badgeLeader = `<line x1="${edge.x.toFixed(1)}" y1="${edge.y.toFixed(1)}" x2="${(edge.x + (p2.x - edge.x) * 0.45).toFixed(1)}" y2="${(edge.y + (p2.y - edge.y) * 0.45).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(u.id)}"/>`;
         }
         out.push(
-          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}${wallLayer ? ' data-layer="wall"' : ''}>` +
+          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${esc(refs.get(u.id) ?? '')}" data-pts="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}${wallLayer ? ' data-layer="wall"' : ''}>` +
             (wallLayer
               ? `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
                 `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#7A3A1C" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`
@@ -965,7 +970,7 @@ export function placeLabelsByInk(svg: string): { svg: string; report: InkReport 
   const free = (b: InkRect, own = ''): boolean =>
     !ink.some((i) => i.pts !== own && overlapRect(b, i.r)) && !placed.some((r) => overlapRect(b, r));
   const moved = new Map<string, { cx: number; cy: number; leader: string }>();
-  for (const m of svg.matchAll(/<g data-kind="unit-badge"[^>]*data-unit="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)) {
+  for (const m of svg.matchAll(/<g data-kind="unit-badge"[^>]*data-pts="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)) {
     const group = m[0], unitPts = m[1]!, inner = m[2]!;
     const mustBeOutside = /data-outside="1"/.test(group);
     const cx = +(/<circle cx="(-?[\d.]+)"/.exec(inner)?.[1] ?? '0');
