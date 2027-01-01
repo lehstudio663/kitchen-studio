@@ -11,7 +11,7 @@ import { endRadiusOf, frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
 import { columnsOf } from '../model/project';
 import type { CornerUnit, Layer, Project, StraightUnit } from '../core/types';
-import { layerOf } from '../core/units';
+import { layerOf, unitSpans } from '../core/units';
 import { carriesWorktop, worktopOf, WORKTOP_UPSTAND } from '../core/worktop';
 import { openingEnds } from '../core/openings';
 import { pointEnds, pointsOf, pointKindOf } from '../core/points';
@@ -442,7 +442,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         }
         if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
         cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}درج ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }, 'glass', undefined, joint));
-        hw.push({ kind: 'drawer', height: s.height, elevation: u.elevation, flap: false, drawerBox: u.drawerBox });
+        hw.push({ kind: 'drawer', unit: u.id, height: s.height, elevation: u.elevation, flap: false, drawerBox: u.drawerBox });
         // Handleless: the drawer is pulled by the grip groove along its top edge, the same groove the doors carry.
         // A screwed-on bar was never on this kitchen; the groove is what the workshop cuts in the rail.
         if (s.handle === 'none') {
@@ -477,7 +477,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
         // the wall, not a second count worked out somewhere else.
         if (u.handleStyle === 'integrated') out.push(profileRect(x, yb, s.width, s.height, u.elevation));
         cut.push(...cutRows(s.width, s.height, `${no !== undefined ? `${no}) ` : ''}ضلفة ${frontIndex + 1}`, { ...ALU_SECTION, bar: frame }, 'glass', undefined, joint));
-        hw.push({ kind: 'leaf', height: s.height, elevation: u.elevation, flap: s.hinge === 'top', flapMechanism: s.hinge === 'top' ? u.flapMechanism : undefined });
+        hw.push({ kind: 'leaf', unit: u.id, height: s.height, elevation: u.elevation, flap: s.hinge === 'top', flapMechanism: s.hinge === 'top' ? u.flapMechanism : undefined });
         // The hinge mark says which edge the leaf turns on: a short line down the hinge jamb for a side-hinged
         // door, and the same line turned across the top edge for a flap. Same stroke, same weight — the workshop
         // reads the direction, and nothing new is invented for the sheet.
@@ -562,7 +562,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       // wall the corner's number starts from (below): its two leaves sit on two different walls, and a hinge set
       // split across two pages is half an order.
       if (leaf.drawer || mechInfo.door !== 'two') {
-        hw.push({ kind: leaf.drawer ? 'drawer' : 'leaf', height: leaf.height, elevation: c.elevation + leaf.y, flap: false });
+        hw.push({ kind: leaf.drawer ? 'drawer' : 'leaf', unit: c.id, height: leaf.height, elevation: c.elevation + leaf.y, flap: false });
       }
       if (!leaf.drawer) {
         const inset = Math.min(frame, leaf.width / 4, leaf.height / 4);
@@ -580,11 +580,11 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     // The folding pair's hinges, and the mechanism itself, counted once on the wall the corner's number starts from.
     if (c.vertex === wall && mechInfo.door === 'two') {
       const leafH = cornerLeaves(c)[0]?.height ?? c.height;
-      hw.push({ kind: 'leaf', height: leafH, elevation: c.elevation, flap: false, hardware: 'wide-angle' });
-      hw.push({ kind: 'leaf', height: leafH, elevation: c.elevation, flap: false, hardware: 'bifold' });
+      hw.push({ kind: 'leaf', unit: c.id, height: leafH, elevation: c.elevation, flap: false, hardware: 'wide-angle' });
+      hw.push({ kind: 'leaf', unit: c.id, height: leafH, elevation: c.elevation, flap: false, hardware: 'bifold' });
     }
     if (c.vertex === wall && (mechInfo.door === 'blind' || mechInfo.inside === 'carousel')) {
-      hw.push({ kind: 'leaf', height: 0, elevation: 0, flap: false, hardware: mechInfo.inside === 'carousel' ? 'carousel' : 'swivel' });
+      hw.push({ kind: 'leaf', unit: c.id, height: 0, elevation: 0, flap: false, hardware: mechInfo.inside === 'carousel' ? 'carousel' : 'swivel' });
     }
     // A blind corner's other leg is closed by the neighbour: hatched and named, so the sheet cannot be read as a
     // cabinet with a door that is not there.
@@ -1255,7 +1255,18 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   // The hardware, as one line per item under the unit table: three or four lines, not a schedule. A workshop reads
   // «مفصلة 18» and orders; the full schedule waits until it is known whether he orders from these sheets at all.
   {
-    const rows = hardwareRows(hw);
+    // Brackets are a property of the units on THIS wall, not of the fronts that happened to be drawn: a two-door wall
+    // unit hangs on two brackets, and a unit whose front is a fixed panel still hangs on two. Counting fronts gave the
+    // owner's kitchen 84 brackets where the practice is two per unit; counting the drawn fronts gave 78, because three
+    // wall units drew no front at all. The units are the quantity.
+    // A corner unit spans two walls; it is counted on the wall its own number starts from, the same wall `unitRefs`
+    // numbers it on, so the two walls do not order four brackets for one cabinet.
+    const unitsOnWall = p.units.filter((u) => {
+      if ((u.elevation ?? 0) <= 0) return false;
+      const first = unitSpans(p.room, u).filter((sp) => sp.wall >= 0).sort((a, b) => a.wall - b.wall)[0];
+      return first?.wall === f.index;
+    }).length;
+    const rows = hardwareRows(hw, unitsOnWall);
     if (rows.length) {
       const start = (tableEnd || H + pad + 300) + 240;
       // Same rule as the unit table: the row is as tall as the text in it, computed from the text.

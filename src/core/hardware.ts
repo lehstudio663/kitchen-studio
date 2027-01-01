@@ -45,6 +45,8 @@ export type CornerHardware = 'bifold' | 'wide-angle' | 'swivel' | 'carousel';
 
 export interface HardwareFront {
   kind: 'leaf' | 'drawer';
+  /** The unit this front belongs to. Brackets are counted per UNIT, not per front: a two-door wall unit hangs on two. */
+  unit?: string;
   height: number;
   elevation: number;
   flap: boolean;
@@ -57,7 +59,7 @@ export interface HardwareFront {
 }
 
 /** The hardware for one wall's fronts, counted. */
-export function hardwareRows(fronts: HardwareFront[]): HardwareRow[] {
+export function hardwareRows(fronts: HardwareFront[], wallUnitsOnWall?: number): HardwareRow[] {
   const plain = fronts.filter((f) => !f.hardware);
   const leaves = plain.filter((f) => f.kind === 'leaf');
   const drawers = plain.filter((f) => f.kind === 'drawer');
@@ -87,7 +89,11 @@ export function hardwareRows(fronts: HardwareFront[]): HardwareRow[] {
     }
     if (plainDrawers) out.push({ item: 'مجرى درج', spec: 'زوج لكل درج', count: plainDrawers });
   }
-  const wallUnits = fronts.filter((f) => f.elevation > 0).length;
+  // Brackets are per UNIT, not per front. Counting fronts hung a two-door wall unit on four brackets: the owner's
+  // kitchen came to 84 where the practice is two per unit, and the two numbers were never the same quantity.
+  const wallUnitIds = new Set<string>();
+  fronts.forEach((f, i) => { if (f.elevation > 0) wallUnitIds.add(f.unit ?? `front-${i}`); });
+  const wallUnits = wallUnitsOnWall ?? wallUnitIds.size;
   if (wallUnits) out.push({ item: 'كابولي', spec: 'اتنين لكل وحدة معلقة', count: wallUnits * 2 });
   // A flap is held by a stay, and the mechanism he picked decides which one is ordered. His own design is a lift-up
   // flap on a pair of stays; a single Lift-Up Stay is one per leaf; a bi-fold carries a pair on the upper leaf.
