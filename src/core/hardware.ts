@@ -2,9 +2,10 @@
  * What a front hangs on and what a drawer runs on.
  *
  * The bars and the panes are cut from the section; the hardware is ordered from the same leaf sizes. The counts are
- * the trade's own rule of thumb, not a guess: a leaf gets one hinge per 600 mm of height up to 900, one more for
- * every 500 mm above that, and never fewer than two — a single hinge on a door is a door that drops. A drawer front
- * is one pair of runners, and a wall unit is two brackets.
+ * the trade's own rule of thumb, not a guess, and the rule is the one `hingeCount` below implements: two hinges on any
+ * leaf up to 900 mm of height, one more for every 500 mm above that, and never fewer than two — a single hinge on a
+ * door is a door that drops. (This comment used to say «one hinge per 600 mm up to 900», which is not what the code
+ * does and not what a workshop does.) A drawer front is one pair of runners, and a wall unit is two brackets.
  */
 import { liftHardwareRow } from './liftMechanisms';
 
