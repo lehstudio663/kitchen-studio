@@ -25,6 +25,7 @@ import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decodePng, comparePng } from './png.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REF_DIR = process.env.REF_DIR ?? join(HERE, 'flat-baseline');
@@ -77,62 +78,14 @@ await sleep(5000);
 await page.evaluate(() => document.querySelector('[data-testid="viewmode-flat"]')?.click());
 await sleep(2500);
 
-/**
- * Two PNGs compared in the page, which has a decoder.
- *
- * Pixels sitting on an edge in the reference are left out. SwiftShader rasterises a silhouette slightly differently
- * from one process to the next - a dark bay top against a transparent glass frame flips a few hundred edge pixels and
- * nothing else - and an edge pixel is not a thing the workshop can see. The mask is built from the reference and
- * widened by one pixel so the antialiasing on either side of the edge is out too; a change to a colour or a body
- * covers thousands of interior pixels, not a hairline.
- */
-const compare = async (a, b) => {
+/** Compare two screenshots in Node, with no image decoding in the browser. */
+const compare = (a, b) => {
   try {
-    return await compareInPage(a, b);
+    return comparePng(decodePng(a), decodePng(b), { delta: DELTA, edgeDelta: EDGE });
   } catch (e) {
-    await die(`the in-page comparison failed: ${e && e.message ? e.message : e}`);
+    return { error: e && e.message ? e.message : String(e), differ: -1, counted: 1 };
   }
 };
-const compareInPage = (a, b) => page.evaluate(async ([pa, pb, delta, edgeDelta]) => {
-  const load = (b64) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
-  const [ia, ib] = await Promise.all([load(pa), load(pb)]);
-  if (ia.width !== ib.width || ia.height !== ib.height) return { size: `${ia.width}x${ia.height} vs ${ib.width}x${ib.height}`, differ: -1, maxDelta: -1, colours: -1 };
-  const c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data;
-  g.clearRect(0, 0, c.width, c.height); g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data;
-  const W = c.width, H = c.height;
-  const lum = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-  const edge = new Uint8Array(W * H);
-  for (let y = 0; y < H; y += 1) {
-    for (let x = 0; x < W; x += 1) {
-      const i = (y * W + x) * 4;
-      const l = lum(da, i);
-      let hit = 0;
-      if (x + 1 < W && Math.abs(lum(da, i + 4) - l) > edgeDelta) hit = 1;
-      else if (y + 1 < H && Math.abs(lum(da, i + W * 4) - l) > edgeDelta) hit = 1;
-      if (hit) {
-        edge[y * W + x] = 1;
-        // widen: the antialiasing lives on both sides of the edge
-        for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
-          const nx = x + dx, ny = y + dy;
-          if (nx >= 0 && nx < W && ny >= 0 && ny < H) edge[ny * W + nx] = 1;
-        }
-      }
-    }
-  }
-  const seen = new Set(); let differ = 0, masked = 0, maxDelta = 0, edgeCount = 0;
-  for (let p = 0; p < W * H; p += 1) {
-    const i = p * 4;
-    seen.add(`${da[i]},${da[i + 1]},${da[i + 2]}`);
-    if (edge[p]) { edgeCount += 1; continue; }
-    const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
-    if (d > maxDelta) maxDelta = d;
-    if (d > delta) differ += 1;
-    else if (d > 0) masked += 1;
-  }
-  return { size: `${W}x${H}`, w: W, h: H, differ, maxDelta, colours: seen.size, total: W * H, counted: W * H - edgeCount, edgeCount };
-}, [a.toString('base64'), b.toString('base64'), DELTA, EDGE]);
 
 const canvas = await page.$('.stage canvas');
 if (!canvas) await die('no canvas: the 3D tab did not open');
@@ -182,20 +135,25 @@ if (!dims) await die('no canvas element to measure');
 console.log(`canvas pixels: ${dims.w}x${dims.h} = ${dims.w * dims.h}, context ${dims.context}, renderer ${dims.renderer}`);
 if (dims.context === 'none') await die('the canvas has no WebGL context: this browser cannot draw the view at all');
 
+const assertReadable = async (r, what) => { if (r.error) await die(`could not compare ${what}: ${r.error}`); };
+
 const shots = [];
 for (let v = 0; v < VIEWS.length; v += 1) shots.push(await shoot(VIEWS[v], saved ? saved[v].target : null));
 
 // The harness proves it can see before it is trusted with a comparison.
 const first = await compare(shots[0].png, shots[0].png);
+await assertReadable(first, 'the first view with itself');
 if (first.colours < 2) await die(`the picture has ${first.colours} colour(s): a blank canvas compared with itself always matches`);
 const moved = await compare(shots[0].png, shots[1].png);
+await assertReadable(moved, 'the first view with the second');
 if (moved.differ < 10000) await die(`two different angles gave ${moved.differ} differing pixels: the camera did not really move`);
 const repeat = await shoot(VIEWS[0], saved ? saved[0].target : shots[0].orbit.target);
 const again = await compare(shots[0].png, repeat.png);
+await assertReadable(again, 'the first view with its repeat');
 const allowedOf = (r) => Math.max(1, Math.round((ALLOWED_PCT / 100) * r.counted));
 const pct = (r) => ((r.differ / r.counted) * 100).toFixed(4);
 if (again.differ > allowedOf(again)) await die(`the same angle gave two different pictures (${again.differ} of ${again.counted} counted pixels, ${pct(again)}%, allowed ${ALLOWED_PCT}%): the guard is not deterministic`);
-console.log(`canvas ${first.size}, ${first.total} pixels, ${first.edgeCount} on edges left out, ${first.counted} counted`);
+console.log(`canvas ${first.w}x${first.h}, ${first.total} pixels, ${first.edgeCount} on edges left out, ${first.counted} counted`);
 console.log(`harness: ${first.colours} colours, ${moved.differ} pixels (${pct(moved)}%) between two angles, ${again.differ} (${pct(again)}%) repeating one angle, allowed ${ALLOWED_PCT}%, fov ${shots[0].orbit.fov}`);
 for (let v = 0; v < VIEWS.length; v += 1) {
   const o = shots[v].orbit;
@@ -215,6 +173,7 @@ for (let v = 0; v < VIEWS.length; v += 1) {
     continue;
   }
   const r = await compare(readFileSync(refPath), shots[v].png);
+  await assertReadable(r, `view ${v} with its reference`);
   const bad = r.differ > allowedOf(r);
   if (bad) failed += 1;
   console.log(`view ${v} (${label}): ${bad ? 'DIFFERS' : 'same'} - ${r.differ} of ${r.counted} counted (${pct(r)}%, allowed ${ALLOWED_PCT}%), max channel delta ${r.maxDelta}`);
