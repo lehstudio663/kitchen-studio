@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -26,6 +26,29 @@ import { unitFootprint, unitSizeMm } from '../core/units';
 import { brushedTexture, skyTexture, worktopStone, stoneTexture, boardTexture, doorBow, skyTex, skyCard, leafGrain, tileTexture } from './three/textures';
 import { disposeMaterial, APPLIANCE, COLOURS, applyFlat, technicalSurface, polygonColour, disposeTextureSets } from './three/materials';
 import { PRESENTATIONS, TAB_MODES, modeFrom, isDrawing as isDrawingMode, unpaint, paintPresentation, hideDecorations, drawingMaterials, type Presentation, type PaintStats } from './three/presentation';
+import { topDrawing } from './three/topDrawing';
+import { disposeEdgeLayer, wireframeEdges, type EdgeLayer } from './three/edgeLayer';
+import { elevationDrawing, elevationFrame, wallCount } from './three/elevationDrawing';
+
+/**
+ * What the mode bar takes off the top of the tab, in CSS pixels: it stands 8 from the top edge and its controls are at
+ * least 44 high (the size a finger is), plus the 8 under them.
+ *
+ * The plan is the one mode that has to be laid out around the bar instead of drawn under it: the first pass put the
+ * room's own overall chain (4100) behind the buttons, which a screenshot showed and a passing test did not.
+ */
+export const MODE_BAR_SPACE = 60;
+
+/**
+ * The parts of the sheet that are not the drawing: the title block, the notes, the unit schedule, the hardware list,
+ * the section detail and the two tables of set-out. The elevation mode crops to everything else, which is the wall with
+ * its chains and its levels. The names are `elevationSvg`'s own `data-kind` values, and the test fails if one of them
+ * stops being drawn.
+ */
+export const SHEET_FURNITURE: ReadonlySet<string> = new Set([
+  'title-block', 'sheet-band', 'alu-section', 'alu-section-text', 'elevation-unit-schedule', 'elevation-facing',
+  'hardware', 'legend-row', 'legend', 'legend-glass', 'setout',
+]);
 import { fovFor, planZ, azimuthArc, ceilingLightGrid, keyLightPlacement, drawsBox, ceilingVisible } from './three/presets';
 import type { ViewPreset } from './three/presets';
 import { isNearWall, makeCutaway, outwardPoint, unitCulled, wallBoundPoly } from './three/cutaway';
@@ -595,6 +618,24 @@ export function ThreeView({
    * clears the local choice, so the two controls can never disagree about which mode is on.
    */
   const [localMode, setLocalMode] = useState<Presentation | null>(null);
+  /** Which wall the elevation mode is showing. Not saved with the project: it is where he is looking, not the file. */
+  const [elevWall, setElevWall] = useState(0);
+  /**
+   * Zoom on a sheet, and it is BOUNDED: 1 is the whole drawing fitted, 4 is as close as he can get, and the drawing
+   * cannot be dragged off the frame — a free zoom loses a man in his own plan. It is not saved with the project either:
+   * a file that opens zoomed into a corner looks broken and nobody knows why.
+   */
+  const [sheetZoom, setSheetZoom] = useState(1);
+  const [sheetPan, setSheetPan] = useState({ x: 0, y: 0 });
+  /** The bar's real height, measured: five modes and «أرقام» do not fit one row on a 360 px screen, and a fixed number
+   *  put the second row over the drawing. */
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(MODE_BAR_SPACE);
+  /** The handlers read the live zoom and pan, never a closure from the render they were attached in. */
+  const sheetZoomRef = useRef(1);
+  const sheetPanRef = useRef({ x: 0, y: 0 });
+  sheetZoomRef.current = sheetZoom;
+  sheetPanRef.current = sheetPan;
   useEffect(() => { setLocalMode(null); }, [technicalProp, flat]);
   const mode: Presentation = localMode ?? modeFrom({ presentation, technical: technicalProp, flat });
   const spec = PRESENTATIONS[mode];
@@ -623,6 +664,19 @@ export function ThreeView({
   const paintStats = useRef<PaintStats | null>(null);
   /** The mode the meshes are wearing. A switch changes this line and nothing about the geometry. */
   const paintedMode = useRef<Presentation | null>(null);
+  /**
+   * The paint pass, kept from the last build so that a mode switch can run it and nothing else.
+   *
+   * It was the tail of the build effect, with `mode` in that effect's dependencies, so every press of «ملوّن» ran the
+   * whole room again: measured on his own kitchen, four parts (the contact shadow, the two sky cards, the LED strips)
+   * were thrown away and built again per switch and 59 GL buffers went with them. The pass reads the mode from
+   * `modeRef`, so the copy kept here always paints the mode that is on now, not the one it was built under.
+   */
+  const modePaint = useRef<(() => void) | null>(null);
+  /** The wireframe layer: every edge of the room in one buffer, built once per room and kept across switches. */
+  const edgeLayer = useRef<EdgeLayer | null>(null);
+  /** The paint effect runs once on mount, after the build has already painted: the first run has nothing to do. */
+  const paintFirst = useRef(true);
   /**
    * The drawing's merged copies, kept across a switch. Building them is what a switch into the drawing used to pay
    * for — 260 new GL buffers measured on his project — and the copies are the same copies until the room changes, so
@@ -672,6 +726,9 @@ export function ThreeView({
   /** How many meshes this view has built and thrown away, so «a switch rebuilds nothing» is a number and not a claim. */
   const built = useRef(0);
   const thrown = useRef(0);
+  /** The last ids built and thrown, so a non-zero count names its parts instead of being a number to argue with. */
+  const builtIds = useRef<string[]>([]);
+  const thrownIds = useRef<string[]>([]);
   /** How many times the scene data itself was rebuilt: a mode switch must not move this, it is the geometry. */
   const dataRev = useRef(0);
   const lastData = useRef<unknown>(null);
@@ -875,9 +932,21 @@ export function ThreeView({
     {
       const map = meshes.current;
       const set = map.set.bind(map);
-      map.set = ((k: string, v: THREE.Mesh) => { built.current += 1; return set(k, v); }) as typeof map.set;
+      map.set = ((k: string, v: THREE.Mesh) => {
+        built.current += 1;
+        builtIds.current.push(k);
+        if (builtIds.current.length > 24) builtIds.current.shift();
+        return set(k, v);
+      }) as typeof map.set;
       const del = map.delete.bind(map);
-      map.delete = ((k: string) => { if (map.has(k)) thrown.current += 1; return del(k); }) as typeof map.delete;
+      map.delete = ((k: string) => {
+        if (map.has(k)) {
+          thrown.current += 1;
+          thrownIds.current.push(k);
+          if (thrownIds.current.length > 24) thrownIds.current.shift();
+        }
+        return del(k);
+      }) as typeof map.delete;
       const clear = map.clear.bind(map);
       map.clear = (() => { thrown.current += map.size; return clear(); }) as typeof map.clear;
     }
@@ -1086,6 +1155,7 @@ export function ThreeView({
         sp.material.dispose();
       }
       wallLabels.current.clear();
+      if (edgeLayer.current) { s.remove(edgeLayer.current.object); disposeEdgeLayer(edgeLayer.current); edgeLayer.current = null; }
       if (outline.current) { outline.current.geometry.dispose(); disposeMaterial(outline.current.material as THREE.Material | THREE.Material[]); outline.current = null; }
       // The cube target and the pre-filtered environment are GPU memory the renderer does not own: without these the
       // texture stayed on the card after every mount, and the export path mounts and unmounts the view repeatedly.
@@ -2289,10 +2359,7 @@ export function ThreeView({
     // on or off, so every switch built the whole kitchen again — 4,363 new GL buffers measured on his own project, and
     // 7,665 draw calls to put the same geometry back. The mode is now a paint pass over the meshes that are already
     // here (`paintPresentation`), and the count below is what a switch costs: it is 0.
-    if (paintedMode.current !== mode) {
-      switches.current += 1;
-      paintedMode.current = mode;
-    }
+    // The switch is counted in the paint pass, not here: a switch no longer runs this effect at all.
     reflect.current = [];
     // add or update
     for (const [id, b] of wanted) {
@@ -3368,6 +3435,24 @@ export function ThreeView({
         reflect.current.push({ mesh, kind: 'top' });
       }
     }
+    // ─── THE PAINT PASS ────────────────────────────────────────────────────────────────────────────────────────
+    // Everything below this line is what a display mode decides, and none of it builds, disposes or measures a mesh.
+    // It is a function here so that the mode effect at the foot of this component can run it on its own: a switch is
+    // this pass and nothing else, which is the whole claim of the mode table, and `__three.presentation().built`
+    // either stays where it is across a switch or the claim is false.
+    const paintTail = () => {
+    // The mode is read here, at the moment the pass runs, never captured: this closure outlives the build it came
+    // from, and a switch must paint the mode that is on now.
+    const mode = modeRef.current;
+    const spec = PRESENTATIONS[mode];
+    const drawing = isDrawingMode(mode);
+    if (paintedMode.current !== mode) {
+      switches.current += 1;
+      paintedMode.current = mode;
+    }
+    // The meshes go back to the finish they were built with before anything is painted over them: the pass that
+    // takes the drawing's white away is the pass that has to do it, now that the build no longer runs on a switch.
+    unpaint(meshes.current);
     // The tone curve and the room's own background belong to the mode: a sheet is drawn on white paper and nothing
     // in it is filmic, and the lit render is a photograph and is.
     {
@@ -3392,6 +3477,34 @@ export function ThreeView({
     // a wash can no longer be told from a wall.
     hideDecorations(s, drawing);
     paintStats.current = paintPresentation(meshes.current, mode, { transparent });
+    // THE WIREFRAME LAYER. One merged `LineSegments` for the whole room, built when the room changes and never when the
+    // mode does: entering `wireframe` after `technical` swaps a material and a flag. The parts' own outlines are taken
+    // out of the picture while the merged layer is in it, or every edge would be drawn twice.
+    {
+      const wantsMerged = mode === 'wireframe' || mode === 'hidden';
+      const mats = drawingMaterials();
+      if (wantsMerged) {
+        const key = `${dataRev.current}|${layoutKey}|${meshes.current.size}`;
+        if (!edgeLayer.current || edgeLayer.current.key !== key) {
+          if (edgeLayer.current) { s.remove(edgeLayer.current.object); disposeEdgeLayer(edgeLayer.current); }
+          edgeLayer.current = wireframeEdges(data, key);
+          s.add(edgeLayer.current.object);
+        }
+        const layer = edgeLayer.current;
+        layer.object.material = spec.edges === 'hidden-line' ? mats.mergedHidden : mats.mergedAll;
+        layer.object.visible = true;
+        for (const [, m] of meshes.current) {
+          const own = m.getObjectByName(`${m.name}-edges`);
+          if (own) own.visible = false;
+        }
+      } else if (edgeLayer.current) {
+        edgeLayer.current.object.visible = false;
+        for (const [, m] of meshes.current) {
+          const own = m.getObjectByName(`${m.name}-edges`);
+          if (own) own.visible = true;
+        }
+      }
+    }
     // The slab is built with the rest of the room but drawn only when the ceiling's own pass says so, and that pass runs
     // when the camera moves, not when the mode does. A ceiling box created by this pass would come in visible and lay a
     // lid over the colouring — 17.7% of the frame, measured — so it comes in off. «السقف مقفول افتراضي في العرض
@@ -3417,6 +3530,26 @@ export function ThreeView({
         }
       }
     }
+    // The drawing's two overall chains come off with the drawing. This used to sit inside the `if (drawing)` branch,
+    // so a mode that is not a drawing never removed them: «ملوّن» carried 4100 and 3600 on the floor of a coloured
+    // picture, measured in a screenshot of this very kitchen (720x1600 device pixels, 360x800 CSS at DPR 2).
+    {
+      const staleDims = s.getObjectByName('tech-dims');
+      if (staleDims) {
+        s.remove(staleDims);
+        staleDims.traverse((o) => {
+          if ((o as THREE.Sprite).isSprite) {
+            const sp = o as THREE.Sprite;
+            sp.material.map?.dispose();
+            sp.material.dispose();
+          } else if ((o as THREE.Line).isLine) {
+            const ln = o as THREE.Line;
+            ln.geometry.dispose();
+            (ln.material as THREE.Material).dispose();
+          }
+        });
+      }
+    }
     if (drawing) {
       // «صفر ظلال»: the ambient band along the foot of every wall is a shadow baked as a gradient, and on the drawing
       // it is a grey smear under a line that is meant to be read with a rule. It comes off with the colour.
@@ -3424,23 +3557,8 @@ export function ThreeView({
       if (aoSkirt) aoSkirt.visible = false;
       // «المقاسات موجودة»: a workshop drawing carries the room's own overall sizes, so the drawing does. Two chains on
       // the floor - the width in front of the room, the depth beside it - with the model's own millimetres on them, and
-      // ticks at the ends the way a draughtsman ends a dimension line. Rebuilt with the view and thrown away with it.
+      // ticks at the ends the way a draughtsman ends a dimension line. Built here and taken off above, every switch.
       {
-        const oldDims = s.getObjectByName('tech-dims');
-        if (oldDims) {
-          s.remove(oldDims);
-          oldDims.traverse((o) => {
-            if ((o as THREE.Sprite).isSprite) {
-              const sp = o as THREE.Sprite;
-              sp.material.map?.dispose();
-              sp.material.dispose();
-            } else if ((o as THREE.Line).isLine) {
-              const ln = o as THREE.Line;
-              ln.geometry.dispose();
-              (ln.material as THREE.Material).dispose();
-            }
-          });
-        }
         if (mode === 'technical') {
           const grp = new THREE.Group();
           grp.name = 'tech-dims';
@@ -3539,8 +3657,11 @@ export function ThreeView({
       }
       return `${n}:${h}`;
     })();
+    // The key is the DRAWING, not the mode's name. `technical` and `wireframe` are the same white surfaces over the same
+    // parts and differ only in how the edges are drawn, which the layer decides after this; keying on the mode rebuilt
+    // 246 GL buffers every time he pressed either one. Two modes that paint the same surfaces share the copies.
     const mergeKey = drawing && mergeOn
-      ? `${mode}|${layoutKey}|${swing}|${transparent ? 1 : 0}|${showWalls ? 1 : 0}|${showCeiling ? 1 : 0}|${visibilitySig}`
+      ? `${spec.surfaces}|${layoutKey}|${swing}|${transparent ? 1 : 0}|${showWalls ? 1 : 0}|${showCeiling ? 1 : 0}|${visibilitySig}`
       : '';
     if (mergeCache.current && mergeCache.current.key !== mergeKey && mergeKey !== '') {
       // A different room or a different option: the old copies are geometry nobody will draw again.
@@ -3805,7 +3926,21 @@ export function ThreeView({
   // re-material the mode table is built for; the merge cache is kept, so switching between two drawing modes still
   // reuses the merged copies. Making the switch free again means lifting the paint pass out of the build, and that is
   // the next step, not this one.
-  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent, mode, showNumbers]);
+    };
+    modePaint.current = paintTail;
+    paintTail();
+  // `spec.lights` rather than `mode`: the only thing in the build that the mode decides is whether the strips get
+  // their own lights, and a switch between two modes that both have none must not run the build at all.
+  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent, spec.lights, showNumbers]);
+
+  /**
+   * A mode switch: the paint pass over the meshes that are already there. No build, no dispose, no new geometry — the
+   * number `__three.presentation().built` is what says so, and it must not move across a switch.
+   */
+  useEffect(() => {
+    if (paintFirst.current) { paintFirst.current = false; return; }
+    modePaint.current?.();
+  }, [mode]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {
@@ -4050,6 +4185,8 @@ export function ThreeView({
         meshes: meshes.current.size,
         built: built.current,
         thrown: thrown.current,
+        builtIds: [...builtIds.current],
+        thrownIds: [...thrownIds.current],
         switches: switches.current,
         paint: paintStats.current,
         shadowMap: renderer.current?.shadowMap.enabled ?? null,
@@ -4059,6 +4196,13 @@ export function ThreeView({
         dataRev: dataRev.current,
         geomHash: (() => { let h = 0; for (const [, m] of meshes.current) { const u = (m.geometry as THREE.BufferGeometry)?.uuid ?? ''; for (let i = 0; i < u.length; i += 1) h = (h * 31 + u.charCodeAt(i)) | 0; } return h; })(),
         merged: techMerged.current.length,
+        /**
+         * The wireframe layer: how many segments the one buffer holds, and whether the scene is drawing it. «الطبقة
+         * مدموجة» is this number and one draw call, not a claim.
+         */
+        edges: edgeLayer.current
+          ? { segments: edgeLayer.current.segments, visible: edgeLayer.current.object.visible, inScene: edgeLayer.current.object.parent !== null, key: edgeLayer.current.key }
+          : null,
         mergeSkips: mergeSkips.current,
         /** The lens the frame was drawn with, and the size it was drawn at: two builds cannot be compared without them. */
         /** Parts still wearing the drawing's shared white while the view is in another mode. It must be 0. */
@@ -4072,6 +4216,16 @@ export function ThreeView({
       }),
       // Measuring switch: what the merge decided, group by group. A group drawn merged while some of its parts were
       // hidden is the case that draws more than the unmerged drawing, and this is how that is found.
+      /**
+       * What the wireframe layer would hold at a given edge threshold, without keeping it: a mode is measured before it
+       * is believed. `__three.edgeTry(45).segments` is the number; the layer itself is left as it was.
+       */
+      edgeTry: (minFaceMm2: number) => {
+        const probe = wireframeEdges(data, 'probe', minFaceMm2);
+        const out = { minFaceMm2, segments: probe.segments, vertices: probe.object.geometry.getAttribute('position').count };
+        disposeEdgeLayer(probe);
+        return out;
+      },
       merge: () => mergeGroups.current.map((g) => ({
         parts: g.members.length,
         visible: g.members.filter((m) => m.visible).length,
@@ -4893,6 +5047,18 @@ export function ThreeView({
         o.target.x -= dx * k * Math.cos(o.theta);
         o.target.z -= dx * k * Math.sin(o.theta);
         o.target.y += dy * k;
+        // THE ROOM CANNOT BE DRAGGED OUT OF THE FRAME. The radius was already bounded, but the target was not: a thumb
+        // held on the glass walked the kitchen off the edge and left an empty room, which is the one thing a bounded
+        // view must not do. The target stays within half the room's own size of the room's centre.
+        const cx = (mm(data.bounds.minX) + mm(data.bounds.maxX)) / 2;
+        const cz = (planZ(data.bounds.minY) + planZ(data.bounds.maxY)) / 2;
+        const cy = mm(project.ceilingHeight ?? 2400) / 2;
+        const halfX = Math.max(0.6, (mm(data.bounds.maxX) - mm(data.bounds.minX)) / 2);
+        const halfZ = Math.max(0.6, (mm(data.bounds.maxY) - mm(data.bounds.minY)) / 2);
+        const halfY = Math.max(0.4, cy);
+        o.target.x = Math.min(cx + halfX, Math.max(cx - halfX, o.target.x));
+        o.target.z = Math.min(cz + halfZ, Math.max(cz - halfZ, o.target.z));
+        o.target.y = Math.min(cy + halfY, Math.max(0.2, o.target.y));
       }
       draw();
     };
@@ -4959,10 +5125,206 @@ export function ThreeView({
    * the size a mouse is — and the two that are not built yet say so instead of doing nothing when they are pressed.
    */
   const MODE_LABEL: Record<string, string> = { top: 'مسقط', elevation: 'واجهة', wireframe: 'سلكي', hidden: 'مخفي', flat: 'ملوّن', technical: 'هندسي' };
+  /**
+   * The `top` mode's picture. It is `planSvg`'s own string, not a drawing of this component's making, so the plan the
+   * 3D tab shows and the plan the room tab shows cannot drift apart: the test compares the two strings byte for byte.
+   */
+  const topSvg = useMemo(() => (mode === 'top' ? topDrawing(project) : null), [mode, project]);
+  /**
+   * `elevation`: one wall square on, and the wall is his to pick. The index is the same one the plan and the sheet use,
+   * so «حيطة ٢» in the 3D tab and «حيطة ٢» on the paper are the same wall by construction rather than by agreement.
+   */
+  const walls = wallCount(project);
+  const elevSvg = useMemo(
+    () => (mode === 'elevation' ? elevationDrawing(project, Math.min(elevWall, walls - 1)) : null),
+    [mode, project, elevWall, walls],
+  );
+  /** The sheet the tab is showing instead of the room: the plan or one elevation, drawn by the 2D line's own code. */
+  const sheetSvg = topSvg ?? elevSvg;
+  /** Where the sheet is mounted, so the elevation can be cropped to its drawing instead of shown as an A3 page. */
+  const sheetHost = useRef<HTMLDivElement>(null);
+  /** The copy the zoom transform is applied to. It is INSIDE the host: a transform on the host itself moves its own box
+   *  and the drawing then draws over the bar above it, which is what the first zoom did. */
+  const sheetScale = useRef<HTMLDivElement>(null);
+  /**
+   * The elevation's drawing, not the page it is printed on.
+   *
+   * `elevationSvg` draws the A3 sheet: the wall with its chains and levels, and beside and below it the title block, the
+   * notes, the hardware list and the section detail. Fitted to a phone, the sheet made the wall a patch in the middle
+   * and the numbers unreadable — measured at 360 CSS px wide, the chain came out at 4 px a glyph. The tab is where he
+   * looks at a wall while he works; the page is what the export tab is for. So the tab shows the drawing: the viewBox
+   * is narrowed to the ink of everything that is not sheet furniture, measured after the SVG is in the document.
+   *
+   * The string is never rewritten — the viewBox is set on the mounted copy — so the drawing the tab shows is still the
+   * one `elevationSvg` produced, byte for byte, and a change to the sheet changes the tab.
+   */
+  useEffect(() => {
+    if (!elevSvg) return;
+    const host = sheetHost.current;
+    const svg = host?.querySelector('svg') as SVGSVGElement | null;
+    if (!svg || !svg.viewBox?.baseVal) return;
+    // Measured after the sheet is in the document, and measured on what is actually shown: every label and the wall
+    // itself, with the page's furniture already out of the layout by the style above. A frame computed from the model
+    // alone cannot know how wide a level's Arabic label is, and the first two attempts cut labels on one side or the
+    // other — «فتحة شباك» on the right, «قمة علوي (1500) · قاع علوي (2300)» on the left, by 258 px.
+    // THE LONG LEVEL LABELS WRAP, AND NOTHING IS TAKEN OUT OF THEM. A level's label is a list — «قمة علوي (1500) ·
+    // قاع علوي (2300)» — printed on one line, and that one line is what made the drawing small: it stood 258 px outside
+    // the frame. Split at its own separators, the same words take two lines and the drawing gains the width back. The
+    // words, the numbers and the export are untouched; only the tab's copy wraps.
+    for (const t of svg.querySelectorAll('text')) {
+      const text = (t.textContent ?? '').trim();
+      if (text.length < 16 || !text.includes('·')) continue;
+      const parts = text.split('·').map((x) => x.trim()).filter(Boolean);
+      if (parts.length < 2) continue;
+      const size = Number(t.getAttribute('font-size') ?? '0') || 0;
+      const step = size * 1.2;
+      const y0 = Number(t.getAttribute('y') ?? '0') || 0;
+      // The block stays where the single line was: the first line rises by half the lines added below it.
+      while (t.firstChild) t.removeChild(t.firstChild);
+      parts.forEach((part, i) => {
+        const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+        span.setAttribute('x', t.getAttribute('x') ?? '0');
+        span.setAttribute('y', String(y0 + (i - (parts.length - 1) / 2) * step));
+        span.textContent = part;
+        t.appendChild(span);
+      });
+    }
+    // The measurement is of the sheet's own layout, not of a zoomed copy of it: a pinch must not change the frame.
+    const scaled = sheetScale.current;
+    const wasTransform = scaled ? scaled.style.transform : '';
+    if (scaled) { scaled.style.transform = 'none'; }
+    const frame = svg.getBoundingClientRect();
+    if (scaled) { scaled.style.transform = wasTransform; }
+    if (!frame.width || !frame.height) return;
+    const vb = svg.viewBox.baseVal;
+    const perPx = vb.width / frame.width;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (r: DOMRect): void => {
+      if (!r.width && !r.height) return;
+      x0 = Math.min(x0, vb.x + (r.left - frame.left) * perPx);
+      y0 = Math.min(y0, vb.y + (r.top - frame.top) * perPx);
+      x1 = Math.max(x1, vb.x + (r.right - frame.left) * perPx);
+      y1 = Math.max(y1, vb.y + (r.bottom - frame.top) * perPx);
+    };
+    for (const t of svg.querySelectorAll('text')) {
+      if (getComputedStyle(t).display === 'none') continue;
+      add(t.getBoundingClientRect());
+    }
+    for (const wall of svg.querySelectorAll('[data-kind="wall"], [data-kind="opening"], [data-kind="chain-band"], [data-kind="levels"]')) {
+      if (getComputedStyle(wall).display === 'none') continue;
+      add(wall.getBoundingClientRect());
+    }
+    if (!Number.isFinite(x0)) return;
+    // A margin of 3% of the drawing's own size on every side, symmetric: the same room on the left as on the right, so
+    // the wall sits in the middle of the tab rather than against one edge.
+    const padX = (x1 - x0) * 0.03, padY = (y1 - y0) * 0.03;
+    svg.setAttribute('viewBox', [x0 - padX, y0 - padY, (x1 - x0) + padX * 2, (y1 - y0) + padY * 2].map((n) => n.toFixed(1)).join(' '));
+  }, [elevSvg, elevWall]);
+
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const h = Math.ceil(el.getBoundingClientRect().height) + 16;
+    setBarHeight((old) => (Math.abs(old - h) > 1 ? h : old));
+  }, [mode, showNumbers, walls]);
+
+  // A new sheet starts fitted: another wall, another mode, the whole drawing.
+  useEffect(() => { setSheetZoom(1); setSheetPan({ x: 0, y: 0 }); }, [mode, elevWall]);
+
+  /** The fit: the whole drawing, centred. «ملاءمة» is the way back from any zoom, the way it is in the 3D view. */
+  const fitSheet = useCallback(() => { setSheetZoom(1); setSheetPan({ x: 0, y: 0 }); }, []);
+
+  /**
+   * Pinch, double-tap and drag on a sheet. The drawing is an SVG, so this is a transform on the copy: no rebuild, no
+   * re-render of the drawing itself, and the pan is clamped to the edges so the picture cannot be pushed out of sight.
+   */
+  useEffect(() => {
+    const host = sheetHost.current;
+    if (!host || !sheetSvg) return;
+    const box = () => host.getBoundingClientRect();
+    const clamp = (z: number, p: { x: number; y: number }) => {
+      const b = box();
+      const minX = Math.min(0, b.width - b.width * z);
+      const minY = Math.min(0, b.height - b.height * z);
+      return { x: Math.min(0, Math.max(minX, p.x)), y: Math.min(0, Math.max(minY, p.y)) };
+    };
+    const pts = new Map<number, { x: number; y: number }>();
+    let start: { z: number; d: number; pan: { x: number; y: number }; mid: { x: number; y: number } } | null = null;
+    let drag: { x: number; y: number; pan: { x: number; y: number } } | null = null;
+    let lastTap = 0;
+    const dist = () => {
+      const [a, b] = [...pts.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const mid = () => {
+      const [a, b] = [...pts.values()];
+      return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : { x: 0, y: 0 };
+    };
+    const down = (e: PointerEvent): void => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      host.setPointerCapture?.(e.pointerId);
+      if (pts.size === 1) {
+        const b = box();
+        drag = { x: e.clientX - b.left, y: e.clientY - b.top, pan: sheetPanRef.current };
+        // A double tap zooms about the point he tapped, so the thing he tapped stays under his finger.
+        const now = Date.now();
+        if (now - lastTap < 320) {
+          const z = sheetZoomRef.current > 1.05 ? 1 : 2;
+          const at = { x: e.clientX - b.left, y: e.clientY - b.top };
+          setSheetZoom(z);
+          setSheetPan(clamp(z, z === 1 ? { x: 0, y: 0 } : { x: at.x - at.x * z, y: at.y - at.y * z }));
+          lastTap = 0;
+          drag = null;
+        } else {
+          lastTap = now;
+        }
+      }
+      if (pts.size === 2) {
+        start = { z: sheetZoomRef.current, d: dist(), pan: sheetPanRef.current, mid: mid() };
+        drag = null;
+      }
+    };
+    const move = (e: PointerEvent): void => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && start) {
+        const z = Math.min(4, Math.max(1, (start.z * dist()) / (start.d || 1)));
+        const b = box();
+        const m = mid();
+        const ax = start.mid.x - b.left, ay = start.mid.y - b.top;
+        const nx = m.x - b.left, ny = m.y - b.top;
+        setSheetZoom(z);
+        setSheetPan(clamp(z, { x: start.pan.x + (nx - ax) - ax * (z - start.z), y: start.pan.y + (ny - ay) - ay * (z - start.z) }));
+        return;
+      }
+      if (pts.size === 1 && drag && sheetZoomRef.current > 1) {
+        const b = box();
+        const nx = e.clientX - b.left, ny = e.clientY - b.top;
+        setSheetPan(clamp(sheetZoomRef.current, { x: drag.pan.x + (nx - drag.x), y: drag.pan.y + (ny - drag.y) }));
+      }
+    };
+    const up = (e: PointerEvent): void => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) start = null;
+      if (pts.size === 0) drag = null;
+    };
+    host.addEventListener('pointerdown', down);
+    host.addEventListener('pointermove', move);
+    host.addEventListener('pointerup', up);
+    host.addEventListener('pointercancel', up);
+    return () => {
+      host.removeEventListener('pointerdown', down);
+      host.removeEventListener('pointermove', move);
+      host.removeEventListener('pointerup', up);
+      host.removeEventListener('pointercancel', up);
+    };
+  }, [sheetSvg, mode, elevWall, sheetZoom, sheetPan]);
+
   const modeBar = (
     <div
+      ref={barRef}
       data-testid="viewmode-bar"
-      style={{ position: 'absolute', top: 8, insetInlineStart: 8, display: 'flex', gap: 6, zIndex: 3, direction: 'rtl' }}
+      style={{ position: 'absolute', top: 8, insetInlineStart: 8, insetInlineEnd: 8, display: 'flex', flexWrap: 'wrap', gap: 6, zIndex: 3, direction: 'rtl' }}
     >
       {/* Only the modes that are built. A control that cannot do anything is worse than a control that is not there:
           it tells the man pressing it that the feature exists and is broken (owner, 31 Dec). The technical drawing is
@@ -5012,7 +5374,79 @@ export function ThreeView({
   );
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
-      <div ref={host} data-testid="three-view" style={{ position: 'absolute', inset: 0, touchAction: 'none' }} />
+      {/*
+        The canvas stays mounted and goes invisible in `top`: unmounting it would give the renderer's context back and
+        the next switch would pay for a new one. `visibility: hidden` also takes the pointer handlers out of the way,
+        which is what «the orbit does not move the plan» means in practice.
+      */}
+      <div
+        ref={host}
+        data-testid="three-view"
+        style={{ position: 'absolute', inset: 0, touchAction: 'none', visibility: sheetSvg ? 'hidden' : 'visible' }}
+      />
+      {sheetSvg ? (
+        <div
+          data-testid={topSvg ? 'top-plan' : 'elev-plan'}
+          style={{
+            position: 'absolute', inset: 0, background: '#ffffff', boxSizing: 'border-box',
+            // The bar stands at `top: 8` and its controls are 44 high, so nothing of the drawing may start above 60:
+            // the first pass put the room's own overall chain (4100) underneath the buttons, measured on a screenshot.
+            padding: `${barHeight}px 0 0 0`,
+            display: 'flex', flexDirection: 'column', overflow: 'hidden',
+          }}
+        >
+          {/* One row of controls under the bar, so no drawing is ever behind a control: the wall tabs, and «ملاءمة» —
+              the whole drawing from any zoom, the way «لقطة كاملة» is the way back in the 3D view. It exists only while
+              a sheet is on screen: in the 3D modes it was a row of buttons over the room. */}
+          <div data-testid="elev-walls" style={{ display: sheetSvg ? 'flex' : 'none', gap: 6, padding: '4px 8px', direction: 'rtl', flex: '0 0 auto', alignItems: 'center' }}>
+            <button
+              type="button"
+              data-testid="sheet-fit"
+              onClick={fitSheet}
+              style={{ minWidth: 44, minHeight: 44, padding: '0 10px', borderRadius: 10, fontSize: 12, lineHeight: 1.1, border: '1px solid #c9c3b6', background: 'rgba(255,255,255,0.92)', color: '#1f2933', touchAction: 'manipulation' }}
+            >ملاءمة</button>
+          {elevSvg ? (
+            <>
+              {Array.from({ length: walls }, (_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  data-testid={`elev-wall-${i}`}
+                  aria-pressed={Math.min(elevWall, walls - 1) === i}
+                  onClick={() => setElevWall(i)}
+                  style={{
+                    minWidth: 44, minHeight: 44, padding: '0 10px', borderRadius: 10, fontSize: 12, lineHeight: 1.1,
+                    border: Math.min(elevWall, walls - 1) === i ? '2px solid #2f6fd0' : '1px solid #c9c3b6',
+                    background: Math.min(elevWall, walls - 1) === i ? '#e8f0fc' : 'rgba(255,255,255,0.92)',
+                    color: '#1f2933', touchAction: 'manipulation',
+                  }}
+                >{`حيطة ${i + 1}`}</button>
+              ))}
+            </>
+          ) : null}
+          </div>
+          {/* The sheet is drawn by `planSvg` / `elevationSvg` at its own size and this only makes the picture fill what
+              is left of the tab: `meet` takes the smaller of the two ratios, so the whole drawing is on screen and it
+              is as large as the space allows. The string itself is inserted untouched, which is the whole point. */}
+          <style>{`[data-testid="top-plan"] svg,[data-testid="elev-plan"] svg{display:block;width:100%;height:100%;max-width:100%;max-height:100%}${
+            // The page around the drawing is not the drawing: the title block, the notes, the schedules, the legends and
+            // the section detail are taken out of the tab's copy. They stay in the string and in the export; here they
+            // would only be a caption under a wall he is reading.
+            [...SHEET_FURNITURE].map((k) => `[data-testid="elev-plan"] [data-kind="${k}"]{display:none}`).join('')
+          }`}</style>
+          <div ref={sheetHost} data-testid="sheet-zoom" style={{ flex: '1 1 auto', minHeight: 0, overflow: 'hidden', touchAction: 'none', position: 'relative' }}>
+            <div
+              ref={sheetScale}
+              style={{
+                width: '100%', height: '100%',
+                transform: `translate(${sheetPan.x}px, ${sheetPan.y}px) scale(${sheetZoom})`,
+                transformOrigin: '0 0',
+              }}
+              dangerouslySetInnerHTML={{ __html: sheetSvg }}
+            />
+          </div>
+        </div>
+      ) : null}
       {modeBar}
     </div>
   );
