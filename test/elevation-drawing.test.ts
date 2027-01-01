@@ -10,6 +10,7 @@ import { migrateProject } from '../src/model/project';
 import { applianceKindOf } from '../src/core/applianceNames';
 import type { StraightUnit } from '../src/core/types';
 import { sampleKitchen } from '../src/model/sample';
+import { finishesOf } from '../src/core/finish';
 import { elevationChain, elevationSvg } from '../src/render2d/elevationSvg';
 import { labelBox } from '../src/render2d/labelPlace';
 
@@ -97,7 +98,7 @@ test('the elevation key shows only what that wall has, and red means one thing (
   assert.equal(legendOf(w1, 'clear'), 0, 'and a wall with no window never does');
   assert.equal(countKind(w1, 'window-clearance'), 0);
   // The uppers no longer carry the clearance's red: that is what made the key ambiguous.
-  assert.ok(w0.includes('.wallu{fill:#EDE7DA;stroke:#1f2933'), 'the uppers are a tint, not a red hatch');
+  assert.ok(w0.includes(`.wallu{fill:${finishesOf(p).wall.colour};stroke:#1f2933`), 'the upper face follows the wall finish, not a red hatch');
   assert.ok(!w0.includes('.wallu{fill:url(#hatchUpper);stroke:#B4552A'), 'the old red outline is gone');
 
   // A real reveal: move the upper that starts at the window's edge 100 mm away from it.
