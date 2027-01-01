@@ -195,6 +195,11 @@ try {
   // wrong place, a camera that drifts or a material that goes flat moves pixels that no other check in this file reads.
   const pixels = run('three-pixels', process.execPath, ['test/browser/three-pixels.mjs'], { SMOKE_URL: BASE });
   if (pixels !== 0) fail('the 3D view no longer matches the reference picture - see the numbers above');
+  // The coloured view, which is the mode the owner works in, at five pinned camera angles. Edge pixels are left out of
+  // the comparison and the limit is a share of the pixels counted, not a fixed count: the rasteriser moves a few
+  // hundred silhouette pixels between processes and that is not something the workshop can see.
+  const flat = run('flat-baseline', process.execPath, ['test/browser/flat-baseline.mjs'], { SMOKE_URL: BASE });
+  if (flat !== 0) fail('the coloured 3D view no longer matches its five reference angles - see the numbers above');
 
   if (errors.length) fail(`the page threw: ${errors.slice(0, 3).join(' | ')}`);
   console.log('SMOKE OK: boot, import, plan, 3D canvas, sheet', JSON.stringify(canvas));
