@@ -18,7 +18,10 @@ const paeth = (a, b, c) => {
 };
 
 /** @returns {{width:number,height:number,data:Uint8Array}} data is RGB or RGBA, 8 bits per channel. */
-export function decodePng(buf) {
+export function decodePng(input) {
+  // Puppeteer returns a Uint8Array on some Node versions and a Buffer on others; both have the bytes, only one has
+  // readUInt32BE. CI runs Node 20 and this box runs Node 22, which is exactly how this was found.
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input);
   if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
   let pos = 8;
   let width = 0, height = 0, depth = 0, colour = 0, interlace = 0;
