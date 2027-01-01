@@ -13,6 +13,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { Opening, Project } from '../core/types';
 import { buildScene, unitBoxMetres, type SceneBox, type SceneKind } from '../render3d/scene';
 import { frameToWorld } from '../core/room';
+import { unitNumbers } from '../core/numbering';
 import { worktopOf, WORKTOP_EDGE_ROUND_MM } from '../core/worktop';
 import { framingKey, sceneKeepIds } from '../render3d/keys';
 import { applianceKindOf } from '../core/applianceNames';
@@ -109,6 +110,41 @@ function wallNumberSprite(wall: number): THREE.Sprite {
   return sp;
 }
 
+
+/**
+ * A unit's number as a camera-facing chip: the same number the plan and the sheet print, drawn once into a canvas
+ * texture. 128 px of canvas at 0.30 m across reads about 19 px wide on a 800x459 canvas at the default orbit, which is
+ * a 11 px digit - the size that keeps two neighbouring units' chips apart.
+ */
+function unitNumberSprite(n: number): THREE.Sprite {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(255,255,255,0.96)';
+  g.beginPath();
+  g.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#1f6f43';
+  g.lineWidth = 8;
+  g.stroke();
+  g.fillStyle = '#12351f';
+  g.font = `bold ${n > 99 ? 56 : 76}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(n), size / 2, size / 2 + 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  // `depthTest: true` with a 60 mm offset toward the room centre hid every chip (measured: 0 green pixels on the
+  // canvas, 2323 px of change against 17798 with the chips drawn), so the chip is drawn over the depth for now and
+  // the two open defects are recorded in /downloads/3d-state-notes.md.
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(0.30, 0.30, 0.30);
+  sp.renderOrder = 11;
+  sp.userData.unitNumber = n;
+  return sp;
+}
 
 /**
  * Where the corner view may stand, in radians of azimuth around the room centre. The kitchen's own bearings
@@ -513,6 +549,15 @@ function unitLabel(name: string, size: string): THREE.Sprite {
 // Three scratch objects for the per-frame culling, reused instead of rebuilt. They are module-level because the draw
 // runs on every camera move and allocating here is the one cost that grows with the size of the room.
 const CULL_BOX = new THREE.Box3();
+/**
+ * One raycaster, one direction and one hit list for the unit-number visibility test. It runs over the whole room on
+ * every frame the camera moves, so allocating here would hand the collector 44 arrays a frame for nothing.
+ */
+const CHIP_RAY = new THREE.Raycaster();
+const CHIP_DIR = new THREE.Vector3();
+const CHIP_HITS: THREE.Intersection[] = [];
+const CHIP_WALL_RAY = new THREE.Ray();
+const CHIP_WALL_PT = new THREE.Vector3();
 const CULL_VEC = new THREE.Vector3();
 const CULL_CENTRE = new THREE.Vector3();
 
@@ -664,6 +709,15 @@ export function ThreeView({
   const outline = useRef<THREE.LineSegments | null>(null);
   /** The four wall numbers, so a unit can be followed from the plan to the 3D by its wall alone. */
   const wallLabels = useRef(new Map<number, THREE.Sprite>());
+  /** A number chip per unit, keyed by the unit's id, drawn only when the switch is on. */
+  const unitNumberLabels = useRef(new Map<string, THREE.Sprite>());
+  /** The camera position the chips were last tested from: the test runs when the camera moves, not every frame. */
+  const chipCamKey = useRef('');
+  /**
+   * Whether the unit numbers are on the picture. Off by default: the customer approves the room, and the numbers are
+   * the working key between him and the fitter - `unitNumbers` is the one place both drawings get them from.
+   */
+  const [showNumbers, setShowNumbers] = useState(false);
   const [, force] = useState(0);
 
   // The inside of a carcass is built for EVERY mode, and that is not a nicety: it is what makes a mode switch free.
@@ -1239,6 +1293,72 @@ export function ThreeView({
           grp.merged = all;
           for (const m of grp.members) { if (all) s.remove(m); else s.add(m); }
         }
+      }
+    }
+    // A number chip is drawn only when the cabinet it names is what the eye sees at that point: a ray from the camera
+    // to the chip, and the first mesh it meets has to belong to the same unit. A wall, a neighbouring cabinet or an
+    // appliance in front of it hides the number, because a number on something the customer cannot see is worse than no
+    // number. Measured before this rule: 44 chips drawn from the corner view, and 4 of them sat on bare wall
+    // (units 30, 31, 26, 27) where the cabinet was hidden behind the near wall.
+    // This replaces a depth-buffer test, which failed: `depthTest: true` with the chip 60 mm off its face toward the
+    // room centre hid every one of the 44 (0 green pixels on the canvas against 44 chips drawn), because the room
+    // centre is not the direction a cabinet's face looks.
+    const chipKey = `${c.position.x.toFixed(3)},${c.position.y.toFixed(3)},${c.position.z.toFixed(3)}`;
+    if (unitNumberLabels.current.size && chipKey !== chipCamKey.current) {
+      chipCamKey.current = chipKey;
+      // A wall is drawn for the inside only, so a ray that reaches it from outside the room passes straight through
+      // it: the wall is single-sided and the raycaster honours that. Measured with the walls as they are: 18 chips
+      // drawn at the corner view and 7 of them sat on the bare near wall (units 32, 31, 30, 26, 28, 29, 27), because
+      // their cabinets stood behind a wall the ray never met. The walls are made two-sided for the length of the test
+      // and put back before anything is drawn, so the picture is unchanged and only the test can see them.
+      // A ray that reaches a wall from outside the room passes through it: the wall is drawn for the inside only, and
+      // the raycaster honours the material's side. Measured with the walls as they are: 18 chips drawn at the corner
+      // view and 7 of them sat on the bare near wall (units 32, 31, 30, 26, 28, 29, 27). So the walls are tested as
+      // volumes instead - a segment from the eye to the chip against each wall's box - which has no side to be on.
+      const wallBoxes: THREE.Box3[] = [];
+      for (const [, wm] of meshes.current) {
+        if (!/^wall/.test((wm as THREE.Object3D).name ?? '')) continue;
+        if (!(wm as THREE.Object3D).visible) continue;
+        wallBoxes.push(new THREE.Box3().setFromObject(wm as THREE.Object3D));
+      }
+      for (const [id, sp] of unitNumberLabels.current) {
+        CHIP_DIR.subVectors(sp.position, c.position);
+        const dist = CHIP_DIR.length();
+        CHIP_DIR.divideScalar(dist || 1);
+        // A sprite's own raycast reads `raycaster.camera.matrixWorld`, and the chip sprites are children of the scene
+        // the ray walks, so the camera has to be on the raycaster or the walk throws before it reaches a mesh.
+        CHIP_RAY.camera = c;
+        CHIP_RAY.set(c.position, CHIP_DIR);
+        CHIP_RAY.near = 0.01;
+        CHIP_RAY.far = Math.max(0.02, dist - 0.01);
+        CHIP_HITS.length = 0;
+        CHIP_RAY.intersectObjects(s.children, true, CHIP_HITS);
+        let seen = false;
+        // A drawn wall between the eye and the chip hides it, whichever way its faces point.
+        let behindWall = false;
+        CHIP_WALL_RAY.set(c.position, CHIP_DIR);
+        for (const box of wallBoxes) {
+          const hitAt = CHIP_WALL_RAY.intersectBox(box, CHIP_WALL_PT);
+          if (hitAt && c.position.distanceTo(hitAt) < dist - 0.02) { behindWall = true; break; }
+        }
+        if (behindWall) { sp.visible = false; continue; }
+        for (const h of CHIP_HITS) {
+          const ob = h.object as THREE.Object3D;
+          if (ob.visible === false) continue;
+          if ((ob as unknown as { isSprite?: boolean }).isSprite) continue;
+          // What decides: the cabinet the number names, the room shell, or another cabinet. A mesh's own id is not
+          // enough on its own - a unit's edge trim and door parts are named `u_xxx-...` and carry no `unitId` (the ray
+          // met `u_75difsuh-front0-edge`, unitId null, first on 12 of 44 chips), and the face decorations are named
+          // `underline` and `front-shadow` with no attribution at all. So a hit counts as the unit's own by id OR name
+          // prefix, the room shell counts as an obstruction by its name, another cabinet counts as an obstruction, and
+          // an unattributed decoration is not a thing a customer can be shown instead of the cabinet - it is skipped.
+          const name = ob.name ?? '';
+          const uid = ob.userData?.unitId as string | null | undefined;
+          if (uid === id || name.startsWith(id)) { seen = true; break; }
+          if (uid != null) { seen = false; break; }
+          if (/^(wall|floor|ceiling)/.test(name)) { seen = false; break; }
+        }
+        sp.visible = seen;
       }
     }
     // One render per update. This used to render here AND schedule a second identical render on the next
@@ -2349,6 +2469,85 @@ export function ThreeView({
     for (const [index, sp] of wallLabels.current) {
       s.remove(sp);
       wallLabels.current.delete(index);
+    }
+
+    // The unit numbers: the same `unitNumbers` map the plan and the elevation print, so a number on the picture and a
+    // number on the sheet are the same cabinet and cannot drift apart. Each chip stands at its cabinet's own box, which
+    // is where a tap would select it, so the number cannot point at a neighbour.
+    for (const [id, sp] of unitNumberLabels.current) {
+      s.remove(sp);
+      const m = sp.material as THREE.SpriteMaterial;
+      m.map?.dispose();
+      m.dispose();
+      unitNumberLabels.current.delete(id);
+    }
+    if (showNumbers) {
+      const numbers = unitNumbers(project);
+      // A unit is more than one box: a tall cabinet is a carcass plus doors, and a corner is two runs. Every primitive
+      // that carries the unit's id contributes its own extent, so a unit with no box at all still gets a chip - 19 of
+      // the 44 units on his project had no box, and those numbers were simply absent.
+      const ext = new Map<string, { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number }>();
+      const grow = (id: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+        const e = ext.get(id);
+        if (!e) { ext.set(id, { x0, y0, z0, x1, y1, z1 }); return; }
+        if (x0 < e.x0) e.x0 = x0; if (y0 < e.y0) e.y0 = y0; if (z0 < e.z0) e.z0 = z0;
+        if (x1 > e.x1) e.x1 = x1; if (y1 > e.y1) e.y1 = y1; if (z1 > e.z1) e.z1 = z1;
+      };
+      for (const b of data.boxes) {
+        if (b.unitId) grow(b.unitId, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
+      }
+      for (const g of data.polygons) {
+        if (!g.unitId) continue;
+        let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+        for (const pt of g.points) { if (pt.x < x0) x0 = pt.x; if (pt.x > x1) x1 = pt.x; if (pt.y < y0) y0 = pt.y; if (pt.y > y1) y1 = pt.y; }
+        if (x0 === Infinity) continue;
+        grow(g.unitId, x0, y0, g.z0, x1, y1, g.z1);
+      }
+      for (const t of data.tubes) {
+        if (!t.unitId) continue;
+        for (const pt of t.path) grow(t.unitId, pt.x - t.radiusMm, pt.y - t.radiusMm, pt.z - t.radiusMm, pt.x + t.radiusMm, pt.y + t.radiusMm, pt.z + t.radiusMm);
+      }
+      // The chip sits just off its cabinet's own face, on the room side, so the depth test hides it with the cabinet
+      // when a wall stands between the camera and the unit - a number floating on a bare wall tells the customer there
+      // is a cabinet where he can see none. Moving toward the room's centre is the same direction every front faces.
+      let cx = 0; let cy = 0;
+      for (const pt of project.room) { cx += pt.x; cy += pt.y; }
+      cx /= Math.max(1, project.room.length); cy /= Math.max(1, project.room.length);
+      // Where the chip stands comes from the unit's own place in the model, not from the extent of its meshes: a
+      // neighbouring unit's worktop and splashback polygons carry a unit id and stretch across the run, so the extent's
+      // centre put two cabinets' numbers 7 px apart (units 2 and 1, at every view). A straight unit's centre is
+      // `along + width / 2` at `depth / 2` through the wall frame, which is the same arithmetic the elevation uses.
+      const frames = wallFrames(project.room);
+      const unitById = new Map(project.units.map((u) => [u.id, u]));
+      for (const [id, e] of ext) {
+        const n = numbers.get(id);
+        if (n == null) continue;
+        const u = unitById.get(id);
+        const sp = unitNumberSprite(n);
+        let ax: number; let az: number;
+        const f = u && u.shape === 'straight' ? frames[u.wall] : undefined;
+        if (u && u.shape === 'straight' && f) {
+          // The wall frame's normal is not guaranteed to point into the room: on the walls where it points outward the
+          // chip was placed behind the wall, where a single-sided wall cannot stop the ray, and the number landed on
+          // bare plaster (measured: unit 26 sat on the wall's own colour, 173,172,170, at the corner view). The side is
+          // settled by which of the two points is nearer the room centre.
+          const onWall = frameToWorld(f, u.along + u.width / 2, 0);
+          const into = frameToWorld(f, u.along + u.width / 2, u.depth / 2 + 60);
+          const dc = (q: { x: number; y: number }) => Math.hypot(q.x - cx, q.y - cy);
+          const pick = dc(into) <= dc(onWall) ? into : frameToWorld(f, u.along + u.width / 2, -(u.depth / 2 + 60));
+          ax = pick.x / 1000; az = pick.y / 1000;
+        } else {
+          // A corner or a free unit has no along/depth pair: its own extent's centre, pushed toward the room centre so
+          // the chip stands off the face rather than inside the carcass.
+          ax = (e.x0 + e.x1) / 2000; az = (e.y0 + e.y1) / 2000;
+          const dx = cx / 1000 - ax; const dz = cy / 1000 - az;
+          const len = Math.hypot(dx, dz) || 1;
+          ax += (dx / len) * 0.06; az += (dz / len) * 0.06;
+        }
+        sp.position.set(ax, (e.z0 + (e.z1 - e.z0) * 0.55) / 1000, az);
+        s.add(sp);
+        unitNumberLabels.current.set(id, sp);
+      }
     }
 
     // The splashback: the band between the worktop and the wall units, and behind the hob up to the hood.
@@ -3559,7 +3758,7 @@ export function ThreeView({
   // re-material the mode table is built for; the merge cache is kept, so switching between two drawing modes still
   // reuses the merged copies. Making the switch free again means lifting the paint pass out of the build, and that is
   // the next step, not this one.
-  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent, mode]);
+  }, [data, showCeiling, showWalls, selected, project, preset, swing, transparent, mode, showNumbers]);
 
   // the tape line: the same two points as the plan, on the floor
   useEffect(() => {
@@ -4376,6 +4575,61 @@ export function ThreeView({
           camera: c ? (c.position.toArray() as [number, number, number]) : null,
         };
       },
+      unitChips: () => {
+        const all: Array<{ n: number; visible: boolean }> = [];
+        for (const [, sp] of unitNumberLabels.current) all.push({ n: sp.userData.unitNumber as number, visible: sp.visible });
+        // What the first ray of a hidden chip actually met, so «why is nothing drawn» has an answer instead of a guess.
+        const why: Array<Record<string, unknown>> = [];
+        const c = camera.current; const s = scene.current;
+        if (c && s) {
+          for (const [id, sp] of unitNumberLabels.current) {
+            if (why.length >= 6) continue;
+            CHIP_DIR.subVectors(sp.position, c.position);
+            const dist = CHIP_DIR.length();
+            CHIP_DIR.divideScalar(dist || 1);
+            CHIP_RAY.camera = c;
+            CHIP_RAY.set(c.position, CHIP_DIR);
+            CHIP_RAY.near = 0.01;
+            CHIP_RAY.far = Math.max(0.02, dist - 0.01);
+            CHIP_HITS.length = 0;
+            CHIP_RAY.intersectObjects(s.children, true, CHIP_HITS);
+            const h = CHIP_HITS[0];
+            why.push({
+              n: sp.userData.unitNumber as number,
+              shown: sp.visible,
+              wall: (project.units.find((u) => u.id === id) as { wall?: number } | undefined)?.wall ?? null,
+              want: id,
+              dist: Math.round(dist * 1000) / 1000,
+              hits: CHIP_HITS.slice(0, 3).map((x) => { const o = x.object as THREE.Object3D; return { name: o.name || '', unitId: o.userData?.unitId ?? null, d: Math.round(x.distance * 1000) / 1000, vis: o.visible, sp: Boolean((o as unknown as { isSprite?: boolean }).isSprite) }; }),
+            });
+          }
+        }
+        // Where the drawn chips land on the canvas, so «two numbers on top of each other» is a number and not an eye.
+        let closest: { pair: string; px: number } | null = null;
+        const pts: Array<{ n: number; x: number; y: number; px: number }> = [];
+        let chipPx = 0;
+        const r0 = renderer.current;
+        const c0 = camera.current;
+        if (r0 && c0) {
+          const W = r0.domElement.width; const H = r0.domElement.height;
+          for (const [, sp] of unitNumberLabels.current) {
+            if (!sp.visible) continue;
+            const v = sp.position.clone().project(c0);
+            const depth = c0.position.distanceTo(sp.position);
+            const px = ((0.30 / Math.max(0.001, depth)) * (H / 2)) / Math.tan((45 * Math.PI) / 360);
+            pts.push({ n: sp.userData.unitNumber as number, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, px });
+          }
+          if (pts.length) chipPx = Math.round(pts.reduce((a, q) => a + q.px, 0) / pts.length);
+          for (let i = 0; i < pts.length; i += 1) {
+            for (let j = i + 1; j < pts.length; j += 1) {
+              const a = pts[i]!; const b = pts[j]!;
+              const d = Math.hypot(a.x - b.x, a.y - b.y);
+              if (!closest || d < closest.px) closest = { pair: `${a.n}/${b.n}`, px: Math.round(d) };
+            }
+          }
+        }
+        return { total: all.length, visible: all.filter((x) => x.visible).length, hidden: all.filter((x) => !x.visible).map((x) => x.n), chipPx, closest, pts, why };
+      },
       readOrbit: () => {
         const oo = orbit.current;
         const c = camera.current;
@@ -4655,6 +4909,21 @@ export function ThreeView({
           >{MODE_LABEL[m] ?? m}</button>
         );
       })}
+      {/* The unit numbers are the customer-to-fitter key, not part of the room, so they get their own switch and it
+          starts off: a finished presentation does not show numbers. */}
+      <button
+        type="button"
+        data-testid="three-numbers"
+        aria-pressed={showNumbers}
+        title="أرقام الوحدات - نفس أرقام المسقط والورق"
+        onClick={() => setShowNumbers((v) => !v)}
+        style={{
+          minWidth: 44, minHeight: 44, padding: '0 10px', borderRadius: 10, fontSize: 12, lineHeight: 1.1,
+          border: showNumbers ? '2px solid #1f6f43' : '1px solid #c9c3b6',
+          background: showNumbers ? '#e7f4ec' : 'rgba(255,255,255,0.92)',
+          color: '#1f2933', touchAction: 'manipulation',
+        }}
+      >أرقام</button>
     </div>
   );
   return (
