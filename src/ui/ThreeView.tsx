@@ -4350,6 +4350,42 @@ export function ThreeView({
        * Stand the camera exactly where a recorded frame was taken. A before-and-after pair only means something
        * if both shots are the same picture of the same room, and the presets re-frame themselves to the room.
        */
+      /**
+       * Put the camera on an absolute angle and draw the frame with it. `setOrbit` already moves the camera - the
+       * screenshots that said otherwise were read from a canvas whose drawing buffer was empty - but it draws once,
+       * and the wall rule reads the camera position, so a test that photographed the frame straight after saw the
+       * picture from before the move. This draws twice: the first frame applies the culling the new position implies,
+       * the second draws what that position actually sees. `readOrbit` returns what the renderer used, so a test can
+       * compare what it asked for with what it got.
+       */
+      pinOrbit: (theta: number, phi: number, radius: number, tx?: number, ty?: number, tz?: number) => {
+        const oo = orbit.current;
+        oo.theta = theta;
+        oo.phi = phi;
+        oo.radius = radius;
+        // The target is what the eye looks at, and it is fitted to the room: two runs of the same build can fit it a
+        // few millimetres apart, which moved the picture by 283-483 pixels while theta/phi/radius read back identical.
+        // A pinned camera pins what it looks at.
+        if (tx !== undefined && ty !== undefined && tz !== undefined) oo.target.set(tx, ty, tz);
+        draw();
+        draw();
+        const c = camera.current;
+        return {
+          theta: oo.theta, phi: oo.phi, radius: oo.radius,
+          target: [oo.target.x, oo.target.y, oo.target.z] as [number, number, number],
+          camera: c ? (c.position.toArray() as [number, number, number]) : null,
+        };
+      },
+      readOrbit: () => {
+        const oo = orbit.current;
+        const c = camera.current;
+        return {
+          theta: oo.theta, phi: oo.phi, radius: oo.radius,
+          target: [oo.target.x, oo.target.y, oo.target.z] as [number, number, number],
+          camera: c ? (c.position.toArray() as [number, number, number]) : null,
+          fov: c ? c.fov : null, aspect: c ? c.aspect : null,
+        };
+      },
       setOrbit: (t: { theta: number; phi: number; radius: number; tx: number; ty: number; tz: number }): unknown => {
         const oo = orbit.current;
         oo.theta = t.theta;

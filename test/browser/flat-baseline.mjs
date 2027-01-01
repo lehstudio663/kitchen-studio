@@ -5,16 +5,18 @@
  * drawing buffer returns a blank image, so the references were one colour and two blank images match perfectly. The
  * merge that shipped on that reading changed ~10000 pixels at five camera angles, measured properly.
  *
- * The first version of this harness moved the camera with a real mouse drag. It is not deterministic: two runs on the
- * same build gave 549/87/173/101/171 and 570/123/104/139/266 differing pixels against the same reference, because the
- * drag leaves the camera a little different every time. A guard that fails on itself is worse than no guard, so the
- * views now come from the app's own preset buttons, which put the camera in a named state, and every view is held
- * until two frames in a row are identical.
+ * Two earlier versions of this harness could not be trusted:
+ *   - a real mouse drag left the camera somewhere slightly different every run (549/87/173/101/171 against the same
+ *     reference, then 570/123/104/139/266);
+ *   - the app's preset buttons re-frame themselves to the room, so corner->top->corner came back 450 pixels apart.
+ * `__three.pinOrbit(theta, phi, radius)` sets an absolute angle and draws the frame twice, and `readOrbit()` returns
+ * what the renderer used, so this harness asks for a place, checks it got it, and photographs it.
  *
  * Before it compares anything it proves, and fails loudly if it cannot:
  *   1. the picture has more than one colour in it (a blank canvas is not a picture);
- *   2. two different camera presets give two different pictures;
- *   3. the same preset captured twice gives the same picture (the guard is deterministic).
+ *   2. two different angles give two different pictures;
+ *   3. `readOrbit` reports the angle that was asked for;
+ *   4. the same angle, captured twice, gives the same picture within ALLOWED pixels.
  *
  *   SMOKE_URL=http://localhost:8099/ node test/browser/flat-baseline.mjs      compare
  *   SMOKE_URL=... UPDATE=1 node test/browser/flat-baseline.mjs                write references
@@ -30,8 +32,20 @@ const UPDATE = process.env.UPDATE === '1';
 const BASE = process.env.SMOKE_URL ?? 'http://localhost:8099/';
 const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
 const FIXTURE = process.env.DRAWING_FIXTURE ?? join(HERE, '..', 'fixtures', 'user-kitchen-4100x3600.kcad.json');
-/** Named camera states from the app itself: the default view first, then the four preset buttons. */
-const VIEWS = [null, 'view-corner', 'view-eye', 'view-top', 'view-full'];
+/** Differing pixels a view may carry and still count as the same view. The writer measured 0, 0 and 28 for one angle
+ *  repeated; the regression this guards against moved 549 pixels at its smallest. 150 sits between them. */
+const ALLOWED = Number(process.env.FLAT_ALLOWED ?? 150);
+/** A pixel counts as different only past this channel delta. Below it is antialiasing and dithering along an edge:
+ *  at an identical camera the same view still differs by 48-465 such pixels between two processes. */
+const DELTA = Number(process.env.FLAT_DELTA ?? 8);
+/** Absolute angles: four around the room at eye height, one from above. */
+const VIEWS = [
+  { theta: 0.6, phi: 1.10, radius: 6.0 },
+  { theta: 1.6, phi: 1.10, radius: 6.0 },
+  { theta: 2.6, phi: 1.10, radius: 6.0 },
+  { theta: 3.6, phi: 1.10, radius: 6.0 },
+  { theta: 0.6, phi: 0.55, radius: 7.5 },
+];
 
 const browser = await puppeteer.launch({
   executablePath: CHROME,
@@ -59,7 +73,7 @@ await page.evaluate(() => document.querySelector('[data-testid="viewmode-flat"]'
 await sleep(2500);
 
 /** Two PNGs compared in the page, which has a decoder: differing pixels and the largest channel delta. */
-const compare = (a, b) => page.evaluate(async ([pa, pb]) => {
+const compare = (a, b) => page.evaluate(async ([pa, pb, delta]) => {
   const load = (b64) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
   const [ia, ib] = await Promise.all([load(pa), load(pb)]);
   if (ia.width !== ib.width || ia.height !== ib.height) return { size: `${ia.width}x${ia.height} vs ${ib.width}x${ib.height}`, differ: -1, maxDelta: -1, colours: -1 };
@@ -71,71 +85,80 @@ const compare = (a, b) => page.evaluate(async ([pa, pb]) => {
   for (let i = 0; i < da.length; i += 4) {
     seen.add(`${da[i]},${da[i + 1]},${da[i + 2]}`);
     const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]));
-    if (d) { differ += 1; if (d > maxDelta) maxDelta = d; }
+    if (d > maxDelta) maxDelta = d;
+    if (d > delta) differ += 1;
   }
   return { size: `${ia.width}x${ia.height}`, differ, maxDelta, colours: seen.size, total: da.length / 4 };
-}, [a.toString('base64'), b.toString('base64')]);
+}, [a.toString('base64'), b.toString('base64'), DELTA]);
 
 const canvas = await page.$('.stage canvas');
 if (!canvas) await die('no canvas: the 3D tab did not open');
 
-/** Hold until two frames in a row are identical, so a camera tween cannot be photographed halfway. */
-const settle = async () => {
-  let prev = await canvas.screenshot({ type: 'png' });
-  for (let i = 0; i < 15; i += 1) {
-    await sleep(600);
-    const next = await canvas.screenshot({ type: 'png' });
-    if (Buffer.compare(prev, next) === 0) return next;
-    prev = next;
+/** Pin an absolute angle and look-at target, let a frame pass, pin again, then photograph what the renderer used. */
+const shoot = async (v, target) => {
+  const asked = await page.evaluate(async ({ theta, phi, radius, target }) => {
+    const t = window.__three;
+    if (!t || !t.pinOrbit) return { missing: true };
+    // 0016 lets pinOrbit take the look-at point as well, so one call sets the whole camera state.
+    if (target) t.pinOrbit(theta, phi, radius, target[0], target[1], target[2]);
+    else t.pinOrbit(theta, phi, radius);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    if (target) t.pinOrbit(theta, phi, radius, target[0], target[1], target[2]);
+    else t.pinOrbit(theta, phi, radius);
+    return { read: t.readOrbit ? t.readOrbit() : null };
+  }, { ...v, target });
+  if (asked.missing) await die('__three.pinOrbit is not on the page: the view has no absolute angle to photograph');
+  if (!asked.read) await die('__three.readOrbit is not on the page: the harness cannot check where the camera landed');
+  const got = asked.read;
+  const off = ['theta', 'phi', 'radius'].filter((k) => Math.abs(got[k] - v[k]) > 1e-6);
+  if (off.length) await die(`the camera did not take the angle: asked ${JSON.stringify(v)}, read ${JSON.stringify({ theta: got.theta, phi: got.phi, radius: got.radius })}`);
+  if (target) {
+    const d = Math.max(...target.map((t, i) => Math.abs(t - got.target[i])));
+    if (d > 1e-6) await die(`the camera did not take the look-at target: asked ${JSON.stringify(target)}, read ${JSON.stringify(got.target)}`);
   }
-  await die('the view never stopped changing: two frames in a row were never identical');
+  await sleep(400);
+  return { png: await canvas.screenshot({ type: 'png' }), orbit: got };
 };
 
+const STATE_PATH = join(REF_DIR, 'views.json');
+const saved = existsSync(STATE_PATH) && !UPDATE ? JSON.parse(readFileSync(STATE_PATH, 'utf8')) : null;
+if (!UPDATE && !saved) await die(`no camera state at ${STATE_PATH}: run with UPDATE=1 once to record the angles and targets`);
+
 const shots = [];
-for (let v = 0; v < VIEWS.length; v += 1) {
-  const preset = VIEWS[v];
-  if (preset) {
-    const has = await page.evaluate((id) => {
-      const e = document.querySelector(`[data-testid="${id}"]`);
-      if (!e) return false;
-      e.click();
-      return true;
-    }, preset);
-    if (!has) await die(`the preset ${preset} is not on the page: the view has no named state to photograph`);
-    // The camera tweens to the preset; 1.5 s is where six captures 1.5 s apart came back identical on 8f73d86.
-    await sleep(1500);
-  }
-  shots.push(await settle());
-  // The same preset, captured twice, has to give the same picture - checked on view 0 while it is still the current
-  // view. (An earlier version re-captured after the loop, when the camera was already on the last preset, and read a
-  // real difference between two different views as a determinism failure.)
-  if (v === 0) {
-    const again = await compare(shots[0], await settle());
-    if (again.differ !== 0) await die(`the same preset gave two different pictures (${again.differ} pixels): the guard is not deterministic`);
-  }
-}
+for (let v = 0; v < VIEWS.length; v += 1) shots.push(await shoot(VIEWS[v], saved ? saved[v].target : null));
 
 // The harness proves it can see before it is trusted with a comparison.
-const first = await compare(shots[0], shots[0]);
+const first = await compare(shots[0].png, shots[0].png);
 if (first.colours < 2) await die(`the picture has ${first.colours} colour(s): a blank canvas compared with itself always matches`);
-const moved = await compare(shots[0], shots[shots.length - 1]);
-if (moved.differ === 0) await die('two different camera presets gave the same picture: this is one view, not two');
-console.log(`harness: ${first.colours} colours, ${moved.differ} pixels between the first and last preset, repeat capture identical`);
+const moved = await compare(shots[0].png, shots[1].png);
+if (moved.differ < 10000) await die(`two different angles gave ${moved.differ} differing pixels: the camera did not really move`);
+const repeat = await shoot(VIEWS[0], saved ? saved[0].target : shots[0].orbit.target);
+const again = await compare(shots[0].png, repeat.png);
+if (again.differ > ALLOWED) await die(`the same angle gave two different pictures (${again.differ} pixels, allowed ${ALLOWED}): the guard is not deterministic`);
+console.log(`harness: ${first.colours} colours, ${moved.differ} pixels between two angles, ${again.differ} pixels repeating one angle (allowed ${ALLOWED}), fov ${shots[0].orbit.fov}`);
+for (let v = 0; v < VIEWS.length; v += 1) {
+  const o = shots[v].orbit;
+  console.log(`view ${v} camera: theta ${o.theta.toFixed(4)} phi ${o.phi.toFixed(4)} r ${o.radius.toFixed(3)} target ${o.target.map((n) => n.toFixed(4)).join(' ')}`);
+}
 
 if (!existsSync(REF_DIR)) mkdirSync(REF_DIR, { recursive: true });
+const state = [];
 let failed = 0;
 for (let v = 0; v < VIEWS.length; v += 1) {
   const refPath = join(REF_DIR, `view-${v}.png`);
+  const label = `theta ${VIEWS[v].theta} phi ${VIEWS[v].phi} r ${VIEWS[v].radius}`;
   if (UPDATE || !existsSync(refPath)) {
-    writeFileSync(refPath, shots[v]);
-    console.log(`view ${v} (${VIEWS[v] ?? 'default'}): reference written (${shots[v].length} bytes)`);
+    writeFileSync(refPath, shots[v].png);
+    state[v] = { theta: VIEWS[v].theta, phi: VIEWS[v].phi, radius: VIEWS[v].radius, target: shots[v].orbit.target };
+    console.log(`view ${v} (${label}): reference written (${shots[v].png.length} bytes)`);
     continue;
   }
-  const r = await compare(readFileSync(refPath), shots[v]);
-  const bad = r.differ !== 0;
+  const r = await compare(readFileSync(refPath), shots[v].png);
+  const bad = r.differ > ALLOWED;
   if (bad) failed += 1;
-  console.log(`view ${v} (${VIEWS[v] ?? 'default'}): ${bad ? 'DIFFERS' : 'same'} - ${r.differ} of ${r.total} pixels, max channel delta ${r.maxDelta}`);
+  console.log(`view ${v} (${label}): ${bad ? 'DIFFERS' : 'same'} - ${r.differ} of ${r.total} pixels (allowed ${ALLOWED}, delta > ${DELTA}), max channel delta ${r.maxDelta}`);
 }
+if (UPDATE) writeFileSync(STATE_PATH, JSON.stringify(state, null, 1));
 await browser.close();
 if (failed) {
   console.error(`flat baseline: ${failed} of ${VIEWS.length} views differ. If that was intended, regenerate with UPDATE=1 and say why in the commit.`);
