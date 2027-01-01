@@ -86,6 +86,8 @@ test('the plan numbers walls the way the elevations do — counting from one —
   // number the elevations and the index print. It printed the index, so «حيطة 1» on an elevation was «0» on the plan.
   for (const i of [0, 1, 2, 3]) assert.ok(svg.includes(`data-kind="wall-number" data-wall="${i}"`), `wall ${i} is marked`);
   assert.equal((svg.match(/data-kind="wall-start"/g) ?? []).length, 4, 'every wall has its along-0 corner marked');
-  for (const printed of [1, 2, 3, 4]) assert.ok(svg.includes(`>${printed}</text>`), `a wall prints ${printed}`);
+  // «ح» in front of the figure: a unit is numbered 1..n on the same sheet, so a bare «٢» is a wall on one page and a
+  // cabinet on the next. The ring told them apart on screen; a photocopy loses it, and the letter does not.
+  for (const printed of [1, 2, 3, 4]) assert.ok(svg.includes(`>ح${printed}</text>`), `a wall prints ح${printed}`);
   assert.ok(!svg.includes('>0</text>') || svg.includes('data-kind="wall-start"'), 'a wall badge never prints 0');
 });

@@ -199,14 +199,19 @@ test('every unit carries a number, and its row in the table starts with it (D13)
   for (const p of [his(), sampleKitchen()]) {
     for (const f of wallFrames(p.room)) {
       const svg = elevationSvg(p, f.index);
+      // A corner's leg is a cabinet on this wall too, and it is tagged with its own number: it was drawn on both
+      // elevations and named on neither.
       const units = p.units.filter((u): u is StraightUnit => u.shape === 'straight' && u.wall === f.index && !u.panel);
+      const cornerIds = p.units
+        .filter((u) => u.shape === 'corner' && (u.vertex === f.index || (u.vertex - 1 + wallFrames(p.room).length) % wallFrames(p.room).length === f.index))
+        .map((u) => u.id);
       const circles = svg.match(/data-kind="unit-number" data-id="[^"]+"\/>/g) ?? [];
-      assert.equal(circles.length, units.length, `${p.name} wall ${f.index}: one tag per unit`);
+      assert.equal(circles.length, units.length + cornerIds.length, `${p.name} wall ${f.index}: one tag per unit`);
       const nums = [...svg.matchAll(/data-kind="unit-number" data-id="([^"]+)"[^>]*>(\d+)</g)].map((m) => Number(m[2]));
       // ONE numbering for the whole kitchen: a number identifies the same cabinet on every wall and on the plan. It used to
       // restart at 1 on each wall, so «رقم 1» was four different units.
       const shared = unitNumbers(p);
-      assert.deepEqual([...nums].sort((a, b) => a - b), units.map((u) => shared.get(u.id)!).sort((a, b) => a - b),
+      assert.deepEqual([...nums].sort((a, b) => a - b), [...units.map((u) => u.id), ...cornerIds].map((id) => shared.get(id)!).sort((a, b) => a - b),
         `${p.name} wall ${f.index}: the numbers are the kitchen's own`);
       for (const n of nums) assert.ok(svg.includes(`${n}) `), `${p.name} wall ${f.index}: the table row starts with ${n}`);
     }

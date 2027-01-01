@@ -521,10 +521,30 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const n = frames.length;
     const prev = (c.vertex - 1 + n) % n;
     const mechInfo = cornerMechInfo(cornerMechOf(c));
-    if (c.vertex === wall) { recordFace(0,c.elevation,c.legA,c.height); schedule.push(`${c.name} · أول الحيطة · عرض ${fmtMm(c.legA)} مم · ${mechInfo.ar}`); }
-    if (prev === wall) { recordFace(L-c.legB,c.elevation,c.legB,c.height); schedule.push(`${c.name} · آخر الحيطة · عرض ${fmtMm(c.legB)} مم · ${mechInfo.ar}`); }
+    // The schedule row starts with the number, the same as a straight unit's row: a line in the schedule with no number
+    // is a row the workshop cannot match to a badge on the drawing.
+    const cornerTag = numberOf.get(c.id) !== undefined ? `${numberOf.get(c.id)}) ` : '';
+    if (c.vertex === wall) { recordFace(0,c.elevation,c.legA,c.height); schedule.push(`${cornerTag}${c.name} · أول الحيطة · عرض ${fmtMm(c.legA)} مم · ${mechInfo.ar}`); }
+    if (prev === wall) { recordFace(L-c.legB,c.elevation,c.legB,c.height); schedule.push(`${cornerTag}${c.name} · آخر الحيطة · عرض ${fmtMm(c.legB)} مم · ${mechInfo.ar}`); }
     if (c.vertex === wall) out.push(rect(0, c.elevation, c.legA, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
     if (prev === wall) out.push(rect(L - c.legB, c.elevation, c.legB, c.height, layerOf(c) === 'wall' ? 'corneru' : 'corner', `data-kind="corner" data-id="${esc(c.id)}"`));
+    // A corner is a cabinet with a number, and it was the one cabinet drawn on the elevation with none: its leg lands
+    // on two walls, and the tag loop only walks straight units, so the workshop saw the shape on both elevations and
+    // could not name it. The number goes in the leg's own top corner, the same reference mark a straight unit carries.
+    {
+      const cornerNo = numberOf.get(c.id);
+      const legsOnThisWall: Array<{ x0: number; w: number }> = [];
+      if (c.vertex === wall) legsOnThisWall.push({ x0: 0, w: c.legA });
+      if (prev === wall) legsOnThisWall.push({ x0: L - c.legB, w: c.legB });
+      for (const leg of legsOnThisWall) {
+        if (cornerNo === undefined) break;
+        const r = Math.min(88, Math.max(46, leg.w / 2 - 14));
+        const cx = leg.x0 + r + 24;
+        const cy = c.elevation + c.height - r - 24;
+        out.push(`<circle cx="${cx.toFixed(1)}" cy="${y(cy).toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" data-kind="unit-number" data-id="${esc(c.id)}"/>`);
+        out.push(`<text x="${cx.toFixed(1)}" y="${y(cy - r * 0.36).toFixed(1)}" font-size="${(r * 1.3).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(c.id)}">${cornerNo}</text>`);
+      }
+    }
     // A corner leg is a cabinet, and drawn as a bare rectangle it read as a filled panel or a void. The face and
     // its door split say what it is: the same inset a straight unit's leaf carries.
     const cornerFace = (x0: number, w: number): void => {

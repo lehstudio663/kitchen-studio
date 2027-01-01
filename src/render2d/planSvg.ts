@@ -667,7 +667,12 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         take(box);
         out.push(dimension(f.a, f.b, scale(f.n, -off), fmtMm(f.length), fontScale));
       }
-      // wall number badge: inside the room, beside its own wall, clear of the cabinets and clear of every chain
+      // wall number badge: inside the room, beside its own wall, clear of the cabinets and clear of every chain.
+      //
+      // The figure carries «ح» in front of it: a unit is numbered 1..n on the same sheet, so a bare «٢» is a wall on
+      // one page and a cabinet on the next. A hollow ring told them apart on the screen, and a printed sheet photocopied
+      // or photographed on a phone loses the difference — the letter does not. Every numbering on the paper is told
+      // apart by a letter or a mark, never by its shape alone.
       const spot = badgeSpot(f);
       const at = frameToWorld(f, spot.along, 0);
       const badge = add(at, scale(f.n, spot.off));
@@ -682,7 +687,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // The leader: from the wall's inner face to the ring's edge, on the badge's own normal. A ring that stands in a
         // corner sits between two walls, and this short line is what says which wall it numbers.
         `<line x1="${(badge.x - f.n.x * (spot.off - t)).toFixed(1)}" y1="${(badge.y - f.n.y * (spot.off - t)).toFixed(1)}" x2="${(badge.x - f.n.x * (55 * fontScale + 6)).toFixed(1)}" y2="${(badge.y - f.n.y * (55 * fontScale + 6)).toFixed(1)}" stroke="#222" stroke-width="${5 * fontScale}" data-kind="wall-number-leader"/>`
-        + `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#ffffff" stroke="#222" stroke-width="${9 * fontScale}" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#222" data-kind="wall-number">${f.index + 1}</text>`,
+        + `<circle cx="${badge.x.toFixed(1)}" cy="${badge.y.toFixed(1)}" r="${55 * fontScale}" fill="#ffffff" stroke="#222" stroke-width="${9 * fontScale}" data-kind="wall-number" data-wall="${f.index}"/><text x="${badge.x.toFixed(1)}" y="${(badge.y + 20 * fontScale).toFixed(1)}" font-size="${60 * fontScale}" text-anchor="middle" fill="#222" data-kind="wall-number">ح${f.index + 1}</text>`,
       );
       // Where this wall's numbers start: the corner `along` is measured from. It was a white circle with a «0» in it,
       // and four noughts round one plan read as a numbering fault, not as a datum. An arrow says the same thing
