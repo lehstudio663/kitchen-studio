@@ -18,7 +18,7 @@ const fixture = (): Project => JSON.parse(
 
 test('a unit standing on a column is reported, with the overlap in mm', () => {
   const p = fixture();
-  // A column in the middle of the first run, where the drawing puts cabinets.
+  // `x,y` is the column's centre: a 300 mm column at (900,150) covers 750..1050 along the wall.
   p.columns = [{ id: 'col1', x: 900, y: 150, w: 300, d: 300 } as never];
   const issues = checkProject(p).filter((i) => i.code === 'COLUMN_CLASH');
   assert.ok(issues.length > 0, 'a 300 mm column inside the run reported nothing');
@@ -33,4 +33,27 @@ test('the same kitchen without a column reports none', () => {
   const p = fixture();
   p.columns = [];
   assert.equal(checkProject(p).filter((i) => i.code === 'COLUMN_CLASH').length, 0);
+});
+
+/**
+ * The column's `x,y` is its CENTRE. The first version of the check read it as a corner, and with `rot` set it grew the
+ * rectangle by a half-depth on every side instead of turning it. Measured on a 3200x2400 kitchen with a 300 mm column
+ * centred at (900,150): the cabinet at 600..800 overlaps it by 50 mm and was NOT reported, and the cabinet at
+ * 1050..1450 does not touch it and WAS reported at 150 mm. A warning that fires on the wrong cabinet teaches the
+ * workshop to ignore the right one.
+ */
+test('the column is measured from its centre: 50 mm on the one that stands on it, nothing on the one beside it', () => {
+  const p = fixture();
+  const template = p.units.find((u) => u.shape === 'straight')!;
+  const mk = (id: string, name: string, along: number, width: number) => ({
+    ...template, id, name, wall: 0, along, width, shape: 'straight' as const, elevation: 0,
+  });
+  p.units = [mk('s1', 's1', 600, 200), mk('s2', 's2', 1050, 400)];
+  p.columns = [{ id: 'col1', x: 900, y: 150, w: 300, d: 300 } as never];
+  const hits = checkProject(p).filter((i) => i.code === 'COLUMN_CLASH');
+  const on = hits.find((i) => i.unitIds.includes('s1'));
+  const beside = hits.find((i) => i.unitIds.includes('s2'));
+  assert.ok(on, 'the cabinet standing on the column (600..800 against 750..1050) was not reported');
+  assert.equal(Math.round(Number((on!.data as { overlap?: number }).overlap)), 50, 'the overlap is not the measured 50 mm');
+  assert.equal(beside, undefined, 'a cabinet 0 mm from the column was reported anyway');
 });

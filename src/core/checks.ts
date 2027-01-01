@@ -218,11 +218,18 @@ export function checkProject(p: Project): Issue[] {
   // Measured on the owner's kitchen with a 300 mm column at (900,150): checkProject returned one issue (a run
   // remainder) and nothing about the cabinet standing on the column.
   for (const c of columnsOf(p)) {
-    const half = c.rot ? c.d / 2 : 0;
-    const rect: Vec[] = [
-      { x: c.x - half, y: c.y - half }, { x: c.x + c.w + half, y: c.y - half },
-      { x: c.x + c.w + half, y: c.y + c.d + half }, { x: c.x - half, y: c.y + c.d + half },
-    ];
+    // `x,y` is the column's CENTRE, which is how the plan draws it (a column at 900 with w=300 covers 750..1050). The
+    // first version of this check read it as a corner and grew the rectangle by a half-depth on every side when `rot`
+    // was set: it warned about a cabinet 150 mm clear of the column and stayed silent about one standing on it.
+    const hw = Math.abs(c.w) / 2;
+    const hd = Math.abs(c.d) / 2;
+    const a = ((c.rot ?? 0) * Math.PI) / 180;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    const rect: Vec[] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([dx, dy]) => ({
+      x: c.x + dx! * cos - dy! * sin,
+      y: c.y + dx! * sin + dy! * cos,
+    }));
     for (const u of p.units) {
       const depth = Math.max(...partsOf.get(u.id)!.map((part) => convexPenetration(rect, part)));
       if (depth > 0.5) {
