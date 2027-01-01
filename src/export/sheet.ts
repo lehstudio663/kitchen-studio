@@ -13,6 +13,7 @@ import { planSvg } from '../render2d/planSvg';
 import { pickPrintedScale, STANDARD_SCALES } from '../render2d/paperScale';
 import { legendSvg } from '../render2d/legendSvg';
 import { cutListPages, cutListRows } from '../render2d/cutListSvg';
+import { unitTablePages } from '../render2d/unitTableSvg';
 import { unexplainedBlocks } from '../core/preflight';
 import { DIM_FLOOR_MM, elevationSvg, pickScale, TEXT_FLOOR_MM } from '../render2d/elevationSvg';
 import { pageInkBox, type TextMeasure } from './pageInk';
@@ -1252,6 +1253,7 @@ export function sheetPageTotal(p: Project, opts?: { shot?: boolean }): number {
   n += p.units.filter((u) => !u.panel).length;
   n += doorSchedulePages(p).length;
   n += unitPositionsPages(p).length;
+  n += unitTablePages(p).length;
   if (separatorsSvg(p)) n += 1;
   if (pointsScheduleSvg(p)) n += 1;
   if (cutListRows(p).length) n += cutListPages(p).length;
@@ -1451,6 +1453,15 @@ export async function sheetPdf(
     const pos = await raster(positions, RASTER_PX, 'image/jpeg');
     const tail = posPages.length > 1 ? ` (${i + 1}/${posPages.length})` : '';
     await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة${tail} (${unitPositionRows(p).length} صف)`, undefined, pageEvidence(positions, pos.stats, `موقع كل وحدة${tail}`));
+  }
+  // The unit table, on paper of its own. It was drawn inside the elevation and dropped from the page on the way to the
+  // press, so the sheet carried numbers on the drawing and no key that said what unit 12 was.
+  const tablePages = unitTablePages(p);
+  for (const [i, raw] of tablePages.entries()) {
+    const table = await fitPage(raw, 'بيانات الوحدات والفتحات');
+    const tb = await raster(table, RASTER_PX, 'image/jpeg');
+    const tail = tablePages.length > 1 ? ` (${i + 1}/${tablePages.length})` : '';
+    await addPage({ jpeg: tb.bytes, width: tb.width, height: tb.height, ...pageOf(table) }, `بيانات الوحدات والفتحات${tail} (${p.units.length} وحدة)`, undefined, pageEvidence(table, tb.stats, 'بيانات الوحدات والفتحات'));
   }
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
   const sepsRaw = separatorsSvg(p);

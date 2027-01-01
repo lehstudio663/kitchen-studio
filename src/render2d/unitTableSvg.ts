@@ -126,6 +126,6 @@ export function unitTablePages(p: Project): string[] {
       });
       y += m.h;
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / UNITS_PER_MM).toFixed(1)}mm" height="${(H / UNITS_PER_MM).toFixed(1)}mm" data-scale="${UNITS_PER_MM}" data-no-scale="1" data-kind="unit-table-page" data-rows="${rowsOnPage.length}">${out.join('')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / UNITS_PER_MM).toFixed(1)}mm" height="${(H / UNITS_PER_MM).toFixed(1)}mm" data-scale="${UNITS_PER_MM}" data-no-scale="1" data-kind="unit-table-page" data-rows="${rowsOnPage.length}" data-row-pitch="${ROW}">${out.join('')}</svg>`;
   });
 }
