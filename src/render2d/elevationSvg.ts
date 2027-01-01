@@ -9,6 +9,7 @@ import { hardwareRows, hingeHeights, type HardwareFront } from '../core/hardware
 import { cornerGrip, cornerLeaves, cornerMechInfo, cornerMechOf } from '../core/corner';
 import { endRadiusOf, frontsAreDrawn, frontsOf } from '../core/fronts2';
 import { wallFrames } from '../core/room';
+import { columnsOf } from '../model/project';
 import type { CornerUnit, Layer, Project, StraightUnit } from '../core/types';
 import { layerOf } from '../core/units';
 import { carriesWorktop, worktopOf, WORKTOP_UPSTAND } from '../core/worktop';
@@ -1307,6 +1308,25 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     vbBottom = y0 + D + 420;
   }
 
+  // A column is structure, and the elevation is the page the workshop cuts from: a column that is on the plan and on
+  // no elevation is a column the fitter meets for the first time on site. It is drawn full height, in the same hatch
+  // the plan gives it, over the cabinets it stands in front of - which is what the run actually looks like.
+  for (const c of columnsOf(p)) {
+    const hw = Math.abs(c.w) / 2, hd = Math.abs(c.d) / 2;
+    const ang = ((c.rot ?? 0) * Math.PI) / 180, cos = Math.cos(ang), sin = Math.sin(ang);
+    const pts = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([dx, dy]) => ({
+      x: c.x + dx! * cos - dy! * sin,
+      y: c.y + dx! * sin + dy! * cos,
+    }));
+    const along = pts.map((q) => (q.x - f.a.x) * f.u.x + (q.y - f.a.y) * f.u.y);
+    const depth = pts.map((q) => (q.x - f.a.x) * f.n.x + (q.y - f.a.y) * f.n.y);
+    // A column standing clear of the run behind the viewer is not this wall's business; one inside the run is.
+    if (Math.min(...depth) > 900) continue;
+    const from = Math.max(0, Math.min(...along));
+    const to = Math.min(L, Math.max(...along));
+    if (to - from < 1) continue;
+    out.push(rect(from, 0, to - from, H, 'void', `data-kind="column" data-id="${esc(c.id)}"`));
+  }
   const height2 = vbBottom - noteTop;
   if (titleRows) {
     titleLines.push(

@@ -185,28 +185,6 @@ function listingOf(map: Map<string, THREE.Object3D>): SceneEntry[] {
 }
 
 /**
- * What a part LOOKS like, for the merge.
- *
- * Two cabinet fronts of the same wood are two materials built from one picture, and the merge that keyed on the
- * texture instance joined neither: 44 fronts, 25 contact shadows and 30 bay posts were each their own draw call in
- * the flat colouring. The picture is the identity that matters, not the wrapper around it, so the key is the image
- * object plus the repeat and offset that decide how it lands on the face.
- */
-const IMAGE_IDS = new WeakMap<object, number>();
-let imageIdNext = 1;
-const imageKey = (t: THREE.Texture | null | undefined): string => {
-  if (!t) return 'none';
-  const im = t.image as unknown;
-  if (im && typeof im === 'object') {
-    let v = IMAGE_IDS.get(im as object);
-    if (v === undefined) { v = imageIdNext; imageIdNext += 1; IMAGE_IDS.set(im as object, v); }
-    return `i${v}`;
-  }
-  if (im) return `s${String(im).slice(0, 24)}`;
-  return 'noimg';
-};
-
-/**
  * The page's own pixels: what the sheet's perspective page is a picture OF.
  *
  * The page prints on A4 landscape inside a 22 pt margin, so the picture lands 551 pt tall and 735 pt wide - 10.2
@@ -3315,7 +3293,7 @@ export function ThreeView({
       }
       return `${n}:${h}`;
     })();
-    const mergeKey = (drawing || mode === 'flat') && mergeOn
+    const mergeKey = drawing && mergeOn
       ? `${mode}|${layoutKey}|${swing}|${transparent ? 1 : 0}|${showWalls ? 1 : 0}|${showCeiling ? 1 : 0}|${visibilitySig}`
       : '';
     if (mergeCache.current && mergeCache.current.key !== mergeKey && mergeKey !== '') {
@@ -3332,7 +3310,7 @@ export function ThreeView({
         mergeGroups.current.push(g);
       }
       techMerged.current = mergeCache.current.objects;
-    } else if ((drawing || mode === 'flat') && mergeOn) {
+    } else if (drawing && mergeOn) {
       try {
       const { solid, door } = drawingMaterials();
       let edgeMat: THREE.LineBasicMaterial | null = null;
@@ -3398,92 +3376,6 @@ export function ThreeView({
           const lg = flat(e.geometry as THREE.BufferGeometry);
           lg.applyMatrix4(e.matrixWorld);
           slot.lines.push(lg);
-        }
-      }
-      // THE COLOURING MERGES TOO. It drew 645 meshes and 982 calls a frame against the drawing's 283, which made the
-      // mode the owner asked for because «التليفون مش حايل الرندر الثقيل» the heavier of the two: measured on a 360x800
-      // frame under a 4x CPU throttle, 64.6 ms a frame against the drawing's 16.1. The parts are joined here by the
-      // material they already wear, so a unit's wood, its marble and its glass are three meshes instead of thirty, and
-      // what the culling decides (a wall, a unit) still decides the whole group. Transparent parts keep their own mesh:
-      // one merged pane sorts as one thing and puts a shelf behind a door in front of it.
-      if (!drawing) {
-        const flatJoin = (list: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
-          // A group used to be refused when ANY part lacked a normal or a UV, and that refused 87 of the 110 groups:
-          // one procedurally built shelf without a UV and its whole material stayed one draw call per part. The flat
-          // colouring has no light, so a missing normal cannot show; a missing UV only matters to a texture, and a
-          // group is one material, so either all of it has the map or none of it does.
-          const has = (a: string): boolean => list.every((g) => !!g.attributes[a]);
-          const attrs = ['position', ...(has('normal') ? ['normal'] : []), ...(has('uv') ? ['uv'] : [])] as const;
-          if (!list.every((g) => !!g.attributes.position)) return null;
-          const out = new THREE.BufferGeometry();
-          for (const a of attrs) {
-            const item = list[0]!.attributes[a] as THREE.BufferAttribute;
-            let n = 0;
-            for (const g of list) n += (g.attributes[a] as THREE.BufferAttribute).count;
-            const arr = new Float32Array(n * item.itemSize);
-            let o = 0;
-            for (const g of list) {
-              const at = g.attributes[a] as THREE.BufferAttribute;
-              arr.set(at.array as Float32Array, o);
-              o += at.count * at.itemSize;
-            }
-            out.setAttribute(a, new THREE.BufferAttribute(arr, item.itemSize));
-          }
-          return out;
-        };
-        const byMat = new Map<string, { mat: THREE.Material; list: Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }> }>();
-        for (const [, m] of meshes.current) {
-          if (!m.visible) continue;
-          if (m.userData.tech === 'keep' || m.userData.tech === 'hide') continue;
-          const gm = m.geometry as THREE.BufferGeometry | undefined;
-          if (!gm?.attributes?.position) continue;
-          const mat = m.material as THREE.Material;
-          if (!mat) continue;
-          // A transparent part is joined only with parts that blend the same way at the same depth setting, and the
-          // merged copy inherits that state: the faces keep the order they had in the list, so a pane behind a pane
-          // is still drawn behind it. Checked pixel for pixel, which is the only thing that settles blending.
-          // A part the view can hide ON ITS OWN by name - the slab, the LED strip, a wash - keeps its own mesh:
-          // nothing else decides for it, so nothing else may stand for it. Every other part is joined with its
-          // material across the whole room, not per unit: a worktop in one unit and a sill in the next are the same
-          // draw call. The unit is not in the key because it does not have to be - `visibilitySig` puts the set of
-          // visible parts into the merge key, so hiding a unit rebuilds the merge without that unit in it, and the
-          // unit stays hidden in this mode exactly as it stays hidden in the drawing.
-          // `splash-` is here for a measured reason: a splashback is hidden per frame by the cut-wall rule, so one
-          // splash cap sharing a material with the bay posts took the whole group down with it - 32 parts came back
-          // into the frame on every frame, and 31 posts were 31 draw calls because of one cap.
-          const named = /^(ceiling|led-strips|sky-|glow|contact-ao|ao-skirt|ceil-grad|splash-)/.test(m.name);
-          if (named) continue;
-          const g = gm.index ? gm.toNonIndexed() : gm.clone();
-          g.applyMatrix4(m.matrixWorld);
-          // Grouped by what the material LOOKS like, not by which object it is: the colouring builds a material per
-          // part, so two shelves of the same wood are two materials and a merge keyed on the instance joins neither.
-          const mm2 = mat as THREE.MeshStandardMaterial;
-          const mp = mm2.map;
-          const mapKey = mp
-            ? `${imageKey(mp)}/${mp.repeat?.x ?? 1},${mp.repeat?.y ?? 1}/${mp.offset?.x ?? 0},${mp.offset?.y ?? 0}/${mp.rotation ?? 0}`
-            : '';
-          const sig2 = `${mm2.color ? mm2.color.getHexString() : ''}/${mapKey}/${mm2.roughness ?? ''}/${mm2.metalness ?? ''}/${mm2.opacity ?? 1}/${mm2.transparent === true ? mm2.blending : 'o'}/${mm2.depthWrite === false ? 'n' : 'y'}/${m.renderOrder ?? 0}`;
-          const gk = sig2;
-          const slot = byMat.get(gk) ?? { mat, list: [] as Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }> };
-          slot.list.push({ m, g });
-          byMat.set(gk, slot);
-        }
-        for (const [, { mat, list }] of byMat) {
-          if (list.length < 2) { list.forEach((x) => x.g.dispose()); continue; }
-          let merged: THREE.BufferGeometry | null = null;
-          try { merged = flatJoin(list.map((x) => x.g)); } catch { merged = null; }
-          list.forEach((x) => x.g.dispose());
-          if (!merged) continue;
-          merged.computeBoundingSphere();
-          const one = new THREE.Mesh(merged, mat);
-          one.name = 'flat-merged';
-          one.castShadow = false;
-          one.receiveShadow = true;
-          one.renderOrder = list[0]!.m.renderOrder ?? 0;
-          s.add(one);
-          techMerged.current.push(one);
-          mergeGroups.current.push({ obj: one, members: list.map((x) => x.m), merged: true });
-          for (const x of list) { s.remove(x.m); mergeDetached.current.push(x.m); }
         }
       }
       for (const [, { mat, list, lines }] of groups) {
@@ -3934,33 +3826,6 @@ export function ThreeView({
       }),
       // Measuring switch: what the merge decided, group by group. A group drawn merged while some of its parts were
       // hidden is the case that draws more than the unmerged drawing, and this is how that is found.
-      reverted: () => mergeGroups.current.filter((g) => !g.obj.visible).map((g) => ({
-        parts: g.members.length,
-        hidden: g.members.filter((m) => !m.visible).map((m) => m.name).slice(0, 6),
-        inScene: g.members.filter((m) => m.parent !== null).length,
-      })),
-      matOf: (name: string) => {
-        const m = meshes.current.get(name);
-        if (!m) return null;
-        const mm = m.material as THREE.MeshStandardMaterial;
-        const im = mm.map?.image as { width?: number; height?: number } | undefined;
-        return { type: mm.type, colour: mm.color ? mm.color.getHexString() : null, img: im ? `${im.width}x${im.height}` : null,
-          rough: mm.roughness, metal: mm.metalness, op: mm.opacity, trans: mm.transparent === true, blending: mm.blending };
-      },
-      drawTally: () => {
-        const t: Record<string, number> = {};
-        const walk = (o: THREE.Object3D, vis: boolean): void => {
-          const v = vis && o.visible;
-          const any = o as THREE.Mesh & { isSprite?: boolean; isLine?: boolean; isPoints?: boolean };
-          if (v && (any.isMesh || any.isSprite || any.isLine || any.isPoints)) {
-            const k = `${any.isSprite ? 'sprite' : any.isLine ? 'line' : any.isPoints ? 'points' : 'mesh'}|${(o.name || '?').replace(/u_[a-z0-9]+/g, 'U').replace(/[0-9]+/g, '#').slice(0, 22)}`;
-            t[k] = (t[k] ?? 0) + 1;
-          }
-          for (const c of o.children) walk(c, v);
-        };
-        if (scene.current) walk(scene.current, true);
-        return Object.entries(t).sort((a, b) => b[1] - a[1]);
-      },
       merge: () => mergeGroups.current.map((g) => ({
         parts: g.members.length,
         visible: g.members.filter((m) => m.visible).length,
