@@ -50,7 +50,7 @@ import { addRunFiller,
   rotateUnit, setCeilingHeight, setPlinthEverywhere, removePlinthEverywhere, updateColumn, updateOpening, updateUnit,
 } from '../model/commands';
 import { applyTemplate, fillWall, freeIntervals, wallLeftover, LABELS_AR, LABELS_EN, type TemplateKind } from '../model/templates';
-import { columnsOf, newId, roomDimensions, serializeProject, settingsOf } from '../model/project';
+import { columnsOf, newId, recordOverrides, roomDimensions, serializeProject, settingsOf } from '../model/project';
 import { fmtMm } from '../core/format';
 import { backupFileName, isPrev, type VersionRow } from './store';
 import { describeFileError, fileError, onFileError, safeFileName, SAVE_DIRECTORY } from './files';
@@ -1440,7 +1440,10 @@ function ExportTab({ store, p, t, onShot, onEquirect }: { store: Store; p: Proje
     // «الورقة الناقصة متطلعش من التطبيق أصلًا»: a rule that failed stops the PDF and names itself. «صدّر على أي حال»
     // is still his call to make — the gate asks, it does not lock the door.
     const failed = exportBlocks(p);
-    if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
+    if (failed.length && !window.confirm(`قايمة الفحص فيها ${failed.length} قاعدة فاشلة:\n${failed.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}${r.messageAr ? ` — ${r.messageAr}` : ''}`).join('\n')}\n\nتصدّر على أي حال؟`)) return;
+    // His answer is saved with the project: the sheet refuses to print past a blocking rule unless the file itself says
+    // he decided to. A decision that lives only in this call is a decision the next export does not have.
+    if (failed.length) store.apply((cur) => recordOverrides(cur, failed.map((r) => r.rule)));
     setBusy('pdf');
     const startedAt = performance.now();
     let drawn = 0;

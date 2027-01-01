@@ -1288,7 +1288,9 @@ export async function sheetPdf(
   const over = progress?.overriddenRules ?? [];
   // A blocking rule stops the export unless the caller says, by name, that it was overridden. The caller is the button,
   // and the button asks first; a harness or a script that passes no rules gets no sheet, and the refusal names them.
-  const blocked = unexplainedBlocks(p, over);
+  // The decision has to be in the project. A caller that passes a list is a caller that decided for the owner — that is
+  // how the sheet printed «يمنع التصدير 2» at the head of a 68-page set with nothing in the project recording it.
+  const blocked = unexplainedBlocks(p);
   if (blocked.length) {
     const why = blocked.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}${r.messageAr ? ` — ${r.messageAr}` : ''}`).join(' · ');
     throw new Error(`التصدير متوقف: ${blocked.length} قاعدة مانعة بدون تجاوز صريح — ${why}. عدّل المشروع ليعدّي القاعدة، أو أكّد «صدّر على أي حال» من زر التصدير.`);

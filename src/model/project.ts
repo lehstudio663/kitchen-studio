@@ -89,6 +89,23 @@ const migrations: Record<number, Migration> = {
 };
 
 /** Settings always exist after loading, whatever the file was written with. */
+/**
+ * Record the owner's decision to export past a blocking rule, in the project.
+ *
+ * The button asks; this is where the answer is kept. A rule that is overridden once stays overridden for that project
+ * until he says otherwise, and the sheet says so on every page — which is only honest if the decision is in the file
+ * and not in one call's arguments.
+ */
+export function recordOverrides(p: Project, rules: number[], at = new Date()): Project {
+  const stamp = at.toISOString();
+  const had = p.settings?.overrides ?? [];
+  const kept = had.filter((o) => !rules.includes(o.rule));
+  return {
+    ...p,
+    settings: { ...(p.settings ?? DEFAULT_SETTINGS), overrides: [...kept, ...rules.map((rule) => ({ rule, at: stamp }))] },
+  };
+}
+
 export function settingsOf(p: Project): ProjectSettings {
   return { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) };
 }
