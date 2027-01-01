@@ -604,7 +604,13 @@ export async function fitPage(
   // one line ran the width of the paper and printed through «حيطة ١ (الشباك)»: measured at 300 dpi, 10.3 → 247.8 mm
   // across a band whose heading sits in the middle. It keeps the band and takes the left zone, stacking up to two
   // lines there; the heading is centred, so the two never meet.
-  const esc1 = (t: string) => bidi(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // The mark is drawn as one right-to-left run. `bidi()` isolates a digit run so «1:20» does not print as «20:1», and
+  // on this line that isolation put the page number at the far end of the sentence: the paper read «⚠ ٢تجاوز — ص» on
+  // every page of the set. An Arabic sentence with one Arabic-Indic digit needs the base direction, not an isolate.
+  // One right-to-left isolate round the whole line: `bidi()` isolates the digit run alone, and inside an Arabic
+  // sentence that put the page number at the far end — «⚠ ٢تجاوز — ص» on every page of the set. Wrapping the sentence
+  // instead keeps it one run and keeps the anchor on the left, where the band's free zone is.
+  const esc1 = (t: string) => `\u2067${t}\u2069`.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const overrideSvg = overrideNote
     ? overrideNote.split('\n').map((line, i) => `<text x="${pad + 20}" y="${(pad + head - 16 - i * 74).toFixed(1)}" text-anchor="start" font-size="48" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="override-mark">${esc1(line)}</text>`).join('')
     : '';

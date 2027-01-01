@@ -33,7 +33,7 @@ const PAD = 60;
 /** 3.6 mm of em prints 2.6 mm of ink in this face; a row is its own line box plus air, never a number beside it. */
 const FONT = 36;
 const ROW = Math.round(FONT * 1.66 * 1.15);
-const HEAD = 210;
+const HEAD = 374;
 const BOTTOM = 1550;
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -52,7 +52,8 @@ export function unitTableRows(p: Project): UnitTableRow[] {
       where,
       widthMm: Math.round(span ? Math.abs(span.to - span.from) : 0),
       heightMm: Math.round(u.height),
-      note: u.category === 'wall' ? 'علوي' : '',
+      // A note that repeats the type is not a note: an empty column says less than a wrong one and more than a copy.
+      note: '',
     };
   }).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
 }
@@ -63,8 +64,8 @@ const COLS: Array<{ key: keyof UnitTableRow; title: string; w: number }> = [
   { key: 'no', title: 'رقم الرسمة', w: 240 },
   { key: 'kind', title: 'النوع', w: 520 },
   { key: 'where', title: 'الموضع', w: 620 },
-  { key: 'widthMm', title: 'العرض', w: 260 },
-  { key: 'heightMm', title: 'الارتفاع', w: 280 },
+  { key: 'widthMm', title: 'العرض (مم)', w: 300 },
+  { key: 'heightMm', title: 'الارتفاع (مم)', w: 320 },
   { key: 'note', title: 'ملاحظة', w: 260 },
 ];
 
@@ -111,8 +112,8 @@ export function unitTablePages(p: Project): string[] {
     const H = Math.min(BOTTOM, HEAD + rowsOnPage.reduce((a, m) => a + m.h, 0) + 40);
     const out: string[] = [];
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
-    out.push(`<text x="${W - PAD}" y="90" text-anchor="start" direction="rtl" font-size="60" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
-    out.push(`<text x="${W - PAD}" y="150" text-anchor="start" direction="rtl" font-size="${FONT}" fill="#3b4652">${esc(bidi(`${p.name} · ${rows.length} وحدة${pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : ''}`))}</text>`);
+    out.push(`<text x="${W - PAD}" y="110" text-anchor="start" direction="rtl" font-size="60" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
+    out.push(`<text x="${W - PAD}" y="180" text-anchor="start" direction="rtl" font-size="${FONT}" fill="#3b4652">${esc(bidi(`${p.name} · ${rows.length} وحدة${pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : ''}`))}</text>`);
     COLS.forEach((c, k) => {
       out.push(`<text x="${xs[k]}" y="${HEAD - 24}" text-anchor="start" direction="rtl" font-size="${FONT}" font-weight="700" fill="#3b4652">${esc(c.title)}</text>`);
     });

@@ -470,8 +470,14 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // another, and «ظهر 18» had to move while staying on the board it names (review, 31 Dec: 12b back to 3 pages). The
   // leader runs from the board down past the dimension line and ends on the words.
   const backTextY = dimY + mm(5.0) * 1.6;
-  out.push(`<line x1="${secRight - tb / 2}" y1="${(secY + fh + 20).toFixed(1)}" x2="${secRight - tb / 2}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
-  out.push(`<text x="${secRight}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
+  // The label stands clear of the depth dimension's own axis. Its leader used to drop straight down the section's right
+  // edge, which is where the depth dimension puts its end tick and its line: at 150 dpi the two read as one line and the
+  // gate reported «ظهر 18» as a label with no leader (it had one, 0.3 mm above the words, crossing the dimension). On
+  // the owner's 44 detail pages every single leader crossed a depth tick within 0.3-0.7 mm. The label now sits 10 mm to
+  // the right of the section and its leader runs to it on a slant, so the crossing is nowhere near the tick.
+  const backLabelX = secRight + mm(10);
+  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${(secY + fh + 20).toFixed(1)}" x2="${(backLabelX - mm(1.5)).toFixed(1)}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="back-leader"/>`);
+  out.push(`<text x="${backLabelX.toFixed(1)}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)}`))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
   out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft}" y2="${(secY + t + 46 - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="3" data-kind="panel-leader"/>`);
