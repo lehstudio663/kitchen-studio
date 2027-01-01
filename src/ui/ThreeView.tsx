@@ -516,6 +516,14 @@ const dirWanted = (): boolean => {
   }
 };
 
+/**
+ * The last 400 frames, each with what it cost and what it drew: `total` is the whole `draw()` call, `render` is the
+ * `renderer.render` inside it, `calls` and `tris` are what the driver was handed. «البرنامج تقيل في الحركة» is a claim
+ * about milliseconds, and this is where the milliseconds are read from — the JS half and the GL half, separately,
+ * because they are fixed in different places.
+ */
+const FRAME_COST: Array<{ total: number; render: number; calls: number; tris: number }> = [];
+
 /** `?perf=1` records each draw's own duration, so a change is costed in milliseconds rather than argued about. */
 const perfWanted = (): boolean => {
   try {
@@ -575,6 +583,10 @@ function unitLabel(name: string, size: string): THREE.Sprite {
 // Three scratch objects for the per-frame culling, reused instead of rebuilt. They are module-level because the draw
 // runs on every camera move and allocating here is the one cost that grows with the size of the room.
 const CULL_BOX = new THREE.Box3();
+// Scratch for the wall test below: a ray from the orbit's target along the eye's own direction, and the box it meets.
+const EYE_RAY = new THREE.Ray();
+const EYE_DIR = new THREE.Vector3();
+const EYE_HIT = new THREE.Vector3();
 /**
  * One raycaster, one direction and one hit list for the unit-number visibility test. It runs over the whole room on
  * every frame the camera moves, so allocating here would hand the collector 44 arrays a frame for nothing.
@@ -1193,16 +1205,99 @@ export function ThreeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * How far the eye may stand from the target before it is inside a wall or a cabinet.
+   *
+   * «الكاميرا بتدخل في الحيطة وهو بيلف»: the orbit turns the eye around a target at a fixed distance, and at the corner
+   * and eye presets that distance is 2.3 m and 2.2 m inside a room 4.1 x 3.6 m. Measured over a full turn in 24 steps
+   * of 15 degrees: the nearest visible solid was 0.000 m at 10 of 24 steps at the corner preset and 9 of 24 at the eye
+   * preset, against a near plane of 0.05 m - the frame was drawing the inside of the wall it had walked into.
+   *
+   * The distance that is allowed is the distance to the first solid along the eye's own direction, less a margin wider
+   * than the near plane. Nothing is clamped when the way is clear, and the wanted distance is never overwritten: the
+   * eye glides back out to it as soon as the direction is clear again.
+   */
+  const solidBoxes = useRef<{ built: number; boxes: THREE.Box3[] }>({ built: -1, boxes: [] });
+
+  /** The nearest solid to a point, in metres. The room's own boxes, not its triangles: a box is never smaller than the
+   * cabinet it holds, so a distance measured against it is never optimistic. The boxes are cached against `built` -
+   * they only change when the geometry is rebuilt - because the first version measured them from scratch and cost
+   * 2.2 ms of every frame's bookkeeping against 0.4 ms before it. */
+  const nearestSolidAt = (p: THREE.Vector3): number => {
+    const cache = solidBoxes.current;
+    if (cache.built !== built.current) {
+      cache.built = built.current;
+      cache.boxes = [...meshes.current.values()].map((m) => new THREE.Box3().setFromObject(m));
+    }
+    let best = Number.POSITIVE_INFINITY;
+    for (const box of cache.boxes) {
+      const d = box.distanceToPoint(p);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+
+  /**
+   * How far the eye may stand from the target before it is inside a wall or a cabinet.
+   *
+   * «الكاميرا بتدخل في الحيطة وهو بيلف»: the orbit turns the eye around a target at a fixed distance, and at the corner
+   * and eye presets that distance is 2.3 m and 2.2 m inside a room 4.1 x 3.6 m. Measured over a full turn in 24 steps
+   * of 15 degrees, against a near plane of 0.05 m: the nearest visible solid was 0.000 m at 10 of 24 steps at the
+   * corner preset and 9 of 24 at the eye preset - the frame was drawing the inside of what the eye had walked into.
+   *
+   * A ray down the eye's own line was the first attempt and it was not enough: it asked what is in FRONT of the eye,
+   * and the thing that clips the near plane is usually beside it - a worktop edge, a shelf. Measured with the ray rule:
+   * 1 of 24 steps still cut at the corner preset and 5 of 24 at the eye preset, the nearest solid 0.05 m and 0.03 m.
+   * So the question asked here is the one that matters: stand the eye at a distance and measure how far the nearest
+   * solid is from the eye itself. The first distance, walking in from the one he asked for, that leaves 0.25 m of air
+   * wins - five near planes. `o.radius` is never overwritten, so the eye glides back out as soon as the way is clear.
+   */
+  const allowedRadius = (o: { target: THREE.Vector3; theta: number; phi: number; radius: number }): number => {
+    const sinPhi = Math.sin(o.phi);
+    EYE_DIR.set(sinPhi * Math.cos(o.theta), Math.cos(o.phi), sinPhi * Math.sin(o.theta));
+    let best = 0.4;
+    let bestAir = -1;
+    for (let r = o.radius; r >= 0.4; r -= 0.15) {
+      EYE_HIT.copy(o.target).addScaledVector(EYE_DIR, r);
+      const air = nearestSolidAt(EYE_HIT);
+      if (air >= 0.25) return r;
+      if (air > bestAir) { bestAir = air; best = r; }
+    }
+    return best;
+  };
+
+  /**
+   * A finger is on the glass. While it is, the frame is drawn at 70% of the device ratio; the first frame after the
+   * release is drawn at the full one again. This is a change made for a real GPU: the fill is what a phone pays for a
+   * frame, and 49% of the pixels is 49% of that. It does not show in the SwiftShader harness (measured: the frame's
+   * wall clock there is spent presenting the canvas, not filling it), so it is not claimed as a measured speed-up -
+   * what IS measured is that the picture after the release is the picture from before the gesture, pixel for pixel.
+   */
+  const interacting = useRef(false);
+
   const draw = (): void => {
     if (!timings.current.firstDraw) timings.current.firstDraw = performance.now() - timings.current.t0;
     const r = renderer.current, s = scene.current, c = camera.current;
     if (!r || !s || !c) return;
+    const tStart = performance.now();
+    // The interactive frame is drawn smaller, and the still frame is drawn at the real ratio. `setSize` is called with
+    // the CSS size so the canvas keeps filling the view; only the buffer behind it changes.
+    {
+      const full = Math.min(window.devicePixelRatio || 1, (window.innerWidth || 0) <= 768 ? 1 : 2);
+      const want = interacting.current ? full * 0.7 : full;
+      if (Math.abs(r.getPixelRatio() - want) > 1e-3) {
+        r.setPixelRatio(want);
+        r.setSize(host.current?.clientWidth || 1, host.current?.clientHeight || 1);
+      }
+    }
     const o = orbit.current;
     const sinPhi = Math.sin(o.phi);
+    // The eye stops short of the first solid in its way; `o.radius` keeps the distance he asked for.
+    const rad = Math.min(o.radius, allowedRadius(o));
     c.position.set(
-      o.target.x + o.radius * sinPhi * Math.cos(o.theta),
-      o.target.y + o.radius * Math.cos(o.phi),
-      o.target.z + o.radius * sinPhi * Math.sin(o.theta),
+      o.target.x + rad * sinPhi * Math.cos(o.theta),
+      o.target.y + rad * Math.cos(o.phi),
+      o.target.z + rad * sinPhi * Math.sin(o.theta),
     );
     c.lookAt(o.target);
     // Drop the walls the camera is standing outside of: from outside, a near wall hides the whole kitchen.
@@ -1482,15 +1577,15 @@ export function ThreeView({
     // animation frame, which doubled every frame's cost for a picture that was already on screen.
     // `?perf=1` records the draw's own duration into `window.__renderMs` so a change can be costed in milliseconds
     // instead of argued about. Instrumentation only: it changes nothing that is drawn.
+    const tRender = performance.now();
+    r.render(s, c);
+    const renderMs = performance.now() - tRender;
     if (perfWanted()) {
-      const t0 = performance.now();
-      r.render(s, c);
-      const dt = performance.now() - t0;
       const w = window as unknown as { __renderMs?: number[] };
-      (w.__renderMs ??= []).push(dt);
-    } else {
-      r.render(s, c);
+      (w.__renderMs ??= []).push(renderMs);
     }
+    if (FRAME_COST.length >= 400) FRAME_COST.shift();
+    FRAME_COST.push({ total: performance.now() - tStart, render: renderMs, calls: r.info.render.calls, tris: r.info.render.triangles });
     // The sheet's engineering frame is read back HERE, after the frame is drawn and before this tick ends.
     //
     // It used to be read inside the effect that builds the scene, which runs once when the geometry changes — at
@@ -3719,9 +3814,14 @@ export function ThreeView({
         // merged transparent mesh sorts as one thing, which puts a shelf behind a door in front of it.
         if (mat !== solid && mat !== door) { skip('other-material'); continue; }
         const uid = m.userData.unitId as string | undefined;
+        // A unit is one thing to the eye and one thing to the culling, so it is one group. Keying a part before its
+        // unit is what made every group a group of one: measured at 252 groups of 1 part and 283 draw calls for a
+        // drawing that fits in a couple of dozen. A wall's own decision still comes first - a wall is never a unit -
+        // and the box cull is what a part keeps when it belongs to no unit.
         const key = wallCull.current.has(m.name) ? `w:${m.name}`
-          : boxCull.current.has(m.name) ? `b:${m.name}`
-            : uid ? `u:${uid}` : null;
+          : uid ? `u:${uid}`
+            : boxCull.current.has(m.name) ? `b:${m.name}`
+              : null;
         if (!key) { skip('no-cull-key'); continue; }
         const g = flat(m.geometry as THREE.BufferGeometry);
         g.applyMatrix4(m.matrixWorld);
@@ -4170,6 +4270,108 @@ export function ThreeView({
        * opinion: `meshes` and `built` must be identical either side of a switch, and `switches` counts the switches
        * themselves so a run that never switched cannot pass by standing still.
        */
+      /**
+       * The camera as it stands RIGHT NOW, not as it stood at the last preset.
+       *
+       * The diagnostics above are written in the camera pass, so a drag or a pinch left them reading the state from
+       * before the gesture - which is how a working orbit was once measured as broken. These read the live objects.
+       */
+      cameraNow: () => {
+        const c = camera.current;
+        if (!c) return null;
+        const o = orbit.current;
+        const minX = mm(data.bounds.minX), maxX = mm(data.bounds.maxX);
+        const minZ = planZ(data.bounds.minY), maxZ = planZ(data.bounds.maxY);
+        const top = mm(project.ceilingHeight ?? 2400);
+        const p = c.position;
+        const insideXZ = p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ;
+        const insideY = p.y > 0 && p.y < top;
+        // How far the eye is from the nearest wall plane, in metres: under the near plane is a wall cut open.
+        // Distance to the room's own box: positive when the eye is outside it, negative when it is inside.
+        const dx = Math.max(minX - p.x, 0, p.x - maxX);
+        const dz = Math.max(minZ - p.z, 0, p.z - maxZ);
+        const dy = Math.max(-p.y, 0, p.y - top);
+        const gap = (dx || dz || dy) ? Math.hypot(dx, dy, dz) : -Math.min(p.x - minX, maxX - p.x, p.z - minZ, maxZ - p.z, p.y, top - p.y);
+        return {
+          position: [p.x, p.y, p.z].map((n) => Math.round(n * 1000) / 1000),
+          // The distance the eye is actually standing at, not the one he asked for: the wall clamp is between them.
+          radius: Math.round(p.distanceTo(o.target) * 1000) / 1000,
+          wantedRadius: Math.round(o.radius * 1000) / 1000,
+          theta: Math.round(o.theta * 1000) / 1000,
+          phi: Math.round(o.phi * 1000) / 1000,
+          near: c.near,
+          target: [o.target.x, o.target.y, o.target.z].map((n) => Math.round(n * 1000) / 1000),
+          insideRoom: insideXZ && insideY,
+          gapToWall: Math.round(gap * 1000) / 1000,
+          clippedByNear: gap >= 0 && gap < c.near,
+        };
+      },
+      /**
+       * What the last `n` frames cost: the median of the whole `draw()` call, the median of the `render` inside it, and
+       * what a frame hands the driver. `total - render` is the view's own bookkeeping (culls, chip test, merge groups),
+       * which is the part that a cheaper frame can remove without touching the picture.
+       */
+      cost: (n = 16) => {
+        const f = FRAME_COST.slice(-Math.max(1, n));
+        if (!f.length) return null;
+        const med = (a: number[]): number => { const b = [...a].sort((x, y) => x - y); return Math.round((b[b.length >> 1] ?? 0) * 10) / 10; };
+        return {
+          frames: f.length,
+          medianTotalMs: med(f.map((x) => x.total)),
+          medianRenderMs: med(f.map((x) => x.render)),
+          medianBookkeepingMs: med(f.map((x) => x.total - x.render)),
+          lastCalls: f[f.length - 1]!.calls,
+          lastTris: f[f.length - 1]!.tris,
+        };
+      },
+      /**
+       * The nearest visible solid to the eye, in metres, and which one it is. The near plane is 0.05 m: when this is
+       * under it, the frame is drawing the inside of a wall or a cabinet that the camera has walked into. The room's
+       * own box says whether the eye is inside the room; this says whether it is inside a THING, which is what he sees.
+       */
+      nearestSolid: () => {
+        const c = camera.current;
+        if (!c) return null;
+        let best = Number.POSITIVE_INFINITY;
+        let name = '';
+        for (const [id, m] of meshes.current) {
+          if (!m.visible) continue;
+          CULL_BOX.setFromObject(m);
+          const d = CULL_BOX.distanceToPoint(c.position);
+          if (d < best) { best = d; name = m.name || id; }
+        }
+        return {
+          metres: Math.round(best * 1000) / 1000,
+          name,
+          near: c.near,
+          cuts: best < c.near,
+        };
+      },
+      /**
+       * One frame at a chosen pixel ratio, timed. «١ ولا ٢؟» is a decision about a phone, so the answer is what each
+       * one costs on the same angle: the buffer it produces, the milliseconds `render` took, and what it drew.
+       */
+      ratio: (n: number) => {
+        const r = renderer.current, s2 = scene.current, c2 = camera.current, h = host.current;
+        if (!r || !s2 || !c2 || !h) return null;
+        r.setPixelRatio(n);
+        r.setSize(h.clientWidth || 1, h.clientHeight || 1);
+        const ms: number[] = [];
+        for (let k = 0; k < 5; k += 1) {
+          const t = performance.now();
+          r.render(s2, c2);
+          ms.push(performance.now() - t);
+        }
+        ms.sort((a, b) => a - b);
+        return {
+          ratio: n,
+          buffer: [r.domElement.width, r.domElement.height],
+          css: [r.domElement.clientWidth, r.domElement.clientHeight],
+          medianRenderMs: Math.round((ms[ms.length >> 1] ?? 0) * 10) / 10,
+          calls: r.info.render.calls,
+          tris: r.info.render.triangles,
+        };
+      },
       presentation: () => ({
         mode: modeRef.current,
         spec: PRESENTATIONS[modeRef.current],
@@ -4530,6 +4732,92 @@ export function ThreeView({
           inScene: m.parent === scene.current,
         };
       }),
+      /**
+       * What the frame's draw calls are made of: the visible objects in the scene, counted by kind and by material.
+       * «٢٧٣ draw call» is only actionable once it is known which objects they are - the merge has to key on something
+       * that is true of a whole group of them at once, and this is that key.
+       */
+      drawHist: () => {
+        const sc = scene.current;
+        if (!sc) return null;
+        const byMat = new Map<string, number>();
+        const byKind = new Map<string, number>();
+        let visible = 0;
+        let all = 0;
+        sc.traverse((o) => {
+          all += 1;
+          if (!o.visible) return;
+          const asMesh = o as THREE.Mesh;
+          const isDrawable = (asMesh as unknown as { isMesh?: boolean }).isMesh || (asMesh as unknown as { isSprite?: boolean }).isSprite || (asMesh as unknown as { isLine?: boolean }).isLine;
+          if (!isDrawable) return;
+          visible += 1;
+          const mat = (asMesh.material as THREE.Material | undefined)?.name ?? ((asMesh as unknown as { isSprite?: boolean }).isSprite ? 'sprite' : 'none');
+          byMat.set(mat, (byMat.get(mat) ?? 0) + 1);
+          const kind = (o.userData?.kind as string | undefined) ?? ((asMesh as unknown as { isSprite?: boolean }).isSprite ? 'sprite' : 'other');
+          byKind.set(kind, (byKind.get(kind) ?? 0) + 1);
+        });
+        const top = (m: Map<string, number>): Array<[string, number]> => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+        return { objects: all, drawable: visible, byMat: top(byMat), byKind: top(byKind) };
+      },
+      /**
+       * What a frame would cost if the scene were merged down to `keep` draw calls: everything but the `keep` largest
+       * visible objects is hidden, a frame is timed, and they are put back. Instrumentation only, and it answers the
+       * question the merge has to answer before it is written - how many milliseconds the 283 calls are worth.
+       */
+      fewCalls: (keep = 10) => {
+        const r = renderer.current, sc = scene.current, c = camera.current;
+        if (!r || !sc || !c) return null;
+        const drawn: THREE.Object3D[] = [];
+        sc.traverse((o) => {
+          const any = o as unknown as { isMesh?: boolean; isSprite?: boolean; isLine?: boolean };
+          if (o.visible && (any.isMesh || any.isSprite || any.isLine)) drawn.push(o);
+        });
+        const size = (o: THREE.Object3D): number => {
+          const b = new THREE.Box3().setFromObject(o);
+          return b.getSize(new THREE.Vector3()).length();
+        };
+        const ranked = drawn.map((o) => ({ o, s: size(o) })).sort((a, b) => b.s - a.s);
+        const hide = ranked.slice(keep);
+        const callsBefore = r.info.render.calls;
+        for (const h of hide) h.o.visible = false;
+        const ms: number[] = [];
+        for (let k = 0; k < 5; k += 1) {
+          const t = performance.now();
+          r.render(sc, c);
+          ms.push(performance.now() - t);
+        }
+        ms.sort((a, b) => a - b);
+        const callsAfter = r.info.render.calls;
+        for (const h of hide) h.o.visible = true;
+        return {
+          drawn: drawn.length, hidden: hide.length, kept: keep,
+          callsBefore, callsAfter,
+          medianRenderMs: Math.round((ms[ms.length >> 1] ?? 0) * 10) / 10,
+        };
+      },
+      /** Every drawable in the scene with what a merge would have to key on: its name, its kind, its unit, its material
+       * object and its triangle count. */
+      drawList: () => {
+        const sc = scene.current;
+        if (!sc) return null;
+        const rows: Array<Record<string, unknown>> = [];
+        sc.traverse((o) => {
+          const any = o as unknown as { isMesh?: boolean; isSprite?: boolean; isLine?: boolean; material?: THREE.Material; geometry?: THREE.BufferGeometry };
+          if (!(any.isMesh || any.isSprite || any.isLine)) return;
+          rows.push({
+            name: o.name,
+            kind: (o.userData?.kind as string | undefined) ?? null,
+            unit: (o.userData?.unitId as string | undefined) ?? null,
+            mat: any.material?.uuid ?? null,
+            matType: any.material?.type ?? null,
+            transparent: (any.material as THREE.Material | undefined)?.transparent ?? null,
+            tris: any.geometry ? Math.round((any.geometry.index ? any.geometry.index.count : (any.geometry.attributes.position?.count ?? 0)) / 3) : 0,
+            visible: o.visible,
+            sprite: !!any.isSprite, line: !!any.isLine,
+          });
+        });
+        return rows;
+      },
       mats: () => [...meshes.current.entries()].map(([id, m]) => {
         const mat = m.material as THREE.MeshStandardMaterial;
         return {
@@ -4988,6 +5276,7 @@ export function ThreeView({
     let pinchStart = 0;
     let radiusStart = 0;
     const down = (e: PointerEvent): void => {
+      interacting.current = true;
       el.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 2) {
@@ -5058,7 +5347,12 @@ export function ThreeView({
     };
     const up = (e: PointerEvent): void => {
       pts.delete(e.pointerId);
-      if (pts.size === 0) mode = null;
+      if (pts.size === 0) {
+        mode = null;
+        // The finger is off: the next frame is the full one, and it is drawn now rather than on the next gesture.
+        interacting.current = false;
+        draw();
+      }
     };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);
