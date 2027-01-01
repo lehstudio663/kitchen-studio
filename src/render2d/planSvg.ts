@@ -9,6 +9,7 @@ import { columnsOf } from '../model/project';
 import type { Project } from '../core/types';
 import { plinthPlan, sinkPlan } from './baseDetailsSvg';
 import { applianceSymbol, cabinetFrontSymbol, escapeSvg as esc, planAppliance } from './unitSymbols';
+import { finishesOf, doorColourFor } from '../core/finish';
 import { depthOf, layerOf, unitFootprint, unitSpans } from '../core/units';
 import { STONE_JOINT_ANGLE, worktopSlabs } from '../core/worktop';
 import { openingEnds } from '../core/openings';
@@ -327,17 +328,19 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // number in a circle that only the app can place: a checker reading the sheet cannot say which cabinet «7» is, and
   // the same figure can sit over a neighbouring unit's body without anyone able to prove it.
   const refs = unitRefs(p);
+  const finishes = finishesOf(p);
   for (const u of unitsOrdered) {
     const fp = unitFootprint(p.room, u);
     const wallLayer = layerOf(u) === 'wall';
     if (wallLayer && !showWallUnits) continue;
     if (wallLayer) {
-      out.push(`<polygon points="${pts(fp)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="6" stroke-dasharray="34 22"/>`);
+      out.push(`<polygon points="${pts(fp)}" fill="${finishes.wall.colour}" stroke="#B4552A" stroke-width="6" stroke-dasharray="34 22" data-kind="unit" data-id="${esc(u.id)}"/>`);
     } else {
       // A 20 mm spacer is part of the run, not a dark block in it: the cabinet colour with its own outline, so the
       // line is read as a joint between two units instead of a hole the plan does not explain.
-      const fill = u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF' : (u.colour ?? '#8C7A55');
-      out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9"/>`);
+    const fill = u.category === 'appliance' ? '#B9C2C9' : u.category === 'tall' ? '#A9B6BF'
+      : (u.colour ?? doorColourFor(finishes, layerOf(u)));
+      out.push(`<polygon points="${pts(fp)}" fill="${fill}" stroke="#1f2933" stroke-width="9" data-kind="unit" data-id="${esc(u.id)}"/>`);
     }
     const appliance = planAppliance(u);
     const sink = sinkPlan(p,u);
