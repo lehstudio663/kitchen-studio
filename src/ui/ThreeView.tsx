@@ -5324,7 +5324,15 @@ export function ThreeView({
     <div
       ref={barRef}
       data-testid="viewmode-bar"
-      style={{ position: 'absolute', top: 8, insetInlineStart: 8, insetInlineEnd: 8, display: 'flex', flexWrap: 'wrap', gap: 6, zIndex: 3, direction: 'rtl' }}
+      style={{
+        position: 'absolute', top: 8,
+        // The shell's «fit» button occupies the start corner; in the wide layout the panel toggle occupies the other.
+        // Reserve both corners and let the controls scroll on one finger-sized row instead of overlapping either control
+        // or covering the drawing with a second row. The drawing keeps the space below this one-row bar.
+        insetInlineStart: 56, insetInlineEnd: 80,
+        display: 'flex', flexWrap: 'nowrap', gap: 6, zIndex: 3, direction: 'rtl',
+        overflowX: 'auto', overflowY: 'hidden', touchAction: 'pan-x', scrollbarWidth: 'none',
+      }}
     >
       {/* Only the modes that are built. A control that cannot do anything is worse than a control that is not there:
           it tells the man pressing it that the feature exists and is broken (owner, 31 Dec). The technical drawing is
