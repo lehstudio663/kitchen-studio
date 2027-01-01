@@ -249,6 +249,22 @@ export function frontsOf(u: Unit): Front[] {
   // own geometry (legA - depthB - gap) says 397.5. The sheet, the takeoff and the detail read `cornerLeaves` and said
   // 397.5; the plan, the glass check and the preflight read this function and said 496.25 - two widths for one door,
   // 98.75 mm apart. One source: the corner's own mechanism. Workshop review, 31 Dec.
+  // A leaf whose side came from a fallback has to SAY so, on every path that builds one.
+  //
+  // `defaultFronts` sets `hingeAssumed`, and the sink path and the corner path did not — so a sink's two doors and a
+  // corner's two legs printed «شمال» / «يمين» / «ناحية A» on the door schedule as if the designer had chosen them,
+  // while every other row said «غير محددة». One row on a page of twenty-three, and the row was the one that took a
+  // different branch of this function.
+  // Indexed by LEAF, not by position in the front list: a sink's list starts with a panel, so counting fronts put the
+  // second door on `leafHinges[2]` — past the end of the owner's two choices — and every sink read as unrecorded.
+  const withAssumed = (fs: Front[]): Front[] => {
+    let leaf = -1;
+    return fs.map((f) => {
+      if (f.kind !== 'leaf') return f;
+      leaf += 1;
+      return f.hingeAssumed === undefined ? { ...f, hingeAssumed: u.leafHinges?.[leaf] === undefined } : f;
+    });
+  };
   if (u.shape === 'corner') {
     // The hinge side alternates like every other pair: a folding pair opens from its two outer edges, so the two legs
     // are hinged left and right, never both the same way. `cornerLeaves` decides the geometry; this only carries it.
@@ -256,16 +272,16 @@ export function frontsOf(u: Unit): Front[] {
     // that put both at the same `x` stacked two doors on one another - nothing draws from it today (the plan, the
     // elevation, the detail and the 3D all read `cornerLeaves`), but the next reader would have. The hinge side is the
     // leaf's real side, not its position in the list.
-    return cornerLeaves(u).map((l) => ({
+    return withAssumed(cornerLeaves(u).map((l) => ({
       kind: l.drawer ? 'drawer' : 'leaf',
       x: l.side === 'B' ? 0 : l.along, y: l.y, width: l.width, height: l.height,
       face: l.face, hinge: l.side === 'B' ? 'right' : 'left', handle: 'none',
-    }));
+    })));
   }
   // Every sink unit, dedicated or an older appliance named «حوض», reads the strip-and-two-doors front.
-  if (isSinkUnit(u)) return sinkFronts(u, frontLeft(u), frontSpan(u));
+  if (isSinkUnit(u)) return withAssumed(sinkFronts(u, frontLeft(u), frontSpan(u)));
   const stored = !!(u.fronts && u.fronts.length);
-  const raw = stored ? u.fronts! : defaultFronts(u);
+  const raw = withAssumed(stored ? u.fronts! : defaultFronts(u));
   const h = plinthHeight(u);
   // A stored bank was drawn against the unit's full height, so it is rebuilt above the plinth. A default bank is
   // already built there and exact, and rebuilding it would only scale it again.

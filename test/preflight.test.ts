@@ -124,6 +124,8 @@ test('5: a pair of leaves hinged the same way fails, a pair hinged on the outer 
         { kind: 'leaf', x: 0, y: 0, width: 400, height: 844, face: 'panel', hinge: hinges[0], handle: 'none' },
         { kind: 'leaf', x: 400, y: 0, width: 400, height: 844, face: 'panel', hinge: hinges[1], handle: 'none' },
       ],
+      // The sides are the owner's: without this the pair is the drawing's fallback, and a fallback is not a pass.
+      leafHinges: hinges,
     }],
   });
   const r = rule(two(['left', 'left']), 5);

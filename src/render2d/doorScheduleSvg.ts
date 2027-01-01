@@ -121,7 +121,9 @@ export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string
   void today;
   // Wide enough apart that «شمال» and «بروفايل مدمج» do not read as one line: the last two columns were 240 apart
   // and the two words ran together.
-  const cols = [W - 200, W - 760, W - 1200, W - 1500, W - 1750, W - 2050, W - 2400];
+  // The unit column carries a ref AND a name («W1-12 · ركنة L بضلفتين»), and at 560 it ran into the column beside it:
+  // the paper printed «علويA», two cells glued into one word. 700 for the unit, and the rest shifted left to match.
+  const cols = [W - 200, W - 900, W - 1300, W - 1580, W - 1820, W - 2100, W - 2450];
   const titles = ['الوحدة', 'الموضع', 'العرض', 'الارتفاع', 'الوش', 'المفصلة', 'المقبض'];
   const total = Math.ceil(rows.length / ROWS_PER_PAGE);
   const out: string[] = [];
@@ -139,14 +141,16 @@ export function doorSchedulePages(p: Project, opt: { date?: Date } = {}): string
       + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
       + `<text x="${W - 220}" y="180" text-anchor="start" direction="rtl" font-size="88" font-weight="700" fill="#24303a">جدول الضلف</text>`
       + `<text x="${W - 220}" y="260" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" fill="#3b4652">${esc(bidi(count))}</text>`
+      // A column that says «غير محددة» has to say why, on the page, or it reads as a table with holes in it. The note
+      // lives in the heading band, under the count: the first version put it under the table, where it printed on top
+      // of the last row — a note about accuracy, overlapping a row, on the same sheet.
+      + (rows.some((r) => r.hinge === NOT_RECORDED || r.handle === notRecordedHandle)
+        ? `<text x="${W - 220}" y="340" text-anchor="start" direction="rtl" font-size="56" fill="#B4552A" data-kind="door-not-recorded-note">${esc(bidi('ناحية المفصلة والمقبض غير مسجلة في الموديل — تُحدد قبل التصنيع'))}</text>`
+        : '')
       + headRow + cells
       // The reveal is not on the sheet anywhere: a workshop searched all 63 pages for «2.5» and found only the 20 mm
       // spacer, so the only number that explains why a row of leaves does not add up to its cabinet was missing from
       // the page. One line under the table, not a column: 69 rows of «٢٫٥» is noise, one line is the rule.
-      // A column that says «غير محددة» has to say why, on the page, or it reads as a table with holes in it.
-      + (rows.some((r) => r.hinge === NOT_RECORDED || r.handle === notRecordedHandle)
-        ? `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 60}" text-anchor="start" direction="rtl" font-size="56" fill="#B4552A" data-kind="door-not-recorded-note">${esc(bidi('ناحية المفصلة والمقبض غير مسجلة في الموديل — تُحدد قبل التصنيع'))}</text>`
-        : '')
       + `<text x="${W - 220}" y="${HEAD + slice.length * ROW_H + 130}" text-anchor="start" direction="rtl" font-size="56" fill="#3b4652" data-kind="door-gap-note">${esc(bidi(`الفاصل الأمامي ${fmtMm(FRONT_GAP)} مم بين كل ضلفتين — الضلفة الأخيرة بالطرح`))}</text>`
       + `</svg>`);
   }
