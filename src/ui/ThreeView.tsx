@@ -617,9 +617,6 @@ export function ThreeView({
   // resurrected the meshes the build itself had left out, and the merged drawing then drew what the drawing never
   // drew - 5,496 triangles at the «قبل حيطة 1» camera, measured.
   const mergeDetached = useRef<THREE.Mesh[]>([]);
-  /** The flat mode's edge lines: one per part, and each one a draw call of its own. They are joined into one
-   *  LineSegments per line material, and the originals are switched off while the joined copy stands for them. */
-  const flatLinesOn = useRef<THREE.Line[]>([]);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
   // back of a carcase reads worse than nothing at all.
   const boxCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
@@ -3288,8 +3285,6 @@ export function ThreeView({
     // The parts are taken out of the scene while a merged copy stands for them, so every build puts back exactly
     // those and nothing else: `?merge=0`, the lit view and the next build find the drawing as they left it.
     for (const m of mergeDetached.current) if (m.parent !== s) s.add(m);
-    for (const l of flatLinesOn.current) l.visible = true;
-    flatLinesOn.current = [];
     mergeDetached.current = [];
     techMerged.current = [];
     mergeGroups.current = [];
@@ -3337,7 +3332,6 @@ export function ThreeView({
         mergeGroups.current.push(g);
       }
       techMerged.current = mergeCache.current.objects;
-      for (const l of flatLinesOn.current) l.visible = false;
     } else if ((drawing || mode === 'flat') && mergeOn) {
       try {
       const { solid, door } = drawingMaterials();
@@ -3491,45 +3485,6 @@ export function ThreeView({
           mergeGroups.current.push({ obj: one, members: list.map((x) => x.m), merged: true });
           for (const x of list) { s.remove(x.m); mergeDetached.current.push(x.m); }
         }
-      }
-      if (mode === 'flat' && mergeOn) {
-        // Every part carries its own edge line as a child, and each one is a draw call: 44 door outlines and 25
-        // contact-shadow outlines were 69 of the flat mode's 266 calls. They are all the same line material, so they
-        // become one LineSegments. The points are taken through the line's world matrix, so the joined copy sits
-        // exactly where the separate lines sat, and the originals are switched off rather than removed - the mesh
-        // they hang from may still be in the scene, and a mode switch has to find it as it was.
-        const byLine = new Map<string, { mat: THREE.LineBasicMaterial; pts: THREE.Vector3[] }>();
-        const flatLines: THREE.Line[] = [];
-        for (const [, m] of meshes.current) {
-          if (!m.visible) continue;
-          if (m.userData.tech === 'keep' || m.userData.tech === 'hide') continue;
-          for (const ch of m.children) {
-            const l = ch as THREE.Line;
-            if ((l as unknown as { isLine?: boolean }).isLine !== true || !l.visible) continue;
-            const mat = l.material as THREE.LineBasicMaterial;
-            if (!mat) continue;
-            const key = `${mat.color ? mat.color.getHexString() : ''}/${mat.opacity}/${mat.transparent ? 1 : 0}/${mat.polygonOffsetFactor}/${mat.polygonOffsetUnits}`;
-            const pos = (l.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute | undefined;
-            if (!pos) continue;
-            const slot = byLine.get(key) ?? { mat, pts: [] as THREE.Vector3[] };
-            const arr: THREE.Vector3[] = [];
-            const v = new THREE.Vector3();
-            for (let i = 0; i < pos.count; i += 1) { v.fromBufferAttribute(pos, i); arr.push(v.clone().applyMatrix4(l.matrixWorld)); }
-            for (let i = 0; i + 1 < arr.length; i += 1) slot.pts.push(arr[i]!, arr[i + 1]!);
-            byLine.set(key, slot);
-            flatLines.push(l);
-          }
-        }
-        for (const [, slot] of byLine) {
-          if (slot.pts.length < 4) continue;
-          const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(slot.pts), slot.mat);
-          seg.name = 'flat-lines';
-          seg.frustumCulled = false;
-          s.add(seg);
-          techMerged.current.push(seg as unknown as THREE.Object3D);
-        }
-        for (const l of flatLines) l.visible = false;
-        flatLinesOn.current = flatLines;
       }
       for (const [, { mat, list, lines }] of groups) {
         let merged: THREE.BufferGeometry | null = null;

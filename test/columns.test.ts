@@ -40,11 +40,13 @@ test('a column can be moved, resized and removed', () => {
   assert.deepEqual(removeColumn('col-1')(moved).columns, []);
 });
 
-test('the plan draws the pillar where it stands, hatched like the wall and labelled', () => {
+test('the plan draws the pillar where it stands, hatched like the wall', () => {
   const p = addColumn(column)(base());
   const svg = planSvg(p, { legend: true });
   assert.ok(svg.includes('data-kind="column"'), 'the column is drawn');
-  assert.ok(svg.includes('data-kind="column-label"'), 'and named, so it is not read as a cabinet');
+  // The hatch and the heavier outline are what say «this is not a cabinet»; the word «عمود» did not. It printed its
+  // glyphs mirrored at 3 mm on the paper whatever family it was given, so it is gone (owner, 1 Jan). What must not come
+  // back is a column that reads as a cabinet: the hatch is asserted above, and the label is not required.
   const poly = /<polygon points="([^"]+)"[^>]*data-kind="column"/.exec(svg);
   assert.ok(poly, 'the column is a polygon');
   const pts = poly![1]!.split(' ').map((s) => s.split(',').map(Number) as [number, number]);

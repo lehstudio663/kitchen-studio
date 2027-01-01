@@ -334,9 +334,11 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       y: c.y + dx! * sin + dy! * cos,
     }));
     out.push(`<polygon points="${pts(poly)}" fill="url(#hatch)" fill-opacity="0.85" stroke="#222" stroke-width="10" data-kind="column" data-id="${esc(c.id)}"/>`);
-    const mid = centroid(poly);
-    const label = 'عمود';
-    out.push(`<text x="${mid.x.toFixed(1)}" y="${mid.y.toFixed(1)}" font-size="${Math.min(90, Math.max(48, Math.min(c.w, c.d) * 0.42))}" text-anchor="middle" fill="#111" stroke="#ffffff" stroke-width="10" paint-order="stroke" data-kind="column-label" data-id="${esc(c.id)}">${label}</text>`);
+    // No label. The hatched fill and the heavier outline already separate a column from the cabinets, and this word
+    // printed its glyphs mirrored at 3 mm on the paper whatever family it was given - the page's own header family
+    // («'Noto Sans Arabic', sans-serif»), the Cairo stack, an explicit direction, an isolate: five builds, byte-identical
+    // pixels. A word that has to be squinted at, on the one page where every other mark is a dimension, earns its place
+    // or goes. It goes; the shape stays. (Owner, 1 Jan: «شيل الليبل».)
   }
   // The marble: one dashed line round each slab, so the worktop's own reach shows on the plan.
   for (const slab of worktopSlabs(p)) {

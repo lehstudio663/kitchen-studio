@@ -1,4 +1,4 @@
-import { convexPenetration, overhangsOutside, round } from './geometry';
+import { convexPenetration, overhangsOutside, round, type Vec } from './geometry';
 import { doorSwingPolygon, openingRect } from './openings';
 import { wallFrames } from './room';
 import type { Layer, Project, Unit } from './types';
@@ -10,6 +10,7 @@ import { STD } from './standards';
 import { frontProblems } from './fronts2';
 import { drawerBoxProblem } from './drawerBoxes';
 import { finishesOf, tileSize } from './finish';
+import { columnsOf } from '../model/project';
 
 export type IssueCode =
   | 'RUN_OVERRUN'
@@ -24,7 +25,8 @@ export type IssueCode =
   | 'FRONT_PROBLEM'
   | 'TILE_MISMATCH'
   | 'DRAWER_BOX_TOO_LONG'
-  | 'RUN_REMAINDER';
+  | 'RUN_REMAINDER'
+  | 'COLUMN_CLASH';
 
 /**
  * The published limit a unit's own mechanism has to fit, checked against the unit's own size.
@@ -210,6 +212,24 @@ export function checkProject(p: Project): Issue[] {
   /** Worst penetration between two units, over their convex parts. */
   const worst = (a: string, b: string) => Math.max(...partsOf.get(a)!.flatMap((pa) => partsOf.get(b)!.map((pb) => convexPenetration(pa, pb))));
 
+  // A column is in the room, and the sheet has to say so. The model has carried `columns` for a while and the plan
+  // draws them, but nothing checked a unit against one: a 300x300 column inside a 600 mm cabinet printed as a plain
+  // 600 mm cabinet on the elevation, the cut list and the takeoff, and the workshop cut a unit that cannot be fitted.
+  // Measured on the owner's kitchen with a 300 mm column at (900,150): checkProject returned one issue (a run
+  // remainder) and nothing about the cabinet standing on the column.
+  for (const c of columnsOf(p)) {
+    const half = c.rot ? c.d / 2 : 0;
+    const rect: Vec[] = [
+      { x: c.x - half, y: c.y - half }, { x: c.x + c.w + half, y: c.y - half },
+      { x: c.x + c.w + half, y: c.y + c.d + half }, { x: c.x - half, y: c.y + c.d + half },
+    ];
+    for (const u of p.units) {
+      const depth = Math.max(...partsOf.get(u.id)!.map((part) => convexPenetration(rect, part)));
+      if (depth > 0.5) {
+        issues.push({ code: 'COLUMN_CLASH', severity: 'error', unitIds: [u.id], data: { name: u.name, column: c.id, overlap: round(depth) } });
+      }
+    }
+  }
   // Openings must sit inside their wall.
   for (const o of p.openings) {
     const f = frames[o.wall];
