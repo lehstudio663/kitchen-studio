@@ -292,6 +292,16 @@ export function finishFor(p: Project, layer: Layer): Finish {
   return finishesOf(p)[layer === 'floor' ? 'base' : 'wall'];
 }
 
+/**
+ * The front colour for a unit. The named front product or a hand-picked door colour is an explicit door choice;
+ * otherwise each unit follows its base/upper run finish. A default `door` record must not mask a later change to the
+ * run colour.
+ */
+export function doorColourFor(fin: Finishes, layer: Layer): string {
+  const explicit = Boolean(fin.door.finishId) || fin.door.name === CUSTOM_FINISH_NAME;
+  return explicit ? fin.door.colour : (layer === 'wall' ? fin.wall.colour : fin.base.colour);
+}
+
 /** The same colour as a number, for three.js materials and the GLB. */
 export function colourHex(colour: string): number {
   const m = /^#?([0-9a-f]{6})$/i.exec(colour.trim());
