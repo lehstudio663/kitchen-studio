@@ -1,5 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Vec } from '../core/geometry';
+import type { LengthUnit } from '../core/wallEntry';
 import type { Project } from '../core/types';
 import { History } from '../model/history';
 import { createProject, deserializeProject, newId, serializeProject } from '../model/project';
@@ -53,6 +54,20 @@ export interface UiState {
    * put every unit on a wall that does not exist yet, and the undo stack would carry each tap.
    */
   drawRoom: Vec[] | null;
+  /**
+   * The wall he is entering right now: which way it goes, and what he has typed on the keypad.
+   *
+   * The wall is committed from here, not from a finger: the direction is an exact axis and the length is a typed
+   * number of millimetres, so a wall is never a millimetre off and a corner is never 89.4°.
+   */
+  drawWall: DrawWall | null;
+}
+
+/** The keypad's own state: the direction, the digits, and the unit they are in. */
+export interface DrawWall {
+  dirDeg: number;
+  text: string;
+  unit: LengthUnit;
 }
 
 export interface ProjectMeta { id: string; name: string; updated: number }
@@ -63,7 +78,7 @@ type Cmd = (p: Project) => Project;
 export class Store {
   history: History<Project>;
   draft: Project | null = null;
-  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, selWall: null, message: '', sheet: null, measure: { on: false, a: null, b: null }, drawRoom: null };
+  ui: UiState = { tab: 'room', wall: 0, lang: 'ar', selUnit: null, focusField: null, selOpening: null, selWall: null, message: '', sheet: null, measure: { on: false, a: null, b: null }, drawRoom: null, drawWall: null };
   projects: ProjectMeta[] = [];
   saveState: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
   version = 0;
