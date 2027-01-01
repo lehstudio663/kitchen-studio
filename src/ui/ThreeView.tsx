@@ -113,8 +113,9 @@ function wallNumberSprite(wall: number): THREE.Sprite {
 
 /**
  * A unit's number as a camera-facing chip: the same number the plan and the sheet print, drawn once into a canvas
- * texture. 128 px of canvas at 0.30 m across reads about 19 px wide on a 800x459 canvas at the default orbit, which is
- * a 11 px digit - the size that keeps two neighbouring units' chips apart.
+ * texture. 0.45 m across reads about 27 px wide on an 800x459 canvas at the default orbit - a 16 px digit - and about
+ * 12 px of a 360 CSS px wide phone, where the digit is 7 px. 0.30 m measured 8 px of chip and 5 px of digit there,
+ * under the 11 px a number has to be to be read in the hand.
  */
 function unitNumberSprite(n: number): THREE.Sprite {
   const size = 128;
@@ -122,27 +123,29 @@ function unitNumberSprite(n: number): THREE.Sprite {
   c.width = size;
   c.height = size;
   const g = c.getContext('2d')!;
-  g.fillStyle = 'rgba(255,255,255,0.96)';
-  g.beginPath();
-  g.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = '#1f6f43';
-  g.lineWidth = 8;
-  g.stroke();
-  g.fillStyle = '#12351f';
-  g.font = `bold ${n > 99 ? 56 : 76}px system-ui, sans-serif`;
+  // The number is drawn on its own, with a white edge, and no disc behind it. A disc is what takes the space: at 26 px
+  // across, two neighbouring units' chips measured a gap of 0 px (closest pair 26 px, chip 26 px) and the numbers read
+  // as one cluster - 34 over 37, 32 over 34. The glyph is about half the width of the disc it used to sit in, and the
+  // white edge is what makes it readable on a wood door and on plaster alike.
+  const font = `bold ${n > 99 ? 74 : 104}px system-ui, sans-serif`;
+  g.font = font;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  g.lineWidth = 14;
+  g.strokeStyle = 'rgba(255,255,255,0.96)';
+  g.lineJoin = 'round';
+  g.strokeText(String(n), size / 2, size / 2 + 4);
+  g.fillStyle = '#12351f';
   g.fillText(String(n), size / 2, size / 2 + 4);
+  const glyph = Math.min(1, g.measureText(String(n)).width / size);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  // `depthTest: true` with a 60 mm offset toward the room centre hid every chip (measured: 0 green pixels on the
-  // canvas, 2323 px of change against 17798 with the chips drawn), so the chip is drawn over the depth for now and
-  // the two open defects are recorded in /downloads/3d-state-notes.md.
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
   sp.scale.set(0.30, 0.30, 0.30);
   sp.renderOrder = 11;
   sp.userData.unitNumber = n;
+  /** The drawn glyph's share of the sprite's width: the sprite is a square texture, the number inside it is not. */
+  sp.userData.glyph = glyph;
   return sp;
 }
 
@@ -553,6 +556,8 @@ const CULL_BOX = new THREE.Box3();
  * One raycaster, one direction and one hit list for the unit-number visibility test. It runs over the whole room on
  * every frame the camera moves, so allocating here would hand the collector 44 arrays a frame for nothing.
  */
+/** The clear space two unit numbers keep between them on the glass, in CSS px. */
+const CHIP_GAP = 4;
 const CHIP_RAY = new THREE.Raycaster();
 const CHIP_DIR = new THREE.Vector3();
 const CHIP_HITS: THREE.Intersection[] = [];
@@ -1321,10 +1326,26 @@ export function ThreeView({
         if (!(wm as THREE.Object3D).visible) continue;
         wallBoxes.push(new THREE.Box3().setFromObject(wm as THREE.Object3D));
       }
+      // Which cabinets are actually drawn this frame: the wall cull takes a whole run with the wall it stands on, and a
+      // number for a cabinet that is not in the picture is the defect this whole test exists for. Measured with the
+      // raycast alone: 6 chips at the high-n view sat on the wall with their cabinets culled.
+      const drawnUnits = new Set<string>();
+      for (const [, m] of meshes.current) {
+        const uid = m.userData?.unitId as string | null | undefined;
+        if (uid && m.visible) drawnUnits.add(uid);
+      }
       for (const [id, sp] of unitNumberLabels.current) {
         CHIP_DIR.subVectors(sp.position, c.position);
         const dist = CHIP_DIR.length();
         CHIP_DIR.divideScalar(dist || 1);
+        // The chip is held at one size on the glass, not one size in the room: a world-sized chip measured 8 CSS px of
+        // chip and 5 px of digit on a 360 px wide phone, and a chip large enough to read in the hand (0.45 m) measured
+        // 27 px here and then collided at four of the five views (closest pair 21 px against a 27 px chip). A constant
+        // screen size is the only one that is readable near and far and that can be checked against a phone.
+        const dev = r.domElement.height;
+        const css = r.domElement.clientHeight || dev;
+        const wantDevice = 26 * (dev / Math.max(1, css));
+        sp.scale.setScalar((wantDevice * dist * Math.tan((45 * Math.PI) / 360)) / (dev / 2));
         // A sprite's own raycast reads `raycaster.camera.matrixWorld`, and the chip sprites are children of the scene
         // the ray walks, so the camera has to be on the raycaster or the walk throws before it reaches a mesh.
         CHIP_RAY.camera = c;
@@ -1333,32 +1354,58 @@ export function ThreeView({
         CHIP_RAY.far = Math.max(0.02, dist - 0.01);
         CHIP_HITS.length = 0;
         CHIP_RAY.intersectObjects(s.children, true, CHIP_HITS);
-        let seen = false;
-        // A drawn wall between the eye and the chip hides it, whichever way its faces point.
-        let behindWall = false;
-        CHIP_WALL_RAY.set(c.position, CHIP_DIR);
-        for (const box of wallBoxes) {
-          const hitAt = CHIP_WALL_RAY.intersectBox(box, CHIP_WALL_PT);
-          if (hitAt && c.position.distanceTo(hitAt) < dist - 0.02) { behindWall = true; break; }
-        }
-        if (behindWall) { sp.visible = false; continue; }
+        // The ray is cast FROM the chip TOWARDS the eye, not the other way round. A wall is built for the inside only,
+        // and a ray that reaches it from outside the room passes through it; a ray leaving the room meets that same
+        // face frontally and registers. Measured with the ray the other way: 6 chips at the high-n view sat on a wall
+        // with their cabinets hidden behind it.
+        let seen = drawnUnits.has(id);
+        CHIP_RAY.set(sp.position, CHIP_DIR.negate());
+        CHIP_RAY.near = 0.01;
+        CHIP_RAY.far = dist;
+        CHIP_HITS.length = 0;
+        CHIP_RAY.intersectObjects(s.children, true, CHIP_HITS);
         for (const h of CHIP_HITS) {
+          if (h.distance >= dist - 0.02) break;
           const ob = h.object as THREE.Object3D;
           if (ob.visible === false) continue;
           if ((ob as unknown as { isSprite?: boolean }).isSprite) continue;
-          // What decides: the cabinet the number names, the room shell, or another cabinet. A mesh's own id is not
-          // enough on its own - a unit's edge trim and door parts are named `u_xxx-...` and carry no `unitId` (the ray
-          // met `u_75difsuh-front0-edge`, unitId null, first on 12 of 44 chips), and the face decorations are named
-          // `underline` and `front-shadow` with no attribution at all. So a hit counts as the unit's own by id OR name
-          // prefix, the room shell counts as an obstruction by its name, another cabinet counts as an obstruction, and
-          // an unattributed decoration is not a thing a customer can be shown instead of the cabinet - it is skipped.
           const name = ob.name ?? '';
           const uid = ob.userData?.unitId as string | null | undefined;
-          if (uid === id || name.startsWith(id)) { seen = true; break; }
+          // Its own cabinet in the way means the number is on the cabinet it names. A unit's edge trim and door parts
+          // are named `u_xxx-...` with no `unitId`, and the face decorations are `underline` / `front-shadow` with no
+          // attribution at all, so both are skipped: they are the cabinet, not something in front of it.
+          if (uid === id || name.startsWith(id)) continue;
           if (uid != null) { seen = false; break; }
           if (/^(wall|floor|ceiling)/.test(name)) { seen = false; break; }
+          if (uid == null && (name === '' || /-(edge|shadow|underline)$/.test(name))) continue;
+          seen = false;
+          break;
         }
         sp.visible = seen;
+      }
+      // Two numbers on top of each other are one number. The chip is a fixed size on the glass now, so two cabinets
+      // that project near the same point collide at any distance; the nearer cabinet keeps its number and the farther
+      // one goes, because the one the customer is looking at is the one he is pointing at. Measured before this pass,
+      // at 22 CSS px: the closest pair at the corner view was 21 px, i.e. one chip over another.
+      {
+        const dev = r.domElement.height;
+        const halfTan = Math.tan((45 * Math.PI) / 360);
+        const kept: Array<{ x: number; y: number; px: number }> = [];
+        const order = [...unitNumberLabels.current.values()]
+          .filter((sp) => sp.visible)
+          .map((sp) => ({ sp, d: sp.position.distanceTo(c.position) }))
+          .sort((a, b) => a.d - b.d);
+        for (const { sp, d } of order) {
+          const v = sp.position.clone().project(c);
+          const px = ((sp.scale.x / d) * (dev / 2) / halfTan) * ((sp.userData.glyph as number | undefined) ?? 1);
+          const x = ((v.x + 1) / 2) * r.domElement.width;
+          const y = ((1 - v.y) / 2) * dev;
+          // A gap of CHIP_GAP px has to stay between two numbers: touching edges read as one cluster (measured: a 0 px
+          // gap at the corner view, chip 26 and closest pair 26), and a number read wrong is worse than no number.
+          const hits = kept.some((k) => Math.hypot(k.x - x, k.y - y) < (k.px + px) / 2 + CHIP_GAP);
+          if (hits) sp.visible = false;
+          else kept.push({ x, y, px });
+        }
       }
     }
     // One render per update. This used to render here AND schedule a second identical render on the next
@@ -2532,9 +2579,9 @@ export function ThreeView({
           // bare plaster (measured: unit 26 sat on the wall's own colour, 173,172,170, at the corner view). The side is
           // settled by which of the two points is nearer the room centre.
           const onWall = frameToWorld(f, u.along + u.width / 2, 0);
-          const into = frameToWorld(f, u.along + u.width / 2, u.depth / 2 + 60);
+          const into = frameToWorld(f, u.along + u.width / 2, u.depth + 10);
           const dc = (q: { x: number; y: number }) => Math.hypot(q.x - cx, q.y - cy);
-          const pick = dc(into) <= dc(onWall) ? into : frameToWorld(f, u.along + u.width / 2, -(u.depth / 2 + 60));
+          const pick = dc(into) <= dc(onWall) ? into : frameToWorld(f, u.along + u.width / 2, -(u.depth + 10));
           ax = pick.x / 1000; az = pick.y / 1000;
         } else {
           // A corner or a free unit has no along/depth pair: its own extent's centre, pushed toward the room centre so
@@ -2542,7 +2589,7 @@ export function ThreeView({
           ax = (e.x0 + e.x1) / 2000; az = (e.y0 + e.y1) / 2000;
           const dx = cx / 1000 - ax; const dz = cy / 1000 - az;
           const len = Math.hypot(dx, dz) || 1;
-          ax += (dx / len) * 0.06; az += (dz / len) * 0.06;
+          ax += (dx / len) * 0.14; az += (dz / len) * 0.14;
         }
         sp.position.set(ax, (e.z0 + (e.z1 - e.z0) * 0.55) / 1000, az);
         s.add(sp);
@@ -4575,6 +4622,19 @@ export function ThreeView({
           camera: c ? (c.position.toArray() as [number, number, number]) : null,
         };
       },
+      /**
+       * Show the room with every unit mesh hidden, for the harness's independent check: a number chip that lands on a
+       * pixel the units do not change is a number on something that is not a cabinet - a wall, the floor, the ceiling.
+       * That check reads the picture, not the raycast it is guarding.
+       */
+      hideUnits: (hide: boolean) => {
+        for (const [, m] of meshes.current) {
+          if (m.userData?.unitId == null) continue;
+          m.visible = !hide;
+        }
+        draw();
+        return true;
+      },
       unitChips: () => {
         const all: Array<{ n: number; visible: boolean }> = [];
         for (const [, sp] of unitNumberLabels.current) all.push({ n: sp.userData.unitNumber as number, visible: sp.visible });
@@ -4606,6 +4666,7 @@ export function ThreeView({
         }
         // Where the drawn chips land on the canvas, so «two numbers on top of each other» is a number and not an eye.
         let closest: { pair: string; px: number } | null = null;
+        let minGap = Infinity;
         const pts: Array<{ n: number; x: number; y: number; px: number }> = [];
         let chipPx = 0;
         const r0 = renderer.current;
@@ -4616,7 +4677,8 @@ export function ThreeView({
             if (!sp.visible) continue;
             const v = sp.position.clone().project(c0);
             const depth = c0.position.distanceTo(sp.position);
-            const px = ((0.30 / Math.max(0.001, depth)) * (H / 2)) / Math.tan((45 * Math.PI) / 360);
+            const px = (((sp.scale.x / Math.max(0.001, depth)) * (H / 2)) / Math.tan((45 * Math.PI) / 360))
+              * ((sp.userData.glyph as number | undefined) ?? 1);
             pts.push({ n: sp.userData.unitNumber as number, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, px });
           }
           if (pts.length) chipPx = Math.round(pts.reduce((a, q) => a + q.px, 0) / pts.length);
@@ -4625,10 +4687,32 @@ export function ThreeView({
               const a = pts[i]!; const b = pts[j]!;
               const d = Math.hypot(a.x - b.x, a.y - b.y);
               if (!closest || d < closest.px) closest = { pair: `${a.n}/${b.n}`, px: Math.round(d) };
+              const gap = d - (a.px + b.px) / 2;
+              if (gap < minGap) minGap = gap;
             }
           }
         }
-        return { total: all.length, visible: all.filter((x) => x.visible).length, hidden: all.filter((x) => !x.visible).map((x) => x.n), chipPx, closest, pts, why };
+        // Where each drawn wall's own centre lands on the canvas: the harness samples the picture there to learn the
+        // plaster's colour in this frame, so its «a number on the wall» check reads the wall itself instead of guessing
+        // a colour from the frame's histogram.
+        const wallPts: Array<{ x: number; y: number }> = [];
+        const rw = renderer.current; const cw = camera.current; const sw = scene.current;
+        if (rw && cw && sw) {
+          const W2 = rw.domElement.width; const H2 = rw.domElement.height;
+          const box = new THREE.Box3();
+          for (const [, wm] of meshes.current) {
+            if (!/^wall/.test((wm as THREE.Object3D).name ?? '')) continue;
+            if (!(wm as THREE.Object3D).visible) continue;
+            box.setFromObject(wm as THREE.Object3D);
+            // The top of the wall, not its middle: the middle is behind a cabinet on most walls, and the colour there is
+            // the cabinet's. Measured: sampling the centres gave the harness (104,87,59) - wood - as «plaster», and it
+            // then flagged 14 clean chips at high-n. The top 150 mm of a wall is bare in every view.
+            const centre = box.getCenter(new THREE.Vector3());
+            const v = new THREE.Vector3(centre.x, box.max.y - 0.15, centre.z).project(cw);
+            wallPts.push({ x: Math.round(((v.x + 1) / 2) * W2), y: Math.round(((1 - v.y) / 2) * H2) });
+          }
+        }
+        return { total: all.length, visible: all.filter((x) => x.visible).length, hidden: all.filter((x) => !x.visible).map((x) => x.n), chipPx, closest, minGapPx: Number.isFinite(minGap) ? Math.round(minGap) : null, pts, wallPts, why };
       },
       readOrbit: () => {
         const oo = orbit.current;
