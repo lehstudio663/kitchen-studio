@@ -5,6 +5,23 @@
 
 ---
 
+# A FINGER PLACES, A NUMBER MEASURES (branch work/walls-220, 1 Jan 2027)
+
+«أحط نقطة… أكتب مقاس… وأحدد الجهة… وزاوية ٩٠… بيطلع الجنب بميل.» A finger on a plan is a point, never a length and never
+an angle: it lands where it lands, so a wall drawn by dragging is a wall that is a few degrees off, and a room of four
+such walls is a room he cannot use. The drawing now splits the two jobs. The tap places the corner and picks one of the
+four exact axes — the nearest one, always, however far off the finger was. The length is typed on a keypad in metres or
+centimetres and converted to whole millimetres by integer arithmetic, so «1.2 م» is 1200 mm and not 1199.9999999999998.
+The corner angle is computed from those two integers, which is why it is exactly 90.000° and why it is shown before the
+wall is committed instead of being discovered later on the sheet.
+
+A wall that is not square still exists — a chimney breast, a splayed corner — so the angle is a field he can type. It is
+just no longer something a thumb can do by accident.
+
+Measured on the built app at 360×800 CSS, DPR 2, with touch: three taps on the old build gave corners of 97.03° and
+40.07°; point, 3 m, down, 2.4 m, left, 3 m and «اقفل» on this one gives 90/90/90 and 3000 · 2400 · 3000 · 2400 in the
+model.
+
 # A CATALOGUE IS A RECORD, NOT A DESIGN (build 195, local)
 
 293 rows arrived from five suppliers, and the two things that would have made the list look finished are the two
