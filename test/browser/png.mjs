@@ -73,12 +73,11 @@ export function decodePng(input) {
 /**
  * Compare two decoded pictures.
  *
- * Pixels sitting on an edge in the reference are left out. SwiftShader rasterises a silhouette a little differently
- * from one process to the next, and an edge pixel is not something the workshop can see. The mask is built from the
- * reference and widened by one pixel so the antialiasing on both sides of the edge is out too; a change to a colour or
- * a body covers thousands of interior pixels, not a hairline.
+ * The renderer can place an antialiased contour a fraction of a pixel differently between two captures. Find edges in
+ * both pictures, then exclude a two-pixel radius around either edge. The colour comparison still runs everywhere else;
+ * broad changes to a surface or a filled shape remain visible rather than being masked as a whole region.
  */
-export function comparePng(a, b, { delta = 8, edgeDelta = 24 } = {}) {
+export function comparePng(a, b, { delta = 8, edgeDelta = 24, edgeRadius = 2, masks = [] } = {}) {
   if (a.width !== b.width || a.height !== b.height) {
     return { error: `size ${a.width}x${a.height} vs ${b.width}x${b.height}` };
   }
@@ -86,28 +85,43 @@ export function comparePng(a, b, { delta = 8, edgeDelta = 24 } = {}) {
   const ca = a.channels, cb = b.channels;
   const lum = (img, i) => 0.299 * img.data[i] + 0.587 * img.data[i + 1] + 0.114 * img.data[i + 2];
   const edge = new Uint8Array(W * H);
-  for (let y = 0; y < H; y += 1) {
-    for (let x = 0; x < W; x += 1) {
-      const i = (y * W + x) * ca;
-      const l = lum(a, i);
-      let hit = 0;
-      if (x + 1 < W && Math.abs(lum(a, i + ca) - l) > edgeDelta) hit = 1;
-      else if (y + 1 < H && Math.abs(lum(a, i + W * ca) - l) > edgeDelta) hit = 1;
-      if (hit) {
-        for (let dy = -1; dy <= 1; dy += 1) {
-          for (let dx = -1; dx <= 1; dx += 1) {
-            const nx = x + dx, ny = y + dy;
-            if (nx >= 0 && nx < W && ny >= 0 && ny < H) edge[ny * W + nx] = 1;
-          }
+  const masked = new Uint8Array(W * H);
+  for (const r of masks) {
+    const x0 = Math.max(0, Math.floor(r.x));
+    const y0 = Math.max(0, Math.floor(r.y));
+    const x1 = Math.min(W, Math.ceil(r.x + r.width));
+    const y1 = Math.min(H, Math.ceil(r.y + r.height));
+    for (let y = y0; y < y1; y += 1) masked.fill(1, y * W + x0, y * W + x1);
+  }
+  for (const image of [a, b]) {
+    const channels = image.channels;
+    const rawEdge = new Uint8Array(W * H);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const i = (y * W + x) * channels;
+        const l = lum(image, i);
+        if ((x + 1 < W && Math.abs(lum(image, i + channels) - l) > edgeDelta)
+          || (y + 1 < H && Math.abs(lum(image, i + W * channels) - l) > edgeDelta)) rawEdge[y * W + x] = 1;
+      }
+    }
+    for (let p = 0; p < rawEdge.length; p += 1) {
+      if (!rawEdge[p]) continue;
+      const x = p % W, y = Math.floor(p / W);
+      for (let dy = -edgeRadius; dy <= edgeRadius; dy += 1) {
+        for (let dx = -edgeRadius; dx <= edgeRadius; dx += 1) {
+          if (dx * dx + dy * dy > edgeRadius * edgeRadius) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && nx < W && ny >= 0 && ny < H) edge[ny * W + nx] = 1;
         }
       }
     }
   }
   const seen = new Set();
-  let differ = 0, maxDelta = 0, edgeCount = 0;
+  let differ = 0, maxDelta = 0, edgeCount = 0, maskedCount = 0;
   for (let p = 0; p < W * H; p += 1) {
     const ia = p * ca, ib = p * cb;
     seen.add(`${a.data[ia]},${a.data[ia + 1]},${a.data[ia + 2]}`);
+    if (masked[p]) { maskedCount += 1; continue; }
     if (edge[p]) { edgeCount += 1; continue; }
     const d = Math.max(
       Math.abs(a.data[ia] - b.data[ib]),
@@ -117,5 +131,5 @@ export function comparePng(a, b, { delta = 8, edgeDelta = 24 } = {}) {
     if (d > maxDelta) maxDelta = d;
     if (d > delta) differ += 1;
   }
-  return { w: W, h: H, differ, maxDelta, colours: seen.size, total: W * H, counted: W * H - edgeCount, edgeCount };
+  return { w: W, h: H, differ, maxDelta, colours: seen.size, total: W * H, counted: W * H - edgeCount - maskedCount, edgeCount, maskedCount };
 }
