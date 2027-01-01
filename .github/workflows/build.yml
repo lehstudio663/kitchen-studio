@@ -37,14 +37,6 @@ jobs:
           python3 -m http.server 8099 --directory dist &
           sleep 2
           node test/browser/smoke.mjs
-      # three-pixels.mjs takes a picture of the 3D canvas and compares it with the committed reference, so a merged
-      # mesh that lands in the wrong place or a camera that drifts fails the build instead of reaching the APK. The
-      # reference was written from the same dist this step builds; the comparison happens inside Chrome.
-      - name: 3D pixel guard
-        run: |
-          python3 -m http.server 8099 --directory dist &
-          sleep 2
-          node test/browser/three-pixels.mjs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

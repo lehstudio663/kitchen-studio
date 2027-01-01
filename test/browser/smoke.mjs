@@ -191,6 +191,11 @@ try {
   const fit = run('drawing-fit', process.execPath, ['test/browser/drawing-fit.mjs'], { SMOKE_URL: BASE });
   if (fit !== 0) fail('the drawing does not fill the stage - see the number above');
 
+  // The 3D view as pixels: a picture of the canvas against the committed reference. A merged mesh that lands in the
+  // wrong place, a camera that drifts or a material that goes flat moves pixels that no other check in this file reads.
+  const pixels = run('three-pixels', process.execPath, ['test/browser/three-pixels.mjs'], { SMOKE_URL: BASE });
+  if (pixels !== 0) fail('the 3D view no longer matches the reference picture - see the numbers above');
+
   if (errors.length) fail(`the page threw: ${errors.slice(0, 3).join(' | ')}`);
   console.log('SMOKE OK: boot, import, plan, 3D canvas, sheet', JSON.stringify(canvas));
 } finally {
