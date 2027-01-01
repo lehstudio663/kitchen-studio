@@ -186,13 +186,23 @@ test('the paint pass runs when the mode changes: the button and the picture cann
   // room's build effect and `mode` was not one of its dependencies, so nothing that reads the mode ever ran again
   // (owner, 31 Dec). The effect is React wiring inside a component with a WebGL scene; the one thing a test can hold is
   // that the dependency list still carries the mode the pass reads.
+  //
+  // The pass was then the tail of the build effect, and `mode` was in that effect's list, so every press built the room
+  // again: four parts and 59 GL buffers per switch, measured. It now has an effect of its own, and the two halves of
+  // the rule are separate claims: the build must NOT run on a mode switch, and the pass MUST.
   const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
-  const pass = src.indexOf('paintPresentation(meshes.current, mode');
-  assert.ok(pass > 0, 'the paint pass is still in the view');
+  const pass = src.indexOf('modePaint.current = paintTail;');
+  assert.ok(pass > 0, 'the paint pass is still kept for the mode effect');
   const deps = [...src.matchAll(/\}, \[([^\]]*)\]\);/g)].map((m) => ({ at: m.index!, list: m[1]! }));
-  const owner = deps.filter((d) => d.at > pass).sort((a, b) => a.at - b.at)[0];
-  assert.ok(owner, 'the effect that paints has a dependency list');
-  assert.ok(/\bmode\b/.test(owner!.list), `the effect that paints does not re-run when the mode changes: [${owner!.list}]`);
+  const build = deps.filter((d) => d.at > pass).sort((a, b) => a.at - b.at)[0];
+  assert.ok(build, 'the effect that builds has a dependency list');
+  assert.ok(!/\bmode\b/.test(build!.list), `the build effect still runs on a mode switch: [${build!.list}]`);
+  assert.ok(/spec\.lights/.test(build!.list), 'the one thing the mode decides in the build is whether the strips get lights');
+  const paint = src.indexOf('modePaint.current?.();');
+  assert.ok(paint > 0, 'a mode effect runs the pass on its own');
+  const painter = deps.filter((d) => d.at > paint).sort((a, b) => a.at - b.at)[0];
+  assert.ok(painter, 'the effect that paints has a dependency list');
+  assert.ok(/\bmode\b/.test(painter!.list), `the effect that paints does not re-run when the mode changes: [${painter!.list}]`);
 });
 
 test('the mode bar offers only the modes that are built', () => {
