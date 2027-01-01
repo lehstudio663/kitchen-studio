@@ -23,6 +23,7 @@ import { doorSchedulePages, doorScheduleSvg, doorRows } from '../render2d/doorSc
 import { pointsScheduleSvg, pointRows } from '../render2d/pointsScheduleSvg';
 import { unitPositionsPages, unitPositionsSvg, unitPositionRows } from '../render2d/unitPositionsSvg';
 import { separatorsSvg, separatorRows } from '../render2d/separatorsSvg';
+import { pageStatus, statusColour, type PageScope, type PageState } from '../core/readiness';
 import { buildPdf, type PdfImagePage } from './pdf';
 import { DEFAULT_FINISHES, finishesOf } from '../core/finish';
 import { entryById, sizeLabel } from '../core/catalogue';
@@ -223,6 +224,25 @@ export function viewScaleLabels(src: string, perMm: number): Array<{ name: strin
  *
  * A single number over drawings that do not share it is the fault that put 1:60 under a 1:2 section.
  */
+/**
+ * The scale a finished page is actually DRAWN at, read back off the page.
+ *
+ * `printedScale` and the drawing's placement are two numbers emitted from one variable today, and that is exactly the
+ * kind of pair that drifts: the page once said 1:10 while it was placed at 1:13.1, because `data-scale` carried paper
+ * tenths in one place and a ratio in another. The number the reader measures with is the drawn one, so the drawn one
+ * is what the page has to print. This reads the transform the drawing was placed with (`scale(perMm)`) and the
+ * drawing's own units per millimetre, and returns the ratio they produce — no caption involved.
+ */
+export function drawnScaleOf(svg: string): number | null {
+  const t = /<g transform="[^"]*?scale\(([\d.]+)\)/.exec(svg);
+  const u = /data-unit-per-mm="([\d.]+)"/.exec(svg);
+  if (!t || !u) return null;
+  const perMm = Number(t[1]);
+  const unitPerMm = Number(u[1]) || 1;
+  if (!(perMm > 0)) return null;
+  return 10 / (perMm * unitPerMm);
+}
+
 export function pageScaleFor(src: string, perMm: number): number | null {
   if (/data-no-scale="1"/.test(src)) return 0;
   const labels = viewScaleLabels(src, perMm);
@@ -415,6 +435,14 @@ export async function fitPage(
   marginMm = 8,
   /** The colour key, printed in the footer band. The drawing's own box and scale are fitted before this is drawn. */
   key?: Array<[string, string]>,
+  /**
+   * The page's status line: «قابلة للتنفيذ», or «استرشادية» with the values it is missing.
+   *
+   * It is computed per page from the values that page prints (`pageStatus`), never written by hand, and it is printed
+   * in the footer band of every page in the same place — a reader holding one sheet out of thirty-six can tell what it
+   * is without finding page one.
+   */
+  status?: { line: string; state: PageState },
 ): Promise<string> {
   // The page's header line travels through the frame as an attribute, because the frame rebuilds the root tag. A line
   // dropped here is a line the paper never sees: the first canvas build put the line in the page and this function
@@ -547,7 +575,9 @@ export async function fitPage(
   const { w: paperW, h: paperH } = pagePaper({ w: inkW, h: inkH });
   const pad = marginMm * 10;
   const head = 150; // the heading's own band, 15 mm, inside the margin
-  const foot = 170; // the footer's own band, 17 mm: the scale and the print note, the bar, and the bar's numbers
+  // The footer's own band: the scale and the print note, the bar, the bar's numbers, and the page's status line under
+  // them. It was 170 (17 mm) until the status line joined it; the line takes 8 mm of its own and nothing else moved.
+  const foot = 250;
   const availW = paperW - pad * 2;
   const availH = paperH - pad * 2 - head - foot;
   // One drawing unit is one real millimetre, so a scale of 1:s puts it on paper at 1/s mm: the units a millimetre of
@@ -805,10 +835,18 @@ export async function fitPage(
   const paperFloorUnits = textFloor * 10;
   const paperLegible = (svg: string): string =>
     svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= paperFloorUnits ? m : `font-size="${paperFloorUnits.toFixed(1)}"`));
+  // The page's status, on the band's last row: left-anchored, one line, the same place on every page. It is the last
+  // thing drawn in the band so nothing can be laid over it, and the row it takes is its own — the print note, the key,
+  // the scale and the bar keep the rows they had.
+  const statusSvg = status
+    ? `<g data-kind="page-status" data-status="${status.state}">`
+      + `<text x="${(pad + 40).toFixed(1)}" y="${(paperH - pad - 26).toFixed(1)}" text-anchor="start" font-size="38" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="${statusColour(status.state)}">${bidi(status.line).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>`
+      + `</g>`
+    : '';
   const pageNoteSvg = pageNote
     ? `<text x="${(paperW - pad - 40).toFixed(1)}" y="${(bandTop + 126).toFixed(1)}" text-anchor="end" font-size="40" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif" fill="#B4552A" data-kind="page-note">${pageNote}</text>`
     : '';
-  const furniture = paperLegible(heading + headerLine + overrideSvg + keySvg + scaleNote + printNote + pageNoteSvg + viewLabels + (noScale ? '' : scaleBar));
+  const furniture = paperLegible(heading + headerLine + overrideSvg + keySvg + scaleNote + printNote + pageNoteSvg + statusSvg + viewLabels + (noScale ? '' : scaleBar));
   const page = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paperW} ${paperH}" width="${(paperW / 10).toFixed(1)}mm" height="${(paperH / 10).toFixed(1)}mm" data-scale="${noScale ? 0 : printedScale}" data-page-units-per-mm="10"${lineAttr} data-kind="page">`
     + white
     + fontFaces()
@@ -816,6 +854,18 @@ export async function fitPage(
     + furniture + '</svg>';
   // The page asked for `Cairo` first - a font that is not in this product and not on the machine - then two fallbacks.
   // The app's own face is «Noto Sans Arabic», the one the page is measured in, and it is the one the page SVG now names.
+  // A page cannot print a scale it is not drawn at. The two numbers are emitted from one variable, and the whole reason
+  // this file keeps apologising about scale in its comments is that they were once two. The check is arithmetic on the
+  // page that was just built, so it costs one regex and it fires in the export, where a wrong sheet would ship.
+  if (!noScale) {
+    const drawn = drawnScaleOf(page);
+    // Three numbers have to be one: the scale the page is placed at, the scale its footer prints, and the `data-scale`
+    // it carries for whoever reads the file back. Any two of them can drift while the third looks right.
+    const attr = Number(/data-scale="([\d.]+)"/.exec(page)?.[1] ?? NaN);
+    const off = (n: number): boolean => Math.abs(n - printedScale) > printedScale * 0.005;
+    if (drawn != null && off(drawn)) throw new Error(`page prints 1:${printedScale} and is drawn at 1:${Number(drawn.toFixed(2))}`);
+    if (Number.isFinite(attr) && off(attr)) throw new Error(`page prints 1:${printedScale} and carries data-scale="${attr}"`);
+  }
   const pageType = page.replace(/Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif/g, "'Noto Sans Arabic', sans-serif");
   // The floor runs on the whole page, not on the drawing alone. It used to be applied to `body` and then the heading,
   // the header line, the footer and the key were appended after it - so the frame's own words were the only text on the
@@ -950,7 +1000,41 @@ export async function bakeHeaderLine(svg: string): Promise<string> {
     return parsed.svg;
   }
 }
-async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number; stats: { mean: number; ink: number } }> {
+/**
+ * The verdict on a painted page's edges, from the pixels themselves.
+ *
+ * Split out of `raster` so it can be tested without a canvas: the export reads four thin strips off the page it just
+ * painted, and this decides whether any of them carries ink. A page with ink on its own edge has something printed off
+ * the paper, and the sheet does not ship it.
+ *
+ * `dark` is the threshold the paper is read against. It is 245, not 128: a hairline that has been through the raster is
+ * a pale line, and a threshold that only catches black catches nothing that actually gets cut.
+ */
+export function pageEdgeVerdict(strips: Array<{ side: string; px: ArrayLike<number> }>, dark = 245): string | null {
+  for (const { side, px } of strips) {
+    for (let i = 0; i + 2 < px.length; i += 4) {
+      if (px[i]! < dark || px[i + 1]! < dark || px[i + 2]! < dark) {
+        return `ink on the page's ${side} edge at ${(i / 4).toFixed(0)} — something is printed off the paper`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether a failed paint is worth a second try.
+ *
+ * The retry exists for one failure: the canvas could not be allocated, and a fresh one usually can. It caught everything
+ * else too, including the verdict that a page prints off its own edge — so a page shifted 1200 units past its paper
+ * exported clean, and the guard reported nothing because the exception was eaten. A check that passes because its
+ * failure was swallowed is worse than no check: it says «fine» without looking.
+ */
+export function shouldRetryPaint(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e);
+  return !msg.startsWith('ink on the page');
+}
+
+export async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | 'image/png'): Promise<{ bytes: Uint8Array; width: number; height: number; stats: { mean: number; ink: number } }> {
   const { w, h } = viewBoxOf(svg);
   const k = targetWidthPx / w;
   const canvas = document.createElement('canvas');
@@ -988,10 +1072,30 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
     probe.width = 0;
     probe.height = 0;
   };
+  // Nothing may print on the paper's own edge, and this is where the page is a picture rather than a string.
+  //
+  // The check was first written on the page's markup, reading each `<text>` and `<line>`'s `x` and comparing it with the
+  // page width. That check was wrong: the elevations draw their level labels inside a mirrored group
+  // (`transform="translate(8422.2 0) scale(-1 1)"`), so the `x` in the markup is not where the glyph lands, and the
+  // check threw on pages whose ink was measured inside the paper. An attribute is not a position. The pixels are, and
+  // the export paints every page here anyway: a page that reaches its own edge is a page with something cut off it.
+  const edgeHit = (): string | null => {
+    const band = 2;
+    const strips: Array<[number, number, number, number, string]> = [
+      [0, 0, w0, band, 'top'],
+      [0, h0 - band, w0, band, 'bottom'],
+      [0, 0, band, h0, 'left'],
+      [w0 - band, 0, band, h0, 'right'],
+    ];
+    const read = strips.map(([sx, sy, sw, sh, side]) => ({ side, px: ctx.getImageData(sx, sy, Math.max(1, sw), Math.max(1, sh)).data }));
+    return pageEdgeVerdict(read);
+  };
   const paint = (): string => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, w0, h0);
     ctx.drawImage(img, 0, 0, w0, h0);
+    const edge = edgeHit();
+    if (edge) throw new Error(edge);
     measure();
     return canvas.toDataURL(type, 0.92);
   };
@@ -1003,6 +1107,10 @@ async function raster(svg: string, targetWidthPx: number, type: 'image/jpeg' | '
   try {
     url = paint();
   } catch (e) {
+    // The edge check is a verdict, not an allocation failure: a second paint cannot put ink back inside the paper, and
+    // swallowing it here turned the guard into a retry that always succeeded (measured: a page shifted 1200 units off
+    // its own edge still exported).
+    if (!shouldRetryPaint(e)) throw e;
     canvas.width = 0; canvas.height = 0;
     canvas.width = w0; canvas.height = h0;
     const ctx2 = canvas.getContext('2d');
@@ -1252,6 +1360,11 @@ function surfacesLine(p: Project): string {
  */
 export function sheetPageTotal(p: Project, opts?: { shot?: boolean }): number {
   let n = 3; // the plan, the symbol key, and the index
+  // One page for the check list, which is what the export adds on this kitchen: measured on 2400x2100, the estimate
+  // said 34 and the export produced 34. Counting `preflightPages(...).length` here instead made it 35 against 34 — the
+  // estimate runs `preflight` WITHOUT the sheet's evidence, so it sees rules 15, 16 and 22-24 as «not available» and
+  // writes a longer report than the export will. An estimate that reads different inputs cannot be made exact by
+  // reading more of them; it is one page, and the bar grows to meet the pages that actually arrive.
   if (preflight(p).some((r) => r.status !== 'pass')) n += 1;
   if (freeUnitsSvg(p)) n += 1;
   if (opts?.shot) n += 1;
@@ -1264,6 +1377,22 @@ export function sheetPageTotal(p: Project, opts?: { shot?: boolean }): number {
   if (pointsScheduleSvg(p)) n += 1;
   if (cutListRows(p).length) n += cutListPages(p).length;
   return n;
+}
+
+/**
+ * The blocking rules the sheet must refuse over, given the rules the caller says the owner confirmed.
+ *
+ * The gate was asked one question and answered from another. The button asked «تصدّر على أي حال؟», saved the answer into
+ * the project with `recordOverrides`, and called `sheetPdf` with the same project value it had in hand — the one from
+ * the render before the save. So the answer reached the project and never reached the decision: the sheet threw
+ * «التصدير متوقف: ١ قاعدة مانعة بدون تجاوز صريح» a moment after the owner pressed «صدّر على أي حال». With the check
+ * list open the same button worked, because closing the sheet re-rendered and the next export read the saved answer.
+ *
+ * One question, one answer: the rules the owner confirmed are the first thing the gate is given, and a decision saved in
+ * the project still counts, so a file that carries its overrides keeps exporting without asking again.
+ */
+export function exportGate(p: Project, confirmed: readonly number[] = []): ReturnType<typeof unexplainedBlocks> {
+  return unexplainedBlocks(p, confirmed);
 }
 
 export async function sheetPdf(
@@ -1290,7 +1419,7 @@ export async function sheetPdf(
   // and the button asks first; a harness or a script that passes no rules gets no sheet, and the refusal names them.
   // The decision has to be in the project. A caller that passes a list is a caller that decided for the owner — that is
   // how the sheet printed «يمنع التصدير 2» at the head of a 68-page set with nothing in the project recording it.
-  const blocked = unexplainedBlocks(p);
+  const blocked = exportGate(p, over);
   if (blocked.length) {
     const why = blocked.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}${r.messageAr ? ` — ${r.messageAr}` : ''}`).join(' · ');
     throw new Error(`التصدير متوقف: ${blocked.length} قاعدة مانعة بدون تجاوز صريح — ${why}. عدّل المشروع ليعدّي القاعدة، أو أكّد «صدّر على أي حال» من زر التصدير.`);
@@ -1351,6 +1480,15 @@ export async function sheetPdf(
     // about a sixth of the sheet, so a crash still lands on a page and the count still moves steadily.
     if (pages.length % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 40));
   };
+  // Every page's status, kept as it is computed: the index prints the count, and the count is the same number the test
+  // reads. One function decides it (`pageStatus`), so the paper and the report cannot disagree about which pages are
+  // buildable.
+  const pageStatuses: Array<{ label: string; status: ReturnType<typeof pageStatus> }> = [];
+  const st = (label: string, scope: PageScope): ReturnType<typeof pageStatus> => {
+    const status = pageStatus(p, scope);
+    pageStatuses.push({ label, status });
+    return status;
+  };
   const surfaces = surfacesLine(p);
   // The plan is a drawing, not a picture: it declares a standard scale, prints it, and the PDF page is sized to it,
   // so a 100% print measures what the dimensions say. The scale is picked from the drawing's own size, the same
@@ -1361,21 +1499,21 @@ export async function sheetPdf(
   // name is a page that says whose kitchen it is and not what the page shows - and the index lists it as «المسقط العام»,
   // so the reader had two names for one page and no way to tell which was the page's.
   const planTitle = surfaces ? `المسقط العام · ${p.name} — ${surfaces}` : `المسقط العام · ${p.name}`;
-  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), planTitle);
+  const planPage = await fitPage(planSvg(p, { fontScale: 2, legend: false, scale: planScale }), planTitle, 8, undefined, st('المسقط العام', { kind: 'plan' }));
   // 400 ppi, not 217: at 2400 px across a 281 mm page a 2 mm note printed 17 px tall, and a hairline broke up in the
   // raster. A workshop prints this sheet. 297 mm / 25.4 x 400 = 4677 px across the paper, which is what a print shop
   // asks for and what a plotter can resolve; the canvas is released page by page, so the peak stays one page.
   const plan = await raster(planPage, RASTER_PX, 'image/jpeg');
   await addPage({ jpeg: plan.bytes, width: plan.width, height: plan.height, ...pageOf(planPage) }, 'المسقط العام', undefined, pageEvidence(planPage, plan.stats, 'المسقط العام'));
   // The key to the plan, on a page of its own.
-  const legendPage = await fitPage(legendSvg(p), 'دليل الرموز');
+  const legendPage = await fitPage(legendSvg(p), 'دليل الرموز', 8, undefined, st('دليل الرموز', { kind: 'legend' }));
   const leg = await raster(legendPage, RASTER_PX, 'image/jpeg');
   await addPage({ jpeg: leg.bytes, width: leg.width, height: leg.height, ...pageOf(legendPage) }, 'دليل الرموز', undefined, pageEvidence(legendPage, leg.stats, 'دليل الرموز'));
   // The free units get a sheet of their own: a trolley belongs to no wall, so no wall elevation shows it, and a
   // workshop with pieces on the cut list and no drawing is a workshop guessing.
   const freeRaw = freeUnitsSvg(p);
   if (freeRaw) {
-    const freePage = await fitPage(freeRaw, 'الوحدات الحرة');
+    const freePage = await fitPage(freeRaw, 'الوحدات الحرة', 8, undefined, st('الوحدات الحرة', { kind: 'freeUnits' }));
     const free = await raster(freePage, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: free.bytes, width: free.width, height: free.height, ...pageOf(freePage) }, 'الوحدات الحرة', undefined, pageEvidence(freePage, free.stats, 'الوحدات الحرة'));
   }
@@ -1427,7 +1565,7 @@ export async function sheetPdf(
     // drawing carries for another page is dropped, and the page keeps the drawing's own box.
     const keyOut: Array<[string, string]> = [];
     const wallSvg = wallPageSvg(elevationSvg(p, f.index, { fontScale: 2, keyBand: 'none', keyOut }));
-    const svg = await fitPage(wallSvg, wallLabel(p, f.index), 8, keyOut);
+    const svg = await fitPage(wallSvg, wallLabel(p, f.index), 8, keyOut, st(`واجهة ${wallLabel(p, f.index)}`, { kind: 'elevation', wall: f.index }));
     const el = await raster(svg, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: el.bytes, width: el.width, height: el.height, ...pageOf(svg) }, `واجهة ${wallLabel(p, f.index)}`, f.index, pageEvidence(svg, el.stats, `واجهة ${wallLabel(p, f.index)}`, f.index));
   }
@@ -1439,7 +1577,7 @@ export async function sheetPdf(
     if (!raw) continue;
     // Every page takes the margin, not only the plan and the elevations: the detail sheets were added straight from
     // the drawing, so thirty of them printed with the section against the paper edge while the plan had 8 mm.
-    const svg = await fitPage(raw, detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`);
+    const svg = await fitPage(raw, detailPageTitle(p, u.id) ?? `تفصيل ${u.name}`, 8, undefined, st('تفصيل وحدة', { kind: 'detail', unitId: u.id }));
     const det = await raster(svg, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: det.bytes, width: det.width, height: det.height, ...pageOf(svg) }, 'تفصيل وحدة', undefined, pageEvidence(svg, det.stats, 'تفصيل وحدة'));
   }
@@ -1448,7 +1586,7 @@ export async function sheetPdf(
   // written at, not fitted to the page like a drawing. One page per 23 rows, headings on every one.
   const doorPages = doorSchedulePages(p);
   for (const [i, raw] of doorPages.entries()) {
-    const doors = await fitPage(raw, 'جدول الضلف');
+    const doors = await fitPage(raw, 'جدول الضلف', 8, undefined, st('جدول الضلف', { kind: 'doors' }));
     const d = await raster(doors, RASTER_PX, 'image/jpeg');
     const tail = doorPages.length > 1 ? ` (${i + 1}/${doorPages.length})` : '';
     await addPage({ jpeg: d.bytes, width: d.width, height: d.height, ...pageOf(doors) }, `جدول الضلف${tail} (${doorRows(p).length} ضلفة)`, undefined, pageEvidence(doors, d.stats, `جدول الضلف${tail}`));
@@ -1457,7 +1595,7 @@ export async function sheetPdf(
   // A reader who has to find one cabinet otherwise walks three pages to do it.
   const posPages = unitPositionsPages(p);
   for (const [i, raw] of posPages.entries()) {
-    const positions = await fitPage(raw, 'موقع كل وحدة');
+    const positions = await fitPage(raw, 'موقع كل وحدة', 8, undefined, st('موقع كل وحدة', { kind: 'positions' }));
     const pos = await raster(positions, RASTER_PX, 'image/jpeg');
     const tail = posPages.length > 1 ? ` (${i + 1}/${posPages.length})` : '';
     await addPage({ jpeg: pos.bytes, width: pos.width, height: pos.height, ...pageOf(positions) }, `موقع كل وحدة${tail} (${unitPositionRows(p).length} صف)`, undefined, pageEvidence(positions, pos.stats, `موقع كل وحدة${tail}`));
@@ -1466,7 +1604,7 @@ export async function sheetPdf(
   // press, so the sheet carried numbers on the drawing and no key that said what unit 12 was.
   const tablePages = unitTablePages(p);
   for (const [i, raw] of tablePages.entries()) {
-    const table = await fitPage(raw, 'بيانات الوحدات والفتحات');
+    const table = await fitPage(raw, 'بيانات الوحدات والفتحات', 8, undefined, st('بيانات الوحدات والفتحات', { kind: 'unitTable' }));
     const tb = await raster(table, RASTER_PX, 'image/jpeg');
     const tail = tablePages.length > 1 ? ` (${i + 1}/${tablePages.length})` : '';
     await addPage({ jpeg: tb.bytes, width: tb.width, height: tb.height, ...pageOf(table) }, `بيانات الوحدات والفتحات${tail} (${p.units.length} وحدة)`, undefined, pageEvidence(table, tb.stats, 'بيانات الوحدات والفتحات'));
@@ -1474,14 +1612,14 @@ export async function sheetPdf(
   // The separators, together on one page: seven 20 mm boards do not need seven sheets.
   const sepsRaw = separatorsSvg(p);
   if (sepsRaw) {
-    const seps = await fitPage(sepsRaw, 'الفواصل');
+    const seps = await fitPage(sepsRaw, 'الفواصل', 8, undefined, st('الفواصل', { kind: 'separators' }));
     const sp = await raster(seps, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: sp.bytes, width: sp.width, height: sp.height, ...pageOf(seps) }, `الفواصل (${separatorRows(p).length} فاصل)`, undefined, pageEvidence(seps, sp.stats, 'الفواصل'));
   }
   // The points schedule: water, gas and electric, one page for the trades that need it.
   const pointsRaw = pointsScheduleSvg(p);
   if (pointsRaw) {
-    const points = await fitPage(pointsRaw, 'جدول النقاط');
+    const points = await fitPage(pointsRaw, 'جدول النقاط', 8, undefined, st('جدول النقاط', { kind: 'points' }));
     const pt = await raster(points, RASTER_PX, 'image/jpeg');
     await addPage({ jpeg: pt.bytes, width: pt.width, height: pt.height, ...pageOf(points) }, `جدول النقاط (${pointRows(p).length} نقطة)`, undefined, pageEvidence(points, pt.stats, 'جدول النقاط'));
   }
@@ -1490,7 +1628,7 @@ export async function sheetPdf(
   // One page per section of the list: a workshop cuts the uprights, then the rails, and carries only that page.
   if (cutListRows(p).length) {
     for (const raw of cutListPages(p)) {
-      const svg = await fitPage(raw, 'قايمة القص');
+      const svg = await fitPage(raw, 'قايمة القص', 8, undefined, st('قايمة القص', { kind: 'cutList' }));
       const cut = await raster(svg, RASTER_PX, 'image/jpeg');
       await addPage({ jpeg: cut.bytes, width: cut.width, height: cut.height, ...pageOf(svg) }, 'قايمة القص', undefined, pageEvidence(svg, cut.stats, 'قايمة القص'));
     }
@@ -1513,7 +1651,8 @@ export async function sheetPdf(
     // The report is as many pages as its rules need. One page held the whole list and drew the rest past the foot of
     // the sheet: the rules that did not fit were never printed, and the ones that half-fitted printed on the edge.
     const reportSvgs: string[] = [];
-    for (const svgPage of preflightPages(p, pf, undefined, over)) reportSvgs.push(await bakeHeaderLine(await fitPage(svgPage, 'تقرير الفحص')));
+    const reportStatus = st('تقرير الفحص قبل التصدير', { kind: 'report' });
+    for (const svgPage of preflightPages(p, pf, undefined, over)) reportSvgs.push(await bakeHeaderLine(await fitPage(svgPage, 'تقرير الفحص', 8, undefined, reportStatus)));
     const reps: Array<Awaited<ReturnType<typeof raster>>> = [];
     for (const svgPage of reportSvgs) reps.push(await raster(svgPage, RASTER_PX, 'image/jpeg'));
     // Backwards, because every page of the report goes in front of the ones already there, in its own order.
@@ -1529,7 +1668,16 @@ export async function sheetPdf(
     reportEvidence = pageEvidence(reportSvgs[0]!, reps[0]!.stats, 'تقرير الفحص قبل التصدير');
   }
   // The index, at the front: it is page 1, so every other page is its own position in this list plus one.
-  const indexPage = await fitPage(indexSvg(p, indexEntries(labels)), 'الفهرس');
+  // The index states the set's own count: how many of its drawing pages can be built from. It is the one page a reader
+  // looks at first, and «٢ من ٣٦» is the number that says whether the set is ready — computed here from the statuses of
+  // the pages that were actually made, so it cannot disagree with the pages behind it.
+  const drawings = pageStatuses.filter((s) => s.status.state !== 'reference');
+  const readyPages = drawings.filter((s) => s.status.state === 'ready').length;
+  const indexStatus = {
+    line: `من ${drawings.length} صفحة رسم: ${readyPages} قابلة للتنفيذ · ${drawings.length - readyPages} استرشادية`,
+    state: 'reference' as const,
+  };
+  const indexPage = await fitPage(indexSvg(p, indexEntries(labels)), 'الفهرس', 8, undefined, indexStatus);
   const index = await raster(indexPage, RASTER_PX, 'image/jpeg');
   // The index declares its scale like every other page: without `pageOf` the PDF gave it a default A4 sheet and cut
   // its second line off the right-hand edge.
