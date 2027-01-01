@@ -1283,7 +1283,7 @@ export async function sheetPdf(
   const blocked = unexplainedBlocks(p, over);
   if (blocked.length) {
     const why = blocked.slice(0, 5).map((r) => `${r.rule}. ${r.titleAr}${r.messageAr ? ` — ${r.messageAr}` : ''}`).join(' · ');
-    throw new Error(`التصدير متوقف: ${blocked.length} قاعدة مانعة بدون تجاوز صريح — ${why}`);
+    throw new Error(`التصدير متوقف: ${blocked.length} قاعدة مانعة بدون تجاوز صريح — ${why}. عدّل المشروع ليعدّي القاعدة، أو أكّد «صدّر على أي حال» من زر التصدير.`);
   }
   // The mark says the two things a craftsman needs from a page that can be separated from its report: that this set
   // was exported past a blocking rule, and where the rules are written out. Rule numbers are the app's language, not

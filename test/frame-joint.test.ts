@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CUT_END_BUTT, CUT_END_MITRE, cutRows, leafSash, ALU_SECTION } from '../src/core/aluminium';
 import { DEFAULT_SETTINGS } from '../src/core/types';
-import { createProject } from '../src/model/project';
+import { createProject, migrateProject } from '../src/model/project';
+import { cutListPages } from '../src/render2d/cutListSvg';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Project } from '../src/core/types';
 
 /**
  * «العارضة كانت بتتحسب ناقصة ١٠٠ مم» — a mitred rail runs the leaf's full width and meets the upright in the corner; a
@@ -38,4 +42,33 @@ test('the infill does not change with the joint', () => {
 test('a new project mitres, and the choice is saved with it', () => {
   assert.equal(DEFAULT_SETTINGS.frameJoint, 'mitre45');
   assert.equal(createProject({ name: 't', width: 3000, length: 2400 }).settings?.frameJoint, 'mitre45');
+});
+
+test('a glass pane is cut under the opening by the clearance; a board is not', () => {
+  const glass = cutRows(600, 720, 'x', ALU_SECTION, 'glass', 4, 'mitre45', 2).find((r) => r.bar === 'زجاج')!;
+  const board = cutRows(600, 720, 'x', ALU_SECTION, 'panel', 18, 'mitre45', 2).find((r) => r.bar === 'بانل')!;
+  const bare = cutRows(600, 720, 'x', ALU_SECTION, 'glass', 4, 'mitre45', 0).find((r) => r.bar === 'زجاج')!;
+  assert.equal(bare.widthMm! - glass.widthMm!, 2, 'two millimetres off the width');
+  assert.equal(bare.lengthMm - glass.lengthMm, 2, 'two millimetres off the height');
+  assert.equal(glass.clearanceMm, 2, 'the row carries the clearance the sheet prints');
+  assert.equal(board.clearanceMm, undefined, 'a board takes no clearance');
+  assert.equal(glass.lengthMm, cutRows(600, 720, 'x', ALU_SECTION, 'glass', 4, 'butt90', 2).find((r) => r.bar === 'زجاج')!.lengthMm, 'the joint does not move the pane');
+});
+
+test('the head of the cut list states the convention it cut to', () => {
+  const base = migrateProject(JSON.parse(readFileSync(join(process.cwd(), 'test', 'fixtures', 'user-kitchen-4100x3600.kcad.json'), 'utf8'))) as Project;
+  const mitre = cutListPages({ ...base, settings: { ...(base.settings ?? { windowClearance: 0, minUnitWidth: 200 }), frameJoint: 'mitre45', glassClearanceMm: 2 } }).join('');
+  const butt = cutListPages({ ...base, settings: { ...(base.settings ?? { windowClearance: 0, minUnitWidth: 200 }), frameJoint: 'butt90', glassClearanceMm: 2 } }).join('');
+  // The line is bidi-processed before it is drawn, so the Latin word and the figure may swap places: the test asks
+  // that both are there, not that they are adjacent.
+  const plain = (x: string): string => x.replace(/[\u2066-\u2069]/g, '');
+  const m = plain(mitre);
+  const b = plain(butt);
+  assert.match(m, /تجميع الإطارات/);
+  assert.match(m, /mitre/);
+  assert.match(m, /٤٥/);
+  assert.match(b, /connector/);
+  assert.match(b, /٩٠/);
+  assert.match(m, /الأطوال من الطرف للطرف/);
+  assert.match(m, /خلوص/);
 });

@@ -168,12 +168,14 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
  * the uprights, then all the rails, and it only carries the page it is working from.
  */
 export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
+  // The head of the list states how the frames are joined: the project's setting, printed where it is read.
+  const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
   const barMm = opt.barMm ?? STANDARD_BAR_MM;
   const sections = cutListSections(p, barMm);
   const today = opt.date ?? new Date();
   const width = 3000;
   const rowH = 92;
-  const head = 380;
+  const head = 470;
   const foot = 200;
   const COLS = 3;
   const blockW = width / COLS;
@@ -205,6 +207,10 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     out.push(cell(0, 0.5 * COLS, 90, `${opt.title ?? 'قايمة قطع البارات'} — ${SECTION_TITLE[sec.piece]}`, 76, 700));
     out.push(cell(0, 0.5 * COLS, 160, bidi(`البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم · صفحة ${si + 1} من ${sections.length}`), 40, 400, '#3b4652'));
     out.push(cell(0, 0.5 * COLS, 232, DESIGN_ONLY_AR, 50, 700, '#B4552A'));
+    // «Whatever you use, write it at the top of the list so nobody has to guess» (the committee, 1 Jan): how the frames
+    // are joined and how a length is measured, both read off the project's own settings, never a constant.
+    out.push(cell(0, 0.5 * COLS, 306, bidi(`تجميع الإطارات: ${joint === 'mitre45' ? '٤٥° mitre' : '٩٠° connector'} · الأطوال من الطرف للطرف (long point to long point)`), 40, 700, '#24303a'));
+    out.push(cell(0, 0.5 * COLS, 366, bidi(`الحشو: محسوب بخلوص ${fmtMm(p.settings?.glassClearanceMm ?? 2)} مم — راجع خلوص ورشتك`), 40, 400, '#3b4652'));
     const heads = ['البار', 'العرض × الطول', 'العدد', 'الزاوية', 'الضلف'];
     const fx = [0.91, 0.70, 0.51, 0.32, 0.12];
     // The first row starts clear of the header line: at 40 the header sat on top of it.
@@ -218,7 +224,9 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
       if (block > 0 && row === 0) heads.forEach((h, k) => out.push(cell(block, fx[k]!, top - 50, h, 30, 700, '#3b4652')));
       // The thickness rides in the size cell, in front of the size: «6 مم · 846 × 495». A sixth column in a five-column
       // block would squeeze «العرض × الطول» off its own header, and the shop needs the number more than the column.
-      const size = [r.thicknessMm ? `${fmtMm(r.thicknessMm)} مم` : '', r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm)]
+      // A pane's size carries the clearance it was cut under: it is the difference between the number on the list and
+      // the opening he measures, and a fitter who does not see it cuts to the opening.
+      const size = [r.thicknessMm ? `${fmtMm(r.thicknessMm)} مم` : '', r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm), r.clearanceMm ? `خلوص ${fmtMm(r.clearanceMm)} مم` : '']
         .filter((x) => x.length > 0).join(' · ');
       out.push(cell(block, fx[0]!, yy, r.bar));
       out.push(cell(block, fx[1]!, yy, size));

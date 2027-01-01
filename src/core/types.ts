@@ -316,9 +316,16 @@ export interface ProjectSettings {
    * on every page of the set.
    */
   overrides?: Array<{ rule: number; at: string }>;
+  /**
+   * The clearance a glass pane is cut under, mm off each dimension, so it can move in the rebate without loading it.
+   * Zero is the app's old behaviour and a pane cut to the opening: glass that has to be pressed in is glass that
+   * cracks, and a pane cut 2 mm small is a pane the fitter can set. The sheet prints the clearance beside the size,
+   * because it is the difference between the number on the list and the number he measures.
+   */
+  glassClearanceMm?: number;
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45' };
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45', glassClearanceMm: 2 };
 
 /**
  * A pillar standing in the room, mm in the room's own coordinates.

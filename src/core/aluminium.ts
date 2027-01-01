@@ -115,6 +115,8 @@ export type CutPiece = 'قائمة' | 'عارضة' | 'زجاج' | 'بانل' | '
 
 /** One line of the cut list: a piece, how long it is cut, how many, and how its ends are cut. */
 export interface CutRow {
+  /** The clearance a glass pane was cut under, mm, when it has one: the sheet prints it beside the size. */
+  clearanceMm?: number;
   /** The leaf the piece belongs to, as the sheet names it: the unit and the leaf's place in it. */
   label: string;
   /** Which piece: an upright, a rail, or the infill the two hold. */
@@ -155,6 +157,8 @@ export function cutRows(
   thicknessMm?: number,
   /** How the corners are cut. Mitred, the rail runs the leaf's full width; butted, it sits between the uprights. */
   joint: FrameJoint = DEFAULT_FRAME_JOINT,
+  /** The clearance a glass pane is cut under, mm off each dimension. A board takes none. */
+  clearanceMm = 0,
 ): CutRow[] {
   if (!(leafW >= MIN_SASH_W) || !(leafH > 0)) return [];
   const sash = leafSash(leafW, leafH, s);
@@ -170,11 +174,15 @@ export function cutRows(
   // The infill is cut to the REBATE, not to the opening: it runs behind the bars by the rebate on every side. This is
   // the first thing a workshop asks for, and it is the one size that cannot be measured off the elevation.
   if (sash.pane.w > 0 && sash.pane.h > 0) {
+    // A pane is cut under the opening by the clearance the project keeps: glass that has to be pressed into a rebate is
+    // glass that cracks, and a solid board takes no clearance at all. The list prints the number it cut to.
+    const clear = face === 'glass' ? Math.max(0, clearanceMm) : 0;
     rows.push({
       label,
       bar: face === 'glass' ? 'زجاج' : 'بانل',
-      lengthMm: Math.round(sash.pane.h),
-      widthMm: Math.round(sash.pane.w),
+      lengthMm: Math.round(sash.pane.h - clear),
+      widthMm: Math.round(sash.pane.w - clear),
+      ...(clear > 0 ? { clearanceMm: clear } : {}),
       ...(thicknessMm && thicknessMm > 0 ? { thicknessMm } : {}),
       count: 1,
       endCut: CUT_END_SQUARE,
