@@ -1189,7 +1189,17 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     out.push('</g>');
   }
 
-  // An elevation is what he sees standing in the room looking at that wall, so along=0 is on his RIGHT.
+  // The elevation is drawn as the wall seen from OUTSIDE the room, which is the mirror of the plan: the unit that
+  // stands at the wall's start (along=0) is at the plan's left and at the elevation's RIGHT, and the page says so in
+  // the facing line («اللي في المسقط على يمين الحيطة بيظهر هنا على شمالها»).
+  //
+  // This comment used to say the opposite - «what he sees standing in the room looking at that wall» - and it was
+  // wrong: a person inside the room sees the plan's left on his left, and the drawing puts it on his right. Measured
+  // on gate-mirror4-3000x2400 (plan p4: `600 | 2400` with the unit at the left; wall 1: `200 | 800 | 2000` with the
+  // window at the left and `2400 | 600` with the unit at the right). The drawing and the facing line agree with each
+  // other; only this comment disagreed, and a comment that describes behaviour the code does not have stops the next
+  // person from reading the code at all. Which side the owner wants is his call (owner asked, 1 Jan) - until he
+  // answers, the drawing stays exactly as it is.
   // The drawing is built in wall coordinates and mirrored inside the svg; each text element is flipped back
   // about its own anchor so the words and numbers stay upright and readable.
   // The note goes at the top of the sheet, above the dimension chains, so it is the first thing read and it

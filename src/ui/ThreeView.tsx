@@ -3454,7 +3454,10 @@ export function ThreeView({
           // draw call. The unit is not in the key because it does not have to be - `visibilitySig` puts the set of
           // visible parts into the merge key, so hiding a unit rebuilds the merge without that unit in it, and the
           // unit stays hidden in this mode exactly as it stays hidden in the drawing.
-          const named = /^(ceiling|led-strips|sky-|glow|contact-ao|ao-skirt|ceil-grad)/.test(m.name);
+          // `splash-` is here for a measured reason: a splashback is hidden per frame by the cut-wall rule, so one
+          // splash cap sharing a material with the bay posts took the whole group down with it - 32 parts came back
+          // into the frame on every frame, and 31 posts were 31 draw calls because of one cap.
+          const named = /^(ceiling|led-strips|sky-|glow|contact-ao|ao-skirt|ceil-grad|splash-)/.test(m.name);
           if (named) continue;
           const g = gm.index ? gm.toNonIndexed() : gm.clone();
           g.applyMatrix4(m.matrixWorld);
@@ -3976,6 +3979,19 @@ export function ThreeView({
       }),
       // Measuring switch: what the merge decided, group by group. A group drawn merged while some of its parts were
       // hidden is the case that draws more than the unmerged drawing, and this is how that is found.
+      reverted: () => mergeGroups.current.filter((g) => !g.obj.visible).map((g) => ({
+        parts: g.members.length,
+        hidden: g.members.filter((m) => !m.visible).map((m) => m.name).slice(0, 6),
+        inScene: g.members.filter((m) => m.parent !== null).length,
+      })),
+      matOf: (name: string) => {
+        const m = meshes.current.get(name);
+        if (!m) return null;
+        const mm = m.material as THREE.MeshStandardMaterial;
+        const im = mm.map?.image as { width?: number; height?: number } | undefined;
+        return { type: mm.type, colour: mm.color ? mm.color.getHexString() : null, img: im ? `${im.width}x${im.height}` : null,
+          rough: mm.roughness, metal: mm.metalness, op: mm.opacity, trans: mm.transparent === true, blending: mm.blending };
+      },
       drawTally: () => {
         const t: Record<string, number> = {};
         const walk = (o: THREE.Object3D, vis: boolean): void => {
