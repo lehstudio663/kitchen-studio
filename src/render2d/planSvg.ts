@@ -507,6 +507,17 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // runs past its own wall used to land under a chain number, and two numbers on top of each other on a drawing a
   // client reads is a wrong drawing, not a crowded one.
   const roomLabels: Box[] = [];
+  // Every text already drawn on this plan claims its space before a badge is placed. A caption drawn by the drawing
+  // itself — the amber «1000/1100» between two runs — carried no kind and registered nowhere, so a badge printed over
+  // it and the workshop read «1000/1» and a badge. The ink is on the page before the badges are: the badges go round it.
+  {
+    const box = (cx: number, cy: number, w: number, h: number): Box => ({ x0: cx - w / 2, y0: cy - h, x1: cx + w / 2, y1: cy + h * 0.28 });
+    for (const m of out.join('').matchAll(/<text x="([\d.-]+)" y="([\d.-]+)" font-size="([\d.]+)"[^>]*>([^<]{1,24})<\/text>/g)) {
+      const x = Number(m[1]), y = Number(m[2]), fs = Number(m[3]), t = m[4] ?? '';
+      if (!t.trim()) continue;
+      roomLabels.push(box(x, y, Math.max(fs * 0.5, t.length * fs * 0.56), fs * 0.78));
+    }
+  }
   for (const f2 of labelPass) f2();
   for (const f2 of wallLabelPass) f2();
 
