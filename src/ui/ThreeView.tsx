@@ -755,7 +755,6 @@ export function ThreeView({
   /** One warm lamp per glazed bay: a shelf lights the glasses under it, and an emissive mesh lights nothing. */
   const bayLights = useRef(new Map<string, THREE.PointLight>());
   const skyOut = useRef(new Map<string, { x: number; y: number }>());
-  const skyNear = useRef(new Map<string, boolean>());
   const brushed = useRef<THREE.Texture | null>(null);
   const stone = useRef<THREE.Texture | null>(null);
   const skyTex = useRef<THREE.Texture | null>(null);
@@ -1313,13 +1312,14 @@ export function ThreeView({
       for (const m of exportCulled.current) m.visible = true;
       exportCulled.current.clear();
     }
-    // A sky card is only seen from inside the room, through its own opening. From outside it is a pane of sky
-    // standing where the wall was cut away, which is what read as a pale slab lying across the floor.
+    // A sky card is only seen from inside the room, through its own opening. The live camera's signed distance from
+    // the opening's outward normal answers that on every draw: no cached paper-cutaway result, which could have been
+    // decided before the preset put the camera on its final side of the wall.
     for (const [id, m] of sky.current) {
       const out = skyOut.current.get(id);
       if (!out) continue;
       const dot = (c.position.x - m.position.x) * out.x + (c.position.z - m.position.z) * out.y;
-      m.visible = !skyNear.current.get(id) && dot < 0;
+      m.visible = dot < 0;
     }
     // A pane of glass belongs to the inside of the room. The sheet's page stands outside it, to see the whole kitchen,
     // and from there the window's glass sat between the camera and the drawing and washed the frame grey - measured in
@@ -1647,7 +1647,6 @@ export function ThreeView({
       }
       for (const o of openings) {
         if (isDoorway(o)) { const dead = sky.current.get(o.id); if (dead) { s.remove(dead); dead.geometry.dispose(); disposeMaterial(dead.material as THREE.Material | THREE.Material[]); sky.current.delete(o.id); } continue; }
-        const nearOpening = cutaway((o.min.x + o.max.x) / 2, (o.min.y + o.max.y) / 2);
         const w = mm(o.max.x - o.min.x), d = mm(o.max.y - o.min.y), h = mm(o.max.z - o.min.z);
         const thinX = w < d;
         const px = mm((o.min.x + o.max.x) / 2), pz = planZ((o.min.y + o.max.y) / 2), py = mm((o.min.z + o.max.z) / 2);
@@ -1692,7 +1691,6 @@ export function ThreeView({
           const vx = cx0 - roomMid.x, vy = cy0 - roomMid.y;
           const len = Math.hypot(vx, vy) || 1;
           skyOut.current.set(o.id, { x: vx / len, y: vy / len });
-          skyNear.current.set(o.id, nearOpening);
         }
         // The card is the opening's own size, not 600 mm bigger: the extra was hidden behind the wall, so the pane
         // showed the middle of the gradient and never the blue at the top of it.
@@ -3530,9 +3528,7 @@ export function ThreeView({
         }
       }
     }
-    // The drawing's two overall chains come off with the drawing. This used to sit inside the `if (drawing)` branch,
-    // so a mode that is not a drawing never removed them: «ملوّن» carried 4100 and 3600 on the floor of a coloured
-    // picture, measured in a screenshot of this very kitchen (720x1600 device pixels, 360x800 CSS at DPR 2).
+    // Rebuild the room's overall size chains on each mode pass. Removing the old group first prevents stale or duplicate labels when modes change.
     {
       const staleDims = s.getObjectByName('tech-dims');
       if (staleDims) {
@@ -3550,60 +3546,55 @@ export function ThreeView({
         });
       }
     }
+    if (mode === 'technical' || mode === 'flat') {
+      // The room's overall sizes stay visible in both the engineering drawing and the coloured 3D view.
+      const grp = new THREE.Group();
+      grp.name = 'tech-dims';
+      const bx0 = mm(data.bounds.minX), bx1 = mm(data.bounds.maxX);
+      const bz0 = planZ(data.bounds.minY), bz1 = planZ(data.bounds.maxY);
+      const zOff = bz1 + 0.5, xOff = bx0 - 0.5;
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x111111 });
+      const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
+        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz)]);
+        grp.add(new THREE.Line(g, lineMat));
+      };
+      seg(bx0, 0.02, zOff, bx1, 0.02, zOff);
+      seg(bx0, 0.02, zOff - 0.14, bx0, 0.02, zOff + 0.14);
+      seg(bx1, 0.02, zOff - 0.14, bx1, 0.02, zOff + 0.14);
+      seg(xOff, 0.02, bz0, xOff, 0.02, bz1);
+      seg(xOff - 0.14, 0.02, bz0, xOff + 0.14, 0.02, bz0);
+      seg(xOff - 0.14, 0.02, bz1, xOff + 0.14, 0.02, bz1);
+      // Keep the number facing the eye so a dimension never has to be read upside down.
+      const num = (text: string, x: number, z: number): void => {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 64;
+        const g2 = c.getContext('2d');
+        if (!g2) return;
+        g2.clearRect(0, 0, 256, 64);
+        g2.font = 'bold 44px sans-serif';
+        g2.textAlign = 'center';
+        g2.textBaseline = 'middle';
+        g2.lineWidth = 8;
+        g2.strokeStyle = '#ffffff';
+        g2.strokeText(text, 128, 34);
+        g2.fillStyle = '#111111';
+        g2.fillText(text, 128, 34);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+        sp.position.set(x, 0.22, z);
+        sp.scale.set(0.9, 0.225, 1);
+        grp.add(sp);
+      };
+      num(`${Math.round(data.bounds.maxX - data.bounds.minX)}`, (bx0 + bx1) / 2, zOff + 0.18);
+      num(`${Math.round(data.bounds.maxY - data.bounds.minY)}`, xOff - 0.2, (bz0 + bz1) / 2);
+      s.add(grp);
+    }
     if (drawing) {
       // «صفر ظلال»: the ambient band along the foot of every wall is a shadow baked as a gradient, and on the drawing
       // it is a grey smear under a line that is meant to be read with a rule. It comes off with the colour.
       const aoSkirt = s.getObjectByName('ao-skirt');
       if (aoSkirt) aoSkirt.visible = false;
-      // «المقاسات موجودة»: a workshop drawing carries the room's own overall sizes, so the drawing does. Two chains on
-      // the floor - the width in front of the room, the depth beside it - with the model's own millimetres on them, and
-      // ticks at the ends the way a draughtsman ends a dimension line. Built here and taken off above, every switch.
-      {
-        if (mode === 'technical') {
-          const grp = new THREE.Group();
-          grp.name = 'tech-dims';
-          const bx0 = mm(data.bounds.minX), bx1 = mm(data.bounds.maxX);
-          const bz0 = planZ(data.bounds.minY), bz1 = planZ(data.bounds.maxY);
-          const zOff = bz1 + 0.5, xOff = bx0 - 0.5;
-          const lineMat = new THREE.LineBasicMaterial({ color: 0x111111 });
-          const seg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
-            const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, ay, az), new THREE.Vector3(bx, by, bz)]);
-            grp.add(new THREE.Line(g, lineMat));
-          };
-          seg(bx0, 0.02, zOff, bx1, 0.02, zOff);
-          seg(bx0, 0.02, zOff - 0.14, bx0, 0.02, zOff + 0.14);
-          seg(bx1, 0.02, zOff - 0.14, bx1, 0.02, zOff + 0.14);
-          seg(xOff, 0.02, bz0, xOff, 0.02, bz1);
-          seg(xOff - 0.14, 0.02, bz0, xOff + 0.14, 0.02, bz0);
-          seg(xOff - 0.14, 0.02, bz1, xOff + 0.14, 0.02, bz1);
-          // The number is drawn on a card of its own, always facing the eye: a dimension that turns away from the camera
-          // is a number he has to rotate the room to read.
-          const num = (text: string, x: number, z: number): void => {
-            const c = document.createElement('canvas');
-            c.width = 256; c.height = 64;
-            const g2 = c.getContext('2d');
-            if (!g2) return;
-            g2.clearRect(0, 0, 256, 64);
-            g2.font = 'bold 44px sans-serif';
-            g2.textAlign = 'center';
-            g2.textBaseline = 'middle';
-            g2.lineWidth = 8;
-            g2.strokeStyle = '#ffffff';
-            g2.strokeText(text, 128, 34);
-            g2.fillStyle = '#111111';
-            g2.fillText(text, 128, 34);
-            const tex = new THREE.CanvasTexture(c);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-            sp.position.set(x, 0.22, z);
-            sp.scale.set(0.9, 0.225, 1);
-            grp.add(sp);
-          };
-          num(`${Math.round(data.bounds.maxX - data.bounds.minX)}`, (bx0 + bx1) / 2, zOff + 0.18);
-          num(`${Math.round(data.bounds.maxY - data.bounds.minY)}`, xOff - 0.2, (bz0 + bz1) / 2);
-          s.add(grp);
-        }
-      }
       // A window keeps its glass, but glass on white paper is nothing: a light blue-grey tint is what makes the
       // pane read as a pane in his reference drawing instead of a blank panel in the wall. The two line weights and
       // the outlines themselves are the paint pass's (`three/presentation.ts`), which is where a switch can reach
@@ -4529,13 +4520,16 @@ export function ThreeView({
        */
       /** The sky cards, which live in their own map and so are invisible to mats(). A window with no sky in it is
        *  either a card that was never built, one that is hidden, or one placed where the glass does not look. */
-      skies: () => [...sky.current.entries()].map(([id, m]) => ({
-        id, visible: m.visible, type: (m.material as THREE.Material)?.type ?? null,
-        pos: m.position.toArray().map((n) => +n.toFixed(2)),
-        scale: m.scale.toArray().map((n) => +n.toFixed(2)),
-        rot: [+m.rotation.x.toFixed(2), +m.rotation.y.toFixed(2), +m.rotation.z.toFixed(2)],
-        inScene: m.parent === scene.current,
-      })),
+      skies: () => [...sky.current.entries()].map(([id, m]) => {
+        const out = skyOut.current.get(id) ?? null;
+        return {
+          id, visible: m.visible, type: (m.material as THREE.Material)?.type ?? null,
+          pos: m.position.toArray().map((n) => +n.toFixed(2)),
+          scale: m.scale.toArray().map((n) => +n.toFixed(2)),
+          rot: [+m.rotation.x.toFixed(2), +m.rotation.y.toFixed(2), +m.rotation.z.toFixed(2)],
+          inScene: m.parent === scene.current,
+        };
+      }),
       mats: () => [...meshes.current.entries()].map(([id, m]) => {
         const mat = m.material as THREE.MeshStandardMaterial;
         return {
