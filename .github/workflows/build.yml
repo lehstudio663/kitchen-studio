@@ -37,6 +37,14 @@ jobs:
           python3 -m http.server 8099 --directory dist &
           sleep 2
           node test/browser/smoke.mjs
+      - name: Upload smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-shots
+          path: test/browser/smoke-shots/*.png
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
