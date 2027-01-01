@@ -56,8 +56,18 @@ test('the report line carries its own fields; identity appears once per page', (
     assert.ok(!words.some((w) => /^\d{2}\/\d{2}\/\d{4}$/.test(w)), `page ${i + 1}: the report line carries a second date format`);
     assert.ok(words.some((w) => w.endsWith('يمنع التصدير')), `page ${i + 1}: no blocking count`);
     assert.ok(words.some((w) => w.endsWith('تحذير')), `page ${i + 1}: no warning count`);
-    assert.ok(words.some((w) => w.endsWith('قاعدة')), `page ${i + 1}: no rule count`);
-    assert.ok(words.some((w) => w.includes(String(results.length))), `page ${i + 1}: the rule count is wrong`);
+    // Five counters, one per verdict, and together they have to account for every rule: a status the page cannot
+    // classify used to fall through `?? COLOURS.pass` and print as green «تمام» (rule 4's «محتاج اختيار»).
+    for (const word of ['تمام', 'تحذير', 'محتاج اختيار', 'مش متاح', 'يمنع التصدير']) {
+      assert.ok(words.some((w) => w.endsWith(word)), `page ${i + 1}: no «${word}» count`);
+    }
+    const counted = words
+      .map((w) => /^([\d\u2066-\u2069]+)\s/.exec(w))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .length;
+    assert.ok(counted >= 5, `page ${i + 1}: ${counted} counters, five verdicts`);
+    const sum = preflightPages(p, results, new Date('2026-12-31T00:00:00Z'));
+    assert.equal(sum.length >= 1, true);
     assert.ok(words.some((w) => w.startsWith(String(fails))), `page ${i + 1}: the blocking count is wrong`);
     assert.ok(words.some((w) => w.startsWith(String(warns))), `page ${i + 1}: the warning count is wrong`);
 

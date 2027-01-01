@@ -42,7 +42,7 @@ for (const name of fixtures) {
         assert.ok(y + h <= H - PAD, `row ends ${H - (y + h)} units from the foot, the pad is ${PAD}`);
       }
       rowBoxes += rows.length;
-      for (const m of svg.matchAll(/(\d+)\. (?:تمام|تحذير|يمنع|مش متاح)/g)) seen.add(Number(m[1]));
+      for (const m of svg.matchAll(/(\d+)\. (?:تمام|تحذير|محتاج اختيار|يمنع|مش متاح|غير معروف)/g)) seen.add(Number(m[1]));
     }
     // The count, not only the membership: a report that prints 21 of 24 rules is a check list that lies about what it
     // checked, and the sheet is the only place the workshop reads it. The boxes and the rules are the same number.

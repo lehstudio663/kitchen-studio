@@ -1,5 +1,5 @@
 import { bidi } from '../core/format';
-import { preflight, ruleTitle, type RuleResult } from '../core/preflight';
+import { preflight, ruleTitle, type RuleResult, type RuleStatus } from '../core/preflight';
 import type { Project } from '../core/types';
 
 /**
@@ -36,12 +36,36 @@ const WORD = 60;
 const LINE = 78;
 /** The verdict column on the right: the page reads right to left. */
 const VERDICT_W = 620;
-const COLOURS: Record<string, { ink: string; bg: string; word: string }> = {
+/**
+ * Every verdict a rule can carry, and the word the paper prints for it.
+ *
+ * Typed `Record<RuleStatus, ...>` on purpose: the table used to be `Record<string, ...>` and `COLOURS[r.status] ??
+ * COLOURS.pass` turned a status nobody had drawn — «محتاج اختيار», rule 4's own verdict — into a green «تمام». A
+ * decision the designer had not made printed as one he had. Now a status added to the model is a compile error here,
+ * and a status that arrives at runtime and is not in this table prints «غير معروف» in the refusal's red, never green.
+ */
+type Verdict = { ink: string; bg: string; word: string };
+const VERDICTS: Record<RuleStatus, Verdict> = {
   pass: { ink: '#15803d', bg: '#eef7ee', word: 'تمام' },
   warn: { ink: '#b45309', bg: '#fffbeb', word: 'تحذير' },
-  fail: { ink: '#b91c1c', bg: '#fdecec', word: 'يمنع' },
+  // Neutral, and neither green nor red: «محتاج اختيار» is not a defect, it is a decision the designer still owes the
+  // sheet. Blue reads as «do this» on the same page where red reads as «this is wrong».
+  need: { ink: '#1d4ed8', bg: '#eef3fd', word: 'محتاج اختيار' },
   nodata: { ink: '#6b7280', bg: '#f4f4f5', word: 'مش متاح' },
+  fail: { ink: '#b91c1c', bg: '#fdecec', word: 'يمنع' },
 };
+/** A status this page has never been taught is not a pass: it prints «غير معروف», in the refusal's own red. */
+const UNKNOWN_VERDICT: Verdict = { ink: '#b91c1c', bg: '#fdecec', word: 'غير معروف' };
+/** The verdict for a status, including the ones this page does not know. Exported so a test can ask it directly. */
+export const verdictOf = (status: string): Verdict =>
+  (VERDICTS as Record<string, Verdict | undefined>)[status] ?? UNKNOWN_VERDICT;
+/** The five counters the report prints, and whether they account for every rule. */
+export function verdictCounts(results: RuleResult[]): { pass: number; warn: number; need: number; nodata: number; fail: number; sum: number; total: number; complete: boolean } {
+  const n = (s: RuleStatus): number => results.filter((r) => r.status === s).length;
+  const pass = n('pass'), warn = n('warn'), need = n('need'), nodata = n('nodata'), fail = n('fail');
+  const sum = pass + warn + need + nodata + fail;
+  return { pass, warn, need, nodata, fail, sum, total: results.length, complete: sum === results.length };
+}
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -123,11 +147,10 @@ function wrap(text: string, width: number, size = WORD): string[] {
  * header.
  */
 export function preflightPages(p: Project, results: RuleResult[] = preflight(p), date = new Date(), overridden: number[] = []): string[] {
-  const fails = results.filter((r) => r.status === 'fail').length;
-  const warns = results.filter((r) => r.status === 'warn').length;
+  const counts = verdictCounts(results);
   const noteW = W - PAD * 2 - VERDICT_W - 60;
   const rows = results.map((r) => {
-    const c = COLOURS[r.status] ?? COLOURS.pass!;
+    const c = verdictOf(r.status);
     const body = r.messageAr ? `${r.titleAr} — ${r.messageAr}` : r.titleAr;
     const lines = wrap(body, noteW);
     // The row is as tall as the words in it. A fixed row height with a floor-lifted face is the fault this replaces.
@@ -169,11 +192,16 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
   // «Kitchen · 01/01/2027» underneath it - two dates for one day on a workshop sheet. The block says what THIS page
   // is: the verdicts, the counts, and which report page it is. The identification is the header line's job, on all
   // sixty-four pages, once. (Owner, 1 Jan: «مفيش حاجة اسمها الاسم يتكرر مرتين بتنسيقين تاريخ».)
+  // Five counters, one per verdict, and a rule the page cannot classify is counted too — the line has to account for
+  // every rule, or the sheet says «twenty-six rules» over a list that printed fewer.
   const subFields: string[] = [
-    `${pin(fails)} يمنع التصدير`,
-    `${pin(warns)} تحذير`,
-    `${pin(results.length)} قاعدة`,
+    `${pin(counts.pass)} تمام`,
+    `${pin(counts.warn)} تحذير`,
+    `${pin(counts.need)} محتاج اختيار`,
+    `${pin(counts.nodata)} مش متاح`,
+    `${pin(counts.fail)} يمنع التصدير`,
   ];
+  if (!counts.complete) subFields.push(`${pin(counts.total - counts.sum)} غير معروف`);
   return pages.map((rowsOnPage, index) => {
     const out: string[] = [];
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
