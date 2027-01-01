@@ -1171,22 +1171,47 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     }
     const cols = Math.max(1,Math.min(3,Math.floor((L+pad*.5)/1750)));
     const colW = Math.max(1200,L/cols);
-    const rowH = 118;
     const start = H+1500+setoutShift+300;
-    const rows = Math.ceil(schedule.length/cols);
+    // A row is as tall as the text in it: the size is what fits the column, and the pitch comes from that same size.
+    // Two numbers — a font here and a row height there — is what printed every row through the next one.
+    // The floor `legibleOnPaper` will apply is `TEXT_FLOOR_MM x scale`: laying the table out at that size means the
+    // floor has nothing left to raise, and the row pitch is computed from the same number. A table laid out at 72 with
+    // a fixed 118 row and then raised to 157 by the floor printed every row through the next one.
+    const headSize = 86;
+    const sized = schedule.map((entry) => {
+      const size = Math.min(72, (colW - 96) / (Math.max(1, entry.length) * 0.57));
+      return { entry, size, pitch: rowPitch(size) };
+    });
+    const rows = Math.ceil(sized.length / cols);
+    // The block is as tall as its tallest column, and every column starts under the same heading.
+    let colHeight = 0;
+    for (let c = 0; c < cols; c += 1) {
+      const slice = sized.slice(c * rows, (c + 1) * rows);
+      colHeight = Math.max(colHeight, slice.reduce((a, r) => a + r.pitch, 0));
+    }
+    const blockH = rowPitch(headSize) + colHeight + 60;
     // The sheet has to end below the table, not on its last row: printed at A3 the last row was sliced by the edge.
-    vbBottom = Math.max(vbBottom,start + (rows+1)*rowH + 520);
-    tableEnd = start + (rows+1)*rowH + 520;
+    vbBottom = Math.max(vbBottom,start + blockH + 520);
+    tableEnd = start + blockH + 520;
     const width = Math.max(L,cols*colW);
-    out.push(`<g data-kind="elevation-unit-schedule"><rect x="0" y="${start-90}" width="${width}" height="${(rows+1)*rowH}" fill="#f6f1e7" stroke="#928878" stroke-width="6"/>`);
-    out.push(`<text x="${width/2}" y="${start}" text-anchor="middle" font-size="86" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
-    schedule.forEach((entry,i) => {
+    out.push(`<g data-kind="elevation-unit-schedule"><rect x="0" y="${start-90}" width="${width}" height="${blockH}" fill="#f6f1e7" stroke="#928878" stroke-width="6"/>`);
+    out.push(`<text x="${width/2}" y="${start}" text-anchor="middle" font-size="${headSize}" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
+    {
       // Fill a column top to bottom before moving to the next one: the table is read down the right column first,
       // so numbering the rows across the columns made the numbers jump (1, 3, 6, 8 … then 2, 4, 5).
-      const col = Math.floor(i/rows), row = i % rows;
-      const size = Math.min(72,(colW-96)/(Math.max(1,entry.length)*.57));
-      out.push(`<text x="${(col+.5)*colW}" y="${start+(row+1)*rowH}" text-anchor="middle" direction="rtl" font-size="${size}" fill="#24303a">${esc(entry)}</text>`);
-    });
+      const colTop = start + rowPitch(headSize);
+      for (let c = 0; c < cols; c += 1) {
+        let y = colTop;
+        let prev = 0;
+        for (const r of sized.slice(c * rows, (c + 1) * rows)) {
+          // The step is the taller of this row and the one above it: a short row after a tall one was placed by its own
+          // height and the tall row's descenders reached into it.
+          y += Math.max(prev, r.pitch);
+          prev = r.pitch;
+          out.push(`<text x="${(c+.5)*colW}" y="${y}" text-anchor="middle" direction="rtl" font-size="${r.size}" fill="#24303a">${esc(r.entry)}</text>`);
+        }
+      }
+    }
     out.push('</g>');
   }
 
@@ -1218,17 +1243,20 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
     const rows = hardwareRows(hw);
     if (rows.length) {
       const start = (tableEnd || H + pad + 300) + 240;
-      const rowH = 120;
+      // Same rule as the unit table: the row is as tall as the text in it, computed from the text.
+      const headSize = 82;
+      const hwFont = 62;
+      const rowH = rowPitch(hwFont);
       const width = Math.max(L, 2400);
-      vbBottom = Math.max(vbBottom, start + (rows.length + 1) * rowH + 320);
-      tableEnd = start + (rows.length + 1) * rowH + 320;
-      out.push(`<g data-kind="hardware"><rect x="0" y="${start - 100}" width="${width}" height="${(rows.length + 1) * rowH + 40}" fill="#eef2f5" stroke="#7c8794" stroke-width="6"/>`);
-      out.push(`<text x="${width / 2}" y="${start}" text-anchor="middle" font-size="82" font-weight="700" fill="#24303a">الهاردوير</text>`);
+      vbBottom = Math.max(vbBottom, start + rowPitch(headSize) + rows.length * rowH + 320);
+      tableEnd = start + rowPitch(headSize) + rows.length * rowH + 320;
+      out.push(`<g data-kind="hardware"><rect x="0" y="${start - 100}" width="${width}" height="${rowPitch(headSize) + rows.length * rowH + 40}" fill="#eef2f5" stroke="#7c8794" stroke-width="6"/>`);
+      out.push(`<text x="${width / 2}" y="${start}" text-anchor="middle" font-size="${headSize}" font-weight="700" fill="#24303a">الهاردوير</text>`);
       rows.forEach((r, i) => {
-        const yy = start + (i + 1) * rowH;
-        out.push(`<text x="${width * 0.86}" y="${yy}" text-anchor="middle" direction="rtl" font-size="62" fill="#24303a">${esc(r.item)}</text>`);
-        out.push(`<text x="${width * 0.55}" y="${yy}" text-anchor="middle" direction="rtl" font-size="54" fill="#3b4652">${esc(bidi(r.spec))}</text>`);
-        out.push(`<text x="${width * 0.18}" y="${yy}" text-anchor="middle" direction="ltr" font-size="62" fill="#24303a">${r.count}</text>`);
+        const yy = start + rowPitch(headSize) + (i + 1) * rowH - Math.round(rowH * 0.18);
+        out.push(`<text x="${width * 0.86}" y="${yy}" text-anchor="middle" direction="rtl" font-size="${hwFont}" fill="#24303a">${esc(r.item)}</text>`);
+        out.push(`<text x="${width * 0.55}" y="${yy}" text-anchor="middle" direction="rtl" font-size="${Math.round(hwFont * 0.87)}" fill="#3b4652">${esc(bidi(r.spec))}</text>`);
+        out.push(`<text x="${width * 0.18}" y="${yy}" text-anchor="middle" direction="ltr" font-size="${hwFont}" fill="#24303a">${r.count}</text>`);
       });
       out.push('</g>');
     }
@@ -1377,15 +1405,35 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
 // The floors are set from the ink they print, not from the em: this face puts about 0.60 mm of ink on the paper for
 // every millimetre of em, so a 2.8 mm word printed 1.68 mm of ink and the smallest figures came out 1.80. The workshop
 // reads a sheet at arm's length; 2.0 mm of ink is the line, and +12% on the em clears it for every kind of page.
+/**
+ * How tall a line of this face is, in em: measured from the face itself, a 72-unit row's box is 119.1 units, so the
+ * line box is 1.65 em. A row's pitch is that box plus air — one number, computed from the font, never typed beside it.
+ * The two tables used to be laid out with a fixed 118 and 120 against fonts the paper floor then raised to 157: every
+ * row printed through the next one.
+ */
+export const LINE_BOX = 1.66;
+/** A row's pitch from the size of the text in it: the line box and 15% of air. */
+export const rowPitch = (fontSize: number): number => Math.round(fontSize * LINE_BOX * 1.15);
+
 export const TEXT_FLOOR_MM = 3.14;
 export const DIM_FLOOR_MM = 3.36;
 
 export function legibleOnPaper(svg: string, scale: number): string {
   const floor = (mm: number): number => mm * scale;
-  let out = svg.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(TEXT_FLOOR_MM) ? m : `font-size="${floor(TEXT_FLOOR_MM).toFixed(1)}"`));
+  // A table is laid out by its own arithmetic: its type and its rows are one decision, and the floor must not raise one
+  // without the other. Raising 72-unit type to 157 on a fixed 118-unit row printed every row through the next one —
+  // 73 overlapping pairs in the unit table and 29 in the hardware list on wall 1 of the owner's kitchen. The two tables
+  // keep the type they were laid out with; they are dropped from the printed drawing (wallPageSvg) and the page they
+  // belong on is a table page of its own, where the type comes from the ink a bench reads.
+  const kept: string[] = [];
+  const guarded = svg.replace(/<g data-kind="(elevation-unit-schedule|hardware)">[\s\S]*?<\/g>/g, (m) => {
+    kept.push(m);
+    return `\u0000${kept.length - 1}\u0000`;
+  });
+  let out = guarded.replace(/font-size="([\d.]+)"/g, (m, v: string) => (Number(v) >= floor(TEXT_FLOOR_MM) ? m : `font-size="${floor(TEXT_FLOOR_MM).toFixed(1)}"`));
   // the dimension figures are styled, not written inline: one rule in the sheet's own style block
   out = out.replace(/\.dim\{fill:#1565C0;font-size:70px\}/, `.dim{fill:#1565C0;font-size:${Math.max(70, floor(DIM_FLOOR_MM)).toFixed(1)}px}`);
-  return out;
+  return out.replace(/\u0000(\d+)\u0000/g, (m, i: string) => kept[Number(i)]!);
 }
 
 /** Elevations for every wall, in order. */

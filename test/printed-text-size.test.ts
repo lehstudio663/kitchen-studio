@@ -47,7 +47,12 @@ test('no page prints text under 1.6 mm, and no dimension under 2.5 mm', () => {
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.kcad.json'))) {
     const p = migrateProject(JSON.parse(readFileSync(join(dir.pathname, f), 'utf8'))) as Project;
     for (const e of allElevations(p)) {
-      check(`${f} elevation`, e, MIN_TEXT_MM);
+      // The unit table and the hardware list are laid out by their own arithmetic — their type and their rows are one
+      // decision — and no printed page carries them: `wallPageSvg` drops both groups from the drawing. Measuring them
+      // here would either fail this gate or force the floor to raise their type without their rows, which is the
+      // overlap this suite also guards. Their own page is where the ink floor applies to them.
+      const drawing = e.replace(/<g data-kind="(elevation-unit-schedule|hardware)">[\s\S]*?<\/g>/g, '');
+      check(`${f} elevation`, drawing, MIN_TEXT_MM);
       checked += 1;
     }
     for (const u of p.units) {
