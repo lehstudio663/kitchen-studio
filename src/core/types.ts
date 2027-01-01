@@ -329,17 +329,22 @@ export interface ProjectSettings {
    */
   glassClearancePerEdgeMm?: number;
   /**
-   * How the pane is held: by a bead that is a profile of its own, or by a groove cut in the frame.
+   * What holds the pane: nothing but the frame's own groove and rubber, or a press bead that is a profile of its own.
+   *
+   * It decides two things at once, which is why it is one field: the bead rows on the cut list, and the order the leaf
+   * is assembled in — without a bead the pane goes in before the fourth side is closed; with one, the frame is closed
+   * first and the pane, the packers and the bead go in after. It is the retention that decides that order, not the
+   * corner joint: 45° or 90° changes nothing about how the glass is held.
    *
    * Closed by default. The Egyptian catalogues the committee opened (Sara Gamal, pages 21-22: IF 133, 134, 140, 146,
-   * 147) draw the frame and a separate slim bead as two codes with their own weights, and a published kitchen maker
-   * says every section in the market fixes the glass with rubber inside the profile. Both systems exist, so the app
-   * does not pick one: it says on the list that the bead is not counted, and the shop that uses one turns it on.
+   * 147) draw frame and bead as two codes with their own weights, and a published kitchen maker fixes the glass with
+   * rubber inside the profile. Both systems are in the market, so the app says on the list that the bead is not
+   * counted, and the shop that presses one turns it on.
    */
-  glazingBead?: 'integrated' | 'separate';
+  glassRetention?: 'none' | 'pressBead';
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45', glassClearancePerEdgeMm: 2, glazingBead: 'integrated' };
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45', glassClearancePerEdgeMm: 2, glassRetention: 'none' };
 
 /**
  * A pillar standing in the room, mm in the room's own coordinates.

@@ -19,11 +19,11 @@ for (const name of FIXTURES) {
     const raw = JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
     const p = migrateProject(raw);
     const s = settingsOf(p);
-    console.log(`${name}: ${p.units.length} units, frameJoint ${s.frameJoint}, glassClearancePerEdgeMm ${s.glassClearancePerEdgeMm} glazingBead ${s.glazingBead}, windowClearance ${s.windowClearance}`);
+    console.log(`${name}: ${p.units.length} units, frameJoint ${s.frameJoint}, glassClearancePerEdgeMm ${s.glassClearancePerEdgeMm} glassRetention ${s.glassRetention}, windowClearance ${s.windowClearance}`);
     assert.ok(p.units.length > 0, 'the project has no units after loading');
     assert.equal(s.frameJoint, 'mitre45', 'frameJoint fell back to nothing instead of the mitre default');
     assert.equal(s.glassClearancePerEdgeMm, 2, 'glassClearancePerEdgeMm fell back to nothing instead of 2 mm');
-    assert.equal(s.glazingBead, 'integrated', 'glazingBead fell back to nothing instead of integrated');
+    assert.equal(s.glassRetention, 'none', 'glassRetention fell back to nothing instead of none');
     assert.equal(typeof s.windowClearance, 'number', 'windowClearance is not a number after loading');
   });
 }

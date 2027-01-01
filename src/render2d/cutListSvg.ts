@@ -88,7 +88,7 @@ export function cutListRows(p: Project): Row[] {
   // The pane's clearance is per edge, and the bead is a profile of its own unless the frame has a groove: both come off
   // the project, and both change what is on the list.
   const clearance = Math.max(0, p.settings?.glassClearancePerEdgeMm ?? 2);
-  const bead = p.settings?.glazingBead ?? 'integrated';
+  const bead = p.settings?.glassRetention ?? 'none';
   const bySize = new Map<string, Row>();
   const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string, u: Unit): void => {
     const unit = u.name;
@@ -189,7 +189,7 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
   // The head of the list states how the frames are joined, and whether the bead is counted: both read off the project,
   // printed where they are read.
   const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
-  const bead = p.settings?.glazingBead ?? 'integrated';
+  const bead = p.settings?.glassRetention ?? 'none';
   const barMm = opt.barMm ?? STANDARD_BAR_MM;
   const sections = cutListSections(p, barMm);
   const today = opt.date ?? new Date();
@@ -233,9 +233,9 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     out.push(cell(0, 0.5 * COLS, 366, bidi(`الحشو: محسوب بخلوص ${fmtMm(p.settings?.glassClearancePerEdgeMm ?? 2)} مم لكل حافة — راجع خلوص ورشتك`), 40, 400, '#3b4652'));
     // A profile the list does not carry is a profile the workshop has to know about before it cuts: the line says it is
     // missing, not that it is zero.
-    out.push(cell(0, 0.5 * COLS, 414, bidi(bead === 'integrated'
-      ? 'التلبيسة: غير محسوبة — لو نظامك بتلبيسة منفصلة فعّلها في الإعدادات'
-      : `التلبيسة: محسوبة من فتحة الحشو (${fmtMm(p.settings?.glassClearancePerEdgeMm ?? 2)} مم خلوص) — راجع خط جلوس القطاع عند مورّدك`), 40, 400, bead === 'integrated' ? '#B4552A' : '#3b4652'));
+    out.push(cell(0, 0.5 * COLS, 414, bidi(bead === 'none'
+      ? 'التلبيسة: غير محسوبة — لو نظامك بتلبيسة كبس فعّل احتجاز الزجاج بتلبيسة في الإعدادات'
+      : `التلبيسة: محسوبة من فتحة الحشو (${fmtMm(p.settings?.glassClearancePerEdgeMm ?? 2)} مم خلوص) — راجع خط جلوس القطاع عند مورّدك`), 40, 400, bead === 'none' ? '#B4552A' : '#3b4652'));
     const heads = ['البار', 'العرض × الطول', 'العدد', 'الزاوية', 'الضلف'];
     const fx = [0.91, 0.70, 0.51, 0.32, 0.12];
     // The first row starts clear of the header line: at 40 the header sat on top of it.

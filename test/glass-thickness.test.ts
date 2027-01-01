@@ -84,7 +84,9 @@ test('the cut list carries the thickness the label prints, for glass and for a b
   assert.ok(rows.length > 0, 'no glass row on the cut list');
   assert.ok(rows.every((r) => r.thicknessMm === GLASS_MM), `a glass row has no ${GLASS_MM} mm thickness: ${JSON.stringify(rows[0])}`);
   // And it reaches the paper, in the size cell: «6 مم · 846 × 495».
-  const page = cutListPages(p).find((svg) => svg.includes('الزجاج')) ?? '';
+  // The glass page, by its own section title: the list's head now mentions «احتجاز الزجاج» on every page, so a page
+  // found by the word «الزجاج» alone is the beams page.
+  const page = cutListPages(p).find((svg) => svg.includes('الزجاج — مقاس الربع')) ?? '';
   assert.match(page, new RegExp(`${GLASS_MM} مم · `), 'the cut list page does not print the thickness');
   // An 8 mm pane on the same kitchen prints 8 there too.
   const eight = cutListRows({ ...p, units: p.units.map((x) => (x.id === u.id ? { ...x, glassThickness: 8 } : x)) });

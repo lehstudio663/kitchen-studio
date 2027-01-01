@@ -159,8 +159,8 @@ export function cutRows(
   joint: FrameJoint = DEFAULT_FRAME_JOINT,
   /** The clearance a glass pane is cut under, mm per edge (so twice that off each dimension). A board takes none. */
   clearanceMm = 0,
-  /** A bead that is a profile of its own is four more pieces per glass leaf; an integrated groove is none. */
-  bead: 'integrated' | 'separate' = 'separate',
+  /** A press bead is a profile of its own: four more pieces per glass leaf. A groove and rubber carry none. */
+  bead: 'none' | 'pressBead' = 'none',
 ): CutRow[] {
   if (!(leafW >= MIN_SASH_W) || !(leafH > 0)) return [];
   const sash = leafSash(leafW, leafH, s);
@@ -193,7 +193,7 @@ export function cutRows(
   }
   // The glazing bead: four pieces round the opening when it is a profile of its own — two across, two up. A groove cut
   // in the frame carries none, and the list would be four pieces short of a fit if it assumed one or the other.
-  if (face === 'glass' && bead === 'separate' && sash.pane.w > 0 && sash.pane.h > 0) {
+  if (face === 'glass' && bead === 'pressBead' && sash.pane.w > 0 && sash.pane.h > 0) {
     rows.push({ label, bar: 'بروفايل', lengthMm: Math.round(sash.pane.w), count: 2, endCut: CUT_END_MITRE });
     rows.push({ label, bar: 'بروفايل', lengthMm: Math.round(sash.pane.h), count: 2, endCut: CUT_END_MITRE });
   }
