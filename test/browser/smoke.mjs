@@ -179,8 +179,12 @@ try {
   const root = new URL('../../', import.meta.url).pathname;
   const run = (label, cmd, args, extra) => {
     const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', env: { ...process.env, ...extra } });
-    const tail = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').slice(-4).join(' | ');
-    console.log(label, JSON.stringify({ status: r.status, tail: tail.slice(0, 400) }));
+    // Keep enough of the child's output that its failure can be read from the log. Four lines cut off the message
+    // and left a stack, which cost a CI cycle on 1 Jan: a tool that hides why it failed is the same family of fault as
+    // a comparison that measures the wrong thing.
+    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n');
+    console.log(label, JSON.stringify({ status: r.status }));
+    for (const line of out.slice(-40)) console.log(`  | ${line.slice(0, 400)}`);
     return r.status;
   };
   // The paper is the blocking one: ink on the edge, a portrait page, a page with no title, a page under 40% covered,

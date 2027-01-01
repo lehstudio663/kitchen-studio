@@ -167,9 +167,20 @@ const STATE_PATH = join(REF_DIR, 'views.json');
 const saved = existsSync(STATE_PATH) && !UPDATE ? JSON.parse(readFileSync(STATE_PATH, 'utf8')) : null;
 if (!UPDATE && !saved) await die(`no camera state at ${STATE_PATH}: run with UPDATE=1 once to record the angles and targets`);
 
-const dims = await page.evaluate(() => { const c = document.querySelector('.stage canvas'); return c ? { w: c.width, h: c.height } : null; });
+const dims = await page.evaluate(() => {
+  const c = document.querySelector('.stage canvas');
+  if (!c) return null;
+  const gl = c.getContext('webgl2') || c.getContext('webgl');
+  let renderer = null;
+  if (gl) {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  }
+  return { w: c.width, h: c.height, context: gl ? (c.getContext('webgl2') ? 'webgl2' : 'webgl') : 'none', renderer };
+});
 if (!dims) await die('no canvas element to measure');
-console.log(`canvas pixels: ${dims.w}x${dims.h} = ${dims.w * dims.h}`);
+console.log(`canvas pixels: ${dims.w}x${dims.h} = ${dims.w * dims.h}, context ${dims.context}, renderer ${dims.renderer}`);
+if (dims.context === 'none') await die('the canvas has no WebGL context: this browser cannot draw the view at all');
 
 const shots = [];
 for (let v = 0; v < VIEWS.length; v += 1) shots.push(await shoot(VIEWS[v], saved ? saved[v].target : null));
