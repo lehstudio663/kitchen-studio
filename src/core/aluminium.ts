@@ -157,8 +157,10 @@ export function cutRows(
   thicknessMm?: number,
   /** How the corners are cut. Mitred, the rail runs the leaf's full width; butted, it sits between the uprights. */
   joint: FrameJoint = DEFAULT_FRAME_JOINT,
-  /** The clearance a glass pane is cut under, mm off each dimension. A board takes none. */
+  /** The clearance a glass pane is cut under, mm per edge (so twice that off each dimension). A board takes none. */
   clearanceMm = 0,
+  /** A bead that is a profile of its own is four more pieces per glass leaf; an integrated groove is none. */
+  bead: 'integrated' | 'separate' = 'separate',
 ): CutRow[] {
   if (!(leafW >= MIN_SASH_W) || !(leafH > 0)) return [];
   const sash = leafSash(leafW, leafH, s);
@@ -176,17 +178,24 @@ export function cutRows(
   if (sash.pane.w > 0 && sash.pane.h > 0) {
     // A pane is cut under the opening by the clearance the project keeps: glass that has to be pressed into a rebate is
     // glass that cracks, and a solid board takes no clearance at all. The list prints the number it cut to.
-    const clear = face === 'glass' ? Math.max(0, clearanceMm) : 0;
+    // The clearance is per edge: 2 mm off each side takes 4 mm off each dimension.
+    const clear = face === 'glass' ? Math.max(0, clearanceMm) * 2 : 0;
     rows.push({
       label,
       bar: face === 'glass' ? 'زجاج' : 'بانل',
       lengthMm: Math.round(sash.pane.h - clear),
       widthMm: Math.round(sash.pane.w - clear),
-      ...(clear > 0 ? { clearanceMm: clear } : {}),
+      ...(clear > 0 ? { clearanceMm } : {}),
       ...(thicknessMm && thicknessMm > 0 ? { thicknessMm } : {}),
       count: 1,
       endCut: CUT_END_SQUARE,
     });
+  }
+  // The glazing bead: four pieces round the opening when it is a profile of its own — two across, two up. A groove cut
+  // in the frame carries none, and the list would be four pieces short of a fit if it assumed one or the other.
+  if (face === 'glass' && bead === 'separate' && sash.pane.w > 0 && sash.pane.h > 0) {
+    rows.push({ label, bar: 'بروفايل', lengthMm: Math.round(sash.pane.w), count: 2, endCut: CUT_END_MITRE });
+    rows.push({ label, bar: 'بروفايل', lengthMm: Math.round(sash.pane.h), count: 2, endCut: CUT_END_MITRE });
   }
   return rows.filter((r) => r.lengthMm > 0);
 }

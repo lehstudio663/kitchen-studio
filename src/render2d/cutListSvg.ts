@@ -54,11 +54,25 @@ export interface CutSection {
 
 const SECTION_TITLE: Record<CutPiece, string> = {
   'قائمة': 'القوائم — طول الضلفة كامل',
-  'عارضة': 'العوارض — بين القائمتين، قص ٩٠°',
+  'عارضة': 'العوارض',
   'زجاج': 'الزجاج — مقاس الربع، مش الفتحة',
   'بانل': 'البانل — مقاس الربع، مش الفتحة',
   'بروفايل': 'البروفايل المدمج — بعرض الضلفة كامل',
 };
+
+/**
+ * The rail section's heading, from the same setting the rows are cut to.
+ *
+ * It was typed — «العوارض — بين القائمتين، قص ٩٠°» — and stayed that way after the rows became mitred: the heading of
+ * page 19 said 90° over rows that said ٤٥° and were the leaf's full width, so the first line the fitter reads
+ * contradicted every line under it. A heading that describes a cut is generated from the cut.
+ */
+function sectionTitle(piece: CutPiece, joint: 'mitre45' | 'butt90'): string {
+  if (piece !== 'عارضة') return SECTION_TITLE[piece];
+  return joint === 'mitre45'
+    ? 'العوارض — بعرض الضلفة كامل (long point to long point)، قص ٤٥°'
+    : 'العوارض — بين القائمتين، قص ٩٠°';
+}
 
 /**
  * Every front in the kitchen, one row per SIZE.
@@ -71,6 +85,10 @@ const SECTION_TITLE: Record<CutPiece, string> = {
 export function cutListRows(p: Project): Row[] {
   // The project says how its sash corners are cut; the list cuts the rail to that joint, not to a constant.
   const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
+  // The pane's clearance is per edge, and the bead is a profile of its own unless the frame has a groove: both come off
+  // the project, and both change what is on the list.
+  const clearance = Math.max(0, p.settings?.glassClearancePerEdgeMm ?? 2);
+  const bead = p.settings?.glazingBead ?? 'integrated';
   const bySize = new Map<string, Row>();
   const take = (fr: { width: number; height: number; face?: string; kind?: string }, label: string, u: Unit): void => {
     const unit = u.name;
@@ -83,7 +101,7 @@ export function cutListRows(p: Project): Row[] {
     const thick = face === 'glass' ? (u.glassThickness ?? GLASS_MM) : (u.panelThickness ?? PANEL_T);
     const rows = fr.kind === 'panel'
       ? [{ label, bar: 'بانل' as CutPiece, lengthMm: Math.round(fr.height), widthMm: Math.round(fr.width), thicknessMm: thick, count: 1, endCut: CUT_END_SQUARE }]
-      : cutRows(fr.width, fr.height, label, ALU_SECTION, face, thick, joint);
+      : cutRows(fr.width, fr.height, label, ALU_SECTION, face, thick, joint, clearance, bead);
     for (const r of rows) {
       const key = `${r.bar}|${r.lengthMm}|${r.widthMm ?? ''}|${r.endCut}|${r.thicknessMm ?? ''}`;
       const had = bySize.get(key);
@@ -168,14 +186,16 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
  * the uprights, then all the rails, and it only carries the page it is working from.
  */
 export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
-  // The head of the list states how the frames are joined: the project's setting, printed where it is read.
+  // The head of the list states how the frames are joined, and whether the bead is counted: both read off the project,
+  // printed where they are read.
   const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
+  const bead = p.settings?.glazingBead ?? 'integrated';
   const barMm = opt.barMm ?? STANDARD_BAR_MM;
   const sections = cutListSections(p, barMm);
   const today = opt.date ?? new Date();
   const width = 3000;
   const rowH = 92;
-  const head = 470;
+  const head = 520;
   const foot = 200;
   const COLS = 3;
   const blockW = width / COLS;
@@ -204,13 +224,18 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     const out: string[] = [];
     out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-no-scale="1" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`);
     out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
-    out.push(cell(0, 0.5 * COLS, 90, `${opt.title ?? 'قايمة قطع البارات'} — ${SECTION_TITLE[sec.piece]}`, 76, 700));
+    out.push(cell(0, 0.5 * COLS, 90, `${opt.title ?? 'قايمة قطع البارات'} — ${sectionTitle(sec.piece, joint)}`, 76, 700));
     out.push(cell(0, 0.5 * COLS, 160, bidi(`البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم · صفحة ${si + 1} من ${sections.length}`), 40, 400, '#3b4652'));
     out.push(cell(0, 0.5 * COLS, 232, DESIGN_ONLY_AR, 50, 700, '#B4552A'));
     // «Whatever you use, write it at the top of the list so nobody has to guess» (the committee, 1 Jan): how the frames
     // are joined and how a length is measured, both read off the project's own settings, never a constant.
     out.push(cell(0, 0.5 * COLS, 306, bidi(`تجميع الإطارات: ${joint === 'mitre45' ? '٤٥° mitre' : '٩٠° connector'} · الأطوال من الطرف للطرف (long point to long point)`), 40, 700, '#24303a'));
-    out.push(cell(0, 0.5 * COLS, 366, bidi(`الحشو: محسوب بخلوص ${fmtMm(p.settings?.glassClearanceMm ?? 2)} مم — راجع خلوص ورشتك`), 40, 400, '#3b4652'));
+    out.push(cell(0, 0.5 * COLS, 366, bidi(`الحشو: محسوب بخلوص ${fmtMm(p.settings?.glassClearancePerEdgeMm ?? 2)} مم لكل حافة — راجع خلوص ورشتك`), 40, 400, '#3b4652'));
+    // A profile the list does not carry is a profile the workshop has to know about before it cuts: the line says it is
+    // missing, not that it is zero.
+    out.push(cell(0, 0.5 * COLS, 414, bidi(bead === 'integrated'
+      ? 'التلبيسة: غير محسوبة — لو نظامك بتلبيسة منفصلة فعّلها في الإعدادات'
+      : `التلبيسة: محسوبة من فتحة الحشو (${fmtMm(p.settings?.glassClearancePerEdgeMm ?? 2)} مم خلوص) — راجع خط جلوس القطاع عند مورّدك`), 40, 400, bead === 'integrated' ? '#B4552A' : '#3b4652'));
     const heads = ['البار', 'العرض × الطول', 'العدد', 'الزاوية', 'الضلف'];
     const fx = [0.91, 0.70, 0.51, 0.32, 0.12];
     // The first row starts clear of the header line: at 40 the header sat on top of it.
@@ -226,7 +251,7 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
       // block would squeeze «العرض × الطول» off its own header, and the shop needs the number more than the column.
       // A pane's size carries the clearance it was cut under: it is the difference between the number on the list and
       // the opening he measures, and a fitter who does not see it cuts to the opening.
-      const size = [r.thicknessMm ? `${fmtMm(r.thicknessMm)} مم` : '', r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm), r.clearanceMm ? `خلوص ${fmtMm(r.clearanceMm)} مم` : '']
+      const size = [r.thicknessMm ? `${fmtMm(r.thicknessMm)} مم` : '', r.widthMm ? `${fmtMm(r.widthMm)} × ${fmtMm(r.lengthMm)}` : fmtMm(r.lengthMm), r.clearanceMm ? `خلوص ${fmtMm(r.clearanceMm)} مم لكل حافة` : '']
         .filter((x) => x.length > 0).join(' · ');
       out.push(cell(block, fx[0]!, yy, r.bar));
       out.push(cell(block, fx[1]!, yy, size));

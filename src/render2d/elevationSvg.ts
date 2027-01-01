@@ -212,6 +212,16 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const out: string[] = [];
   /** Lines the page's own foot band prints: the ones a drawing has no room for and a workshop still needs. */
   const pageNotes: string[] = [];
+  // A hinge side the designer has not chosen is a gap in the model, and the sheet says how big it is instead of closing
+  // the door on the export: «٤٨ ضلفة جهة فتحها غير محددة» is a number the owner can act on, a refusal is not.
+  {
+    let undecided = 0;
+    for (const u of p.units) {
+      if (u.flap) continue;
+      for (const fr of frontsOf(u)) if (fr.kind === 'leaf' && fr.hingeAssumed) undecided += 1;
+    }
+    if (undecided > 0) pageNotes.push(`${undecided} ضلفة جهة فتحها غير محددة`);
+  }
   /**
    * Parts of the sheet that must NOT be mirrored.
    *
@@ -476,7 +486,7 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
           // doubled edge line instead of a hinge. Same length and stroke as the side mark.
           const hw = Math.min(s.width - 40, 220);
           out.push(`<line x1="${(x + s.width / 2 - hw / 2).toFixed(1)}" y1="${y(yb + s.height - 45).toFixed(1)}" x2="${(x + s.width / 2 + hw / 2).toFixed(1)}" y2="${y(yb + s.height - 45).toFixed(1)}" stroke="#222" stroke-width="9" data-kind="hinge" data-hinge="top"/>`);
-        } else if (s.hinge) {
+        } else if (s.hinge && !s.hingeAssumed) {
           const hx = s.hinge === 'left' ? x + 6 : x + s.width - 6;
           out.push(`<line x1="${hx.toFixed(1)}" y1="${y(yb + 10).toFixed(1)}" x2="${hx.toFixed(1)}" y2="${y(yb + Math.min(220, s.height * 0.3)).toFixed(1)}" stroke="#222" stroke-width="9" data-kind="hinge"/>`);
           // Where the hinges go, at the heights the hardware count is worked out for: a fitter hangs the leaf from
@@ -498,7 +508,10 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
       }
     }
     const radii = [rStart ? `بداية R${rStart}` : '', rEnd ? `نهاية R${rEnd}` : ''].filter(Boolean).join('، ');
-    schedule.push(`${no !== undefined ? `${no}) ` : ''}${u.name} · ${isAppliance ? 'جهاز — مش خزانة، مفيش أبواب' : position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}${u.flap ? ' · قلاب' : ''}`);
+    // A leaf with no hinge side in the model has none on the paper either: the sheet printed hinge positions on a side
+    // it had assumed, and a fitter who trusts that drills on the wrong jamb. The row says so instead of guessing.
+    const noSide = !u.flap && frontsOf(u).some((f) => f.kind === 'leaf' && f.hingeAssumed);
+    schedule.push(`${no !== undefined ? `${no}) ` : ''}${u.name} · ${isAppliance ? 'جهاز — مش خزانة، مفيش أبواب' : position} · عرض ${fmtMm(u.width)} مم${radii ? ' · ' + radii : ''}${u.flap ? ' · قلاب' : ''}${noSide ? ' · جهة الفتح غير محددة' : ''}`);
   }
   out.push(...curveOut);
 

@@ -72,7 +72,8 @@ test('the unit number moves off a hinge mark instead of the hinge moving off the
     return { x: Number(/cx="([-\d.]+)"/.exec(tag)?.[1]), y: Number(/cy="([-\d.]+)"/.exec(tag)?.[1]) };
   };
   // A single left-hinged leaf: the tag goes to the far side of the front, not over the hinge.
-  const one = elevationSvg(room([upper({ id: 'a', width: 400, name: 'علوي' })]), 0);
+  // The side has to be chosen for a hinge mark to be drawn at all: the sheet no longer prints one on an assumed side.
+  const one = elevationSvg(room([upper({ id: 'a', width: 400, name: 'علوي', leafHinges: ['left'] })]), 0);
   const hingeTag = one.match(/<line[^>]*data-kind="hinge"[^>]*>/)?.[0] ?? '';
   const hinge = Number(/x1="([-\d.]+)"/.exec(hingeTag)?.[1]);
   const b1 = badge(one, 'a');

@@ -48,8 +48,9 @@ test('a glass pane is cut under the opening by the clearance; a board is not', (
   const glass = cutRows(600, 720, 'x', ALU_SECTION, 'glass', 4, 'mitre45', 2).find((r) => r.bar === 'زجاج')!;
   const board = cutRows(600, 720, 'x', ALU_SECTION, 'panel', 18, 'mitre45', 2).find((r) => r.bar === 'بانل')!;
   const bare = cutRows(600, 720, 'x', ALU_SECTION, 'glass', 4, 'mitre45', 0).find((r) => r.bar === 'زجاج')!;
-  assert.equal(bare.widthMm! - glass.widthMm!, 2, 'two millimetres off the width');
-  assert.equal(bare.lengthMm - glass.lengthMm, 2, 'two millimetres off the height');
+  // Two millimetres PER EDGE: four off each dimension.
+  assert.equal(bare.widthMm! - glass.widthMm!, 4, 'two millimetres off each of the two edges, across');
+  assert.equal(bare.lengthMm - glass.lengthMm, 4, 'and two off each edge, up');
   assert.equal(glass.clearanceMm, 2, 'the row carries the clearance the sheet prints');
   assert.equal(board.clearanceMm, undefined, 'a board takes no clearance');
   assert.equal(glass.lengthMm, cutRows(600, 720, 'x', ALU_SECTION, 'glass', 4, 'butt90', 2).find((r) => r.bar === 'زجاج')!.lengthMm, 'the joint does not move the pane');
@@ -57,8 +58,8 @@ test('a glass pane is cut under the opening by the clearance; a board is not', (
 
 test('the head of the cut list states the convention it cut to', () => {
   const base = migrateProject(JSON.parse(readFileSync(join(process.cwd(), 'test', 'fixtures', 'user-kitchen-4100x3600.kcad.json'), 'utf8'))) as Project;
-  const mitre = cutListPages({ ...base, settings: { ...(base.settings ?? { windowClearance: 0, minUnitWidth: 200 }), frameJoint: 'mitre45', glassClearanceMm: 2 } }).join('');
-  const butt = cutListPages({ ...base, settings: { ...(base.settings ?? { windowClearance: 0, minUnitWidth: 200 }), frameJoint: 'butt90', glassClearanceMm: 2 } }).join('');
+  const mitre = cutListPages({ ...base, settings: { ...(base.settings ?? { windowClearance: 0, minUnitWidth: 200 }), frameJoint: 'mitre45', glassClearancePerEdgeMm: 2 } }).join('');
+  const butt = cutListPages({ ...base, settings: { ...(base.settings ?? { windowClearance: 0, minUnitWidth: 200 }), frameJoint: 'butt90', glassClearancePerEdgeMm: 2 } }).join('');
   // The line is bidi-processed before it is drawn, so the Latin word and the figure may swap places: the test asks
   // that both are there, not that they are adjacent.
   const plain = (x: string): string => x.replace(/[\u2066-\u2069]/g, '');

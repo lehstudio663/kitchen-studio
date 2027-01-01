@@ -59,6 +59,11 @@ export interface Front {
   face?: DoorType;
   /** Leaves only: which edge the hinge is on. `top` is a flap: the leaf lifts up and out. */
   hinge?: 'left' | 'right' | 'top';
+  /**
+   * True when the side above is the drawing's own fallback (alternating left/right) rather than the designer's choice.
+   * The sheet does not print hinge positions on an assumed side: a fitter who trusts one drills the wrong jamb.
+   */
+  hingeAssumed?: boolean;
   /** Leaves and drawers: a long bar handle, or none (push to open). */
   handle?: 'bar' | 'none';
 }
@@ -322,10 +327,19 @@ export interface ProjectSettings {
    * cracks, and a pane cut 2 mm small is a pane the fitter can set. The sheet prints the clearance beside the size,
    * because it is the difference between the number on the list and the number he measures.
    */
-  glassClearanceMm?: number;
+  glassClearancePerEdgeMm?: number;
+  /**
+   * How the pane is held: by a bead that is a profile of its own, or by a groove cut in the frame.
+   *
+   * Closed by default. The Egyptian catalogues the committee opened (Sara Gamal, pages 21-22: IF 133, 134, 140, 146,
+   * 147) draw the frame and a separate slim bead as two codes with their own weights, and a published kitchen maker
+   * says every section in the market fixes the glass with rubber inside the profile. Both systems exist, so the app
+   * does not pick one: it says on the list that the bead is not counted, and the shop that uses one turns it on.
+   */
+  glazingBead?: 'integrated' | 'separate';
 }
 
-export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45', glassClearanceMm: 2 };
+export const DEFAULT_SETTINGS: ProjectSettings = { windowClearance: 0, minUnitWidth: 200, quality: 'normal', frameJoint: 'mitre45', glassClearancePerEdgeMm: 2, glazingBead: 'integrated' };
 
 /**
  * A pillar standing in the room, mm in the room's own coordinates.
