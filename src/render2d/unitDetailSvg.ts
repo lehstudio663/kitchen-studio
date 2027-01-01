@@ -531,7 +531,11 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   const drawn = drawnBox(out);
   const ink = {
     x0: Math.min(faceX - 320, secX - 140, drawn.x0 - 200),
-    x1: Math.max(faceX + fw, secRight + 240, drawn.x1 + 200),
+    // The back label stands 10 mm to the right of the section, on purpose (its leader used to run down the section's
+    // own edge and read as the depth dimension's line). The box was built from `secRight + 240` and never asked where
+    // that label actually ends, so on all 44 detail pages the words «ظهر 18 مم (سمك)» sat outside the drawing's own
+    // viewBox — the page declared a box its ink did not fit in. The box now takes the label's own right edge.
+    x1: Math.max(faceX + fw, secRight + 240, drawn.x1 + 200, backLabelX + mm(2)),
     // Room for the page's heading above the «الوش» label: the frame writes the title in the band above the drawing, and
     // with the box tight to the label the two printed on top of each other.
     y0: Math.min(faceY - 340, drawn.y0 - 60),
