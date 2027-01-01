@@ -194,7 +194,7 @@ interface UnitBase {
    * left edge and the second on the right, which is how two doors on one cabinet are hung. His own kitchen carries the
    * choice per leaf, so the workshop reads it off the unit instead of guessing.
    */
-  leafHinges?: Array<'left' | 'right'>;
+  leafHinges?: Array<'left' | 'right' | null>;
   /** Where the drawer bank sits in the front. Defaults to `top`. */
   drawerAt?: 'top' | 'bottom';
   /**
@@ -321,6 +321,14 @@ export interface ProjectSettings {
    * on every page of the set.
    */
   overrides?: Array<{ rule: number; at: string }>;
+  /**
+   * The stock length the bars are bought in, mm.
+   *
+   * Absent means nobody has chosen it: the cut list prints the trade length as an assumption («فرض ٦٠٠٠ مم، مش أمر
+   * شراء») and the page says on its own that it cannot be built from until the number is his. A length that moves a
+   * purchase order is not a value the app may pick for him and print as if he had.
+   */
+  barMm?: number;
   /**
    * The clearance a glass pane is cut under, mm off each dimension, so it can move in the rebate without loading it.
    * Zero is the app's old behaviour and a pane cut to the opening: glass that has to be pressed in is glass that

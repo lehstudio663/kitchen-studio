@@ -118,7 +118,7 @@ export function defaultFronts(u: Unit): Front[] {
     let x = frontLeft(u);
     for (let i = 0; i < leafCount; i++) {
       const w = widths[i]!;
-      out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), hingeAssumed: u.leafHinges?.[i] === undefined, handle: 'none' });
+      out.push({ kind: 'leaf', x, y: doorY, width: w, height: doorH, face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), hingeAssumed: u.leafHinges?.[i] == null, handle: 'none' });
       x += w + FRONT_GAP;
     }
     const heights = explicit ?? Array.from({ length: drawers }, () => bandH);
@@ -164,7 +164,7 @@ export function defaultFronts(u: Unit): Front[] {
       const w = widths[i]!;
       out.push({
         kind: 'leaf', x, y: base, width: w, height,
-        face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), hingeAssumed: u.leafHinges?.[i] === undefined, handle: 'none',
+        face: u.leafTypes?.[i] ?? face, hinge: u.leafHinges?.[i] ?? (i % 2 === 0 ? 'left' : 'right'), hingeAssumed: u.leafHinges?.[i] == null, handle: 'none',
       });
       x += w + FRONT_GAP;
     }
@@ -262,7 +262,7 @@ export function frontsOf(u: Unit): Front[] {
     return fs.map((f) => {
       if (f.kind !== 'leaf') return f;
       leaf += 1;
-      return f.hingeAssumed === undefined ? { ...f, hingeAssumed: u.leafHinges?.[leaf] === undefined } : f;
+      return f.hingeAssumed === undefined ? { ...f, hingeAssumed: u.leafHinges?.[leaf] == null } : f;
     });
   };
   if (u.shape === 'corner') {
