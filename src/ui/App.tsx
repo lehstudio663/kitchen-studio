@@ -1206,7 +1206,9 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
             (`viewmode-flat`, 47x44 at y = 92, inside the viewport). Two controls for one mode, one of them
             unreachable, is a button that reads as broken; the reachable one stays (owner, 1 Jan). */}
       </div>
-      <div className="grid2" data-testid="three-presets" style={{ marginTop: 8 }}>
+      {/* Not drawn while the tab shows the plan: the camera is not on screen there, so these two would move
+          nothing (owner, 1 Jan). The front views below stay, and they are the way out of it. */}
+      {view.preset !== 'top' ? <div className="grid2" data-testid="three-presets" style={{ marginTop: 8 }}>
         {/* «لقطة كاملة»: the fit, from anywhere. He can orbit, pan and pinch the drawing away from the frame, and the
             presets are the only way back — and none of them was the fit he opened on. This is that way back, and it
             is first in the list because it is the one a thumb reaches for after a wrong drag. */}
@@ -1219,6 +1221,7 @@ function ThreeDTab({ p, t, view, setView, selUnit, onSelect, tapeText, selSize }
         <button className="btn" data-testid="view-top" onClick={() => preset('top')}>{t.viewTop}</button>
         <button className="btn" data-testid="view-eye" onClick={() => preset('eye')}>{t.viewEye}</button>
       </div>
+      : null}
       <div className="grid2" style={{ marginTop: 8 }}>
         {[0, 1, 2, 3].map((w) => (
           <button key={w} className="btn" data-testid={`view-front-${w}`} onClick={() => preset(('front' + w) as ViewPreset)}>{t.viewFront} {w + 1}</button>
