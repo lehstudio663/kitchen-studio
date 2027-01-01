@@ -25,6 +25,12 @@ export function unitRefs(p: Project): Map<string, string> {
     count.set(u.wall, n);
     out.set(u.id, `W${u.wall + 1}-${String(n).padStart(2, '0')}`);
   }
+  // A free body stands on no wall, and it used to get no ref at all: the door table printed «جزيرة · ضلفة 1» and
+  // «بار · ضلفة 1» with nothing to tell one island from another, or an island from a bar. Measured on the island
+  // kitchen (kitchenD): 6 of 17 rows carried no code. A name is not an identity. Free bodies get their own series,
+  // ordered by id so the ref does not move when a wall is edited.
+  const free = p.units.filter((u) => !out.has(u.id)).sort((a, b) => a.id.localeCompare(b.id));
+  free.forEach((u, i) => out.set(u.id, `F${i + 1}`));
   return out;
 }
 

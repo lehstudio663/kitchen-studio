@@ -185,6 +185,28 @@ function listingOf(map: Map<string, THREE.Object3D>): SceneEntry[] {
 }
 
 /**
+ * What a part LOOKS like, for the merge.
+ *
+ * Two cabinet fronts of the same wood are two materials built from one picture, and the merge that keyed on the
+ * texture instance joined neither: 44 fronts, 25 contact shadows and 30 bay posts were each their own draw call in
+ * the flat colouring. The picture is the identity that matters, not the wrapper around it, so the key is the image
+ * object plus the repeat and offset that decide how it lands on the face.
+ */
+const IMAGE_IDS = new WeakMap<object, number>();
+let imageIdNext = 1;
+const imageKey = (t: THREE.Texture | null | undefined): string => {
+  if (!t) return 'none';
+  const im = t.image as unknown;
+  if (im && typeof im === 'object') {
+    let v = IMAGE_IDS.get(im as object);
+    if (v === undefined) { v = imageIdNext; imageIdNext += 1; IMAGE_IDS.set(im as object, v); }
+    return `i${v}`;
+  }
+  if (im) return `s${String(im).slice(0, 24)}`;
+  return 'noimg';
+};
+
+/**
  * The page's own pixels: what the sheet's perspective page is a picture OF.
  *
  * The page prints on A4 landscape inside a 22 pt margin, so the picture lands 551 pt tall and 735 pt wide - 10.2
@@ -595,6 +617,9 @@ export function ThreeView({
   // resurrected the meshes the build itself had left out, and the merged drawing then drew what the drawing never
   // drew - 5,496 triangles at the «قبل حيطة 1» camera, measured.
   const mergeDetached = useRef<THREE.Mesh[]>([]);
+  /** The flat mode's edge lines: one per part, and each one a draw call of its own. They are joined into one
+   *  LineSegments per line material, and the originals are switched off while the joined copy stands for them. */
+  const flatLinesOn = useRef<THREE.Line[]>([]);
   // Everything standing on a wall goes with the wall: the cabinets are what he was seeing from behind, and the
   // back of a carcase reads worse than nothing at all.
   const boxCull = useRef(new Map<string, { centre: THREE.Vector3; outward: THREE.Vector3 }>());
@@ -3263,6 +3288,8 @@ export function ThreeView({
     // The parts are taken out of the scene while a merged copy stands for them, so every build puts back exactly
     // those and nothing else: `?merge=0`, the lit view and the next build find the drawing as they left it.
     for (const m of mergeDetached.current) if (m.parent !== s) s.add(m);
+    for (const l of flatLinesOn.current) l.visible = true;
+    flatLinesOn.current = [];
     mergeDetached.current = [];
     techMerged.current = [];
     mergeGroups.current = [];
@@ -3310,6 +3337,7 @@ export function ThreeView({
         mergeGroups.current.push(g);
       }
       techMerged.current = mergeCache.current.objects;
+      for (const l of flatLinesOn.current) l.visible = false;
     } else if ((drawing || mode === 'flat') && mergeOn) {
       try {
       const { solid, door } = drawingMaterials();
@@ -3386,8 +3414,13 @@ export function ThreeView({
       // one merged pane sorts as one thing and puts a shelf behind a door in front of it.
       if (!drawing) {
         const flatJoin = (list: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
-          const attrs = ['position', 'normal', 'uv'] as const;
-          for (const a of attrs) if (list.some((g) => !g.attributes[a])) return null;
+          // A group used to be refused when ANY part lacked a normal or a UV, and that refused 87 of the 110 groups:
+          // one procedurally built shelf without a UV and its whole material stayed one draw call per part. The flat
+          // colouring has no light, so a missing normal cannot show; a missing UV only matters to a texture, and a
+          // group is one material, so either all of it has the map or none of it does.
+          const has = (a: string): boolean => list.every((g) => !!g.attributes[a]);
+          const attrs = ['position', ...(has('normal') ? ['normal'] : []), ...(has('uv') ? ['uv'] : [])] as const;
+          if (!list.every((g) => !!g.attributes.position)) return null;
           const out = new THREE.BufferGeometry();
           for (const a of attrs) {
             const item = list[0]!.attributes[a] as THREE.BufferAttribute;
@@ -3428,7 +3461,11 @@ export function ThreeView({
           // Grouped by what the material LOOKS like, not by which object it is: the colouring builds a material per
           // part, so two shelves of the same wood are two materials and a merge keyed on the instance joins neither.
           const mm2 = mat as THREE.MeshStandardMaterial;
-          const sig2 = `${mm2.color ? mm2.color.getHexString() : ''}/${mm2.map ? mm2.map.uuid : ''}/${mm2.roughness ?? ''}/${mm2.metalness ?? ''}/${mm2.opacity ?? 1}/${mm2.transparent === true ? mm2.blending : 'o'}/${mm2.depthWrite === false ? 'n' : 'y'}/${m.renderOrder ?? 0}`;
+          const mp = mm2.map;
+          const mapKey = mp
+            ? `${imageKey(mp)}/${mp.repeat?.x ?? 1},${mp.repeat?.y ?? 1}/${mp.offset?.x ?? 0},${mp.offset?.y ?? 0}/${mp.rotation ?? 0}`
+            : '';
+          const sig2 = `${mm2.color ? mm2.color.getHexString() : ''}/${mapKey}/${mm2.roughness ?? ''}/${mm2.metalness ?? ''}/${mm2.opacity ?? 1}/${mm2.transparent === true ? mm2.blending : 'o'}/${mm2.depthWrite === false ? 'n' : 'y'}/${m.renderOrder ?? 0}`;
           const gk = sig2;
           const slot = byMat.get(gk) ?? { mat, list: [] as Array<{ m: THREE.Mesh; g: THREE.BufferGeometry }> };
           slot.list.push({ m, g });
@@ -3451,6 +3488,45 @@ export function ThreeView({
           mergeGroups.current.push({ obj: one, members: list.map((x) => x.m), merged: true });
           for (const x of list) { s.remove(x.m); mergeDetached.current.push(x.m); }
         }
+      }
+      if (mode === 'flat' && mergeOn) {
+        // Every part carries its own edge line as a child, and each one is a draw call: 44 door outlines and 25
+        // contact-shadow outlines were 69 of the flat mode's 266 calls. They are all the same line material, so they
+        // become one LineSegments. The points are taken through the line's world matrix, so the joined copy sits
+        // exactly where the separate lines sat, and the originals are switched off rather than removed - the mesh
+        // they hang from may still be in the scene, and a mode switch has to find it as it was.
+        const byLine = new Map<string, { mat: THREE.LineBasicMaterial; pts: THREE.Vector3[] }>();
+        const flatLines: THREE.Line[] = [];
+        for (const [, m] of meshes.current) {
+          if (!m.visible) continue;
+          if (m.userData.tech === 'keep' || m.userData.tech === 'hide') continue;
+          for (const ch of m.children) {
+            const l = ch as THREE.Line;
+            if ((l as unknown as { isLine?: boolean }).isLine !== true || !l.visible) continue;
+            const mat = l.material as THREE.LineBasicMaterial;
+            if (!mat) continue;
+            const key = `${mat.color ? mat.color.getHexString() : ''}/${mat.opacity}/${mat.transparent ? 1 : 0}/${mat.polygonOffsetFactor}/${mat.polygonOffsetUnits}`;
+            const pos = (l.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute | undefined;
+            if (!pos) continue;
+            const slot = byLine.get(key) ?? { mat, pts: [] as THREE.Vector3[] };
+            const arr: THREE.Vector3[] = [];
+            const v = new THREE.Vector3();
+            for (let i = 0; i < pos.count; i += 1) { v.fromBufferAttribute(pos, i); arr.push(v.clone().applyMatrix4(l.matrixWorld)); }
+            for (let i = 0; i + 1 < arr.length; i += 1) slot.pts.push(arr[i]!, arr[i + 1]!);
+            byLine.set(key, slot);
+            flatLines.push(l);
+          }
+        }
+        for (const [, slot] of byLine) {
+          if (slot.pts.length < 4) continue;
+          const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(slot.pts), slot.mat);
+          seg.name = 'flat-lines';
+          seg.frustumCulled = false;
+          s.add(seg);
+          techMerged.current.push(seg as unknown as THREE.Object3D);
+        }
+        for (const l of flatLines) l.visible = false;
+        flatLinesOn.current = flatLines;
       }
       for (const [, { mat, list, lines }] of groups) {
         let merged: THREE.BufferGeometry | null = null;
@@ -3900,6 +3976,20 @@ export function ThreeView({
       }),
       // Measuring switch: what the merge decided, group by group. A group drawn merged while some of its parts were
       // hidden is the case that draws more than the unmerged drawing, and this is how that is found.
+      drawTally: () => {
+        const t: Record<string, number> = {};
+        const walk = (o: THREE.Object3D, vis: boolean): void => {
+          const v = vis && o.visible;
+          const any = o as THREE.Mesh & { isSprite?: boolean; isLine?: boolean; isPoints?: boolean };
+          if (v && (any.isMesh || any.isSprite || any.isLine || any.isPoints)) {
+            const k = `${any.isSprite ? 'sprite' : any.isLine ? 'line' : any.isPoints ? 'points' : 'mesh'}|${(o.name || '?').replace(/u_[a-z0-9]+/g, 'U').replace(/[0-9]+/g, '#').slice(0, 22)}`;
+            t[k] = (t[k] ?? 0) + 1;
+          }
+          for (const c of o.children) walk(c, v);
+        };
+        if (scene.current) walk(scene.current, true);
+        return Object.entries(t).sort((a, b) => b[1] - a[1]);
+      },
       merge: () => mergeGroups.current.map((g) => ({
         parts: g.members.length,
         visible: g.members.filter((m) => m.visible).length,

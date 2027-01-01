@@ -325,10 +325,19 @@ const pass = async (cssW, cssH, dpr) => {
     await p3.touchscreen.tap(toggle.x, toggle.y);
     await new Promise((r) => setTimeout(r, 700));
     drawerOpened = await p3.evaluate(() => document.querySelector('.panel').getBoundingClientRect().y < innerHeight - 120);
-    const t2 = await p3.evaluate(() => { const e = document.querySelector('[data-testid="panel-toggle"]'); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-    await p3.touchscreen.tap(t2.x, t2.y);
-    await new Promise((r) => setTimeout(r, 700));
-    drawerClosed = await p3.evaluate(() => document.querySelector('.panel').getBoundingClientRect().y >= innerHeight - 120);
+    // 0089b takes `panel-toggle` out of the DOM while the sheet is open, so the way back is the sheet's own close
+    // button in the panel header. Asking only for the toggle returned null and the run died on it.
+    const t2 = await p3.evaluate(() => {
+      const e = document.querySelector('[data-testid="panel-toggle"]') || document.querySelector('[data-testid="sheet-close"]');
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    if (t2) {
+      await p3.touchscreen.tap(t2.x, t2.y);
+      await new Promise((r) => setTimeout(r, 700));
+      drawerClosed = await p3.evaluate(() => document.querySelector('.panel').getBoundingClientRect().y >= innerHeight - 120);
+    }
   }
   // The share the owner judges on: the drawing's ink against the stage, read from a screenshot.
   await p3.evaluate(() => { for (const e of document.querySelectorAll('.stage button:not([data-testid="panel-toggle"]), .stage .plan-info, .stage .zoom')) e.style.visibility = 'hidden'; });
