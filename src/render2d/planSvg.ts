@@ -94,6 +94,139 @@ function dimension(a: Vec, b: Vec, offset: Vec, text: string, fs = 1, row = 0, c
   );
 }
 
+/**
+ * The point mark's letter and circle, in drawing units at `fontScale` 1.
+ *
+ * Kept as names rather than literals because the size is a decision, not a constant: the mark printed on the sheet is
+ * sized by the page's scale, and this file cannot see that scale from here. Whatever is set here is measured on the
+ * shipped page in ink before it is claimed.
+ */
+const POINT_FS = 34;
+/** The circle holds the letter; the white ring is the stroke, not the circle. */
+const POINT_R = 34;
+
+
+/**
+ * A dimension line stops before a number and starts again after it.
+ *
+ * Every sheet in the trade does this, and there is a reason a workshop reads by it: the line and the number are one
+ * annotation, and a line drawn through the digits makes «250» read as «2» and «50» — or as nothing at all. Measured on
+ * the final page, four of the seventeen remaining collisions were a chain line running through a number: a wall's chain
+ * crossing the number of a chain on the wall beside it, and one blue dimension line through two unit numbers.
+ *
+ * The gap is a little wider than the number on each side, so the ends of the line do not touch the glyphs. The
+ * measurement itself does not change: the line is one annotation broken for the reader, not two shorter dimensions.
+ */
+type DimBox = { x0: number; y0: number; x1: number; y1: number };
+
+/** The box each dimension number really covers, turned by its own rotation. */
+function dimLabelBoxes(items: string[]): DimBox[] {
+  const boxes: DimBox[] = [];
+  for (const item of items) {
+    for (const m of item.matchAll(/<text x="(-?[\d.]+)" y="(-?[\d.]+)" font-size="([\d.]+)"[^>]*?(?:transform="rotate\(([-\d.]+)[^"]*\)")?[^>]*class="dimtxt"[^>]*>([^<]*)<\/text>/g)) {
+      const x = Number(m[1]), y = Number(m[2]), fs = Number(m[3]), ang = Math.abs(Number(m[4] ?? 0)) % 180;
+      const text = m[5] ?? '';
+      const w = Math.max(fs * 0.5, text.length * fs * 0.56);
+      const h = fs * 0.86;
+      const turned = ang > 45 && ang < 135;
+      const bw = turned ? h : w, bh = turned ? w : h;
+      boxes.push({ x0: x - bw / 2, y0: y - bh / 2, x1: x + bw / 2, y1: y + bh / 2 });
+    }
+  }
+  return boxes;
+}
+
+/**
+ * How many dimension lines still run through a dimension number.
+ *
+ * The cut in `breakLinesUnderLabels` is the fix; this is the number that says the fix holds. A line through a number
+ * makes «250» read as «2» and «50» — the reader cannot tell which figures belong together, and the sheet goes to the
+ * workshop with the wrong measurement on it. Measured before the cut: four on the three fixtures.
+ */
+export function linesThroughDimensionLabels(svg: string): number {
+  const boxes = dimLabelBoxes([svg]);
+  if (!boxes.length) return 0;
+  let hits = 0;
+  for (const g of svg.matchAll(/<g class="dim"[^>]*>([\s\S]*?)<\/g>/g)) {
+    for (const m of g[1]!.matchAll(/<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)"\/>/g)) {
+      const x1 = Number(m[1]), y1 = Number(m[2]), x2 = Number(m[3]), y2 = Number(m[4]);
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 1) continue;
+      for (let i = 1; i < 60; i++) {
+        const t = i / 60;
+        const qx = x1 + (x2 - x1) * t, qy = y1 + (y2 - y1) * t;
+        if (boxes.some((b) => qx > b.x0 && qx < b.x1 && qy > b.y0 && qy < b.y1)) { hits += 1; break; }
+      }
+    }
+  }
+  return hits;
+}
+
+function breakLinesUnderLabels(items: string[]): string[] {
+  const boxes = dimLabelBoxes(items);
+  if (!boxes.length) return items;
+  return items.map((item) => {
+    if (!item.includes('class="dim"')) return item;
+    return item.replace(/<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)"\/>/g, (whole, ax: string, ay: string, bx: string, by: string) => {
+      const x1 = Number(ax), y1 = Number(ay), x2 = Number(bx), y2 = Number(by);
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 1) return whole;
+      const dx = (x2 - x1) / len, dy = (y2 - y1) / len;
+      const cuts: Array<[number, number]> = [];
+      for (const b of boxes) {
+        // the parameter range where the line is inside the box
+        let t0 = 0, t1 = len, ok = true;
+        for (const [p0, d0, lo, hi] of [[x1, dx, b.x0, b.x1], [y1, dy, b.y0, b.y1]] as Array<[number, number, number, number]>) {
+          if (Math.abs(d0) < 1e-9) { if (p0 < lo || p0 > hi) { ok = false; break; } continue; }
+          const ta = (lo - p0) / d0, tb = (hi - p0) / d0;
+          t0 = Math.max(t0, Math.min(ta, tb));
+          t1 = Math.min(t1, Math.max(ta, tb));
+        }
+        if (!ok || t1 <= t0) continue;
+        const gap = Math.max(20, Math.min(60, (b.y1 - b.y0) * 0.6));
+        cuts.push([Math.max(0, t0 - gap), Math.min(len, t1 + gap)]);
+      }
+      if (!cuts.length) return whole;
+      cuts.sort((a, b2) => a[0] - b2[0]);
+      const keep: Array<[number, number]> = [];
+      let at = 0;
+      for (const [c0, c1] of cuts) {
+        if (c0 > at) keep.push([at, c0]);
+        at = Math.max(at, c1);
+      }
+      if (at < len) keep.push([at, len]);
+      return keep
+        .filter(([k0, k1]) => k1 - k0 > 12)
+        .map(([k0, k1]) => `<line x1="${(x1 + dx * k0).toFixed(1)}" y1="${(y1 + dy * k0).toFixed(1)}" x2="${(x1 + dx * k1).toFixed(1)}" y2="${(y1 + dy * k1).toFixed(1)}"/>`)
+        .join('');
+    });
+  });
+}
+
+/**
+ * The badges that found no clear spot on the page they were placed on.
+ *
+ * A badge that cannot clear the ink around it is placed where it is and named here. A number that disappears silently is
+ * worse than a number printed over a line — the workshop cannot know what is missing, and a plan that quietly drops a
+ * unit is a plan that gets built without it. (Owner's rule: «الصفر أو قايمة مكتوبة».)
+ */
+export const lastCrowdedBadges: Array<{ page: string; id: string; why: string }> = [];
+
+/**
+ * Where a wall's number stands when no gap between the cabinets is wide enough for it.
+ *
+ * A ring needs a spot on its wall with nothing on it; on a wall lined end to end there is none, so the ring steps past
+ * the deepest cabinet and prints in the open room beyond it. The rule is one sentence, and it was one `Math.max` inside
+ * the search: `Math.max(off, ...depths)`. That is right for the numbers this call sees — `off` is always a positive
+ * distance into the room — but it reads as a clamp in both directions, and a `Math.max` over a negative start returns
+ * the NEARER of the two, which is the opposite of what the name and the comment promised. Written out, the direction is
+ * the function, and a test can hold it.
+ */
+export function wallRingFallback(startOff: number, runDepths: number[], r: number): number {
+  const deepest = runDepths.length ? Math.max(...runDepths) : 0;
+  return Math.max(startOff, deepest + r + 90);
+}
+
 export function planSvg(p: Project, opt: PlanOptions = {}): string {
   const { showWallUnits = true, showDimensions = true, showLabels = true, fontScale = 1 } = opt;
   const frames = wallFrames(p.room);
@@ -284,6 +417,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         }
         const wallNo = numbers.get(u.id);
         if (wallNo !== undefined) {
+          ({ bx, by } = settleBadge(bx, by, r, fp, '', u.id));
           out.push(
             `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${esc(refs.get(u.id) ?? '')}" data-pts="${pts(fp)}" data-r="${r.toFixed(1)}" data-outside="1" data-layer="wall">` +
               `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
@@ -418,13 +552,17 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
         // `badgeLeader` was built here and never printed: the badge stood outside its unit with the line that ties it
         // to the unit in a string nobody pushed. Measured on the 2400 fixture: 3 badges outside their own body with no
         // leader, and 13 on the owner's — every one of them a badge this branch had already decided to give a leader.
+        const settledMain = settleBadge(bx, by, r, fp, badgeLeader, u.id);
+        ({ bx, by, leader: badgeLeader } = settledMain);
         out.push(
           badgeLeader +
-          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${esc(refs.get(u.id) ?? '')}" data-pts="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}${wallLayer ? ' data-layer="wall"' : ''}>` +
+          `<g data-kind="unit-badge" data-id="${esc(u.id)}" data-unit="${esc(refs.get(u.id) ?? '')}" data-pts="${pts(fp)}" data-r="${r.toFixed(1)}"${fullOfSymbol ? ' data-outside="1"' : ''}${wallLayer ? ' data-layer="wall"' : ''}${settledMain.settled ? '' : ' data-crowded="1"'}>` +
             (wallLayer
-              ? `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
+              ? `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${(r + 4 * fontScale).toFixed(1)}" fill="#ffffff"/>` +
+                `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFDF6" stroke="#B4552A" stroke-width="${(4 * fontScale).toFixed(1)}" stroke-dasharray="14 10"/>` +
                 `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#7A3A1C" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`
-              : `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" stroke="#ffffff" stroke-width="${(5 * fontScale).toFixed(1)}"/>` +
+              : `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${(r + 4 * fontScale).toFixed(1)}" fill="#ffffff"/>` +
+                `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}" fill="#24303a" stroke="#ffffff" stroke-width="${(5 * fontScale).toFixed(1)}"/>` +
                 `<text x="${bx.toFixed(1)}" y="${(by + r * 0.36).toFixed(1)}" font-size="${(r * 1.15).toFixed(1)}" font-weight="700" fill="#fff" text-anchor="middle" direction="ltr" data-kind="unit-number" data-id="${esc(u.id)}">${no}</text>`) +
             `</g>`,
         );
@@ -438,14 +576,46 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // thing to go, because at 390 px two lines per unit is a smear. The printed sheet (fontScale 2) keeps it.
       const dense = fontScale < 1.6;
       // A wall unit's width is on its elevation and in the unit table; the plan gives it the number and nothing else.
-      if (!dense && !wallLayer && sizeLine && w >= 700 && fitSize >= nameSize * 0.8) {
+      // The width keeps off the point marks: a water point's «م» under a «700» is a symbol the reader never sees, and
+      // the width is printed on the unit's elevation and in its table anyway. A mark that means «water here» is worth
+      // more on the plan than a width that is repeated twice elsewhere.
+      // Dropping the width is the last resort, not the first: it is printed on the elevation and in the table, but a
+      // unit whose width is on the plan only in the table is a unit the reader has to look up. So the width steps
+      // deeper into the unit, away from the wall the mark sits on, before it gives up.
+      const sizeFs = size * 0.78;
+      // `labelBox` counts characters; the printed glyph box is taller (the font's ascent and descent) and the halo
+      // reaches further still. A test on the counted box passed while the printed «700» still touched the mark, so the
+      // test gets the air the ink actually takes.
+      const sizeAir = sizeFs * 0.5;
+      const sizeHit = (b: { x0: number; y0: number; x1: number; y1: number }): boolean =>
+        pointMarks.some((q) => boxesOverlap({ x0: b.x0 - sizeAir, y0: b.y0 - sizeAir, x1: b.x1 + sizeAir, y1: b.y1 + sizeAir }, q));
+      const fpb = { x0: Math.min(...fp.map((q) => q.x)), y0: Math.min(...fp.map((q) => q.y)), x1: Math.max(...fp.map((q) => q.x)), y1: Math.max(...fp.map((q) => q.y)) };
+      let sizeY = ty + fitSize * 1.28;
+      let sizeX = c.x;
+      let sizeClear = !sizeHit(labelBox(sizeX, sizeY, sizeLine || '0', sizeFs));
+      // Sideways first, then deeper: the mark sits on the wall, the width sits in the middle of the unit, and on a
+      // 700 wide unit a step along the wall clears the mark without pushing the number off the unit's own body.
+      if (!sizeClear && sizeLine) {
+        const steps = [0, 0.9, -0.9, 1.8, -1.8];
+        const down = [0, 1, 2];
+        search: for (const k of down) {
+          for (const sx of steps) {
+            const bx2 = c.x + sx * sizeFs;
+            const by2 = ty + fitSize * 1.28 + k * (sizeFs * 1.15);
+            const b2 = labelBox(bx2, by2, sizeLine, sizeFs);
+            if (b2.x0 < fpb.x0 + 6 || b2.x1 > fpb.x1 - 6 || b2.y1 > fpb.y1 - 10) continue;
+            if (!sizeHit(b2)) { sizeX = bx2; sizeY = by2; sizeClear = true; break search; }
+          }
+        }
+      }
+      if (!dense && !wallLayer && sizeLine && sizeClear && w >= 700 && fitSize >= nameSize * 0.8) {
         out.push(
-          `<text x="${c.x.toFixed(1)}" y="${(ty + fitSize * 1.28).toFixed(1)}" font-size="${(size * 0.78).toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin} data-kind="unit-size" data-id="${esc(u.id)}">${sizeLine}</text>`,
+          `<text x="${sizeX.toFixed(1)}" y="${sizeY.toFixed(1)}" font-size="${sizeFs.toFixed(1)}" text-anchor="middle" fill="#1f2933" ${halo}${spin} data-kind="unit-size" data-id="${esc(u.id)}">${sizeLine}</text>`,
         );
         // The width under a unit is ink on the paper, and a badge that lands on it hides a number the workshop builds
         // from («٧٣٠» with a badge over the 3 reads as ٧٠). It claims its space like everything else: the wall badges
         // are placed after this pass and step out of the way.
-        roomLabels.push(labelBox(c.x, ty + fitSize * 1.28, sizeLine, size * 0.78));
+        roomLabels.push(labelBox(sizeX, sizeY, sizeLine, sizeFs));
       }
       });
     }
@@ -492,6 +662,10 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   // Water, gas and electric points: a coloured marker on the wall, and beside it the two distances that
   // place it, from the wall's start and from its end, so he can read the position from either side.
   const takenLabels: Box[] = [];
+  /** The point marks' own boxes, kept apart from `takenLabels`: a width line sits inside its unit's footprint by
+   *  design, so testing it against every obstacle would delete every width on the plan. It only has to keep off the
+   *  marks. */
+  const pointMarks: Box[] = [];
   /** Where the spacer widths have gone so far, so two of them never stack. */
   const spacerBoxes: Box[] = [];
   // A point's two numbers are placed before the units are drawn, so they knew nothing about the cabinets: they
@@ -533,12 +707,22 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       }
     }
     takenLabels.push(box);
+    // The mark itself claims its space in the SAME register the later labels read. It used to claim only its numbers,
+    // so the unit's width line — drawn later, against `roomLabels` — painted its white halo straight over the «م»:
+    // two boxes, one inside the other, and the reader saw a number where a water point should be. One register, or the
+    // next label drawn has no way to know the mark is there.
+    // The mark's box includes its white ring: the ring is ink on the paper, and a number tucked against the circle
+    // still reads as a number under the mark.
+    const mr = (POINT_R + 7) * fontScale;
+    const markBox = { x0: c.x - mr, y0: c.y - mr, x1: c.x + mr, y1: c.y + mr };
+    takenLabels.push(markBox);
+    pointMarks.push(markBox);
     out.push(
       `<g data-kind="point" data-point-kind="${pt.kind}" data-id="${esc(pt.id)}">` +
         // A small mark, not a badge: he asked for «حاجة صغيرة كده نعلم بيها بس» so it marks the spot without
         // covering the drawing. The number beside it carries the reading.
-        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${34 * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${7 * fontScale}"/>` +
-        `<text x="${c.x.toFixed(1)}" y="${(c.y + 12 * fontScale).toFixed(1)}" font-size="${34 * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
+        `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${POINT_R * fontScale}" fill="${k.colour}" stroke="#fff" stroke-width="${7 * fontScale}"/>` +
+        `<text x="${c.x.toFixed(1)}" y="${(c.y + POINT_FS * 0.35 * fontScale).toFixed(1)}" font-size="${POINT_FS * fontScale}" text-anchor="middle" fill="#fff">${esc(k.short)}</text>` +
         `<text x="${t.x.toFixed(1)}" y="${t.y.toFixed(1)}" font-size="${58 * fontScale}" text-anchor="middle" fill="${k.colour}" stroke="#ffffff" stroke-width="${9 * fontScale}" paint-order="stroke" font-family="'Roboto Mono','DejaVu Sans Mono',ui-monospace,monospace">${text}</text>` +
         `</g>`,
     );
@@ -584,6 +768,105 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       roomLabels.push(box(x, y, Math.max(fs * 0.5, t.length * fs * 0.56), fs * 0.78));
     }
   }
+  /**
+   * The ink that is already on the page when the badges are placed: the unit bodies, their outlines, the cabinet leaves,
+   * the stone joints, the drawer marks, the symbols.
+   *
+   * A badge was placed against the badges already placed and against the texts already drawn, and against nothing else.
+   * Measured on the final page of the three fixtures, 39 of the 50 collisions were one family: a unit's number crossed
+   * by a line — its neighbour's leaf, a stone joint, a drawer mark, a plain outline. The number is how a workshop calls
+   * a unit, and a line through it makes it a different number. The badges now see the ink.
+   */
+  const inkObstacles = inkRectsOf(out.join(''));
+
+  /**
+   * The badge takes the first spot, out of a fixed list, where no line is drawn through it.
+   *
+   * A badge was placed against the badges already placed and the texts already drawn, and against nothing else. Measured
+   * on the final page of the three fixtures, 39 of 50 collisions were one family: a unit's number crossed by a line — a
+   * neighbour's leaf, a stone joint, a drawer mark, a plain outline. The number is how a workshop calls a unit, and a
+   * line through it makes it a different number. Both badge layers go through this one function, so a wall unit's badge
+   * and a base unit's badge obey the same rule.
+   */
+  const settleBadge = (bx0: number, by0: number, r: number, fp: Array<{ x: number; y: number }>, leader0: string, id: string): { bx: number; by: number; leader: string; settled: boolean } => {
+    let bx = bx0, by = by0, badgeLeader = leader0;
+  // The badge takes the first spot, out of a fixed list, where no line is drawn through it. A line through a
+  // number is the one collision a reader cannot undo: «10» with a leaf through it is «18» or «1», and the sheet
+  // goes to the workshop with the wrong figure on it. The unit's own body is not an obstacle — a number belongs
+  // inside its own cabinet — so an obstacle counts only when it is ink from somewhere else.
+  const ownInk = (o: { r: Box }, fp: Array<{ x: number; y: number }>): boolean => {
+    // Ink that belongs to this unit may be drawn under its own number; ink from anywhere else may not. The test is the
+    // obstacle's centre, not its corners: a cabinet's own outline runs along its own footprint, so a strict
+    // corners-inside test calls the unit's own border somebody else's ink and pushes every badge out of its cabinet.
+    const cx0 = (o.r.x0 + o.r.x1) / 2, cy0 = (o.r.y0 + o.r.y1) / 2;
+    let c = false;
+    for (let i = 0, j = fp.length - 1; i < fp.length; j = i++) {
+      const a9 = fp[i]!, b9 = fp[j]!;
+      if ((a9.y > cy0) !== (b9.y > cy0) && cx0 < ((b9.x - a9.x) * (cy0 - a9.y)) / (b9.y - a9.y) + a9.x) c = !c;
+    }
+    return c;
+  };
+  const clearOfInk = (x: number, y: number, r: number, fp: Array<{ x: number; y: number }>): boolean => {
+    // The texts and badges already placed are obstacles too. The ink list is the lines; this list is the words, and a
+    // badge that dodged every line into the middle of a dimension number has moved the collision, not fixed it.
+    // The same air the wall layer always demanded: two badges that do not overlap but touch read as one mark with two
+    // figures in it.
+    const AIR = 18;
+    if (roomLabels.some((b) => x - r - AIR < b.x1 && x + r + AIR > b.x0 && y - r - AIR < b.y1 && y + r + AIR > b.y0)) return false;
+    return !inkObstacles.some((o) => {
+      if (ownInk(o, fp)) return false;
+      const pad2 = r * 0.15;
+      return x > o.r.x0 - pad2 && x < o.r.x1 + pad2 && y > o.r.y0 - pad2 && y < o.r.y1 + pad2;
+    });
+  };
+
+    const step = 2 * r + 14;
+    // The line that ties the badge to its unit is checked with the badge. A spot where the badge is clear but the leader
+    // runs through a neighbour's number has moved the collision, not removed it: the number a reader loses is the one the
+    // line crosses, not the one the circle sits on.
+    const leaderClear = (x: number, y: number): boolean => {
+      let b0 = fp[0]!, bd = Infinity;
+      for (let i = 0; i < fp.length; i++) {
+        const a8 = fp[i]!, b8 = fp[(i + 1) % fp.length]!;
+        const dxs = b8.x - a8.x, dys = b8.y - a8.y;
+        const l2 = dxs * dxs + dys * dys || 1;
+        const tt = Math.max(0, Math.min(1, ((x - a8.x) * dxs + (y - a8.y) * dys) / l2));
+        const qx = a8.x + tt * dxs, qy = a8.y + tt * dys;
+        const d = Math.hypot(qx - x, qy - y);
+        if (d < bd) { bd = d; b0 = { x: qx, y: qy }; }
+      }
+      for (let i = 1; i < 12; i++) {
+        const t4 = i / 12;
+        const qx = b0.x + (x - b0.x) * t4, qy = b0.y + (y - b0.y) * t4;
+        if (roomLabels.some((b) => qx > b.x0 && qx < b.x1 && qy > b.y0 && qy < b.y1)) return false;
+      }
+      return true;
+    };
+    const MOVES: Array<[number, number]> = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -2], [0, 2], [-2, 0], [2, 0], [-1, -2], [1, -2], [-1, 2], [1, 2], [-2, -1], [2, -1], [-2, 1], [2, 1], [0, -3], [0, 3], [-3, 0], [3, 0]];
+    for (const [mx, my] of MOVES) {
+      const nx = bx + mx * step, ny = by + my * step;
+      if (clearOfInk(nx, ny, r, fp) && leaderClear(nx, ny)) {
+        // The leader follows the badge: a line that still points at where the badge used to be is a line that ties
+        // the number to nothing.
+        let best2 = fp[0]!, bestD2 = Infinity;
+        for (let i = 0; i < fp.length; i++) {
+    const a8 = fp[i]!, b8 = fp[(i + 1) % fp.length]!;
+    const dxs = b8.x - a8.x, dys = b8.y - a8.y;
+    const l2 = dxs * dxs + dys * dys || 1;
+    const tt = Math.max(0, Math.min(1, ((nx - a8.x) * dxs + (ny - a8.y) * dys) / l2));
+    const qx = a8.x + tt * dxs, qy = a8.y + tt * dys;
+    const d = Math.hypot(qx - nx, qy - ny);
+    if (d < bestD2) { bestD2 = d; best2 = { x: qx, y: qy }; }
+        }
+        const ddx2 = nx - best2.x, ddy2 = ny - best2.y;
+        const dd4 = Math.hypot(ddx2, ddy2) || 1;
+        badgeLeader = `<line x1="${best2.x.toFixed(1)}" y1="${best2.y.toFixed(1)}" x2="${(nx - (ddx2 / dd4) * (r + 4)).toFixed(1)}" y2="${(ny - (ddy2 / dd4) * (r + 4)).toFixed(1)}" stroke="#24303a" stroke-width="3" data-kind="label-leader" data-id="${esc(id)}"/>`;
+        return { bx: nx, by: ny, leader: badgeLeader, settled: true };
+      }
+    }
+    lastCrowdedBadges.push({ page: 'المسقط', id, why: 'no clear spot for the badge or its leader' });
+    return { bx, by, leader: badgeLeader, settled: false };
+  };
   for (const f2 of labelPass) f2();
   for (const f2 of wallLabelPass) f2();
 
@@ -646,8 +929,8 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
           if (!blocked2(cand)) return { along: cand, off };
         }
       }
-      // No gap on this wall: the badge steps past the deepest run, which is the only place left with paper.
-      return { along: start, off: Math.max(off, ...runs.map((u) => u.depth + r + 90)) };
+      // No gap on this wall: the ring steps past the deepest run, which is the only place left with paper on it.
+      return { along: start, off: wallRingFallback(off, runs.map((u) => u.depth), r) };
     };
     const take = (box: Box): void => { placedBoxes.push(box); };
     /**
@@ -751,7 +1034,46 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
       // or photographed on a phone loses the difference — the letter does not. Every numbering on the paper is told
       // apart by a letter or a mark, never by its shape alone.
       const spot = badgeSpot(f);
-      const at = frameToWorld(f, spot.along, 0);
+      // The ring is a mark on a drawing that already carries ink, and it used to be placed against the other rings only:
+      // on the final page seven of sixteen collisions were a wall's number — «ح1» on a cabinet's leaf, «ح3» on a corner's
+      // grip and on the stone joint. It now looks for a spot on its own wall where no ink is drawn, the same way a unit's
+      // badge does, out of a fixed list of offsets so the same drawing always comes out the same.
+      const ringClear = (along: number, off: number): boolean => {
+        const c0 = add(frameToWorld(f, along, 0), scale(f.n, off));
+        const rr = 55 * fontScale;
+        if (roomLabels.some((b) => c0.x - rr - 18 < b.x1 && c0.x + rr + 18 > b.x0 && c0.y - rr - 18 < b.y1 && c0.y + rr + 18 > b.y0)) return false;
+        // Lines are not an obstacle for the ring: the ring is a filled white disc, so a line under it stops at its edge
+        // and starts again after it — the same mask a badge has. A TEXT under it is another matter: the disc would cover
+        // a number, and a number nobody can read is worse than a line nobody can follow. So the ring moves for words,
+        // not for lines.
+        // and the short tie from the wall to the ring: a ring clear of everything whose line runs through a cabinet's
+        // number is the same fault one step along.
+        const face0 = add(frameToWorld(f, along, 0), scale(f.n, -t));
+        for (let i = 1; i < 10; i++) {
+          const t5 = i / 10;
+          const qx = face0.x + (c0.x - face0.x) * t5, qy = face0.y + (c0.y - face0.y) * t5;
+          if (roomLabels.some((b) => qx > b.x0 && qx < b.x1 && qy > b.y0 && qy < b.y1)) return false;
+        }
+        return true;
+      };
+      // A wall's number has more room to move than a unit's badge: it can slide anywhere along its own wall and still
+      // name that wall, while a badge has to stay with its cabinet. So its search is wider — every 40 along the wall,
+      // and three distances off it, before it gives up and says so.
+      let along = spot.along;
+      let placedClear = ringClear(along, spot.off);
+      if (!placedClear) {
+        const cands: number[] = [];
+        for (let d = 40; d <= f.length; d += 40) { cands.push(spot.along + d, spot.along - d); }
+        const offs = [spot.off, spot.off * 1.4, spot.off * 0.7];
+        search: for (const o9 of offs) {
+          for (const a9 of cands) {
+            const clamped = Math.max(55 * fontScale + 40, Math.min(f.length - 55 * fontScale - 40, a9));
+            if (ringClear(clamped, o9)) { along = clamped; spot.off = o9; placedClear = true; break search; }
+          }
+        }
+        if (!placedClear) lastCrowdedBadges.push({ page: 'المسقط', id: `ح${f.index + 1}`, why: 'no clear spot for the wall number on its own wall' });
+      }
+      const at = frameToWorld(f, along, 0);
       const badge = add(at, scale(f.n, spot.off));
       take({ x0: badge.x - 55 * fontScale, y0: badge.y - 55 * fontScale, x1: badge.x + 55 * fontScale, y1: badge.y + 55 * fontScale });
       out.push(
@@ -807,7 +1129,7 @@ export function planSvg(p: Project, opt: PlanOptions = {}): string {
   }
 
   out.push(`</svg>`);
-  const inkPass = placeLabelsByInk(out.join('\n'));
+  const inkPass = placeLabelsByInk(breakLinesUnderLabels(out).join('\n'));
   const svg = fitBoxToInk(inkPass.svg);
   return opt.scale ? withSheetScale(svg, opt.scale, vb) : svg;
 }

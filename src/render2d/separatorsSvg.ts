@@ -104,6 +104,5 @@ export function separatorsSvg(p: Project, opt: { date?: Date } = {}): string | n
     + `<text x="${W - 160}" y="330" text-anchor="start" direction="rtl" font-size="44" fill="#3b4652">${esc(bidi(thicknessNote(rows)))}</text>`
     + headRow
     + body
-    + `<text x="${W - 160}" y="${H - 60}" text-anchor="start" direction="rtl" font-size="40" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
     + `</svg>`;
 }

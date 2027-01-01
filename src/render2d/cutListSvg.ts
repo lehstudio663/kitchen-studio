@@ -7,7 +7,6 @@ import { isSinkUnit } from '../core/baseDetails';
 import { GLASS_MM } from '../core/glassFront';
 import { PANEL_T } from './unitDetailSvg';
 import type { Project, Unit } from '../core/types';
-import { DESIGN_ONLY_AR } from '../core/takeoff';
 
 /**
  * The cut list, as its own sheet page.
@@ -190,7 +189,11 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
   // printed where they are read.
   const joint = p.settings?.frameJoint ?? DEFAULT_FRAME_JOINT;
   const bead = p.settings?.glassRetention ?? 'none';
-  const barMm = opt.barMm ?? STANDARD_BAR_MM;
+  // His stock length when he has chosen one, the trade length when he has not — and the list says which of the two it
+  // printed, because a bar length is a purchase order.
+  const chosenBar = Number.isFinite(p.settings?.barMm) && (p.settings?.barMm as number) > 0 ? (p.settings?.barMm as number) : undefined;
+  const barMm = opt.barMm ?? chosenBar ?? STANDARD_BAR_MM;
+  const barAssumed = opt.barMm === undefined && chosenBar === undefined;
   const sections = cutListSections(p, barMm);
   const today = opt.date ?? new Date();
   const width = 3000;
@@ -212,7 +215,6 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     return [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="420mm" height="${(420 * height / width).toFixed(1)}mm" data-no-scale="1" data-kind="cut-list-page" font-family="Cairo, 'Noto Naskh Arabic', 'DejaVu Sans', sans-serif">`
       + `<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`
       + cell(0, 0.5 * COLS, 96, opt.title ?? 'قايمة قطع البارات', 84, 700)
-      + cell(0, 0.5 * COLS, 248, DESIGN_ONLY_AR, 52, 700, '#B4552A')
       + cell(0, 0.5 * COLS, head + 80, `مفيش ضلفات على المشروع ده (أقل عرض ضلفة ${fmtMm(MIN_SASH_W)} مم)`, 60, 400, '#6b7280')
       + '</svg>'];
   }
@@ -226,7 +228,6 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     out.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>`);
     out.push(cell(0, 0.5 * COLS, 90, `${opt.title ?? 'قايمة قطع البارات'} — ${sectionTitle(sec.piece, joint)}`, 76, 700));
     out.push(cell(0, 0.5 * COLS, 160, bidi(`البار ${fmtMm(ALU_SECTION.bar)} مم · العمق ${fmtMm(ALU_SECTION.depth)} مم · الربع ${fmtMm(ALU_SECTION.rebate)} مم · صفحة ${si + 1} من ${sections.length}`), 40, 400, '#3b4652'));
-    out.push(cell(0, 0.5 * COLS, 232, DESIGN_ONLY_AR, 50, 700, '#B4552A'));
     // «Whatever you use, write it at the top of the list so nobody has to guess» (the committee, 1 Jan): how the frames
     // are joined and how a length is measured, both read off the project's own settings, never a constant.
     out.push(cell(0, 0.5 * COLS, 306, bidi(`تجميع الإطارات: ${joint === 'mitre45' ? '٤٥° mitre' : '٩٠° connector'} · الأطوال من الطرف للطرف (long point to long point)`), 40, 700, '#24303a'));
@@ -271,7 +272,7 @@ export function cutListPages(p: Project, opt: CutListOptions = {}): string[] {
     out.push(`<text x="${width - 40}" y="${subY.toFixed(1)}" text-anchor="start" direction="rtl" font-size="50" font-weight="700" fill="#24303a">مجموع ${esc(sec.piece)}: ${sec.pieces} قطعة · ${fmtMm(sec.totalMm)} مم${barMm > 0 ? ` · ${sec.bars} بار بطول ${fmtMm(barMm)} مم` : ''}</text>`);
     const footY = height - 60;
     out.push(`<rect x="12" y="${(footY - 76).toFixed(1)}" width="${width - 24}" height="104" fill="#24303a"/>`);
-    out.push(`<text x="${width - 40}" y="${(footY - 6).toFixed(1)}" text-anchor="start" direction="rtl" font-size="46" font-weight="700" fill="#ffffff">إجمالي المطبخ: ${totals.pieces} قطعة · ${fmtMm(totals.totalMm)} مم${barMm > 0 ? ` · ${totals.bars} بار (فرض ${fmtMm(barMm)} مم، مش أمر شراء)` : ''}</text>`);
+    out.push(`<text x="${width - 40}" y="${(footY - 6).toFixed(1)}" text-anchor="start" direction="rtl" font-size="46" font-weight="700" fill="#ffffff">إجمالي المطبخ: ${totals.pieces} قطعة · ${fmtMm(totals.totalMm)} مم${barMm > 0 ? ` · ${totals.bars} بار${barAssumed ? ` (فرض ${fmtMm(barMm)} مم، مش أمر شراء)` : ` بطول ${fmtMm(barMm)} مم`}` : ''}</text>`);
     out.push('</svg>');
     return out.join('');
   });

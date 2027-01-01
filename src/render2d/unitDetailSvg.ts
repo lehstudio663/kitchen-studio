@@ -450,7 +450,12 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     const hingeLineH = mm(4.0) * 1.15;
     const panelLineY = secY + t + 46;
     const panelBottom = panelLineY + hingeLineH + mm(4.0) * 0.25;
-    if (hy - mm(4.0) * 0.6 < panelBottom + mm(1)) hy = panelBottom + mm(4.0) * 0.6 + mm(1.5);
+    // The clearance is a MILLIMETRE OF PAPER, not of cabinet. It was `mm(1.5)` — 1.5 mm of cabinet — and at 1:7.5 that
+    // prints as 0.2 mm: the two labels came out 0.44 mm apart on the sheet, which is a pair of labels touching. Measured
+    // on the 44 detail pages the paper gaps are bimodal — one page at 0.44, twelve at 1.47, the rest far apart — so the
+    // floor the numbers support is 1 mm of paper, and this block clears it with a fifth of a millimetre to spare.
+    const hingeClear = mm(Math.max(1.5, paperScale * 1.2));
+    if (hy - mm(4.0) * 0.6 < panelBottom + mm(1)) hy = panelBottom + mm(4.0) * 0.6 + hingeClear;
     out.push(`<line x1="${secLeft}" y1="${(secY + fh - hg.fromBottomMm * scale).toFixed(1)}" x2="${callLeft}" y2="${(hy - mm(4.0) * 0.35).toFixed(1)}" stroke="#B4552A" stroke-width="${mm(1.0).toFixed(1)}" data-kind="hinge-leader"/>`);
     // ONE text with two lines in it, not two texts one under the other. The leader ends on the first line, and a second
     // text below it is a callout with no line near it - the gate reads each <text> on its own and called «من قاع الوحدة»
@@ -476,6 +481,27 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // the owner's 44 detail pages every single leader crossed a depth tick within 0.3-0.7 mm. The label now sits 10 mm to
   // the right of the section and its leader runs to it on a slant, so the crossing is nowhere near the tick.
   const backLabelX = secRight + mm(10);
+  // The label's own width, and the box it has to stay inside.
+  //
+  // `text-anchor="end"` says where the END of the run sits, and which side of that point the words fall on depends on
+  // the run's direction: one renderer put «ظهر 18 مم (سمك)» to the left of the anchor, another to the right, and the
+  // drawing declared a box that reserved 2 mm on the right and nothing on the left. On the renderer that chose right,
+  // the words ran off the page and the part that got cut was «ظهر» — the one word that says what the number measures.
+  // A label whose position depends on a direction the markup never states is a label that moves when the renderer
+  // changes. It is centred now: `middle` is the one anchor that means the same thing in both directions, and the box
+  // reserves half the label on each side of it.
+  const backLabelText = `ظهر ${fmtMm(n.backMm)} مم (سمك)`;
+  const backLabelW = backLabelText.length * mm(5.0) * 0.55;
+  // The ceiling is the box the drawing already declares, not the page: growing the box moves every page's scale (it is
+  // what `fitPage` measures the ink against), and the paper has no room to pay for one label. So the label moves left
+  // into the room that exists, and when there is no room beside the section it goes UNDER the section instead of
+  // further right — a fix that moves a thing away from a thing has to ask what else is in the way.
+  const boxRight = Math.max(faceX + fw, secRight + 240);
+  const labelCentreMin = secRight + mm(4) + backLabelW / 2;
+  const beside = Math.min(backLabelX, boxRight - backLabelW / 2 - mm(2));
+  const labelBelow = beside < labelCentreMin;
+  const backLabelCentre = labelBelow ? secX + secW / 2 : beside;
+  const backLabelY = backTextY + (labelBelow ? mm(7) : 0);
   // The leader starts ON the board it names and goes round the section, not across it.
   //
   // It used to start at `secY + fh + 20` — twenty units BELOW the section's own bottom edge — and run down-right to the
@@ -484,12 +510,12 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
   // and turns once, outside the section's right side, so it neither begins in mid-air nor crosses the depth dimension
   // that runs under the section.
   const boardEdgeY = secY + tb;
-  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${boardEdgeY.toFixed(1)}" x2="${backLabelX.toFixed(1)}" y2="${boardEdgeY.toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
-  out.push(`<line x1="${backLabelX.toFixed(1)}" y1="${boardEdgeY.toFixed(1)}" x2="${backLabelX.toFixed(1)}" y2="${(backTextY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
+  out.push(`<line x1="${(secRight - tb / 2).toFixed(1)}" y1="${boardEdgeY.toFixed(1)}" x2="${backLabelCentre.toFixed(1)}" y2="${boardEdgeY.toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
+  out.push(`<line x1="${backLabelCentre.toFixed(1)}" y1="${boardEdgeY.toFixed(1)}" x2="${backLabelCentre.toFixed(1)}" y2="${(backLabelY - 6).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="back-leader"/>`);
   // «(سمك)», no damma. The word was spelled right — س, not ش — and at 4-5 mm the damma over the س reads as three dots,
   // so the sheet said «شُمك». A letter the paper misreads is worse than a letter without its mark: a word in a dimension
   // line is understood from its place, and the mark was only making it wrong. (Owner, 1 Jan.)
-  out.push(`<text x="${backLabelX.toFixed(1)}" y="${backTextY}" text-anchor="end" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(`ظهر ${fmtMm(n.backMm)} مم (سمك)`))}</text>`);
+  out.push(`<text x="${backLabelCentre.toFixed(1)}" y="${backLabelY}" text-anchor="middle" font-size="${mm(5.0)}" fill="#3b4652" data-kind="back-label">${esc(bidi(backLabelText))}</text>`);
   // The board itself, named: the section drew the top and bottom boards but never said how thick they are. It names the
   // top board from outside the section, like every other label, and the leader points at the board's own edge.
   out.push(`<line x1="${secLeft}" y1="${(secY + t / 2).toFixed(1)}" x2="${callLeft}" y2="${(secY + t + 46 - mm(4.0) * 0.35).toFixed(1)}" stroke="#3b4652" stroke-width="${mm(1.0).toFixed(1)}" data-kind="panel-leader"/>`);
@@ -535,7 +561,7 @@ function drawDetail(p: Project, unitId: string, opt: UnitDetailOptions, paperSca
     // own edge and read as the depth dimension's line). The box was built from `secRight + 240` and never asked where
     // that label actually ends, so on all 44 detail pages the words «ظهر 18 مم (سمك)» sat outside the drawing's own
     // viewBox — the page declared a box its ink did not fit in. The box now takes the label's own right edge.
-    x1: Math.max(faceX + fw, secRight + 240, drawn.x1 + 200, backLabelX + mm(2)),
+    x1: Math.max(faceX + fw, secRight + 240, drawn.x1 + 200, backLabelCentre + backLabelW / 2 + mm(2)),
     // Room for the page's heading above the «الوش» label: the frame writes the title in the band above the drawing, and
     // with the box tight to the label the two printed on top of each other.
     y0: Math.min(faceY - 340, drawn.y0 - 60),

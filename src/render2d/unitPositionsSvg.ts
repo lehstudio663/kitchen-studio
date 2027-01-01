@@ -241,7 +241,6 @@ export function unitPositionsPages(p: Project, opt: { date?: Date } = {}): strin
       + `<text x="${W - 120}" y="250" text-anchor="start" direction="rtl" font-size="${HEAD_FONT}" fill="#3b4652">${esc(bidi(count))}</text>`
       + `<text x="${W - 120}" y="330" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#3b4652">كل المقاسات بالمللي، من أول الحيطة وآخرها زي ما هي على الواجهة.</text>`
       + rightBlock + leftBlock
-      + `<text x="${W - 120}" y="${H - 70}" text-anchor="start" direction="rtl" font-size="${CELL_FONT}" fill="#7a848f">جدول استرشادي — مش للقص ولا للتنفيذ.</text>`
       + `</svg>`);
   }
   return out;

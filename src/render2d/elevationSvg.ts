@@ -18,7 +18,7 @@ import { pointEnds, pointsOf, pointKindOf } from '../core/points';
 import { boxesOverlap, labelBox, type Box } from './labelPlace';
 import { finishesOf } from '../core/finish';
 import { settingsOf } from '../model/project';
-import { DESIGN_ONLY_AR } from '../core/takeoff';
+import { pageStatus, statusColour } from '../core/readiness';
 
 /**
  * One wall seen straight on: x is the wall length, y is height above the floor.
@@ -1406,9 +1406,18 @@ export function elevationSvg(p: Project, wall: number, opt: ElevOptions = {}): s
   const height2 = vbBottom - noteTop;
   if (titleRows) {
     titleLines.push(
-      // Under the scale, where the sheet says what it is: a design drawing, not a fabrication one. In the warning
-      // colour, because a workshop that reads this sheet as a cut list cuts to numbers nobody signed off.
-      `<text x="${(L + 2700).toFixed(1)}" y="${(200 + titleRows * 190 + 150).toFixed(1)}" font-size="${62 * fontScale}" fill="#B4552A" text-anchor="start" direction="rtl" data-kind="sheet-band">${esc(DESIGN_ONLY_AR)}</text>`,
+      // Under the scale, where the sheet says what it is: computed from this wall's own values. A wall whose leaves have
+      // no hinge side, or whose cabinets have no handle, says so and names the count; a wall that has everything says it
+      // is buildable. It used to be one fixed line on every page — «استرشادي — مش للقص ولا للتنفيذ» — so a finished
+      // wall and a wall full of defaults carried the same words, and a reader had no way to tell them apart (owner,
+      // 1 Jan: «من ٣٦ صفحة، ٢ بس قابلة للتنفيذ»).
+      (() => {
+        const st = pageStatus(p, { kind: 'elevation', wall }, { design: false });
+        // The count of units is on the page's own footer line, printed by the frame; the drawing says which facts are
+        // missing, in the shortest words that still name them.
+        const short = st.state === 'ready' ? st.line : `${st.missing.length ? `ناقص: ${st.missing.map((m) => m.label).join(' · ')}` : 'القيم كاملة'}${st.violations.length ? ` · ${st.violations.length} مخالفات تصميم` : ''}`;
+        return `<text x="${(L + 2700).toFixed(1)}" y="${(200 + titleRows * 190 + 150).toFixed(1)}" font-size="${62 * fontScale}" fill="${statusColour(st.state)}" text-anchor="start" direction="rtl" data-kind="sheet-band" data-status="${st.state}">${esc(short)}</text>`;
+      })(),
     );
   }
   const open = out.shift()!

@@ -4,6 +4,8 @@ import { unitRefs } from '../core/unitRef';
 import type { Project } from '../core/types';
 import { wallFrames } from '../core/room';
 import { unitSpans } from '../core/units';
+import { hingeCount } from '../core/hardware';
+import { frontsOf } from '../core/fronts2';
 
 /**
  * «بيانات الوحدات والفتحات» as its own page.
@@ -23,7 +25,10 @@ export interface UnitTableRow {
   where: string;
   widthMm: number;
   heightMm: number;
-  note: string;
+  /** The depth a side panel is cut to. A corner has two, so it prints both; a unit that has none says so. */
+  depthMm: string;
+  /** Hinges this unit needs, from `hingeCount` on each of its leaves. A unit with no leaves prints an em dash. */
+  hinges: string;
 }
 
 /** Ten units to the millimetre: the page is 277 mm wide, which is the box a landscape A4 leaves inside its margins. */
@@ -35,6 +40,37 @@ const FONT = 36;
 const ROW = Math.round(FONT * 1.66 * 1.15);
 const HEAD = 374;
 const BOTTOM = 1550;
+
+/**
+ * The depth cell, from the model and never from a constant.
+ *
+ * A corner cabinet is two runs meeting at the chamfer: it has a depth on each leg, and the side panels are cut to both,
+ * so the cell prints `600×600` rather than one of the two. A unit that carries no depth prints an em dash: a column
+ * with a blank in it reads as a column that was not filled in, which is worse than a column that was never added.
+ */
+function depthText(u: Project['units'][number]): string {
+  if (u.shape === 'corner') {
+    const a = Number(u.depthA);
+    const b = Number(u.depthB);
+    return Number.isFinite(a) && Number.isFinite(b) ? `${fmtMm(a)}×${fmtMm(b)}` : '—';
+  }
+  const d = Number((u as { depth?: number }).depth);
+  return Number.isFinite(d) && d > 0 ? fmtMm(d) : '—';
+}
+
+/**
+ * The hinges a unit needs, counted the way the hardware list counts them.
+ *
+ * `hingeCount` is the trade's own rule (two on a leaf up to 900 mm, one more every 500 mm above it) and it was already
+ * being computed for the hardware rows and printed nowhere: the owner's kitchen carries 142 hinges on 48 units and not
+ * one hardware figure reached the paper, so the fitter bought hinges by eye. The number here is the same function the
+ * order is built from, per unit, so a unit's hinges can be added up down the column.
+ */
+function hingeText(u: Project['units'][number]): string {
+  const leaves = frontsOf(u).filter((f) => f.kind === 'leaf');
+  const n = leaves.reduce((a, f) => a + hingeCount(f.height), 0);
+  return n > 0 ? String(n) : '—';
+}
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -52,25 +88,42 @@ export function unitTableRows(p: Project): UnitTableRow[] {
       where,
       widthMm: Math.round(span ? Math.abs(span.to - span.from) : 0),
       heightMm: Math.round(u.height),
-      // A note that repeats the type is not a note: an empty column says less than a wrong one and more than a copy.
-      note: '',
+      depthMm: depthText(u),
+      hinges: hingeText(u),
     };
   }).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
 }
 
-/** The columns, from the page's right edge leftwards. */
-const COLS: Array<{ key: keyof UnitTableRow; title: string; w: number }> = [
+/**
+ * The columns, from the page's right edge leftwards.
+ *
+ * Two columns came from the dead space the first eight were carrying, and one column went.
+ *
+ * «العمق» took its 24 mm from «الموضع» (62 mm → 40 mm; its widest cell is 26.3 mm of ink) and «النوع» (52 mm → 48 mm;
+ * widest cell 22.5 mm). «المفصلات» took its 20 mm from «ملاحظة», and then «ملاحظة» itself went: it carried `note: ''`
+ * and nothing else — no module filled it, no override wrote it — and it printed an empty cell on 48 rows of 48. An
+ * empty column is not a column that might be used later; it is paper taken from a column that is used now.
+ *
+ * The table is 244 mm of the 265 mm an A4 leaves inside the frame's margins, it still prints three pages of 17, 17 and
+ * 14 rows, and the 21 mm it has left is room for the next column that carries a value.
+ */
+export const UNIT_TABLE_COLS: Array<{ key: keyof UnitTableRow; title: string; w: number }> = [
   { key: 'code', title: 'الكود', w: 260 },
   { key: 'no', title: 'رقم الرسمة', w: 240 },
-  { key: 'kind', title: 'النوع', w: 520 },
-  { key: 'where', title: 'الموضع', w: 620 },
+  { key: 'kind', title: 'النوع', w: 480 },
+  { key: 'where', title: 'الموضع', w: 400 },
   { key: 'widthMm', title: 'العرض (مم)', w: 300 },
+  { key: 'depthMm', title: 'العمق (مم)', w: 240 },
+  { key: 'hinges', title: 'المفصلات', w: 200 },
   { key: 'heightMm', title: 'الارتفاع (مم)', w: 320 },
-  { key: 'note', title: 'ملاحظة', w: 260 },
 ];
 
+/** Air kept inside a column on both sides, in page units: a header that touches its neighbour reads as one title. */
+export const CELL_PAD = 24;
+
 /** How wide this text prints at FONT, in page units: this face averages 0.57 em a character. */
-const textW = (s: string): number => s.length * FONT * 0.57;
+export const unitTableTextW = (s: string): number => s.length * FONT * 0.57;
+const textW = unitTableTextW;
 
 function wrapCell(s: string, width: number): string[] {
   const words = s.split(/\s+/).filter(Boolean);
@@ -90,7 +143,7 @@ export function unitTablePages(p: Project): string[] {
   // The header is one row of titles; the body rows are as tall as the tallest cell in them, so a long unit name takes
   // two lines and its row takes two lines with it.
   const measured = rows.map((r) => {
-    const cells = COLS.map((c) => wrapCell(String(r[c.key] ?? ''), c.w - 24));
+    const cells = UNIT_TABLE_COLS.map((c) => wrapCell(String(r[c.key] ?? ''), c.w - CELL_PAD));
     const lines = Math.max(...cells.map((l) => l.length));
     return { r, cells, lines, h: lines * ROW };
   });
@@ -106,7 +159,7 @@ export function unitTablePages(p: Project): string[] {
 
   const xs: number[] = [];
   let at = W - PAD;
-  for (const c of COLS) { xs.push(at); at -= c.w; }
+  for (const c of UNIT_TABLE_COLS) { xs.push(at); at -= c.w; }
 
   return pages.map((rowsOnPage, index) => {
     const H = Math.min(BOTTOM, HEAD + rowsOnPage.reduce((a, m) => a + m.h, 0) + 40);
@@ -114,7 +167,7 @@ export function unitTablePages(p: Project): string[] {
     out.push(`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`);
     out.push(`<text x="${W - PAD}" y="110" text-anchor="start" direction="rtl" font-size="60" font-weight="700" fill="#24303a">بيانات الوحدات والفتحات</text>`);
     out.push(`<text x="${W - PAD}" y="180" text-anchor="start" direction="rtl" font-size="${FONT}" fill="#3b4652">${esc(bidi(`${p.name} · ${rows.length} وحدة${pages.length > 1 ? ` · صفحة ${index + 1} من ${pages.length}` : ''}`))}</text>`);
-    COLS.forEach((c, k) => {
+    UNIT_TABLE_COLS.forEach((c, k) => {
       out.push(`<text x="${xs[k]}" y="${HEAD - 24}" text-anchor="start" direction="rtl" font-size="${FONT}" font-weight="700" fill="#3b4652">${esc(c.title)}</text>`);
     });
     out.push(`<line x1="${PAD}" y1="${HEAD - 12}" x2="${W - PAD}" y2="${HEAD - 12}" stroke="#928878" stroke-width="2"/>`);
