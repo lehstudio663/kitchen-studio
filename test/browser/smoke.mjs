@@ -5,7 +5,7 @@
  *
  * It runs against the built `dist/` on a local static server: the same files the site and the APK ship.
  */
-import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import puppeteer from 'puppeteer-core';
@@ -33,6 +33,9 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   defaultViewport: { width: 360, height: 800, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
 });
+// CI artifacts include the full responsive 3D page and a separate canvas capture matching the pixel guard fixture.
+const SHOTS = new URL('./smoke-shots/', import.meta.url).pathname;
+mkdirSync(SHOTS, { recursive: true });
 // Every download in this run lands in one empty directory, so the sheet can be found and measured.
 const DOWNLOADS = mkdtempSync(`${tmpdir()}/smoke-`);
 const page = await browser.newPage();
@@ -75,6 +78,42 @@ try {
     return c ? { w: c.width, h: c.height } : null;
   });
   if (!canvas || !canvas.w) fail('the 3D canvas did not mount');
+
+  // Save full-page screenshots at the three CSS widths used to judge the responsive toolbar. These are artifacts even
+  // when a later assertion fails, so the reviewer can see controls outside the canvas as well as the drawing.
+  for (const [width, height, deviceScaleFactor] of [[360, 800, 2], [390, 844, 1], [720, 1600, 1]]) {
+    await page.setViewport({ width, height, deviceScaleFactor, isMobile: true, hasTouch: true });
+    await new Promise((r) => setTimeout(r, 600));
+    await page.screenshot({ path: `${SHOTS}/full-${width}.png` });
+    console.log('SMOKE SCREENSHOT', JSON.stringify({ file: `full-${width}.png`, cssWidth: width, cssHeight: height, deviceScaleFactor }));
+  }
+  await page.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await new Promise((r) => setTimeout(r, 600));
+
+  // Preserve the exact canvas used by the pixel guard in the same run artifact: same viewport, fixture and still-frame
+  // rule as three-pixels.mjs. The full-page screenshots above are for toolbar inspection, not the canvas baseline.
+  const pixelPage = await browser.newPage();
+  await pixelPage.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await pixelPage.goto(BASE, { waitUntil: 'networkidle0', timeout: 60000 });
+  await pixelPage.evaluate(() => { const o = document.querySelector('[data-testid="notice-ok"]'); if (o) o.click(); });
+  await pixelPage.locator('[data-testid="projects-btn"]').click();
+  const pixelInput = await pixelPage.waitForSelector('[data-testid="import-file"]', { timeout: 30000 });
+  await pixelInput.uploadFile(new URL('../fixtures/user-kitchen-4100x3600.kcad.json', import.meta.url).pathname);
+  await new Promise((r) => setTimeout(r, 4000));
+  await pixelPage.evaluate(() => { const e = document.querySelector('[data-testid="tab-3d"]'); if (e) e.click(); });
+  await new Promise((r) => setTimeout(r, 5000));
+  const pixelCanvas = await pixelPage.$('canvas');
+  if (!pixelCanvas) fail('no canvas for the pixel-guard artifact');
+  let pixelShot = await pixelCanvas.screenshot({ encoding: 'base64' });
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const next = await pixelCanvas.screenshot({ encoding: 'base64' });
+    if (next === pixelShot) break;
+    pixelShot = next;
+    if (i === 9) fail('the canvas never stopped changing while saving the pixel-guard artifact');
+  }
+  writeFileSync(`${SHOTS}/three.png`, Buffer.from(pixelShot, 'base64'));
+  await pixelPage.close();
 
   // The tab opens on the TECHNICAL DRAWING now, and a line drawing on white paper is 90% white by design: measured
   // here at 90.2%, this guard failed the deploy on two pushes for doing exactly what it was told. The check below is
