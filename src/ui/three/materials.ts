@@ -1,6 +1,6 @@
 /* What a surface is made of: flat colour and its cache, the technical view's own surface rule, a plan polygon's
  * colour, and the disposal that goes with both. Moved out of `ThreeView.tsx` unchanged. */
-import { Finishes, colourHex } from '../../core/finish';
+import { Finishes, colourHex, doorColourFor } from '../../core/finish';
 import { SceneKind } from '../../render3d/scene';
 import * as THREE from 'three';
 /** A mesh can carry a material array now (a unit body is a carcass with two side faces), and disposing an array as if
@@ -129,7 +129,7 @@ export function polygonColour(
   // old test missed fell through to the carcass colour — a run of fronts printed wood, white, wood, white.
   const face = `${poly.cue ?? ''} ${poly.id ?? ''}`;
   const isLeaf = /front|door|drawer|leaf/.test(face) && !/interior|box|niche|shelf/.test(face);
-  if (isLeaf) return colourHex(fin.door.colour);
+  if (isLeaf) return colourHex(doorColourFor(fin, poly.layer === 'wall' ? 'wall' : 'floor'));
   // «البطانة مربوطة بالوحدة، بلون جسمها»: the plinth is the cabinet's own foot, not a piece of the run's finish —
   // painted with the base colour it read as a separate grey skirt standing under a grey cabinet.
   // The plinth is a dark recess, not a panel in the body colour. Measured on the KitchenDraw render he sent and said
