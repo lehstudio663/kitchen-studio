@@ -258,6 +258,12 @@ label.f input.txt{direction:inherit;text-align:start}
   .app.sheet-open .plan-info{display:none}
   .sheet-grip{position:absolute;top:7px;inset-inline-start:50%;transform:translateX(-50%);width:54px;height:6px;
     border-radius:3px;background:#b9b2a3;touch-action:none}
+  /* The sheet's own close, at its top edge. It lives IN the sheet, so it can never sit over the sheet's controls the
+     way the floating «إغلاق» did (48x36 px of a colour swatch, 360x800). */
+  .sheetclose{position:absolute;top:6px;inset-inline-end:12px;height:32px;padding:0 12px;border-radius:10px;
+    border:1px solid #b9b2a3;background:#fffdf8;color:#1f2933;font-family:inherit;font-size:13px;z-index:71}
+  /* The closed sheet's handle floats at the foot of the stage, where the wall chips are. The chips start after it. */
+  .plan-info{padding-inline-start:78px}
   /* Above the issues button, not on top of it: both sat at inset-inline-end:8px; bottom:8px, so «تعديل» was drawn over
      «⚠ مشاكل» and the red one was cut off by the stage edge. */
   /* The panel handle does not move. It was placed inside the stage, and the stage changes height when the sheet opens,

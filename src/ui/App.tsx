@@ -2763,15 +2763,18 @@ export function App({ store }: { store: Store }) {
             onClick={() => setPanelClosed((v: boolean) => !v)}
           >{panelClosed ? '☰' : '⌄'}</button>
         )}
-        {!wide && (
-          // The phone's panel handle. It is in the DOM in both states - the drawer is an overlay, so this button is the
-          // only way in and the only way out, and a test that cannot find it when it is closed cannot measure the open.
+        {!wide && !sheetOpen && (
+          // The phone's way in. It is NOT drawn while the sheet is open: it is `position: fixed` at the foot of the
+          // stage, so an open sheet scrolls its own controls underneath it - measured at 360x800, «إغلاق» covered
+          // 48x36 px of «أخضر زيتي» and 48x38 px of «خشب فاتح», and a touch on the middle of a colour closed the
+          // panel instead of picking it. An open sheet closes from its own header («إغلاق» at the top edge) and from
+          // the grip; a floating button over content is a button that eats the content's taps.
           <button
             className="sheetbtn"
             data-testid="panel-toggle"
             aria-expanded={sheetOpen}
             onClick={() => setSheetOpen((v: boolean) => !v)}
-          >{sheetOpen ? t.closePanel : t.openPanel}</button>
+          >{t.openPanel}</button>
         )}
         {/* The band under the drawing is the drawing's own shape, not a fault: a 4100x3600 room on a 720x1461 stage
             fits at 662x612 and the rest is paper. It holds what he asks next - which wall, which cabinet, and the three
@@ -2816,6 +2819,9 @@ export function App({ store }: { store: Store }) {
           </div>
         )}
       <main className={'panel' + (sel ? ' has-card' : '')}>
+        {!wide && sheetOpen && (
+          <button className="sheetclose" data-testid="sheet-close" onClick={() => setSheetOpen(false)}>{t.closePanel}</button>
+        )}
         {!wide && (
           <div
             className="sheet-grip"

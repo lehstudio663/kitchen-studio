@@ -37,7 +37,7 @@ const lineOf = (svg: string): Line => {
 
 const plain = (s: string): string => s.replace(/[\u2066-\u2069\u200e\u200f]/g, '');
 
-test('the report header carries every field, in the order the sheet reads', () => {
+test('the report line carries its own fields; identity appears once per page', () => {
   const p = fixture();
   const results = preflight(p);
   const pages = preflightPages(p, results, new Date('2026-12-31T00:00:00Z'));
@@ -48,9 +48,12 @@ test('the report header carries every field, in the order the sheet reads', () =
     const line = lineOf(svg);
     assert.ok(line.fs >= 40, `page ${i + 1}: the header type is ${line.fs} units`);
     const words = line.runs.filter((r) => r.t !== '·').map((r) => plain(r.t));
-    assert.ok(words.length >= 5, `page ${i + 1}: only ${words.length} fields on the header line`);
+    assert.ok(words.length >= 3, `page ${i + 1}: only ${words.length} fields on the report line`);
 
-    assert.equal(words[0], p.name, `page ${i + 1}: the header does not start with the project's name`);
+    // Identity is the page header line's job, and it is on every page once. The report line below it carries the
+    // page's own fields only: printing the name and the date here too put two dates, in two formats, in one band.
+    assert.ok(!words.some((w) => w === p.name), `page ${i + 1}: the report line repeats the project's name`);
+    assert.ok(!words.some((w) => /^\d{2}\/\d{2}\/\d{4}$/.test(w)), `page ${i + 1}: the report line carries a second date format`);
     assert.ok(words.some((w) => w.endsWith('يمنع التصدير')), `page ${i + 1}: no blocking count`);
     assert.ok(words.some((w) => w.endsWith('تحذير')), `page ${i + 1}: no warning count`);
     assert.ok(words.some((w) => w.endsWith('قاعدة')), `page ${i + 1}: no rule count`);

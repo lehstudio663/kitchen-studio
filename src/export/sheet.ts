@@ -1539,7 +1539,6 @@ export function indexSvg(p: Project, entries: string[]): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${(W / 20).toFixed(1)}mm" height="${(H / 20).toFixed(1)}mm" data-scale="20" data-no-scale="1" data-kind="sheet-index">`
     + `<rect width="${W}" height="${H}" fill="#ffffff"/>`
     + `<text x="${W - 220}" y="240" text-anchor="start" direction="rtl" font-size="120" font-weight="700" fill="#24303a">الفهرس</text>`
-    + `<text x="${W - 220}" y="320" text-anchor="start" direction="rtl" font-size="64" fill="#3b4652">${bidi(p.name)}</text>`
     + rows
     + `</svg>`;
 }

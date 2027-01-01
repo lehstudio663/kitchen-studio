@@ -157,9 +157,12 @@ export function preflightPages(p: Project, results: RuleResult[] = preflight(p),
   const SUB_FS = 48;
   const L = '\u2066', P = '\u2069';
   const pin = (v: string | number): string => `${L}${v}${P}`;
+  // The project and the date are NOT repeated here. Every page already carries them in its header line (rule 16), and
+  // on this page they printed twice in one band, in two date formats: «Kitchen · 2027-01-01» at the right and
+  // «Kitchen · 01/01/2027» underneath it - two dates for one day on a workshop sheet. The block says what THIS page
+  // is: the verdicts, the counts, and which report page it is. The identification is the header line's job, on all
+  // sixty-four pages, once. (Owner, 1 Jan: «مفيش حاجة اسمها الاسم يتكرر مرتين بتنسيقين تاريخ».)
   const subFields: string[] = [
-    bidi(p.name),
-    pin(date.toLocaleDateString('en-GB')),
     `${pin(fails)} يمنع التصدير`,
     `${pin(warns)} تحذير`,
     `${pin(results.length)} قاعدة`,

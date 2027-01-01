@@ -782,7 +782,7 @@ export function ThreeView({
       s.background = new THREE.Color(`#${bgParam}`);
       r.setClearColor(new THREE.Color(`#${bgParam}`), 1);
     } else {
-      s.background = new THREE.Color(0.95, 0.90, 0.60); // TEMPORARY: deliberate pixel change to prove the guard bites
+      s.background = new THREE.Color(0.95, 0.90, 0.80);
     }
     // A small procedural room, pre-filtered, so every finish has something to reflect: this is what makes a
     // matt lacquered front read as matt and the marble read as polished.
