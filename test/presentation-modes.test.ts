@@ -41,7 +41,10 @@ function scene(): Map<string, THREE.Object3D> {
 }
 
 test('every mode the tab offers is a row of the table, named the way the office measures it', () => {
-  assert.deepEqual(TAB_MODES, ['top', 'elevation', 'wireframe', 'hidden', 'flat']);
+  // `lit` joined the tab on 1 Jan: the coloured mode was the flat one, and the owner's complaint about the picture
+  // («بوكسات رمادية مسطحة») is the flat mode doing exactly what it says. The lit render is the room with its own
+  // finishes, lights and shadow, and it is now a button like the rest.
+  assert.deepEqual(TAB_MODES, ['top', 'elevation', 'wireframe', 'hidden', 'flat', 'lit']);
   const seen = new Set<string>();
   for (const mode of Object.keys(PRESENTATIONS) as Presentation[]) {
     const spec = PRESENTATIONS[mode];
@@ -50,7 +53,7 @@ test('every mode the tab offers is a row of the table, named the way the office 
     seen.add(spec.testId);
     assert.ok(spec.note.length > 20, `${mode}: a row says what it is for`);
   }
-  assert.equal(PRESENTATIONS.lit.testId, 'viewmode-lit', 'the lit render has a row even though the tab does not offer it');
+  assert.equal(PRESENTATIONS.lit.testId, 'viewmode-lit', 'the lit render has a row of its own');
 });
 
 test('the two old booleans still name the same two modes, and neither of them is the lit render', () => {
@@ -205,8 +208,76 @@ test('the paint pass runs when the mode changes: the button and the picture cann
   assert.ok(/\bmode\b/.test(painter!.list), `the effect that paints does not re-run when the mode changes: [${painter!.list}]`);
 });
 
-test('the mode bar offers only the modes that are built', () => {
+// Protects the RGB-chroma threshold from reclassifying tinted near-white or neutral panels as wood.
+test('a wood grain needs warm chroma, not a near-white HSL saturation', () => {
   const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
-  assert.ok(/TAB_MODES\] as Presentation\[\]\)\.filter\(\(m\) => PRESENTATIONS\[m\]\.stage === 'done'\)/.test(src),
+  const expression = src.match(/const woodTone = ([^;]+);/)?.[1];
+  assert.equal(expression, 'Math.max(lr, lg, lb) - Math.min(lr, lg, lb) >= 10 && lr >= lg && lg >= lb',
+    'the production wood-tone rule remains chroma >= 10 with red >= green >= blue');
+  const woodTone = new Function('lr', 'lg', 'lb', `return ${expression};`) as (lr: number, lg: number, lb: number) => boolean;
+  const cases = [
+    ['fffdf6', false],
+    ['8a9298', false],
+    ['8c7a55', true],
+    ['3a352f', true],
+  ] as const;
+  for (const [hex, expected] of cases) {
+    const colour = Number.parseInt(hex, 16);
+    const r = (colour >> 16) & 255, g = (colour >> 8) & 255, b = colour & 255;
+    assert.equal(woodTone(r, g, b), expected, `#${hex}`);
+  }
+});
+
+// Protects the real-render button from disappearing or reporting the technical drawing as active at the same time.
+test('the lit mode is offered, selectable, and alone owns the active aria state', () => {
+  const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+  const offered = (['lit', 'technical', ...TAB_MODES.filter((m) => m !== 'lit')] as Presentation[])
+    .filter((m) => PRESENTATIONS[m].stage === 'done');
+  assert.equal(PRESENTATIONS.lit.testId, 'viewmode-lit');
+  assert.equal(PRESENTATIONS.lit.stage, 'done');
+  assert.ok(offered.includes('lit'), 'lit is in the toolbar offer');
+  assert.equal(modeFrom({ presentation: 'lit' }), 'lit');
+  assert.equal(modeFrom({ presentation: 'technical' }), 'technical');
+  assert.match(src, /onClick=\{\(\) => setLocalMode\(m\)\}/,
+    'the pressed mode button changes the active mode');
+  assert.match(src, /const on = mode === m;[\s\S]{0,300}aria-pressed=\{on\}/,
+    'only the mode matching the selected value is reported as pressed');
+});
+
+// Protects all eight visible controls from being hidden past the bar's reserved 224 px width.
+test('the eight 3D toolbar controls fit by wrapping inside the reserved width', () => {
+  const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+  const offered = (['lit', 'technical', ...TAB_MODES.filter((m) => m !== 'lit')] as Presentation[])
+    .filter((m) => PRESENTATIONS[m].stage === 'done');
+  assert.equal(offered.length, 7, 'all seven implemented modes are included');
+  assert.equal(new Set(offered).size, offered.length, 'each implemented mode is shown once');
+  assert.match(src, /PRESENTATIONS\[m\]\.stage === 'done'\)/, 'reserved modes are filtered out');
+  assert.match(src, /data-testid="three-numbers"/, 'the separate unit-number switch is the eighth control');
+  const bar = src.slice(src.indexOf('data-testid="viewmode-bar"'), src.indexOf('data-testid="three-numbers"'));
+  assert.ok(bar.length > 0, 'the view-mode bar is present before the number switch');
+  assert.match(bar, /flexWrap: 'wrap'/, 'mode controls wrap to another row');
+  assert.match(bar, /overflow: 'visible'/, 'wrapped controls are not clipped');
+  assert.match(bar, /maxWidth: 224/, 'the bar stays within its reserved width');
+  assert.match(src, /minWidth: 40, minHeight: 44/, 'mode buttons retain their touch target');
+  assert.match(src, /minWidth: 44, minHeight: 44/, 'the number switch retains its touch target');
+});
+
+// Protects the calibrated daylight, fill, floor reflection, and floor finish from silent numeric drift.
+test('the r6 daylight and floor material values stay fixed', () => {
+  const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+  assert.match(src, /const sunMul = qs\('sun', 4\.5\);/, 'daylight multiplier defaults to 4.5');
+  assert.match(src, /dirWanted\(\) \? 0\.38 \* gainRef\.current : 0/, 'fill stays at 0.38');
+  assert.match(src, /roughness: fgl === 'gloss' \? 0\.12 : fgl === 'satin' \? 0\.3 : 0\.6/, 'floor roughness stays 0.12/0.3/0.6');
+  assert.match(src, /r\.kind === 'floor' \? 0\.3/, 'floor environment intensity stays at 0.3');
+});
+
+// Protects the implemented-mode filter and prevents an early first tap from becoming a false double tap.
+test('the mode bar offers only built modes and first tap is not mistaken for a double tap', () => {
+  const src = readFileSync(new URL('../src/ui/ThreeView.tsx', import.meta.url), 'utf8');
+  assert.ok(/PRESENTATIONS\[m\]\.stage === 'done'\)/.test(src),
     'the bar filters the owner’s list to the modes whose stage is done');
+  assert.ok(/\['lit', 'technical', \.\.\.TAB_MODES/.test(src),
+    'and the lit render is the first button on it');
+  assert.ok(/lastTapAt > 0 && tapNow - lastTapAt < 320/.test(src),
+    'an early first tap cannot be mistaken for the second tap');
 });
