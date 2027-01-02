@@ -415,6 +415,32 @@ async function renderPaperShotOnce(p: Project): Promise<{ dataUrl: string; width
 }
 
 
+export function cameraFitRadius(
+  bounds: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number },
+  target: { x: number; y: number; z: number },
+  theta: number,
+  phi: number,
+  fovDeg: number,
+  aspect: number,
+  margin = 0.05,
+): number {
+  const edge = 1 - Math.max(0, Math.min(0.49, margin));
+  const focal = 1 / Math.tan((fovDeg * Math.PI) / 360);
+  const a = Math.max(0.2, aspect);
+  const direction = [Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)];
+  const right = [Math.sin(theta), 0, -Math.cos(theta)];
+  const up = [-Math.cos(phi) * Math.cos(theta), Math.sin(phi), -Math.cos(phi) * Math.sin(theta)];
+  let need = 0.1;
+  for (const x of [bounds.minX, bounds.maxX]) for (const y of [bounds.minY, bounds.maxY]) for (const z of [bounds.minZ, bounds.maxZ]) {
+    const q = [x - target.x, y - target.y, z - target.z];
+    const along = q[0]! * direction[0]! + q[1]! * direction[1]! + q[2]! * direction[2]!;
+    const horizontal = Math.abs(q[0]! * right[0]! + q[1]! * right[1]! + q[2]! * right[2]!);
+    const vertical = Math.abs(q[0]! * up[0]! + q[1]! * up[1]! + q[2]! * up[2]!);
+    need = Math.max(need, along + horizontal * focal / (a * edge), along + vertical * focal / edge);
+  }
+  return need;
+}
+
 export function zoomBounds(
   room: { w: number; d: number; h: number },
   fovDeg: number,
@@ -424,7 +450,10 @@ export function zoomBounds(
   const fovV = (fovDeg * Math.PI) / 180;
   const fovH = 2 * Math.atan(Math.tan(fovV / 2) * Math.max(0.2, aspect));
   const fit = (box / Math.sin(Math.min(fovH, fovV) / 2)) * 1.06;
-  return { fit, min: fit, max: fit * 3 };
+  // The floor was `fit`, so a pinch that brought the eye nearer was clamped away and the whole gesture read as
+  // «الزوم مش شغال» (owner, 1 Jan). A quarter of the fit is inside the room and on one unit; the wall clamp in `draw`
+  // is what keeps the eye out of a cabinet, so the floor does not have to do that job as well.
+  return { fit, min: fit * 0.25, max: fit * 3 };
 }
 
 
@@ -1036,8 +1065,14 @@ export function ThreeView({
         .sort((a, b) => (b.max.x - b.min.x) * (b.max.y - b.min.y) - (a.max.x - a.min.x) * (a.max.y - a.min.y))[0];
       const winW = winBox ? mm(Math.max(winBox.max.x - winBox.min.x, winBox.max.y - winBox.min.y)) : 1.2;
       const halfW = Math.max(0.4, winW / 2);
-      const spAngle = Math.atan((halfW * 1.6) / 2.5);
-      const sp = new THREE.SpotLight(0xfff0dc, 60 * gainRef.current, 8, spAngle, 0.7, 2.0);
+      // «نور نهار واقع على الأرضية»: the daylight was a spot the width of the window aimed two metres in, and the
+      // floor under it was the same value as the floor beside it. Measured on the same camera, over the floor's own
+      // box: mean 125.9 / std 35.9 at 1x, 137.9 / 42.2 at 3x, 148.9 / 47.8 at 4.5x with the cone at twice the
+      // window's width. `?sun=` and `?sunAngle=` still override both for a measurement run.
+      const qs = (k: string, d: number): number => { try { const v = new URLSearchParams(window.location.search).get(k); return v ? Number(v) : d; } catch { return d; } };
+      const sunMul = qs('sun', 4.5);
+      const spAngle = Math.atan((halfW * 1.6) / 2.5) * qs('sunAngle', 2.0);
+      const sp = new THREE.SpotLight(0xfff0dc, 60 * gainRef.current * sunMul, 10, spAngle, 0.7, 2.0);
       sp.position.copy(dir.position);
       sp.target.position.copy(dir.target.position);
       sp.castShadow = true;
@@ -1052,7 +1087,9 @@ export function ThreeView({
     // «النور مش بيلمس الحيطة»: the key stands outside the window's own corner, so on walls 1 and 2 its N·L is
     // negative and they were lit by the warm LED strip alone — a brown wall that read as a defect. The fill is the
     // light from the far corner that touches what the key cannot. 0.24 was a hint; it is a light now.
-    const fill = new THREE.DirectionalLight(0xdce7ff, dirWanted() ? 0.25 * gainRef.current : 0);
+    // «الحيطة الداخلية رمادية غامقة»: the wall the key cannot reach is lit by this and the hemisphere alone, and at
+    // 0.25 it read as a dark grey panel in a pale room. A pale wall bounces the window back into the room.
+    const fill = new THREE.DirectionalLight(0xdce7ff, dirWanted() ? 0.38 * gainRef.current : 0);
     fillLight.current = fill;
     fill.position.set(-6, 5, -4);
     s.add(fill);
@@ -1274,6 +1311,22 @@ export function ThreeView({
    * what IS measured is that the picture after the release is the picture from before the gesture, pixel for pixel.
    */
   const interacting = useRef(false);
+
+  /** One step of zoom, by the same rule the pinch uses: the bounds are `zoomBounds`, and the wall clamp in `draw`
+   * keeps the eye out of what it would otherwise walk into. */
+  const zoomBy = (factor: number): void => {
+    const cam = camera.current;
+    const o = orbit.current;
+    const zb = cam
+      ? zoomBounds(
+        { w: mm(data.bounds.maxX - data.bounds.minX), d: mm(data.bounds.maxY - data.bounds.minY), h: mm(project.ceilingHeight ?? 2400) },
+        cam.fov,
+        cam.aspect,
+      )
+      : { min: 0.4, max: 60 };
+    o.radius = Math.min(zb.max, Math.max(zb.min, o.radius * factor));
+    draw();
+  };
 
   const draw = (): void => {
     if (!timings.current.firstDraw) timings.current.firstDraw = performance.now() - timings.current.t0;
@@ -1764,7 +1817,7 @@ export function ThreeView({
         const skyTest = (() => { try { return new URLSearchParams(window.location.search).get('skytest') === '1'; } catch { return false; } })();
         const mesh = m ?? new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
           map: skyTest ? null : skyTex.current, toneMapped: false,
-          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(2.45, 2.45, 2.45),
+          color: skyTest ? new THREE.Color(0xff00ff) : new THREE.Color(3.4, 3.3, 3.1),
           side: skyTest ? THREE.DoubleSide : THREE.FrontSide,
         }));
         // The map is taken from a ref that the setup fills later, so a card built before that line was born with
@@ -3248,7 +3301,7 @@ export function ThreeView({
         // at #9AA0A6, which is what he designs with — was drawn as a wood leaf, and a matt grey front came out with
         // wood grain on it. Absence is not evidence of wood: no product means a lacquered panel in the colour he
         // picked, no grain, and the gloss his own setting asks for.
-        const woodLeaf = leafCarriesGrain(fin.door.finishId) || (() => {
+        const woodLeaf0 = leafCarriesGrain(fin.door.finishId) || (() => {
           // «عايز الشغل ده يتطبق على أي مطبخ أعمله»: his own project carries no catalogue product, so every leaf was
           // lacquer and the kitchen he designs had no material at all. A door colour that is a wood tone gets grain;
           // a grey, a white or a blue does not - the earlier fault was a matt grey front drawn as wood.
@@ -3257,6 +3310,18 @@ export function ThreeView({
           const r = parseInt(hex.slice(0, 2), 16), g2 = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
           return r > 70 && r > g2 && g2 > b && r - b > 22;
         })();
+        // The leaf's OWN colour decides, not the project's door colour. A two-tone kitchen has one door colour and two
+        // finishes: the trace measured on the owner's kitchen shows all 71 leaves with `fin.door.colour` #8C7A55, and
+        // the 23 that are near-white (fffdf6) took the walnut grain with them - the white uppers read as fluted panels.
+        // A wood tone is a warm hue with real saturation; a white, a grey and a lacquer have neither.
+        // In RGB, not HSL: a near-white with a warm tint has an HSL saturation of 1.0 (the formula divides by a tiny
+        // 2 - max - min), so the first version called fffdf6 a wood tone. Chroma is the honest measure - fffdf6 has
+        // 9 of it, 8c7a55 has 55, 3a352f has 11 - and a wood is warm: red is the largest channel and blue the
+        // smallest.
+        const leafHex = polygonColour(poly, fin);
+        const lr = (leafHex >> 16) & 255, lg = (leafHex >> 8) & 255, lb = leafHex & 255;
+        const woodTone = Math.max(lr, lg, lb) - Math.min(lr, lg, lb) >= 10 && lr >= lg && lg >= lb;
+        const woodLeaf = woodLeaf0 && woodTone;
         // The veneer's photograph is not used as the leaf's colour: an extruded panel's UVs are in metres, so the map
         // samples one corner of the sheet and the door comes out near black. The grain he sees comes from the veneer's
         // relief and its gloss; the colour is the product he picked. A UV-mapped wood face is its own job.
@@ -3270,27 +3335,7 @@ export function ThreeView({
         if (leafSet) {
           // A wood leaf carries its grain; a lacquered film or an aluminium sheet does not. The map is the veneer's
           // grain compressed toward white, so his colour survives it and only the surface changes.
-          if (woodLeaf) {
-            // One grain for the whole kitchen is wallpaper: every leaf would show the same lines in the same place.
-            // The texture is cloned per leaf (the clone shares the image, so it costs nothing) and shifted by an
-            // offset derived from the leaf's own id. Never Math.random(): the same project has to draw the same
-            // kitchen every time it is opened, or no two frames can be compared.
-            const g = leafGrain().clone();
-            g.wrapS = THREE.RepeatWrapping;
-            g.wrapT = THREE.RepeatWrapping;
-            let h = 2166136261;
-            for (let i = 0; i < (poly.id ?? '').length; i += 1) h = Math.imul(h ^ (poly.id ?? '').charCodeAt(i), 16777619);
-            const k = Math.abs(h);
-            g.offset.set((k % 97) / 97, ((k >> 7) % 89) / 89);
-            g.needsUpdate = true;
-            pm.map = g;
-            // The leaf's UVs are in metres, so repeat 1 is one grain tile per metre: on a 500 mm door that is half a
-            // tile across the whole panel, and the low-frequency lines read as stripes on a board. A veneer's pitch is
-            // finer than that; 2.6 puts the lines at a leaf's own scale.
-            pm.map.repeat.set(1.4, 1.4);
-          } else if (pm.map) {
-            pm.map = null;
-          }
+
           // The bow goes on top of the leaf's own relief: the grain is the veneer's, the bow is the door's, and a
           // door with grain but no bow still reads as a flat fill under the window.
           pm.normalMap = doorBow();
@@ -3309,6 +3354,30 @@ export function ThreeView({
           pm.envMapIntensity = fin.gloss.fronts === 'gloss' ? 0.72 : fin.gloss.fronts === 'satin' ? 0.65 : 0.55;
           pm.clearcoat = fin.gloss.fronts === 'matt' ? 0.42 : 0.75;
           pm.needsUpdate = true;
+        }
+        // The grain is drawn, not photographed, so it must not wait for a PBR set either. Measured on the owner's own
+        // kitchen: every grain line sat inside `if (leafSet)`, a project without a catalogue product loads no veneer
+        // set, and the doors came out as flat brown blocks with a bow and no grain at all.
+        if (woodLeaf) {
+          // One grain for the whole kitchen is wallpaper: every leaf would show the same lines in the same place.
+          // The texture is cloned per leaf (the clone shares the image, so it costs nothing) and shifted by an
+          // offset derived from the leaf's own id. Never Math.random(): the same project has to draw the same
+          // kitchen every time it is opened, or no two frames can be compared.
+          const g = leafGrain().clone();
+          g.wrapS = THREE.RepeatWrapping;
+          g.wrapT = THREE.RepeatWrapping;
+          let h = 2166136261;
+          for (let i = 0; i < (poly.id ?? '').length; i += 1) h = Math.imul(h ^ (poly.id ?? '').charCodeAt(i), 16777619);
+          const k = Math.abs(h);
+          g.offset.set((k % 97) / 97, ((k >> 7) % 89) / 89);
+          g.needsUpdate = true;
+          pm.map = g;
+          // The leaf's UVs are in metres, so repeat 1 is one grain tile per metre: on a 500 mm door that is half a
+          // tile across the whole panel, and the low-frequency lines read as stripes on a board. A veneer's pitch is
+          // finer than that; 2.6 puts the lines at a leaf's own scale.
+          pm.map.repeat.set(1.4, 1.4);
+        } else if (pm.map) {
+          pm.map = null;
         }
         // The bow is the door's, not the veneer's, so it does not wait for a PBR set to load: with the leaf block
         // guarded on `leafSet` this line never ran in a scene with no product loaded, and the door stayed flat.
@@ -3552,12 +3621,21 @@ export function ThreeView({
       const rr = renderer.current;
       if (rr) {
         rr.toneMapping = spec.tone === 'none' ? THREE.NoToneMapping : THREE.AgXToneMapping;
-        rr.toneMappingExposure = spec.tone === 'none' ? 1 : 0.5;
+        // Exposure was tried at three values on the same camera, and it is NOT the lever: measured over the room's own
+        // box, 0.5 gave mean 140 / std 45.6, 0.9 gave 157 / 37.7, 1.3 gave 168 / 33.3 - every step up brightens the
+        // picture and flattens it. The flatness the owner sees is in the lights and the finishes, not in the curve, so
+        // the curve stays where it had the most contrast.
+        // `?exp=` overrides it for a measurement run: the exposure is the one number in the lit frame that is worth
+        // trying at four values on the same camera, and rebuilding for each is a minute apiece.
+        const expTry = (() => { try { return new URLSearchParams(window.location.search).get('exp'); } catch { return null; } })();
+        rr.toneMappingExposure = spec.tone === 'none' ? 1 : (expTry ? Number(expTry) : 0.5);
       }
       const ss = scene.current;
       // The room's cream, held below 1: at 1.55 every opening looked out on pure white and the frame read as a
       // burnt hole. A background is a colour, not a light.
-      if (ss) ss.background = spec.tone === 'none' ? new THREE.Color(1, 1, 1) : new THREE.Color(0.93, 0.90, 0.84);
+      // And it has to be DARKER than the room, or the pale walls and the page are one value and the kitchen has no
+      // edge: a warm grey behind the room, the cream kept for the sheet.
+      if (ss) ss.background = spec.tone === 'none' ? new THREE.Color(1, 1, 1) : new THREE.Color(0.58, 0.55, 0.5);
     }
     // THE PAINT PASS. One walk over the meshes that are already in the scene, handing each the material and the layer
     // this mode asks for — the drawing's white faces and two line weights, or the colouring's own flat materials. No
@@ -4075,13 +4153,19 @@ export function ThreeView({
     // stood too close, which is a kitchen overflowing the frame and a corner filling the screen. A number used by both
     // the check and the drawing has to be one number, and it has to come from the view.
     const fovH = 2 * Math.atan(Math.tan(fovV() / 2) * Math.max(0.2, camera.current?.aspect ?? 1));
-    const fill = (radius: number, targetY: number, topY: number): number => {
-      // Distance at which a sphere holding the room sits inside both fields, with a small margin.
-      const rx = mm(b.maxX - b.minX) / 2, rz = mm(b.maxY - b.minY) / 2;
-      const rSphere = Math.hypot(rx, rz, Math.max(0.4, (topY - targetY) / 2));
-      const halfMin = Math.min(fovH, fovV()) / 2;
-      const need = rSphere / Math.sin(halfMin);
-      return Math.max(need * 1.02, radius * 0.55);
+    const fill = (targetY: number, topY: number): number => {
+      const minZ = Math.min(planZ(b.minY), planZ(b.maxY));
+      const maxZ = Math.max(planZ(b.minY), planZ(b.maxY));
+      const cam = camera.current;
+      return cameraFitRadius(
+        { minX: mm(b.minX), maxX: mm(b.maxX), minY: 0, maxY: topY, minZ, maxZ },
+        { x: o.target.x, y: targetY, z: o.target.z },
+        o.theta,
+        o.phi,
+        cam?.fov ?? 60,
+        cam?.aspect ?? 1,
+        0.05,
+      );
     };
     const half = span / 2;
     // Where the kitchen actually is, so a preset always looks AT the units instead of guessing
@@ -4165,7 +4249,10 @@ export function ThreeView({
       // The room's own box, corner to corner, around that target: anything inside it is inside the frame.
       const rBox = Math.hypot((room.maxX - room.minX) / 2, (room.maxZ - room.minZ) / 2, topY * 0.55);
       const need = (rBox / Math.sin(Math.min(fovH, fovV()) / 2)) * 1.06;
-      const elev = (35 * Math.PI) / 180;
+      // `?elev=` is a measurement knob: the opening view's elevation is the one number that decides how the room's
+      // projection sits in a portrait frame.
+      const elevDeg = (() => { try { const v = new URLSearchParams(window.location.search).get('elev'); return v ? Number(v) : 35; } catch { return 35; } })();
+      const elev = (Math.max(10, Math.min(80, elevDeg)) * Math.PI) / 180;
       o.target.set(tx, ty, tz);
       o.radius = need;
       o.phi = Math.PI / 2 - elev;
@@ -4247,8 +4334,12 @@ export function ThreeView({
     // Only the views that stand outside the room may be re-framed by distance: the eye preset stands inside it,
     // and pushing it back moved the camera through the wall and turned the interior into a dollhouse.
     if (preset === 'top') {
-      o.radius = fill(o.radius, o.target.y, mm(project.ceilingHeight));
+      o.radius = fill(o.target.y, mm(project.ceilingHeight));
     }
+    // «مساحة ميتة فوق وتحت»: a preset's distance is computed for a landscape-ish frame, and on a 360x659 canvas the
+    // kitchen came out as a band across the middle with grey above and below it. On a portrait frame the same room
+    // stands 15% closer and uses the height; the wall clamp still keeps the eye out of what it would walk into.
+    if (preset !== 'top' && (camera.current?.aspect ?? 1) < 1) o.radius *= 0.85;
     // The ceiling is decided here, once the camera stands where this preset puts it. The boxes were built before the
     // camera moved, so a preset that lifts the eye above the ceiling would otherwise keep the slab the rule hides.
     const ceilOn = ceilingVisible({
@@ -4329,6 +4420,28 @@ export function ThreeView({
        * under it, the frame is drawing the inside of a wall or a cabinet that the camera has walked into. The room's
        * own box says whether the eye is inside the room; this says whether it is inside a THING, which is what he sees.
        */
+      /**
+       * How much of the frame the room's own eight corners take, in NDC: 1 is the edge of the canvas. A pixel scan of a
+       * screenshot cannot answer this - the mode bar and the zoom buttons are in the same frame - and it is the same
+       * question the fit asks, so it is answered with the same projection.
+       */
+      frame: () => {
+        const c = camera.current;
+        if (!c) return null;
+        const b2 = data.bounds;
+        const xs = [mm(b2.minX), mm(b2.maxX)];
+        const ys = [0, mm(project.ceilingHeight)];
+        const zs = [planZ(b2.minY), planZ(b2.maxY)];
+        const v = new THREE.Vector3();
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const x of xs) for (const y of ys) for (const z of zs) {
+          v.set(x, y, z).project(c);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+          y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+        }
+        const r = (n: number): number => Math.round(n * 1000) / 1000;
+        return { ndcX: [r(x0), r(x1)], ndcY: [r(y0), r(y1)], widthFrac: r((x1 - x0) / 2), heightFrac: r((y1 - y0) / 2), aspect: r(c.aspect), fov: c.fov };
+      },
       nearestSolid: () => {
         const c = camera.current;
         if (!c) return null;
@@ -4822,6 +4935,9 @@ export function ThreeView({
         const mat = m.material as THREE.MeshStandardMaterial;
         return {
           id, visible: m.visible,
+          // The material's own identity: two leaves that share one material share its map, and that is the question a
+          // white door with a wood grain asks.
+          uuid: (m.material as THREE.Material | undefined)?.uuid ?? null,
           mat: mat?.name ?? null, type: mat?.type ?? null,
           colour: mat?.color ? mat.color.getHexString() : null,
           roughness: mat?.roughness ?? null, metalness: mat?.metalness ?? null,
@@ -5207,7 +5323,7 @@ export function ThreeView({
         // A dollhouse view is fitted to the phone's tall frame, so at 4:3 the same distance cut the floor off
         // the bottom. The fit is redone against the still's own lens, which is what `fill` reads.
         if (preset === 'top') {
-          o.radius = fill(o.radius, o.target.y, mm(project.ceilingHeight));
+          o.radius = fill(o.target.y, mm(project.ceilingHeight));
           draw();
         } else {
           // A standing view holds the wall's width across the frame, so at 4:3 it loses height instead: the
@@ -5275,8 +5391,18 @@ export function ThreeView({
     let last = { x: 0, y: 0 };
     let pinchStart = 0;
     let radiusStart = 0;
+    // A double tap is a second finger-down within this window, without the first one having dragged the room.
+    let lastTapAt = 0;
+    let travelled = 0;
     const down = (e: PointerEvent): void => {
+      // A second tap that starts within the window of a tap that did not drag the room is a double tap, and it is
+      // decided HERE, on the way down: the way up of a touch is where the browser is least predictable (measured: the
+      // same two taps zoomed by mouse and did nothing by touch), and a decision taken on the second finger-down cannot
+      // be missed by an `up` that arrives late or not at all.
+      const tapNow = performance.now();
+      if (pts.size === 0 && lastTapAt > 0 && tapNow - lastTapAt < 320) { lastTapAt = 0; zoomBy(0.7); }
       interacting.current = true;
+      travelled = 0;
       el.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 2) {
@@ -5311,6 +5437,7 @@ export function ThreeView({
       }
       const dx = e.clientX - last.x;
       const dy = e.clientY - last.y;
+      travelled += Math.abs(dx) + Math.abs(dy);
       last = { x: e.clientX, y: e.clientY };
       if (mode === 'orbit') {
         o.theta -= dx * 0.008;
@@ -5352,6 +5479,8 @@ export function ThreeView({
         // The finger is off: the next frame is the full one, and it is drawn now rather than on the next gesture.
         interacting.current = false;
         draw();
+        // Remembered for the next finger-down: a tap that did not drag the room is half of a double tap.
+        lastTapAt = travelled < 12 ? performance.now() : 0;
       }
     };
     el.addEventListener('pointerdown', down);
@@ -5412,7 +5541,7 @@ export function ThreeView({
    * The tab's display modes, on the picture. Five controls, each at least 44 x 44 CSS px — the size a finger is, not
    * the size a mouse is — and the two that are not built yet say so instead of doing nothing when they are pressed.
    */
-  const MODE_LABEL: Record<string, string> = { top: 'مسقط', elevation: 'واجهة', wireframe: 'سلكي', hidden: 'مخفي', flat: 'ملوّن', technical: 'هندسي' };
+  const MODE_LABEL: Record<string, string> = { top: 'مسقط', elevation: 'واجهة', wireframe: 'سلكي', hidden: 'مخفي', flat: 'ملوّن', technical: 'هندسي', lit: 'واقعي' };
   /**
    * The `top` mode's picture. It is `planSvg`'s own string, not a drawing of this component's making, so the plan the
    * 3D tab shows and the plan the room tab shows cannot drift apart: the test compares the two strings byte for byte.
@@ -5608,6 +5737,33 @@ export function ThreeView({
     };
   }, [sheetSvg, mode, elevWall, sheetZoom, sheetPan]);
 
+  const zoomBar = (
+    <div
+      data-testid="three-zoom"
+      style={{
+        // The physical right edge, not the inline end: the shell's own floating buttons («تعديل», «مشكلة واحدة») sit
+        // at the inline end, and in this RTL layout that is the left. Measured on a screenshot: the zoom pair landed on
+        // top of them.
+        position: 'absolute', bottom: 56, right: 8, display: 'flex', flexDirection: 'column', gap: 6, zIndex: 3,
+      }}
+    >
+      {([['zoom-in', 0.7, '+'], ['zoom-out', 1 / 0.7, '−']] as Array<[string, number, string]>).map(([id, factor, label]) => (
+        <button
+          key={id}
+          type="button"
+          data-testid={id}
+          aria-label={id === 'zoom-in' ? 'تقريب' : 'تبعيد'}
+          onClick={() => zoomBy(factor)}
+          style={{
+            width: 44, height: 44, borderRadius: 12, fontSize: 22, lineHeight: 1,
+            border: '1px solid #c9c3b6', background: 'rgba(255,255,255,0.92)', color: '#1f2933',
+            touchAction: 'manipulation',
+          }}
+        >{label}</button>
+      ))}
+    </div>
+  );
+
   const modeBar = (
     <div
       ref={barRef}
@@ -5618,8 +5774,11 @@ export function ThreeView({
         // Reserve both corners and let the controls scroll on one finger-sized row instead of overlapping either control
         // or covering the drawing with a second row. The drawing keeps the space below this one-row bar.
         insetInlineStart: 56, insetInlineEnd: 80,
-        display: 'flex', flexWrap: 'nowrap', gap: 6, zIndex: 3, direction: 'rtl',
-        overflowX: 'auto', overflowY: 'hidden', touchAction: 'pan-x', scrollbarWidth: 'none',
+        // «واقعي» must be visible without a scroll, and seven modes plus the numbers do not fit in the 224 px between
+        // the shell's own two controls (measured: scrollWidth 352 against clientWidth 224, and the lit button landed at
+        // x 264-304 with 16 px of it on screen). Two rows of four show every mode at once.
+        display: 'flex', flexWrap: 'wrap', gap: 4, zIndex: 3, direction: 'rtl',
+        overflow: 'visible', touchAction: 'manipulation', maxWidth: 224,
       }}
     >
       {/* Only the modes that are built. A control that cannot do anything is worse than a control that is not there:
@@ -5627,7 +5786,10 @@ export function ThreeView({
           on the bar because it is built and it is the mode the tab opens on - without it, «ملوّن» would be a door with
           no way back. The four reserved modes stay in `TAB_MODES`, which is the owner's list, and come back here the
           day their stage says `done`. */}
-      {(['technical', ...TAB_MODES] as Presentation[]).filter((m) => PRESENTATIONS[m].stage === 'done').map((m) => {
+      {/* «واقعي» comes first, at the right edge where a man looks: the bar has 224 px between the shell's own
+          controls and seven buttons of 44 do not fit in it, so the mode the owner asked for sat off the end of a
+          scroll he never made. The rest keep their order behind it. */}
+      {(['lit', 'technical', ...TAB_MODES.filter((m) => m !== 'lit')] as Presentation[]).filter((m) => PRESENTATIONS[m].stage === 'done').map((m) => {
         const row = PRESENTATIONS[m];
         const ready = row.stage === 'done';
         const on = mode === m;
@@ -5642,7 +5804,7 @@ export function ThreeView({
             title={row.note}
             onClick={() => setLocalMode(m)}
             style={{
-              minWidth: 44, minHeight: 44, padding: '0 10px', borderRadius: 10, fontSize: 12, lineHeight: 1.1,
+              minWidth: 40, minHeight: 44, padding: '0 6px', borderRadius: 10, fontSize: 11, lineHeight: 1.1,
               border: on ? '2px solid #2f6fd0' : '1px solid #c9c3b6',
               background: ready ? (on ? '#e8f0fc' : 'rgba(255,255,255,0.92)') : 'rgba(255,255,255,0.55)',
               color: ready ? '#1f2933' : '#8a857c',
@@ -5744,6 +5906,9 @@ export function ThreeView({
         </div>
       ) : null}
       {modeBar}
+      {/* The zoom is on screen, not only under two fingers: a pinch is not discoverable, and «الزوم مش شغال» was a
+          floor that clamped the pinch away - a button that does nothing would have said so in one press. */}
+      {sheetSvg ? null : zoomBar}
     </div>
   );
 }
