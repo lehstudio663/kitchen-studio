@@ -342,7 +342,10 @@ export function leafGrain(): THREE.Texture {
     for (let i = 0; i < 70; i += 1) {
       const x0 = rnd() * 256;
       const w = 8 + rnd() * 26;
-      const a = 0.008 + rnd() * 0.018;
+      // «الخشب بلوك مسطح»: at 0.008-0.026 the grain was invisible at phone scale - a door is 60 px wide in a
+      // 360-px frame, and a 2% modulation of the colour is under one step of 8-bit. 0.02-0.07 is a veneer's own
+      // contrast against a lacquer, and it still multiplies his colour rather than replacing it.
+      const a = 0.02 + rnd() * 0.05;
       g.strokeStyle = `rgba(96,68,40,${a.toFixed(4)})`;
       g.lineWidth = w;
       g.beginPath();

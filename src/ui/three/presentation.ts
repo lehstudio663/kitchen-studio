@@ -78,8 +78,13 @@ export const PRESENTATIONS: Record<Presentation, PresentationSpec> = {
   },
 };
 
-/** The tab's own order, left to right. The lit render is not in it: it is made at export. */
-export const TAB_MODES: Presentation[] = ['top', 'elevation', 'wireframe', 'hidden', 'flat'];
+/**
+ * The tab's own order, left to right. The lit render was export-only, and the tab's coloured mode is the flat one - no
+ * light, no shadow, no sheen - which is the picture the owner called «بوكسات رمادية مسطحة» (1 Jan). The lit render is
+ * the same geometry with its own finishes, a key light, a sky, a fill, a shadow and the filmic curve; it is a mode of
+ * the tab now, and the first button on the right is where a man looks for "show me the kitchen".
+ */
+export const TAB_MODES: Presentation[] = ['top', 'elevation', 'wireframe', 'hidden', 'flat', 'lit'];
 
 export const isDrawing = (mode: Presentation): boolean => PRESENTATIONS[mode].surfaces === 'drawing';
 export const isWebgl = (mode: Presentation): boolean => PRESENTATIONS[mode].webgl;
